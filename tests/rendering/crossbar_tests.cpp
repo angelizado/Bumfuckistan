@@ -165,6 +165,33 @@ void test_retail_flow() {
         if(!found_disabled)park_model.move_menu(1);
     }
     require(found_disabled,"original park menu exposes a disabled row");
+    { // ==== PB Leaderboard ==== the PBs row: "#Party Play"'s challenge column right above Exit Party Play, the online Multiplayer column
+      // under the Player List, only while the mod is on (facts.pbs_available)
+        const auto rows_of=[](CrossbarMenuModel& m,int tab){std::vector<std::string> out;for(int r=0;r<m.num_options(tab);++r)out.push_back(m.option_item(r,tab)->name);return out;};
+        const auto tab_with=[&](CrossbarMenuModel& m,const std::string& row)->int{
+            for(int t=0;t<m.num_menus();++t){const auto rows=rows_of(m,t);if(std::find(rows.begin(),rows.end(),row)!=rows.end())return t;}
+            return -1;};
+        if(tables.mode("#Party Play")){
+            CrossbarMenuModel party(tables,loc.get(),"#Party Play");
+            require(tab_with(party,"PBs")<0,"#Party Play: no PBs row while the PB Leaderboard is off");
+            party.facts.pbs_available=true;
+            const int t=tab_with(party,"ExitPartyPlay");
+            require(t>=0,"#Party Play has its Exit Party Play row");
+            const auto rows=rows_of(party,t);const auto exit=std::find(rows.begin(),rows.end(),std::string("ExitPartyPlay"));
+            require(exit!=rows.begin()&&*(exit-1)=="PBs","#Party Play: PBs right above Exit Party Play");
+        }
+        for(const char* key:{"ONLINE_FREESKATE","ONLINE_CHALLENGE"})if(tables.mode(key)){
+            CrossbarMenuModel online(tables,loc.get(),key);online.facts.pbs_available=true;
+            for(const bool round:{false,true}){
+                online.facts.online_round=round;
+                const int t=tab_with(online,"PBs");
+                require(t>=0,"online: a PBs row in the lobby and in a round");
+                const auto rows=rows_of(online,t);
+                const auto pbs=std::find(rows.begin(),rows.end(),std::string("PBs")),list=std::find(rows.begin(),rows.end(),std::string("PlayerList"));
+                require(list==rows.end()||pbs==list+1,"online: PBs under the Player List");
+            }
+        }
+    }
     CrossbarScreen park_screen({core,nullptr},park_model);PauseFrontEnd park_fe(park_screen,nullptr);
     park_fe.toggle();park_fe.update(2.0);require(park_screen.ready()&&!park_screen.selected_item_enabled(),"disabled park selection stays disabled after authored initialization");
     (void)park_screen.take_sounds();const auto events_before=park_fe.events;

@@ -15,7 +15,85 @@ EDIT SKATER ITEM SWITCHES: ONE ~40 MS FRAME EACH, NOW THE SKATER'S PART OF THE U
 - Checked: ctest -E world_query_candidate 256/256 (rendering_tests: take_material_maps); screenshots: Edit Skater hats same as the old
   route, Swap Skater's 3 setups and Party Play's 2 pros in their own clothes / decks; validation 0, clean shutdowns.
 - Not checked: by hand in the game; a recolour followed by a switch; online joins (same code: their player textures now kept).
-- State: committed on the branch, NOT merged; playtest not rebuilt.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-11; CE main a9270e9e merged into the branch first: ctest
+  -E world_query_candidate on the merge). Not pushed; playtest not rebuilt.
+
+PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH THE RUNS' DEMOS, IN A SEE-THROUGH OVERLAY (2026-12-11,
+  branch `pb-leaderboard` from CE main 1fa80df5, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "want a PB leaderboard ... a
+  list of all the scores youve got on that session ... transparent overaly that pops up when you press tab ... saves a demo run ... show
+  the demo file and allow you to click it to view the run ... PBs in the party play menu and online ... custom icon ... lock the player
+  controls ... d-pad and analog stick ... colored outline like the mods page ... b or esc to exit"). Details: research/modding/PB_LEADERBOARD.md.
+- Now: built-in mod `pb-leaderboard` (config pb_leaderboard, on; builtin_mods.cpp PbLeaderboard, modding/pb_leaderboard.hpp). The book
+  (viewer/examples/pb_book.hpp, local\mod-data\pb-leaderboard\pbs.txt): a session = mode|challenge|map, a run = the script's running
+  state to its end state (main.cpp pb_frame): 1-Up vars.RunBestScore, Session Spot the DPO bar's A, plain Spot Battle vars.TopSequence,
+  else the board's rise; online races their final result (pb_online_final). Demos: save_clip notes its ticks (g_pb_scene_demos), a run
+  60 % inside a clip gets it, Rename Demo follows. The overlay (viewer/examples/pb_overlay.hpp: CeListKit = render_mod_list's drawing,
+  PbOverlay runs / sessions views): Tab, the PBs crossbar row (ce_pbs_icon.hpp trophy; "#Party Play" above Exit Party Play, online
+  Multiplayer under the Player List), the Party Play map's PBs type (All Sessions + the party sessions), the mod page's Open PB
+  Leaderboard. While open the pad is its (main.cpp pb_pad: the frame's readers get a neutral pad); A on a run with a demo opens it in the
+  Replay Editor over the game (this map's, with recorded frames) or loads it after a question (not online).
+- Checked: ctest -E world_query_candidate 258/258 (new pb_book_units; crossbar_tests: the PBs row's places; mods_check: fourteen
+  built-in mods; long_paths_runtime_opens caught plain std::ifstream / ofstream / exists, fixed to skate3::io). Launcher pytest 263
+  passed. Hidden Party Play runs (scratchpad pb\pb_run.ps1, --script-live push-and-flick pad, SKATE3_PB_TRACE / SKATE3_TEST_PB):
+  Berm Turn 22 then 125 (DPO), 1up_univ_01 313 then 746 (RunBestScore), Wrong Hole 11 then 22 (TopSequence); an F10 at a turn's end
+  linked its demo; the pause row and the map list open the overlay; A on a linked run opened the Replay Editor on its 964 frames.
+- Not run: an online game, Hall of Meat (the board's rise), a real pad's lock, the mouse, the Mods page row in a run.
+- Then (user: "Why are buttons so large", "shrink em on most of the mod shi"): the host-drawn button hints at the game's own size
+  (its map / pause hints: ~21-unit buttons beside ~21-unit words): 22 / 19 on the Mods list and the settings-grid pages (was 30 / 22),
+  20 / 17 on the PB overlay; keycaps and the lamp editor's glyphs were already that size. 455471ac; ctest 258/258; shots checked.
+- Then (user: "a compare against ghost would be sick, and maybe a setting to auto demo a pb would be cool"): the mod page's PB Ghost
+  and Auto Save PB Demos (storage keys ghost / auto_demo, both on). A new PB with no demo saves its own run as "<game> PB <score>.s3demo"
+  (pb_record -> pb_after_frame -> save_clip). The PB ghost (tools/deck_viewer/pb_ghost.hpp): Party Play scenes keep a skater + board
+  extra actor pair (own bundles, "<folder>/./<name>", so its see-through look is its alone); the best run with a demo that began within
+  10 m of where the player's run began (R lines now keep the run's ticks in its demo and its start) plays from its demo's track at the
+  same tick into the run, opacity 0.5 (TU3's ghost), "PB <score>" over it. Hidden 1-Up runs (scratchpad pb\pb_ghost_run.ps1,
+  --script-realtime keeps demo history on): the same inputs gave the ghost and the skater the very same board positions all run; a
+  round at another spot hid it (293 m); new PBs saved their demos.
+- Then (user: "the demos literally pack the skater recipe in just use that, also with the auto demo put them in a subfolder in the demos
+  thing, and in the load demo have it click that folder then have the list be that"): the ghost wears its demo's skater (the header
+  profile built as online builds a created skater, swapped with ActorSwap::keep_look so it stays see-through; ghost scenes keep
+  live_actor_looks); auto PB demos go to demos\PBs; Load Demo shows subfolders as rows (EditorModel::open_demo_folder, "Back to all
+  demos"). Video: notes folder ce-new-mods\pb_ghost_video.mp4.
+- Then (user: "do the PBS ghosts show up online btw, ovs only for U ... where is the toggle to turn on and off auto demo pbs, make this
+  entire like pb system a togglable mod in the mods section, it should be inbuilt"): the ghost online too (a scene with online puppet
+  slots keeps its pair; the watch starts it on this game's own turns, player >= 0; drawn here only). It already was a built-in mod with
+  both switches on its in-game page; the LAUNCHER had no card for it because it lists the game's mods from config.ini [mods] lines and
+  the user's config.ini is older than the mod (no pb_leaderboard, custom_font, custom_challenges, movable_hud lines; copy_my_gamedata
+  copies it over make_playtest's add_missing_keys). Now the launcher adds missing [mods] lines at its start from the default config.ini it
+  carries (bundled_game.add_missing_mods, GameSettings.add_missing; valued by the game's own local\mods.txt switch, else the default), and
+  its PB Leaderboard card has PB Ghost / Auto Save PB Demos (main_window MOD_PAGE_SWITCHES -> gamedata\cache\files\local\mod-data\
+  pb-leaderboard\storage.txt). Also: an online game's final result of 0 points is no longer a score (it had auto-saved "PB 0").
+  Checked: launcher pytest 265; hidden online Own the Spot alone on the local 0.3.7 server (scratchpad pb\pb_online_run.ps1,
+  --online-start-alone; a 1-Up needs two players): "PB_GHOST slots from actor 14" after 7 puppets, the ghost shown on each turn from
+  the spot (0.0006 m apart), the demo's skater swapped in 53 ms. mods_builtin fails now and then under parallel ctest: its
+  %TEMP%\skate3_mods_check folder is shared with other worktrees' ctest runs (passes alone).
+- Then (user, the PB Leaderboard page at 1600x900: "you made it so you literally cant see it on the screen", "that still really
+  fucking wide bro"): the settings panel is as wide as its widest row and the page's notes ran to 183 characters, so the panel ran past
+  both sides (title and switches off screen). The notes are six short rows now (<= 56 characters, the other pages' size), and
+  OptionsScreen::render_list fits a mod page that is too wide as it already fitted a too-tall one (one scale, centred). Hidden run
+  (scratchpad pb\mods_page_run.ps1, --menu-input screen=Mods, 9 downs, select): the page is the Mods list's width. 5eb3157e.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-11): CE main 1cdd2141 merged into the branch (75b1b40f, ctest
+  -E world_query_candidate 257/257), main fast-forwarded. Not pushed; playtest not rebuilt. New Mods test folder build 162538 (the
+  user's own game data copied in; its launcher.exe added the four missing [mods] lines to that copy's config.ini at its first start)
+  is from before the page fix.
+
+OLD SHADER CACHES ARE DELETED AT START-UP (2026-12-11, CE main session, committed on main; user: "the vulkan files in
+  ...\local\cache are they the only shader caches" -> "Yes, do it"). Details: docs/rendering/WORLD_MATERIALS.md "Old caches".
+- Was: one vulkan-map-*.cache per shader build / driver / device, never deleted, plus .<pid>.tmp saves cut off by a close; the
+  user's My version local/cache was 3.7 GB with 69 MB in use.
+- Now: the first cache load of a run (vk_renderer.cpp remove_stale_map_caches) keeps the current file and the most recently used
+  other one if used within 7 days, keeps .tmp younger than an hour, deletes every other vulkan-map-* file (shader_cache_files.hpp,
+  rendering_tests test_stale_shader_caches). The loaded cache's time is set to now (its last use).
+- State: on CE main, not pushed; playtest not rebuilt.
+
+ONLINE: SKATE 3'S DOWNTOWN NORTHWEST HAS A KEY OF ITS OWN (SAN VANELONA HAS A freeskate_downtown_west TOO) (2026-12-11, CE main
+  session, committed on main; user: "Yes, fix it"). Details: research/ONLINE.md last section.
+- Was: both places used the retail key, so with the player's Skate 2 world a Skate 3 Downtown player and a San Vanelona player could
+  share one game on different maps; the main checkout's online_places / online_places_retail failed "a key of its own" (worktrees
+  pass: no ..\skate 2 data, San Vanelona not listed).
+- Now: online_play.hpp shares_san_vanelona_name -> free_skate_key "skate3-native/freeskate_downtown_west" for the Skate 3 place;
+  San Vanelona keeps the Skate 2 port's key; every other place unchanged. Older CE builds meet new builds' San Vanelona players there.
+- State: on CE main, not pushed; playtest not rebuilt.
 
 PERFORMANCE PASS: THE WORLD SHADER'S UNUSED CODE OUT OF ITS REGISTERS (SURFACE DETAIL ON RETAIL MAPS, A LEAN WORLD PIPELINE WITHOUT
   WATER / SKY / GLASS, THE SUBGROUP'S LAMPS), THE SKY'S SHADER SETTLE

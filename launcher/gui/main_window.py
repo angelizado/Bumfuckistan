@@ -26,7 +26,7 @@ from .controllers_page import ControllersPage, input_configs_for
 from .cosmetic_builder_page import CosmeticBuilderPage
 from .export_assets_page import ExportAssetsPage
 from .game_settings_panel import GameSettingsPanel
-from backend.game_settings import GameSettings, config_for
+from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
 from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, ROLE_BADGE, ROLE_GROUP, ROLE_PICTURE, ROLE_SUBTITLE, ROLE_SUMMARY, TEXT_HEIGHT, ModCardDelegate,
                         badge_for, picture_for, tile)
 from .titlebar import TitleBar
@@ -46,6 +46,14 @@ HUD_OPTIONS_ID = "builtin-group:hud_options"
 HUD_OPTIONS_MODS = ("hud_colours", "hud_style", "movable_hud")
 HUD_OPTIONS_SUMMARY = ("HUD Colours, HUD Style and Movable HUD: recolour the HUD and the menus, Skate 3's, 2's or 1's HUD, move and size "
                        "every part of the HUD.")
+# ==== PB Leaderboard ==== a built-in mod's own switches (its page in the game, Game Settings > Mods > <mod>) on its card's details too
+# (user, 2026-12-11: "where is the toggle to turn on and off auto demo pbs"): config key -> (mod id, [(storage key, name, line)]). The
+# game reads them from the mod's storage at each run (viewer/examples/pb_book.hpp pb::setting); both start on.
+MOD_PAGE_SWITCHES = {"pb_leaderboard": ("pb-leaderboard", (
+    ("ghost", "PB Ghost", "Your best run with a demo skates beside you, see-through and wearing that run's skater, in Party Play and on "
+                          "your online turns (only you see it)."),
+    ("auto_demo", "Auto Save PB Demos", "A new PB saves its run as a demo in the demos' PBs folder (Replay Editor > Load Demo > PBs folder)."),
+))}
 
 
 class WorkerSignals(QObject):
@@ -604,6 +612,7 @@ class MainWindow(QMainWindow):
                                                          ("In game", "Pause > Game Settings > Mods switches it too")]))
             self.ui.toggleModButton.setText("Disable" if on else "Enable"); self._set_primary(self.ui.toggleModButton, not on)
             self.ui.toggleModButton.setEnabled(not blocked); self.ui.removeModButton.setEnabled(False); self.ui.removeModButton.setVisible(False)
+            if mod.key in MOD_PAGE_SWITCHES: self._show_mod_page_switches(mod.key, *MOD_PAGE_SWITCHES[mod.key])
             self._open_mod_details(); return
         mod = self.services.mods.get(self.selected_mod)
         author = mod.author if mod.author and mod.author != "Unknown" else ""
@@ -647,12 +656,36 @@ class MainWindow(QMainWindow):
         self.ui.toggleModButton.setEnabled(True); self.ui.removeModButton.setVisible(True); self.ui.removeModButton.setEnabled(True)
         self._open_mod_details()
 
-    def _show_hud_options(self, grouped: list) -> None:
-        """HUD Options' details: a row with a switch for each of its mods (built again on every refresh)."""
+    def _clear_detail_switches(self) -> SettingsCard:
+        """The details' box of switches (HUD Options', a built-in mod's own), emptied."""
         box = self.hud_options_box
         while box.rows.count():
             widget = box.rows.takeAt(0).widget()
             if widget is not None: widget.deleteLater()
+        return box
+
+    def _show_mod_page_switches(self, key: str, mod_id: str, switches: tuple) -> None:
+        """A built-in mod's own switches (MOD_PAGE_SWITCHES) under its details, read from the game's storage of them."""
+        config = config_for(self.services.settings.get("game.executable"))
+        if config is None: return
+        box = self._clear_detail_switches()
+        for flag, title, text in switches:
+            switch = ToggleSwitch(mod_flag(config, mod_id, flag, True))
+            switch.setObjectName(f"modPageSwitch_{key}_{flag}")
+            switch.toggled.connect(lambda on, flag=flag: self._set_mod_page_flag(config, mod_id, flag, on))
+            box.add_row(setting_row(title, text, switch))
+        box.setVisible(True)
+
+    def _set_mod_page_flag(self, config, mod_id: str, flag: str, on: bool) -> None:
+        try:
+            set_mod_flag(config, mod_id, flag, on)
+            self.services.activity.add("mod_setting", f"{mod_id} {flag} {'on' if on else 'off'}")
+        except OSError as exc:
+            QMessageBox.warning(self, "Cannot change the setting", f"The game's mod settings could not be written: {exc}")
+
+    def _show_hud_options(self, grouped: list) -> None:
+        """HUD Options' details: a row with a switch for each of its mods (built again on every refresh)."""
+        box = self._clear_detail_switches()
         for mod in grouped:
             switch = ToggleSwitch(mod.value.lower() == "on")
             switch.setObjectName(f"hudOptionsSwitch_{mod.key}")

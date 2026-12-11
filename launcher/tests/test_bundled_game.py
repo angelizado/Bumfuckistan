@@ -62,3 +62,44 @@ def test_no_bundle_no_gamedata(tmp_path: Path) -> None:
     (root / "skate 3.exe").write_bytes(b"MZ")
     AppPaths.discover(root)
     assert not (root / "gamedata").exists()  # an older folder without the launcher's bundle keeps the older layout
+
+
+DEFAULTS = """max_fps = 300
+# Mods (on / off).
+[mods]
+# Graphics Overhaul: lights.
+graphics_overhaul = on
+# Media Controls: your music
+# (off by default).
+media_controls = off
+# Custom Font: any font.
+custom_font = on
+# PB Leaderboard: every score of each session.
+pb_leaderboard = on
+
+# Custom maps.
+[maps]
+blender =
+"""
+
+
+def test_an_older_config_gets_the_new_mods_lines(tmp_path: Path) -> None:
+    # a config.ini from before a mod has no [mods] line for it, so the launcher's Mods page had no card for it (user, 2026-12-11:
+    # PB Leaderboard missing): the bundled defaults' lines go in at the end of [mods], valued as the game has them (its mods.txt)
+    root, bundle = bare_folder(tmp_path)
+    (bundle / "config.ini").write_text(DEFAULTS, encoding="utf-8")
+    data = root / "gamedata"
+    data.mkdir()
+    (data / "config.ini").write_bytes(b"max_fps = 144\r\n[mods]\r\n# Graphics Overhaul: lights.\r\ngraphics_overhaul = off\r\n\r\n[maps]\r\nblender = C:\\b.exe\r\n")
+    local = data / "cache" / "files" / "local"
+    local.mkdir(parents=True)
+    (local / "mods.txt").write_text("# switched in the game\noff pb-leaderboard\non media-controls\n", encoding="utf-8")
+    paths = AppPaths.discover(root)
+    restored = bundled_game.restore(paths.root, paths.resources)
+    assert "gamedata\\config.ini [mods] media_controls, custom_font, pb_leaderboard" in restored
+    assert (data / "config.ini").read_bytes() == (b"max_fps = 144\r\n[mods]\r\n# Graphics Overhaul: lights.\r\ngraphics_overhaul = off\r\n"
+                                                  b"# Media Controls: your music\r\n# (off by default).\r\nmedia_controls = on\r\n"
+                                                  b"# Custom Font: any font.\r\ncustom_font = on\r\n"
+                                                  b"# PB Leaderboard: every score of each session.\r\npb_leaderboard = off\r\n"
+                                                  b"\r\n[maps]\r\nblender = C:\\b.exe\r\n")
+    assert not any("[mods]" in line for line in bundled_game.restore(paths.root, paths.resources))  # once: nothing more to add

@@ -19,6 +19,8 @@
 #include "skate3/assets/font_raster.hpp"
 #include "ce_mods_icon.hpp"
 #include "ce_challenge_options_icon.hpp"
+#include "ce_pbs_icon.hpp" // ==== PB Leaderboard ==== the PBs row's icon
+#include "pb_overlay.hpp"  // ==== PB Leaderboard ==== the overlay
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
 #include "skate3/assets/crossbar_menu.hpp"
@@ -1590,6 +1592,23 @@ public:
                 if(category.children.size()==places_from){Item none;none.text=u16("No "+game_name(filter)+" games of this type");none.selectable=false;none.can_travel=false;category.children.push_back(std::move(none));}
                 listing.items.push_back(std::move(category));
             }
+            if(pb_available_){ // ==== PB Leaderboard ==== PBs: All Sessions, then each Party Play session with a score (the one played last
+                // first): A opens the overlay on it (take_party_pick "party:pbs[:<key>]"; the menu closes a frame later)
+                Item category;category.text=u16("#PBs");category.helper=u16("#Your personal bests: every score of each session, and the demos of your runs");category.listed=0;
+                category.children.push_back(header("#PB Leaderboard"));
+                Item all;all.mission_id="party:pbs";all.text=u16("#All Sessions");all.helper=u16("#Every session you have a score in, online too");
+                all.immediate=true;all.can_sign_up=false;category.children.push_back(std::move(all));
+                bool headed=false;
+                for(const auto& m:pb::book().summaries()){
+                    if(m.session->mode!="party")continue;
+                    if(!headed){category.children.push_back(header("#Party Play Sessions"));headed=true;}
+                    const auto& s=*m.session;
+                    Item row;row.mission_id="party:pbs:"+s.key;row.text=u16("#"+(s.title.empty()?s.key:s.title));
+                    row.helper=u16("#PB "+pb::score_text(s.kind,pb::book().run(m.best))+" ("+s.type+", "+std::filesystem::path(s.map).stem().string()+"), "+
+                                   std::to_string(m.count)+(m.count==1?" run":" runs")+(m.demos?", "+std::to_string(m.demos)+(m.demos==1?" demo":" demos"):std::string()));
+                    row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));++category.listed;}
+                listing.items.push_back(std::move(category));
+            }
             model.super_categories.push_back(u"ID_MAP_FILTER_VERSUS");model.listings.push_back(std::move(listing));
         }
         // where it opens: the last pick's list, on its row (else the Versus tab's first type)
@@ -1618,6 +1637,10 @@ public:
         auto& request=challenge_map_model.teleport_request;
         if(!request.starts_with("party:"))return false;
         const auto id=std::exchange(request,{});challenge_map_model.signup_request=false;challenge_map_model.option_request=0;
+        if(id=="party:pbs"||id.starts_with("party:pbs:")){ // ==== PB Leaderboard ==== the map's PBs list: the overlay (frame() closes the menu)
+            pb_map_request_=id.size()>10?id.substr(10):std::string();
+            std::cout<<"PB_LEADERBOARD Party Play map pick "<<(pb_map_request_->empty()?std::string("All Sessions"):*pb_map_request_)<<'\n';
+            return false;}
         if(id=="party:filter"){ // ==== game filter ==== the Game row: the next game's places, the map stays up on the same list and row
             auto& model=challenge_map_model;
             auto* screen=mission_map_screen();
@@ -2136,6 +2159,21 @@ public:
             else if(what=="down"){++mods_scroll_;mods_scroll_by_mouse_=true;}
             return;}
     }
+    // ==== PB Leaderboard ==== (pb_overlay.hpp) the overlay of the session's scores over the game: Tab (main.cpp), the PBs row of the
+    // "#Party Play" and online pause menus, the PBs list of the Party Play map, the mod page's Open PB Leaderboard. While it is open the
+    // pad is its (frame(): up / down on the D-pad and the left stick, A, B, Y; Start closes it) and main.cpp keeps the pad from the skater.
+    bool pb_is_open()const{return pb_.is_open();}
+    PbOverlay& pb_overlay(){return pb_;}
+    void pb_open(std::string key={}){if(pause_fe->active())pause_fe->toggle();pb_.open(std::move(key));}
+    void pb_open_sessions(){if(pause_fe->active())pause_fe->toggle();pb_.open_sessions();}
+    void pb_close(){pb_.close();}
+    // main.cpp, every frame: the mod runs (the PBs rows and Tab), the session being played now ("" none)
+    void set_pb_state(bool available,std::string session){
+        pb_available_=available;pb_session_=std::move(session);
+        crossbar_model->facts.pbs_available=available;
+        if(!available)pb_.close();}
+    bool pb_available()const{return pb_available_;}
+    void pb_mouse(std::optional<std::array<float,2>> at,bool down,float wheel){pb_.mouse(at,down,wheel);}
     void input(assets::FeInput key){
         if(searching()){search_input(key);return;} // ==== menu search ====
         pause_fe->input(key);}
@@ -2176,6 +2214,22 @@ public:
         const auto directions=fe_directions(buttons,dt);
         const bool tu3_editor=park_editor_on_top(); // FE state 53 or 55 (world spawner)
         const bool editor_overlay=park_editor_under_overlay(); // its quick menu (state 54) or a popup is up: Start is not a pause
+        // ==== PB Leaderboard ==== the PBs row (the crossbar has closed) / the Party Play map's PBs list (closed here, a frame after the
+        // pick: not from inside the map's input): the overlay over the game. While it is open the pad is its: up / down (the D-pad and the
+        // left stick, the front end's repeat), A, B, Y; Start closes it (no pause menu over it).
+        if(pause_fe->take_pbs_request()&&pb_available_)pb_.open();
+        if(pb_map_request_){const auto key=*std::exchange(pb_map_request_,std::nullopt);if(pause_fe->active())pause_fe->toggle();
+            if(pb_available_){if(key.empty())pb_.open_sessions();else pb_.open(key);}}
+        if(pb_.is_open()&&pause_fe->holds_input())pb_.close(); // a menu came up over it (not the crossbar's own outro after the PBs row)
+        const bool pb_input=pb_.is_open();
+        if (pb_input) {
+            if(pressed(XINPUT_GAMEPAD_A))pb_.input(PbOverlay::Action::accept);
+            if(pressed(XINPUT_GAMEPAD_B))pb_.input(PbOverlay::Action::back);
+            if(pressed(XINPUT_GAMEPAD_Y))pb_.input(PbOverlay::Action::switch_view);
+            if(pressed(XINPUT_GAMEPAD_START))pb_.close();
+            for(const auto d:directions){if(d==FeInput::up)pb_.input(PbOverlay::Action::up);else if(d==FeInput::down)pb_.input(PbOverlay::Action::down);}
+            previous_buttons=buttons;
+        } else
         if (freeskate_options&&freeskate_options->is_open()&&!pause_fe->active()) { // opened without the pause menu (--freeskate-options): the pad drives only this screen
             if (pressed(XINPUT_GAMEPAD_B)) freeskate_options->input(FeInput::back);
             for (const auto d : directions) freeskate_options->input(d);
@@ -2204,7 +2258,7 @@ public:
             if(!pause_fe->active())queue_fe_sound(0x69374FA0u); // TU3 FE pre-handler 825EB998: fe pause_menu, then the Start hub (state 56)
             pause_fe->toggle();} // the replay editor reads Start itself (help) // Edit Skater: Start is not a pause // the park editor's quick menu / popups: Start is ignored (825CFEE8, the popup list)
         if(!replay_active())replay_editor_.closed();
-        if(!tu3_editor&&pressed(XINPUT_GAMEPAD_BACK)){ // ==== replay editor ==== Back during play (research/REPLAY_EDITOR.md "Back")
+        if(!tu3_editor&&!pb_input&&pressed(XINPUT_GAMEPAD_BACK)){ // ==== replay editor ==== Back during play (research/REPLAY_EDITOR.md "Back")
             if(const char* refused=back_replay_refusal(buttons)){if(replay_trace_)std::cout<<"BACK_REPLAY refused: "<<refused<<'\n';}
             else if(pause_fe->open_screen_alone("ReplayEditor")){ // Flow message 144 -> StateReplay -> FE state 12, no Start hub under it
                 queue_fe_sound(0x394015B6u); // fe editor_select (key 394015B6'8783BE9E)
@@ -2402,6 +2456,8 @@ public:
         const bool host_only=host_overlay_only&&host_overlay_only()&&!loading_outro;
         if(host_only){pause_vertices.clear();pause_batches.clear();}
         if(host_overlay&&!loading_outro)host_overlay(pause_vertices,pause_batches); // ==== TAS ==== the TAS tools' status bar and graph editor (tas/tas_screen.hpp)
+        pb_.update(dt); // ==== PB Leaderboard ==== the overlay over the game and the HUD (pb_overlay.hpp)
+        if(!loading_outro&&!host_only)render_pb_overlay();
         if(pause_fe->active()&&!loading_outro){
             render_options_grid(); // ==== Game Settings > Mods > Other ==== a two-column host screen
             render_mod_list();}    // ==== mods list ==== Game Settings > Mods
@@ -3518,6 +3574,10 @@ private:
             crossbar->mods_icon={add_texture(ce_mods_icon::make_texture()),ce_mods_icon::size,ce_mods_icon::size};
         }
         crossbar->challenge_options_icon={add_texture(ce_challenge_options_icon::make_texture()),ce_challenge_options_icon::size,ce_challenge_options_icon::size};
+        crossbar->pbs_icon={add_texture(ce_pbs_icon::make_texture()),ce_pbs_icon::size,ce_pbs_icon::size}; // ==== PB Leaderboard ====
+        pb_.links.sound=[this](const char* cue){native_sounds_.emplace_back(cue);};
+        pb_.links.session=[this]{return pb_session_;};
+        {char* e=nullptr;std::size_t n=0;pb_.trace=_dupenv_s(&e,&n,"SKATE3_PB_TRACE")==0&&e&&*e=='1';std::free(e);}
         if(auto card=assets::decode_image_memory(assets::other_panel_file("other_panel.png"))){ // ==== Game Settings > Mods > Other ==== the user's card art
             card->name="ce_other_panel";const auto card_w=card->width,card_h=card->height;
             other_panel_=assets::AptTextureBinding{add_texture(std::move(*card)),card_w,card_h};}
@@ -4202,7 +4262,9 @@ private:
         std::vector<Hint> hints;
         for(const auto& [letter,label]:grid->hints)hints.push_back({letter,label,disc_colour(letter)});
         if(hints.empty())hints={{"A","Change",disc_colour("A")},{"B","Back",disc_colour("B")}};
-        constexpr float disc=30.f,hint_gap=24.f;
+        // (user, 2026-12-11: "shrink em on most of the mod shi it looks oversized alot of the time") the game's own hint size: its pause
+        // and map hints draw the button about 21 units high beside about 21-unit words (the Party Play map at 720p); was 30 / 22
+        constexpr float disc=22.f,hint_gap=18.f,hint_text=19.f;
         const auto game_button=[&](std::string_view letter,float bx,float by)->bool{
             const auto it=fe_images.find("button_"+std::string(letter)+".Texture");
             if(it==fe_images.end()||it->second.height==0)return false;
@@ -4226,16 +4288,16 @@ private:
             pause_batches.push_back({first,6,false});
             return true;};
         float total=0.f;
-        for(const auto& h:hints)total+=disc+8.f+advance(h.label,22.f/std::max(1.f,metrics.line_height))+hint_gap;
+        for(const auto& h:hints)total+=disc+7.f+advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         float x=left+panel_w-pad-(total-hint_gap);
         const float y=top+panel_h-foot_h*.5f-disc*.5f+2.f;
         for(const auto& h:hints){
             if(!game_button(h.letter,x,y)){
                 round_box(x,y,x+disc,y+disc,disc*.5f,h.colour);
-                text(h.letter,x+disc*.5f-.5f*advance(h.letter,18.f/std::max(1.f,metrics.line_height)),y+5.f,18.f,{1.f,1.f,1.f,1.f},false);}
-            x+=disc+8.f;
-            text(h.label,x,y+1.f,22.f,{.12f,.12f,.14f,1.f},false);
-            x+=advance(h.label,22.f/std::max(1.f,metrics.line_height))+hint_gap;
+                text(h.letter,x+disc*.5f-.5f*advance(h.letter,14.f/std::max(1.f,metrics.line_height)),y+4.f,14.f,{1.f,1.f,1.f,1.f},false);}
+            x+=disc+7.f;
+            text(h.label,x,y+1.f,hint_text,{.12f,.12f,.14f,1.f},false);
+            x+=advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         }
     }
     // ==== mods list ==== (user, 2026-12-08: "right time to make a ui overhaul for the mods list, so this as the bg", "this is how its gonna
@@ -4598,7 +4660,8 @@ private:
         const std::vector<Hint> hints{{"A","Select"},{"Y",icons?"List View":"Icon View"},{"B","Back"}};
         const auto disc_colour=[](std::string_view letter)->Rgba{
             return letter=="B"?Rgba{.72f,.12f,.08f,1.f}:letter=="X"?Rgba{.1f,.35f,.8f,1.f}:letter=="Y"?Rgba{.85f,.65f,.05f,1.f}:Rgba{.38f,.62f,.12f,1.f};};
-        constexpr float disc=30.f,hint_gap=24.f,label_size=22.f;
+        // (user, 2026-12-11: "shrink em ... it looks oversized") the game's own hint size, as render_settings_grid's (was 30 / 24 / 22)
+        constexpr float disc=22.f,hint_gap=18.f,label_size=19.f;
         const auto game_button=[&](std::string_view letter,float bx,float by)->float{ // the drawn width; 0 when the picture is missing
             const auto it=fe_images.find("button_"+std::string(letter)+".Texture");
             if(it==fe_images.end()||it->second.height==0)return 0.f;
@@ -4617,7 +4680,7 @@ private:
             quad(bx,by,bx+disc*aspect,by+disc,{1.f,1.f,1.f,1.f},asset.slot,uv);
             return disc*aspect;};
         float total=0.f;
-        for(const auto& h:hints)total+=disc+8.f+advance(h.label,label_size)+hint_gap;
+        for(const auto& h:hints)total+=disc+7.f+advance(h.label,label_size)+hint_gap;
         float x=left+panel_w-pad_x-6.f-(total-hint_gap);
         const float y=top+panel_h-foot_h*.5f-disc*.5f+2.f;
         for(const auto& h:hints){
@@ -4625,9 +4688,9 @@ private:
             float drawn=game_button(h.letter,x,y);
             if(drawn<=0.f){
                 round_box(x,y,x+disc,y+disc,disc*.5f,disc_colour(h.letter));
-                text(h.letter,x+disc*.5f-.5f*advance(h.letter,18.f),y+5.f,18.f,{1.f,1.f,1.f,1.f},false);
+                text(h.letter,x+disc*.5f-.5f*advance(h.letter,14.f),y+4.f,14.f,{1.f,1.f,1.f,1.f},false);
                 drawn=disc;}
-            x+=std::max(drawn,disc)+8.f;
+            x+=std::max(drawn,disc)+7.f;
             text(h.label,x,y+1.f,label_size,{.12f,.12f,.14f,1.f},false);
             x+=advance(h.label,label_size)+hint_gap;
             layout.buttons.push_back({h.letter,{x_start-4.f,y-4.f,x-hint_gap+4.f,y+disc+4.f}});
@@ -4641,6 +4704,42 @@ public:
 private:
     std::string plugin_text_;
     bool plugin_crosshair_ = false;
+    // ==== PB Leaderboard ==== the overlay, the session being played (main.cpp), the mod's on, the Party Play map's PBs pick (a session's
+    // key; "" every session)
+    PbOverlay pb_;
+    std::string pb_session_;
+    bool pb_available_ = false;
+    std::optional<std::string> pb_map_request_;
+    // A game button's picture for the overlay's hints (button_A.Texture ...: the PlayStation set while one is shown), cut to its drawn
+    // pixels as the Mods list's (lamp_glyph_bounds_)
+    std::optional<std::pair<assets::AptTextureBinding, std::array<float, 4>>> button_picture(std::string_view letter) {
+        const auto it = fe_images.find("button_" + std::string(letter) + ".Texture");
+        if (it == fe_images.end() || it->second.height == 0) return std::nullopt;
+        const auto& asset = it->second;
+        auto [cached, inserted] = lamp_glyph_bounds_.try_emplace(asset.slot, std::array<float, 4>{0, 0, 1, 1});
+        if (inserted)
+            if (const auto* tex = ui_texture(asset.slot); tex && tex->width && tex->height && tex->rgba.size() == static_cast<std::size_t>(tex->width) * tex->height * 4) {
+                auto l = tex->width, t = tex->height;
+                std::uint32_t r = 0, b = 0;
+                for (std::uint32_t row = 0; row < tex->height; ++row)
+                    for (std::uint32_t col = 0; col < tex->width; ++col)
+                        if (tex->rgba[(static_cast<std::size_t>(row) * tex->width + col) * 4 + 3] > 24) {
+                            l = std::min(l, col); r = std::max(r, col + 1); t = std::min(t, row); b = std::max(b, row + 1);
+                        }
+                if (l < r && t < b)
+                    cached->second = {static_cast<float>(l) / tex->width, static_cast<float>(t) / tex->height, static_cast<float>(r) / tex->width, static_cast<float>(b) / tex->height};
+            }
+        return std::make_pair(asset, cached->second);
+    }
+    void render_pb_overlay() {
+        if (!pb_.is_open()) return;
+        const auto* font = fe_font("Futura Std Medium"); // (==== Custom Font ==== the player's first)
+        if (!font) return;
+        CeListKit kit(pause_vertices, pause_batches, *font, ui_width());
+        kit.grain_texture = mod_grain_;
+        kit.grain_tile = static_cast<float>(kModGrainSize);
+        pb_.render(kit, [this](std::string_view letter) { return button_picture(letter); });
+    }
     void render_plugin_overlay() {
         if (plugin_text_.empty() && !plugin_crosshair_) return;
         const auto* font = fe_font("Futura Std Medium");

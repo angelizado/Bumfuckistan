@@ -50,6 +50,10 @@ struct EditorModel {
     // The pick: "" when the game took it (the demo's recorded frames are in the editor now, or the game loads it), else a question
     // for the player (Yes: load_demo(index, true), the game loads the demo's map and plays it there; the session ends).
     std::function<std::string(int index, bool reload)> load_demo;
+    // HOST: a row of Load Demo's list that is a folder (the PB Leaderboard's auto-saved PBs: user, 2026-12-11, "put them in a subfolder
+    // in the demos thing, and in the load demo have it click that folder then have the list be that"): true when `index` is one, and
+    // the host lists that folder next (its first row goes back). -1: the demos folder itself (as Load Demo opens from the menu).
+    std::function<bool(int index)> open_demo_folder;
     // HOST: "Validate" (set while the editor shows a demo file): the game re-runs it out of sight and says what it found (message).
     std::function<void()> validate;
     // HOST: "View Inputs" (set with validate): the demo's inputs with their times, opened in the player's text editor.

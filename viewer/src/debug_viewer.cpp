@@ -2241,12 +2241,13 @@ struct DebugViewer::Impl {
         const auto map_materials = static_cast<std::uint32_t>(live_map->materials.size());
         for (auto& swap : swaps) {
             if (!swap.maps.empty()) assets::attach_material_maps(swap.model, swap.maps);
+            const std::uint32_t kept_slot = swap.keep_look ? extra_actors[swap.instance].slot : 0u; // (==== PB Leaderboard ==== the ghost stays see-through)
             ExtraBundleSource source;
             source.materials = swap.model.materials;
             source.textures = std::move(swap.model.textures);
             swap.model.textures.clear();
             source.material_first = 0;
-            source.gpu = ActorBundleMaterials{0, 0, std::vector<bool>(source.materials.size(), false)};
+            source.gpu = ActorBundleMaterials{0, kept_slot, std::vector<bool>(source.materials.size(), false)};
             // GPU ids as the kept bundles hold them (the map's count + the bundle's first): the rebuild moves them to the new first
             for (auto& v : swap.model.vertices) v.material += map_materials;
             source.model = std::make_shared<assets::SkaterModel>(std::move(swap.model));
@@ -2255,7 +2256,7 @@ struct DebugViewer::Impl {
             actor.poses.clear();
             actor.hidden.clear();
             actor.dirty = true;
-            actor.slot = 0;
+            actor.slot = kept_slot;
             extra_bundle_sources.push_back(std::move(source));
         }
         std::erase_if(extra_bundle_sources, [&](const ExtraBundleSource& source) {

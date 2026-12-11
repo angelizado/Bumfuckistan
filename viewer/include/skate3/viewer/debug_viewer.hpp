@@ -384,7 +384,9 @@ public:
     // showed, its poses cleared (hidden until posed again; its joint table is the new model's). Every swap of one call
     // shares ONE rebuild of the scene's upload (the cost of replace_character), so pass all that are ready together.
     // False (and nothing changed) when the scene keeps no sources or a swap is not a skinned skater.
-    struct ActorSwap { std::size_t instance = 0; assets::SkaterModel model; std::vector<assets::MaterialMap> maps; };
+    // `keep_look`: the instance keeps its look slot (its colours and opacity, set_extra_actor_look) on the new model; else it has none
+    // (==== PB Leaderboard ==== the see-through ghost wearing its demo's skater; the online puppets' swaps keep none).
+    struct ActorSwap { std::size_t instance = 0; assets::SkaterModel model; std::vector<assets::MaterialMap> maps; bool keep_look = false; };
     bool replace_extra_actors(std::vector<ActorSwap> swaps);
     // The same character with new bind-space positions (morph weights changed): one per vertex, in the loaded order.
     bool set_character_positions(std::span<const std::array<float, 3>> positions);
