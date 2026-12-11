@@ -339,7 +339,8 @@ The port now works as follows:
 - **Assembling:** `tools/deck_viewer/cas_live_skater.hpp` caches parts, textures and banks for the process and assembles on
   a worker thread.
 - **Showing:** `DebugViewer::replace_character` swaps the skater in the running scene (`DebugViewerOptions::live_character`):
-  - It re-uploads the set, board and skater with the pipelines reused.
+  - It re-uploaded the set, board and skater with the pipelines reused. Since 2026-12-11 it replaces the skater's part of the
+    upload alone and uploads only the textures that changed ("Item switch frame" below).
   - The new skin is renumbered onto the live joint table by name.
   - Joints the host has not posed ride on their parent.
 - **Morphs:** a morph-only change sets the new positions at once (`set_character_positions`).
@@ -999,3 +1000,69 @@ User: "switching genders now just sometimes resets the skater completely".
   default part. swap_in removes the files with the in-memory closet. Teammate slots (cac_slot != 0) are left as they were.
 - The save's own Closet bytes are still not mapped (a closet set by the retail game on the console is not read).
 - Test: memcard_save_tests "closet".
+
+## Item switch frame (HOST, 2026-12-11; user: "switching items in edit skater in the current playtest, it like drops the fps by like 100")
+
+**What it was (MEASURED).** Hidden runs of the dev build (CE main e6ccdaa2) on a copy of the user's profile and config.ini
+(Career > Edit Skaters > Edit Skater > Hats, 2560x1440, uncapped, `SKATE3_FRAME_TIMES` + `--frame-timing`):
+- Every item switch is ONE long frame, 33 to 58 ms. The frames before and after it are normal, and nothing stays slower: the
+  idle rate after 20 switches was no lower than before them. The builder's work on its worker thread (CAS_PARTS, ~70 to 90 ms)
+  does not slow the frames.
+- The FPS counter averages over 0.5 s (DebugViewer `fps_frames`), so that one frame is what it shows. At ~1000 fps a 40 ms frame
+  reads ~920, at ~450 fps ~420.
+- The frame was `DebugViewer::replace_character`, ~37 to 40 ms on a quiet run:
+  - ~25 ms: `rebuild_live_upload` built and uploaded the WHOLE set again (511 to 517 textures, 498+ of them from the texture
+    cache; `upload_visual_map` waits for the GPU and remakes every list).
+  - ~9 to 10 ms: `attach_material_maps` copied the skater's maps (24 decoded maps, ~62 MB, plus ~60 banks / strips).
+  - ~2 ms: freeing the old copies.
+
+**First try, slower.** Online's in-place model update (research/ONLINE.md "The join freeze": `keep_live_room`,
+`VulkanRenderer::update_visual_model`) alone made a switch ~60 ms. Its texture serials mixed in a generation that moved on at
+every swap, so all ~120 of the skater's textures were uploaded again (44 ms), where the whole upload had taken them from the
+texture cache.
+
+**Now:**
+- `keep_live_room` also with `live_character` (Edit Skater, the Free Play picker / Swap Skater, Party Play turns), so a swap
+  replaces the skater model's part of the upload.
+- Texture serials by exact match (`live_texture_serials`). The last upload's board and character textures are kept with their
+  serials (`live_model_textures` / `live_model_serials`). A new texture with the same name, size and pixels takes the kept one's
+  serial, so the renderer keeps its image. Pixels are compared byte for byte, in parallel; a texture with a game original is
+  matched by its original. Every other texture gets a serial never given before. A slot that `patch_character_maps` recoloured
+  (hex colours, griptape) is never matched again: its image is no longer the kept pixels.
+- `assets::take_material_maps` moves the character's maps into the model instead of copying them. The board's maps stay for
+  `rebuild_live_upload`. Online keeps copying, because it keeps the maps (`live_character_maps`).
+- The replaced textures are freed on a worker thread (`release_live_model_textures`).
+
+**After (MEASURED, same build, back to back):**
+- A switch uploads 3 to 33 textures and keeps 83 to 119. The uploads are the item's own maps, plus the banks whose texture ids
+  moved because an item before them gained or lost maps.
+- Both runs had heavy outside GPU load (OBS and another game: ~100 to 200 fps instead of ~400), so all times are high:
+  - `replace_character` with the old route (`SKATE3_LIVE_UPLOAD=full`): 25 to 53 ms, average 42. That is already without the
+    map copy, which both routes now skip.
+  - With the new route: 17 to 34 ms, average 27. Of that: waiting for the busy GPU (`update_visual_model`'s
+    `vkDeviceWaitIdle`) 5 to 12 ms, the item's texture uploads 3 to 14 ms, serials ~3 ms, lists ~1 ms, prepare 0.1 ms (was
+    ~10).
+- The final screenshot (same hat, New Era Raw Dog) is the same on both routes apart from the idle pose's timing.
+- Log lines:
+  - `LIVE_SWAP replace_character N ms: prepare P (maps attached A), upload U`
+  - `LIVE_UPLOAD model updated in ...` with its steps
+  - `LIVE_UPLOAD renderer (ms): ... (K textures kept, M uploaded: slots)`
+- Test: rendering_tests `test_native_material_inputs` (take_material_maps builds attach_material_maps' model and moves only the
+  matching maps).
+- The other `live_character` scenes take the same route now (hidden runs, clean shutdowns, validation 0):
+  - Swap Skater: the user's three saved skaters previewed in place, 22 to 36 ms a swap, each with his own clothes and deck
+    (screenshots).
+  - Party Play (`ots_univ_01_ol:mike_carroll,chris_cole`, 7 turns): every turn "model updated" with the pro's board. 50 to 78 ms
+    a turn, 29 to 41 textures uploaded, 1099 kept (main.cpp's note put the old whole upload at ~0.6 s). Screenshots of turns 1 to
+    3 show each pro in his own clothes.
+
+**Not done / left:**
+- Each fresh texture gets its own image and memory allocation (~0.25 ms each on a quiet GPU). The ~20 one-row banks re-uploaded
+  when ids move could be written into their old images instead.
+- The serials' full compare reads ~120 MB (~3 ms). Builder-side identities (the CasLiveSkater cache entries) would make it free.
+- Not tried by hand in the game yet, and no hidden run reached the colour pickers (a recolour then a switch: the recoloured slot
+  is uploaded again by design).
+
+**Also seen (not the switch):** the shader-variant compile on entering the set. A cold pipeline cache (a new build, or the dev
+worktrees' shared `local/cache` overwritten by another build) compiled masks 0x380139 / 0x380171 for ~50 s on 4 workers, the
+base set drawing meanwhile. It happens once per cache, not per switch: no MAP_VARIANT line follows any switch.

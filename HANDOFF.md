@@ -1,3 +1,23 @@
+EDIT SKATER ITEM SWITCHES: ONE ~40 MS FRAME EACH, NOW THE SKATER'S PART OF THE UPLOAD ALONE, ONLY CHANGED TEXTURES UPLOADED, THE MAPS
+  MOVED NOT COPIED (2026-12-11, branch `edit-skater-switch-frame` from CE main e6ccdaa2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip;
+  user: "switching items in edit skater in the current playtest, it like drops the fps by like 100"). Details: research/CREATE_A_SKATER.md
+  "Item switch frame".
+- Cause (MEASURED, hidden runs, the user's profile + config.ini copy, 2560x1440): each switch was ONE 33-58 ms frame
+  (DebugViewer::replace_character rebuilt and uploaded the whole set ~25 ms + copied ~60 MB of material maps ~10 ms); no lasting drop.
+  The FPS counter averages 0.5 s, so that frame reads as up to ~100 fps lower.
+- Now (HOST): keep_live_room also with live_character (Edit Skater, Free Play picker / Swap Skater, Party Play): update_visual_model
+  instead of the whole upload; texture serials by exact pixel match against the last upload's kept textures (live_model_textures;
+  the old per-swap generation re-uploaded every skater texture); slots patch_character_maps recoloured never matched;
+  assets::take_material_maps moves the maps (online still copies); replaced textures freed on a worker. A/B: SKATE3_LIVE_UPLOAD=full.
+- Measured, same heavy outside GPU load, back to back: replace_character old route 25-53 ms (avg 42), new 17-34 (avg 27); a switch
+  uploads 3-33 textures, keeps 83-119; prepare 10 -> 0.1 ms. Swap Skater previews 22-36 ms; Party Play turns 50-78 ms (was ~0.6 s).
+  Log line: LIVE_SWAP replace_character.
+- Checked: ctest -E world_query_candidate 256/256 (rendering_tests: take_material_maps); screenshots: Edit Skater hats same as the old
+  route, Swap Skater's 3 setups and Party Play's 2 pros in their own clothes / decks; validation 0, clean shutdowns.
+- Not checked: by hand in the game; a recolour followed by a switch; online joins (same code: their player textures now kept).
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-11; CE main a9270e9e merged into the branch first: ctest
+  -E world_query_candidate on the merge). Not pushed; playtest not rebuilt.
+
 PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH THE RUNS' DEMOS, IN A SEE-THROUGH OVERLAY (2026-12-11,
   branch `pb-leaderboard` from CE main 1fa80df5, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "want a PB leaderboard ... a
   list of all the scores youve got on that session ... transparent overaly that pops up when you press tab ... saves a demo run ... show

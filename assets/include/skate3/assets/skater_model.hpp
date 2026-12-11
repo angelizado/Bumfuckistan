@@ -118,5 +118,8 @@ std::vector<MaterialMap> load_material_maps(const std::filesystem::path&);
 // dynamically lit. Legacy bundles receive UV-derived int8 tangents; V5/V7 keep
 // their original full-float tangent/binormal streams.
 void attach_material_maps(SkaterModel&, const std::vector<MaterialMap>&);
+// ==== Edit Skater swaps ==== (HOST) the same, the matching maps' textures MOVED into the model (left empty in `maps`; maps of other
+// materials untouched): an Edit Skater item switch copied its skater's ~60 MB of maps on the game thread (~10 ms).
+void take_material_maps(SkaterModel&, std::vector<MaterialMap>& maps);
 
 } // namespace skate3::assets

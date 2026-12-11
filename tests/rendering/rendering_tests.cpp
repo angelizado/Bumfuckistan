@@ -997,6 +997,21 @@ void test_native_material_inputs() {
     const auto get=[&](unsigned word){std::uint32_t value=0;for(unsigned b=0;b<4;++b)value|=std::uint32_t(raw[word*4+b])<<(8*b);return value;};
     require(get(0)==1&&get(1)==3&&get(6)==2,"Native texture roles and self id patched locally");
     require(model.textures[2].rgba==normal.texture.rgba,"Raw alpha/green normal channels retained");
+    { // ==== Edit Skater swaps ==== take_material_maps: attach_material_maps' model, the matching maps' textures moved, others' kept
+        assets::SkaterModel taken;
+        taken.materials.push_back({"Synthetic", 1, 0, .5f});
+        taken.textures.push_back({});
+        assets::MaterialMap board{"Retail_SkateBoard",6,{}};
+        board.texture.width=board.texture.height=1;board.texture.rgba={1,2,3,4};
+        std::vector<assets::MaterialMap> maps{bank,normal,board};
+        assets::take_material_maps(taken,maps);
+        bool same=taken.textures.size()==model.textures.size()&&taken.materials[0].native_params==model.materials[0].native_params&&
+                  taken.materials[0].hair_passes==model.materials[0].hair_passes;
+        for(std::size_t i=0;same&&i<taken.textures.size();++i)same=taken.textures[i].rgba==model.textures[i].rgba;
+        require(same,"take_material_maps builds the model attach_material_maps builds");
+        require(maps[0].texture.rgba.empty()&&maps[1].texture.rgba.empty(),"take_material_maps moves the matching maps' textures");
+        require(maps[2].texture.rgba==board.texture.rgba,"take_material_maps leaves another material's map as it was");
+    }
     assets::SkateMap map;map.textures.resize(5);
     const auto prepared=build_visual_map(map,&model);
     const auto global=prepared.materials[1].reserved[1];
