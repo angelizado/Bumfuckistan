@@ -3208,6 +3208,14 @@ public:
             say("leaderboard asked for");
         };
         rows.push_back(std::move(open));
+        // (user, 2026-12-11: "a compare against ghost would be sick, and maybe a setting to auto demo a pb would be cool") the game reads
+        // these from the storage at each run (main.cpp, pb::setting): "ghost" and "auto_demo", both on unless switched off
+        const auto flag_row = [&](std::string title, std::string key) {
+            rows.push_back(toggle_row(std::move(title), [this, key] { storage.load(); return storage.flag(key, true); },
+                                      [this, key](bool on) { storage.load(); storage.set(key, on); storage.save(); say(key + (on ? " on" : " off")); }));
+        };
+        flag_row("PB Ghost", "ghost");
+        flag_row("Auto Save PB Demos", "auto_demo");
         const auto label = [&](std::string text) {
             assets::HostSettingRow row;
             row.label = true;
@@ -3215,6 +3223,8 @@ public:
             rows.push_back(std::move(row));
         };
         label("Tab while you skate opens it, as the PBs row of the Party Play and online pause menus does");
+        label("PB Ghost: your best run with a demo skates beside you, see-through, from the start of each Party Play run");
+        label("Auto Save PB Demos: a new PB saves its run as a demo, named after the game and the score");
         label("F10 right after a run saves its demo beside its score");
         screens.push_back(screen("pb-leaderboard", "PB Leaderboard", std::move(rows)));
     }

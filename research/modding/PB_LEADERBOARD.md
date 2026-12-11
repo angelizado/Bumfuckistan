@@ -34,8 +34,12 @@ All HOST (Community Edition); nothing here is retail behaviour.
 
 `local\mod-data\pb-leaderboard\pbs.txt` (the mod's data folder; the playtest's `local` is the game's own), read at its first use
 (`pb::book()`; a menu a scene opens at its start may read it first), written after each run and demo link (a temp file, then renamed):
-a `pb-leaderboard 1` line, then tab-separated `S key title type map mode kind` and `R key player value fvalue when demo` lines (tabs and
-line breaks in text become spaces; the demo path UTF-8). Two games writing at once: the last one's book wins.
+a `pb-leaderboard 1` line, then tab-separated `S key title type map mode kind` and `R key player value fvalue when demo from to start`
+lines (tabs and line breaks in text become spaces; the demo path UTF-8; `from` / `to` the run's history ticks in its demo, -1 or absent
+in an older line: not known; `start` "x,y,z" where the board was as the run began, "-" or absent: not known). Two games writing at once: the last one's book wins.
+
+The mod page's switches are the mod's storage (`local\mod-data\pb-leaderboard\storage.txt`, `key\tb:0|1`), read by `pb::setting`:
+`ghost` (PB Ghost) and `auto_demo` (Auto Save PB Demos), both on unless switched off.
 
 ## Demos
 
@@ -46,6 +50,37 @@ line breaks in text become spaces; the demo path UTF-8). Two games writing at on
   (`editor_demo_pending`, as Load Demo does: nothing of the game changes; leaving the editor goes back to the game). Another map's, or
   one without recorded frames: a question first, then the game loads it (Load Demo's re-run, then back to the game, a fresh load). Not
   in an online game (the Replay Editor is off online).
+- Auto Save PB Demos (user, 2026-12-11: "maybe a setting to auto demo a pb would be cool"): a run that is its session's new PB and has
+  no demo yet saves itself once it ends (`pb_record` asks, `pb_after_frame` saves after the runs' watch): `save_clip` over the run's own
+  ticks (at most five minutes, history on) into the demos folder as `<game> PB <score>.s3demo` (" (2)" and on when taken; a time's ":"
+  becomes "."), no Rename Demo prompt (the name is given), the notice "Saving your PB ..." then "Saved your PB: <name>". The clip's
+  ticks are the run's, so the run gets it (`pb_link`) with its `from` / `to`.
+
+## The PB ghost (tools/deck_viewer/pb_ghost.hpp)
+
+User, 2026-12-11: "a compare against ghost would be sick".
+
+- A Party Play scene (with the mod on, not the character-creator set) keeps two extra actors: a copy of the player's character and of
+  the stock board, each as a bundle of its own (`pb_ghost::own_bundle`, the same file spelt `<folder>/./<name>`): the instances of one
+  bundle share one look, and the ghost's is see-through, which must not reach the online puppets or a waiting Party Play player that
+  ride the same files.
+- Its track: the session's best run with a demo (`Book::best_with_demo`: the PB when it has one; before a run, read ahead), and once
+  the player's run begins, the best one that began within 10 m of where it began (each run keeps its start: a 1-Up's rounds are at
+  other spots, a Session Spot's first turn begins at the map's spawn); read on a worker once its file is on disk (`pb_after_frame`; the
+  mod page's switch read twice a second). Shown only when the track's first frame is within 10 m of the run's start (an older run with
+  no start is measured this way); "PB <score>" over it, "Best here <score>" when it is not the session's PB. A demo of another map or
+  without recorded frames is not shown.
+  The frames are kept packed (`replay::math::pack_actor`, 20 bytes a joint) with the deck body and the hips.
+- Its clock: a Party Play run of this game's starts it (the watch's running state: `live_from`, the history tick, as the book's
+  `from`); each drawn frame shows the PB run's tick `from + (ticks - 2 + alpha) - live_from` (a recorded frame after n ticks is tick
+  n - 1, and the frame's skater is drawn between the last two), blended between the two recorded frames around it as the Replay Editor
+  blends (`Recorder::sample`). It goes at the end of that run's ticks, when the run ends or restarts, in the Replay Editor, while a
+  demo or a TAS run plays, and when PB Ghost is off.
+- The skin: the recorded joints by name (the demo's `skater_joints`), a joint the demo lacks on its nearest ancestor that it has
+  (set_character_joint_poses_named's rule). The board: the deck body as online play's board (`online_play::rigid` of the snapshot's
+  last body), its wheels turned by `board_wheel_spin`.
+- The look: opacity 0.5, TU3's ghost opacity (sub_8278C4D8's Sk8::Ghost; here the 4x4 dither of map.frag's look slot), and
+  "PB <score>" over the hips (1.3 m, the online name tags' height) in the shxsta label's way (append_overhead_label).
 
 ## The overlay (viewer/examples/pb_overlay.hpp)
 
@@ -70,7 +105,8 @@ line breaks in text become spaces; the demo path UTF-8). Two games writing at on
   The menu closes (PauseFrontEnd `pbs_requested_`) and the overlay opens on this session.
 - The Party Play map's Versus list: a **PBs** type under 1-Up: All Sessions, then each Party Play session with a score (helper: PB,
   type, map, runs, demos); A opens the overlay on it (`party:pbs[:key]`, the menu closed a frame later).
-- Game Settings > Mods > PB Leaderboard > Open PB Leaderboard (`pb_leaderboard_control().open_requested`).
+- Game Settings > Mods > PB Leaderboard > Open PB Leaderboard (`pb_leaderboard_control().open_requested`); the same page has PB Ghost and
+  Auto Save PB Demos.
 
 ## Checks (2026-12-11, build\game Release)
 
@@ -82,3 +118,12 @@ line breaks in text become spaces; the demo path UTF-8). Two games writing at on
   overlay; A on a run with a demo opened the Replay Editor on its 964 recorded frames.
 - Not run: an online game (the row and the run watch are the same code paths), Hall of Meat, a real pad's lock (hidden runs have no pad;
   the lock is the debug camera's way), the mouse.
+- The ghost and Auto Save PB Demos (scratchpad pb\pb_ghost_run.ps1: `--script-input` + `--script-realtime`, which records demo
+  history, unlike `--script-live`): Berm Turn turn 1 scored 201 and saved "Berm Turn PB 201.s3demo" (1421 frames), the ghost read it
+  and showed in turns 2 and 3 (hidden at each end). That run began at the map's spawn and the later turns at the Berm, which is why a
+  run's start is kept and the ghost is the best run that began within 10 m of the player's. 1up_univ_01: a run whose inputs matched the
+  PB run's put the ghost and the skater at the very same board position at every traced tick (the clock is exact); a later round at
+  another spot hid the ghost ("began 293.8 m from where this run began") and its 300 saved "John Cardiel - 1-Up PB 300.s3demo".
+  Screens: the ghost dithered at 0.5 with "PB 132" over it (scratchpad pb\runs\u1_1900.png, u2_1800.png).
+- pb_book_units also: the run's ticks and start read back, an older R line (no ticks) reads as "not known", best_with_demo picks the
+  PB, or the best run that began at the player's spot, or none; a PB demo's name.

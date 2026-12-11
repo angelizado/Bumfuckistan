@@ -8,13 +8,22 @@
 // The file (local\mod-data\pb-leaderboard\pbs.txt; the playtest: gamedata\mod-data\...): a "pb-leaderboard 1" line, then tab-separated
 // lines, a session's line before its runs':
 //   S <key> <title> <type> <map> <mode> <kind>        kind: points | distance | time (HudLeaderboardScreen::value_text's layouts)
-//   R <key> <player> <value> <fvalue> <when> <demo>   value: points; fvalue: metres / seconds; when: Unix seconds; demo: a file or empty
+//   R <key> <player> <value> <fvalue> <when> <demo> <from> <to> <start>
+//      value: points; fvalue: metres / seconds; when: Unix seconds; demo: a file or empty; from / to: the run's first and end history
+//      ticks in its demo (the ghost's start; -1, or absent in an older file: not known); start: "x,y,z", where the board was as the
+//      run began ("-" or absent: not known; a 1-Up's rounds start at other spots, and the ghost is a run that began where the player is)
 // A line that does not read is skipped (a newer file read by an older game keeps what it can).
+//
+// The mod's switches (Mods > PB Leaderboard) are in the mod's storage beside it (local\mod-data\pb-leaderboard\storage.txt, the
+// ModManager's "<key>\tb:0|1" lines): setting() reads one.
 #include "skate3/io/long_path.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -44,7 +53,14 @@ struct Run {
     double fvalue = 0.0;    // metres (distance) or seconds (time)
     std::int64_t when = 0;  // Unix seconds
     std::string demo;       // the demo saved of this run (its file), empty: none
+    std::int64_t demo_from = -1, demo_to = -1; // the run's first / end history tick in the demo (-1: not known)
+    std::optional<std::array<float, 3>> start; // where the board was as the run began (none: not known)
 };
+
+inline float distance(const std::array<float, 3>& a, const std::array<float, 3>& b) {
+    const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+    return std::sqrt(x * x + y * y + z * z);
+}
 
 // The score as the game's leaderboard writes it (HudLeaderboardScreen::value_text, without its "#").
 inline std::string score_text(Kind kind, const Run& r) {
@@ -142,6 +158,24 @@ public:
                     r.when = std::stoll(f[5]);
                 } catch (const std::exception&) { continue; }
                 if (f.size() >= 7) r.demo = f[6];
+                if (f.size() >= 9) {
+                    try {
+                        r.demo_from = std::stoll(f[7]);
+                        r.demo_to = std::stoll(f[8]);
+                    } catch (const std::exception&) { r.demo_from = r.demo_to = -1; }
+                }
+                if (f.size() >= 10 && f[9] != "-") {
+                    std::array<float, 3> xyz{};
+                    const char* p = f[9].c_str();
+                    bool ok = true;
+                    for (std::size_t k = 0; k < 3 && ok; ++k) {
+                        char* end = nullptr;
+                        xyz[k] = std::strtof(p, &end);
+                        ok = end != p && (k == 2 ? *end == '\0' : *end == ',');
+                        p = end + (k < 2 ? 1 : 0);
+                    }
+                    if (ok) r.start = xyz;
+                }
                 runs_.push_back(std::move(r));
             }
         }
@@ -165,8 +199,10 @@ public:
                     if (r.key != key) continue;
                     char f[64];
                     std::snprintf(f, sizeof f, "%.3f", r.fvalue);
+                    char at[96] = "-";
+                    if (r.start) std::snprintf(at, sizeof at, "%.3f,%.3f,%.3f", (*r.start)[0], (*r.start)[1], (*r.start)[2]);
                     out << "R\t" << field(r.key) << '\t' << field(r.player) << '\t' << r.value << '\t' << f << '\t' << r.when << '\t'
-                        << field(r.demo) << '\n';
+                        << field(r.demo) << '\t' << r.demo_from << '\t' << r.demo_to << '\t' << at << '\n';
                 }
             }
             if (!out) return false;
@@ -180,7 +216,8 @@ public:
     }
 
     // A run's score in `s` (the session's title / type / kind updated to these). Returns the run's index.
-    std::size_t add(const Session& s, std::string player, std::int64_t value, double fvalue, std::int64_t when) {
+    std::size_t add(const Session& s, std::string player, std::int64_t value, double fvalue, std::int64_t when,
+                    std::optional<std::array<float, 3>> start = std::nullopt) {
         sessions_[s.key] = s;
         Run r;
         r.key = s.key;
@@ -188,12 +225,17 @@ public:
         r.value = value;
         r.fvalue = fvalue;
         r.when = when;
+        r.start = start;
         runs_.push_back(std::move(r));
         return runs_.size() - 1;
     }
 
-    void link_demo(std::size_t run, const std::filesystem::path& demo) {
-        if (run < runs_.size()) runs_[run].demo = path_text(demo);
+    // `from` / `to`: the run's first and end history ticks, as the demo numbers them (the scene's history: a demo keeps it from tick 0)
+    void link_demo(std::size_t run, const std::filesystem::path& demo, std::int64_t from = -1, std::int64_t to = -1) {
+        if (run >= runs_.size()) return;
+        runs_[run].demo = path_text(demo);
+        runs_[run].demo_from = from;
+        runs_[run].demo_to = to;
     }
     // A demo renamed (Rename Demo): the runs that pointed at its old file point at the new one. True when one did.
     bool rename_demo(const std::filesystem::path& from, const std::filesystem::path& to) {
@@ -241,6 +283,14 @@ public:
         return out;
     }
 
+    // The ghost's run: the session's best run that has a demo (the PB when it has one), nullopt when none has. `around`: only a run that
+    // began within `within` metres of it (or whose start is not known): a 1-Up's rounds, a Session Spot's first turn begin elsewhere.
+    std::optional<std::size_t> best_with_demo(std::string_view key, std::optional<std::array<float, 3>> around = std::nullopt, float within = 10.f) const {
+        for (const auto i : ranked(key))
+            if (!runs_[i].demo.empty() && (!around || !runs_[i].start || distance(*runs_[i].start, *around) <= within)) return i;
+        return std::nullopt;
+    }
+
     // A run's place in its session's ranking, 1 = the PB.
     std::size_t place(std::size_t run) const {
         if (run >= runs_.size()) return 0;
@@ -265,6 +315,33 @@ inline Book& book() {
         return x;
     }();
     return b;
+}
+
+// One switch of the mod's page (its storage's "b:0|1"; `fallback` when it was never set). Read from the file each time: the page
+// writes it as the player switches it.
+inline bool setting(const std::string& key, bool fallback) {
+    skate3::io::ifstream in(std::filesystem::path("local") / "mod-data" / "pb-leaderboard" / "storage.txt", std::ios::binary);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto tab = line.find('\t');
+        if (tab == std::string::npos || line.compare(0, tab, key) != 0 || tab != key.size()) continue;
+        const auto v = line.substr(tab + 1);
+        return v.size() >= 3 && v.starts_with("b:") ? v[2] != '0' : fallback;
+    }
+    return fallback;
+}
+
+// A PB demo's file name (without ".s3demo"): "<title> PB <score>", the characters a file name cannot hold left out ("1:02.33" ->
+// "1.02.33").
+inline std::string demo_name(const Session& s, const Run& r) {
+    std::string name = (s.title.empty() ? s.key : s.title) + " PB " + score_text(s.kind, r);
+    std::string out;
+    for (const char c : name) {
+        if (c == ':') out.push_back('.');
+        else if (static_cast<unsigned char>(c) < 0x20 || std::string_view("\\/*?\"<>|").find(c) != std::string_view::npos) continue;
+        else out.push_back(c);
+    }
+    return out;
 }
 
 } // namespace skate3::viewer::pb

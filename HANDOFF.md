@@ -21,7 +21,15 @@ PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH T
 - Then (user: "Why are buttons so large", "shrink em on most of the mod shi"): the host-drawn button hints at the game's own size
   (its map / pause hints: ~21-unit buttons beside ~21-unit words): 22 / 19 on the Mods list and the settings-grid pages (was 30 / 22),
   20 / 17 on the PB overlay; keycaps and the lamp editor's glyphs were already that size. 455471ac; ctest 258/258; shots checked.
-- State: 32e7f126 + 455471ac on `pb-leaderboard`, not merged. New Mods test folder build 235836 (Smokey's Challenges 1.2.0 in it).
+- Then (user: "a compare against ghost would be sick, and maybe a setting to auto demo a pb would be cool"): the mod page's PB Ghost
+  and Auto Save PB Demos (storage keys ghost / auto_demo, both on). A new PB with no demo saves its own run as "<game> PB <score>.s3demo"
+  (pb_record -> pb_after_frame -> save_clip). The PB ghost (tools/deck_viewer/pb_ghost.hpp): Party Play scenes keep a skater + board
+  extra actor pair (own bundles, "<folder>/./<name>", so its see-through look is its alone); the best run with a demo that began within
+  10 m of where the player's run began (R lines now keep the run's ticks in its demo and its start) plays from its demo's track at the
+  same tick into the run, opacity 0.5 (TU3's ghost), "PB <score>" over it. Hidden 1-Up runs (scratchpad pb\pb_ghost_run.ps1,
+  --script-realtime keeps demo history on): the same inputs gave the ghost and the skater the very same board positions all run; a
+  round at another spot hid it (293 m); new PBs saved their demos.
+- State: 32e7f126 + 455471ac + the ghost commit on `pb-leaderboard`, not merged. New Mods test folder: see the session notes.
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
