@@ -2,12 +2,13 @@
 
 2026-12-11. Source: the TU3 notes the user passed on (`SKATE3_ONLINE_PHYSICS_FIX.md`). The user asked for items 1 to 4 below
 "under a toggle in the other section": **Game Settings > Mods > Other > Online Physics** (`config.ini online_physics`, on by
-default, `--online-physics 0|1`).
+default, `--online-physics 0|1`). Then: "the online physics should be a toggle so players in party play can turn it on too": the
+same toggle covers Party Play (HOST: TU3's own Party Play physics was not traced).
 
 Skate 3 (TU3) changes its physics as soon as the game is a network game. Community Edition ran the single-player physics online
 until this change.
 
-## What runs online (Online Physics on, in an online game)
+## What runs online (Online Physics on, in an online game or Party Play)
 
 | # | TU3 online | Where | Address |
 |---|---|---|---|
@@ -19,8 +20,13 @@ until this change.
 The pair that shows most is 5-7: standing off the board, the arms and head pass through the loose board online.
 
 How it is switched: `DeckLab::set_online` before every tick (main.cpp, next to `lab.tick`): Online Physics on and
-`online_play::Session::in_game()` (joined a game, its free skate between rounds too). The log says `ONLINE_PHYSICS on at tick N: 25
-solver passes, ...` when it changes. With it off nothing changes: offline physics and offline demos are as before.
+`online_play::Session::in_game()` (joined a game, its free skate between rounds too) or a running Party Play party (`party->running()`,
+from its load to its leaderboard). A party's simulated waiting players (party_ghost_body.hpp, their own DeckLab) take the live lab's
+switch each tick. The log says `ONLINE_PHYSICS on at tick N: 25 solver passes, ...` when it changes. With it off nothing changes:
+offline physics and offline demos are as before.
+
+In Party Play this means the live skater passes through the waiting players (5-5 and 6-5 are off; boards 4-4 too), so the knock-over
+of research/PARTY_PLAY.md section 12 happens only with Online Physics off.
 
 ## Demos
 
@@ -29,8 +35,9 @@ without the note (every demo before this change, every offline demo) play with t
 
 ## Not done
 
-- Slow motion online (82857EC8 forces 1/60 in a network game): the user was not sure what it is; left as it was (it follows Online
-  Speed).
+- Slow motion online (82857EC8 forces 1/60 in a network game): moot. Community Edition had no big-air slow motion since 2026-11-29
+  (the camera got no settings for it), and the user then asked to remove it completely: the code is gone (research/PARTY_PLAY.md
+  section 18, "Removed from the code").
 - No pedestrians / traffic online (EvaluateCensus 826B71F0; the skater-against-pedestrian / vehicle jobs run offline only, 82764364):
   not asked for.
 - Smaller ones: skater against props limited to 80 contacts and skater against skater / board to 40 online (8276434C, 827643A0),
@@ -51,4 +58,11 @@ without the note (every demo before this change, every offline demo) play with t
 - An online demo (online physics) verifies bit for bit when played back offline with `--online-physics 0` given (3059 ticks):
   the note wins. With the forced bail, online demos stop verifying at tick ~646 with Online Physics on or off alike (the test
   aid's wipeout request is not a demo input).
-- Not tried: the loose board / arms passing through each other on screen, bails into stairs or tight corners, two players.
+- Party Play (2026-12-11, one-player Spot Battle at The Kink, `--party-play ots_univ_01_ol:player --party-cutscenes 0 --party-flag
+  press_a=0 --max-frame-rate 60`, research/demo/clip_long.txt shifted to the round): `ONLINE_PHYSICS on at tick 35` as the party
+  starts and the note `online_physics 1`; two turns, a bail in the first (WipeoutGround at tick 562; with `--online-physics 0` the
+  same pad bails at 864 instead, and no ONLINE_PHYSICS line); both demos (2861 ticks) verify bit for bit.
+- Slow motion removed: research/demo/clip_long.txt recorded on 2cc86cf3 still verifies bit for bit (2521 ticks); ctest 256/256
+  (the `sim_rate` test went with the code).
+- Not tried: the loose board / arms passing through each other on screen, bails into stairs or tight corners, two players (online
+  or a 2+ player party: the waiting players passing through).

@@ -90,7 +90,7 @@ show it), **A** steps to the next value, **B** goes back.
 | Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
 | Input Delay | `input_delay_ms` | at once: the game reads every controller this many ms late, in 1 ms steps (Off, 1, 2 ... 500 ms); the game reads the pad once a tick (about 17 ms), so it plays as the nearest whole tick |
 | Online Speed | `online_speed` | at once |
-| Online Physics | `online_physics` | at once: in an online game your skater uses the real game's online physics (25 solver passes instead of 50, your own arms and legs never hit each other, off your board you pass through a loose board, at most 80 ground contacts); off = the offline physics online too. On by default |
+| Online Physics | `online_physics` | at once: in an online game or Party Play your skater uses the real game's online physics (25 solver passes instead of 50, your own arms and legs never hit each other, skaters and riding boards pass through each other, off your board you pass through a loose board, at most 80 ground contacts); off = the offline physics there too. On by default |
 | Custom Meshes | `online_custom_meshes` | the next look a player sends: off, other players' full characters show as the default skater (their files are not even fetched) and their custom items with a mesh of their own as the game's own item; custom pictures still show |
 | 1.0 Bounce Pop | `v10_bounce_pop` | at once (F5 does the same in play) |
 | Barrier Break | `skate_barrier_break` | at once (the next challenge) |

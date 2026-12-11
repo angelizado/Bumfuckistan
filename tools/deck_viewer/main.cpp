@@ -36,7 +36,6 @@
 #include "demo_hud.hpp" // ==== demo files v2 ==== the HUD a demo keeps
 #include "stats_feed.hpp"
 #include "hom_bail.hpp"
-#include "sim_rate.hpp" // ==== camera ==== TU3's game clock rate (the Low graph's slow motion)
 #include "retail_tu3.hpp"
 #include "skate3/anim/pose_math.hpp"
 #include "script_input.hpp"
@@ -3215,7 +3214,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         struct WeatherStrikeArg{float at=0.f,distance=1500.f,degrees=0.f;};std::optional<WeatherStrikeArg> weather_strike_arg;
         bool online_speed=false; // ==== playtest ==== config.ini online_speed (on when the file has no such key) / --online-speed (playtest_config.hpp)
         // ==== online physics ==== (user 2026-12-11) config.ini online_physics (on when the file has no such key) / --online-physics 0|1 /
-        // Mods > Other > Online Physics: TU3's network-game physics while in an online game (DeckLab::set_online, before every tick)
+        // Mods > Other > Online Physics: TU3's network-game physics while in an online game or Party Play (DeckLab::set_online, before every tick)
         bool online_physics=true;
         double online_speed_percent=playtest_config::default_online_speed_percent; // [dev] online_speed_percent / --online-speed-percent
         bool debug_camera_enabled=false; // ==== playtest ==== [dev] debug_camera / --debug-camera: F2 flies a controller camera
@@ -12449,9 +12448,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             {bool simulated=false;for(const auto& g:party_ghosts)if(g.sim)simulated=true; // ==== Party Play ==== a simulated waiting player's parts as they are now
              if(simulated)party_set_shapes();}
 #endif
-            // ==== online physics ==== TU3's network-game rules (DeckLab::set_online) while in an online game with Online Physics on; a
-            // played demo runs as its file says (its online_physics note: none = the offline physics, as every demo before 2026-12-11)
-            lab.set_online(demo_round_playing()?demo_round_play.online_physics:online_physics&&online_play::Session::instance().in_game());
+            // ==== online physics ==== TU3's network-game rules (DeckLab::set_online) while in an online game or a Party Play party with
+            // Online Physics on (HOST for the party, user 2026-12-11: "should be a toggle so players in party play can turn it on too";
+            // TU3's own Party Play physics not traced); a played demo runs as its file says (its online_physics note: none = the offline
+            // physics, as every demo before 2026-12-11)
+            {bool party_physics=false;
+#if defined(SKATE3_HAS_MISSIONS)
+             party_physics=party&&party->running();
+#endif
+             lab.set_online(demo_round_playing()?demo_round_play.online_physics:online_physics&&(online_play::Session::instance().in_game()||party_physics));}
             {static bool online_physics_shown=false;
              if(lab.online()!=online_physics_shown){online_physics_shown=lab.online();
                 std::cout<<"ONLINE_PHYSICS "<<(online_physics_shown?"on":"off")<<" at tick "<<lab.ticks()<<": "<<lab.solver_passes()<<" solver passes"
@@ -12519,7 +12524,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         else if(p==26)for(std::size_t part=0;part<sim.lab->bodies().size();++part){const auto v=sim.lab->part_linear_velocity(part);sim.lab->set_part_linear_velocity(part,{v.x+dv[0],v.y+dv[1],v.z+dv[2]});}}
                 const party_ghost::Shapes none;bool simulated=false;for(const auto& g:party_ghosts)if(g.sim)simulated=true;
                 if(simulated){
-                    for(auto& g:party_ghosts)if(g.sim){const bool down=g.sim->fallen();const float before=g.sim->peak_error;party_ghost::tick(*g.sim,world,none);
+                    for(auto& g:party_ghosts)if(g.sim){const bool down=g.sim->fallen();const float before=g.sim->peak_error;
+                        g.sim->lab->set_online(lab.online()); // ==== online physics ==== a waiting player's own solve runs the live one's rules
+                        party_ghost::tick(*g.sim,world,none);
                         if(!down&&g.sim->peak_error>before+.05f)std::cout<<"PARTY_PLAY ghost player "<<g.player+1<<" pushed "<<g.sim->peak_error<<" m off his pose at tick "<<lab.ticks()<<'\n';
                         if(!down&&g.sim->error>ws.requests.ground.max_squash)knock(g,"pose error (Wipeout_GroundMaxSquash)",g.sim->error,ws.requests.ground.max_squash);
                         else if(down&&g.sim->ticks%60==0)std::cout<<"PARTY_PLAY ghost player "<<g.player+1<<" down t "<<g.sim->time<<" s, COM speed "<<party_ghost::speed(*g.sim)
@@ -14917,8 +14924,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(pushing->grab_object){offboard->ground.counter_152=2u;offboard->ground.counter_156=((0x10001u+static_cast<std::uint32_t>(push_live.drop))<<8u)|static_cast<std::uint32_t>(push_live.grab+1u);}
             if(!push_live.pool)dropper_live::rebuild(viewer,stem,nullptr,false); // the stand-in moved d.at (a pool body's prop: physics_tick)
         };
-        skate3::viewer::SimRate sim_rate; // ==== camera ==== Simulation +0x7C / +0x80 and the timer rate (sim_rate.hpp)
-        const bool sim_rate_log=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_SIM_RATE_LOG")==0&&e!=nullptr;std::free(e);return on;}();int sim_rate_logged_hz=60;
         // ==== Realistic Mod ==== before every tick: the tuning this tick runs with (realistic_now). A playback: the file's start and its
         // changes up to this tick. Live play: the mod's request, stock while online (each player's own game simulates only its own skater
         // and sends poses, so a tuned skater online would play by other rules than everyone else: never). A live change is noted in the
@@ -15082,12 +15087,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 realistic_bailing=bailing;
                 if(realistic_now.tuned(skate3::Tune::bail_gravity))
                     lab.set_realistic(realistic_gravity_k(),(realistic_now.on?realistic_now.pop:1.f)*realistic_now.tune_ratio(skate3::Tune::general_pop));}
-            { // ==== camera ==== Update1's dispatch of the posted cMsgSetSimRate (OnRequestSetSimRate 82857EC8); online speed = the network game's 1/60
-                sim_rate.dispatch(online_speed);
-                if(sim_rate.timer_hz()!=sim_rate_logged_hz&&(sim_rate_log||sim_rate.timer_hz()==60||sim_rate_logged_hz==60))
-                    std::cout<<"SIM_RATE tick "<<lab.ticks()<<" timer "<<sim_rate.timer_hz()<<" Hz\n";
-                sim_rate_logged_hz=sim_rate.timer_hz();
-            }
 #if defined(SKATE3_HAS_MISSIONS)
             // ==== Party Play ==== AI.PinAI (message 2034883265): the skater on show stands; INFERRED: its pad is neutral (connected, nothing held).
             // The same while an NIS plays (TU3 NISManager::RunBasicNIS 0x8285E968 pushes PauseMan state 0xC: the game is paused; HOST: the
@@ -15145,12 +15144,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     camera_profile.settings.shake_amplitude_min*=speed_camera_shake;camera_profile.settings.shake_amplitude_max*=speed_camera_shake;
                     std::cout<<"Camera shake: speed shake x"<<speed_camera_shake<<" (config.ini [dev] speed_camera_shake, 1 = TU3)\n";}
                 camera_rig.emplace(std::move(camera_profile));}
-            // ==== camera ==== no big-air slow motion. The Low graph's SlowMotionController (Air.MegaParkAirBugFix, PredictedAirTime > 2 s)
-            // is left without its slowmotion_controller/default settings, so the graph posts no sim rate and the clock stays at 60 Hz
-            // (user, 2026-11-29: "we still have the skate 2 gap slowdown where going into a big ramp like slows you down get rid of that",
-            // "its not just skate 2 map its a feature from skate 2 youve accidentally added to here"). The reader of those settings and
-            // the camera / sim_rate.hpp side are in git before this change (research/PARTY_PLAY.md section 18).
-            std::cout<<"Camera slow motion: off (no big-air slow motion)\n";
+            // ==== camera ==== no big-air slow motion. TU3's Low graph slows the game clock in Air.MegaParkAirBugFix (SlowMotionController,
+            // PredictedAirTime > 2 s; Simulation::OnRequestSetSimRate 82857EC8). Switched off 2026-11-29 (user: "we still have the skate 2
+            // gap slowdown where going into a big ramp like slows you down get rid of that") and removed from the code 2026-12-11 (user:
+            // "just completely remove the slow motion thing from the game"): the camera posts no sim rate and the clock is 60 Hz (61.5
+            // with Online Speed). The port of it is in git before that commit (research/PARTY_PLAY.md section 18).
             // ==== DMO physics ==== TU3's camera queries (entry_exit.md 5.16, R): GameCameraManager::CreateCameraManInstances 82DF6590 gives
             // the CameraCollisionQueryServer (vtable 0x823295E8: the positioner's fat lines, 82DF30C0 / 82DF31C0 / 82DF3290) the batch
             // Island::AcquireLineBatch(6, flags 7) (82DF6670), and the DropPredictor ctor 82DF81B0 its own (10, 7) (82DF8390): 1 the GroundPool
@@ -15189,7 +15187,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         rf::CentreOfMassFilter camera_com_filter; // ==== camera ==== 82DE56B0 on the completed tick's physical COM (PhysOutSystemReckoning80)
         unsigned camera_wipeout_tweak=0u; // ==== bails ==== PhysOut Animation148 as last written by a Wipeout300 Fill (IsWipeoutBodyTweak)
         const auto camera_tick=[&](float push,float steer){const skate3::viewer::frame_profile::Scope profile_camera(skate3::viewer::frame_profile::camera_tick);
-            sim_rate.count_down(); // ==== camera ==== SimUpdate2 8285A3C0's countdown (after the simulation update, before the camera posts)
             if(!camera_rig)return;
             update_player_frame();
             const auto& deck=lab.body();const auto v3=[&](unsigned i){return CamVec{f(deck[i]),f(deck[i+1]),f(deck[i+2])};};
@@ -15239,7 +15236,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const std::uint32_t category=rf::state_category(state);
             if(!host_offboard_camera&&lab.skater()&&graph&&game_owner){
                 s.graph_branches=true;
-                s.predicted_air_time=publication.air_184; // ==== camera ==== PhysOut Air +184 of the completed tick (SlowMotionController::Update)
                 // ==== camera ==== the look stick (82DF76DC..773C, every category): PhysOutSkeleton+552 / +556 of the completed tick, X negated
                 // by the invert X option (camera globals +24 = options byte 193) and Y by invert Y (+25 = byte 192; CameraManager 8252FF6C..FFB0).
                 // Options > Invert X / Invert Y (GameSettings invert_x +0xC1 = byte 193, invert_y +0xC0 = byte 192), copied every update like
@@ -15373,7 +15369,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(realistic_trace){const auto& d=lab.body(); // ==== Realistic Mod ==== the follow camera against the deck (--realistic-trace)
                 const float dx=camera_current.position[0]-f(d[4]),dy=camera_current.position[1]-f(d[5]),dz=camera_current.position[2]-f(d[6]);
                 std::cout<<"RTC "<<lab.ticks()<<" distance "<<std::sqrt(dx*dx+dy*dy+dz*dz)<<" height "<<dy<<" fov "<<camera_current.fov_y*57.29578f<<'\n';}
-            for(const auto& m:camera_rig->take_sim_rates())sim_rate.post(m); // ==== camera ==== the graph's cMsgSetSimRate, for the next tick
             if(graph)graph->set_camera_basis(camera_rig->basis()); // the completed presentation frame for PlayerUI's off-board stick remap 82898D20
             if(!camera_started){camera_previous=camera_current;camera_previous2=camera_current;camera_started=true;}
             // HOST presentation: a reset is a cut. Frames between ticks interpolate camera_previous -> camera_current, which across a
@@ -15881,7 +15876,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         if(g_pads){ // ==== pad poll rate ====
             if(pad_poll_hz<=0)std::cout<<"PAD_POLL every presented frame (config.ini [dev] pad_poll_hz 0)\n";
-            else if(pad_reads_per_tick)std::cout<<"PAD_POLL once per game tick, as TU3 (the game timer's rate: 60 a second, 61.5 with online_speed, fewer in slow motion; the same clock while the game is held) (config.ini [dev] pad_poll_hz 60)\n";
+            else if(pad_reads_per_tick)std::cout<<"PAD_POLL once per game tick, as TU3 (the game timer's rate: 60 a second, 61.5 with online_speed; the same clock while the game is held) (config.ini [dev] pad_poll_hz 60)\n";
             else std::cout<<"PAD_POLL "<<pad_poll_hz<<" reads a second on a plain clock (config.ini [dev] pad_poll_hz)\n";
         }
         double accumulator = session.active?lab.timestep():0.0; // publish a gameplay pose before revealing a newly entered Free Play session
@@ -17472,7 +17467,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // SetTimerHz 82966910) while each tick steps 1/60 s; game time runs online_speed_percent faster than the clock
             // (default 61.5 / 60 = 2.5%, the Skate 2 port's Online Speed; before 2026-12-05 TU3's 62 / 60: playtest_config.hpp,
             // research/ONLINE_SPEED.md "CE").
-            // ==== camera ==== slow motion: the timer wakes the loop at sim_rate.timer_hz() (SetTimerHz), each tick still 1/60 s of game time
             // ==== replay studio ==== a render of an Advanced Editor edit: its speed track slows / speeds the clip's clock (more / fewer frames)
             const double edit_rate=demo_render&&edit_render&&render_take&&demo_file
                 ?edit_render->speed((static_cast<double>(demo_tick)-static_cast<double>(demo_file->header.clip?demo_file->header.clip->first:0))/60.0)/100.0:1.0;
@@ -17505,7 +17499,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<(!online_speed?"Online Speed off":run_end_ticks?"Online Speed kept: SKATE3_RUN_END_TICKS":"the game clock at 60 Hz for it")<<")\n";
                 run_end_was=run_end_counting;run_end_hold=hold;}
             const double run_end_clock=run_end_hold?1.:1.+online_speed_percent/100.; // the game timer's rate over 60 Hz with Online Speed on
-            accumulator += (online_speed ? frame_seconds*run_end_clock : frame_seconds*sim_rate.speed()*edit_rate)*(tas_run?tas_speed:1.0);
+            accumulator += (online_speed ? frame_seconds*run_end_clock : frame_seconds*edit_rate)*(tas_run?tas_speed:1.0);
             online_play::Session::instance().frame_time(frame_seconds); // ==== online motion ==== the other players are shown on this frame clock (online_play.hpp frame_time)
             previous = now;
             XINPUT_STATE pad_state{};
@@ -17519,8 +17513,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 bool read=pad_poll_hz<=0||!pad_read_at,clock_read=false;
                 pad_clock+=raw_frame_seconds;
                 if(!read){
-                    // the game timer's rate (sim_rate / online speed, as the accumulator above): TU3's TimerHz
-                    const double timer_hz=60.*(online_speed?run_end_clock:sim_rate.speed());
+                    // the game timer's rate (online speed, as the accumulator above): TU3's TimerHz
+                    const double timer_hz=60.*(online_speed?run_end_clock:1.);
                     const double period=pad_reads_per_tick?1./std::max(timer_hz,1.):1./pad_poll_hz;
                     if(pad_reads_per_tick&&!pad_sim_held){
                         read=accumulator>=step; // this frame runs a tick: its read
@@ -17553,7 +17547,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // frames' jitter around the tick cannot add a tick (before 2026-12-05 a delay of exactly n ticks was n or n + 1 by the
                     // frames' timing, and 5 ms was a whole tick).
                     const double read_period=pad_poll_hz<=0?raw_frame_seconds
-                        :pad_reads_per_tick?1./std::max(60.*(online_speed?run_end_clock:sim_rate.speed()),1.):1./pad_poll_hz;
+                        :pad_reads_per_tick?1./std::max(60.*(online_speed?run_end_clock:1.),1.):1./pad_poll_hz;
                     const double wait_ms=std::max(0.,static_cast<double>(input_delay_ms)-read_period*500.);
                     const auto due=now-std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double,std::milli>(wait_ms));
                     // a frame without a read right after the delay was switched on in play (Mods > Other > Input Delay): the pad as

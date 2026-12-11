@@ -182,7 +182,7 @@ struct Config {
     std::optional<std::string> ps3_files;          // [controls] ==== button prompts ==== the PS3 game's folder; empty = found by the game
     std::optional<bool> v10_bounce_pop;            // ==== v10 bounce pop ====
     std::optional<bool> online_custom_meshes;      // ==== full characters ==== other players' characters / mesh items drawn (Mods > Other)
-    std::optional<bool> online_physics;            // ==== online physics ==== TU3's network-game physics in an online game (Mods > Other)
+    std::optional<bool> online_physics;            // ==== online physics ==== TU3's network-game physics in an online game or Party Play (Mods > Other)
     std::optional<bool> mods_view_icons;           // ==== mods list ==== mods_view = list | icons (Game Settings > Mods, Y switches)
     std::optional<bool> clean_landings_retail;     // ==== score parity ==== clean_landings = retail (true) / strict (false)
     std::optional<bool> score_multiplier;          // ==== score parity ==== off: no multiplier / line anywhere
@@ -245,9 +245,9 @@ inline constexpr const char* debug_camera_description =
 
 // ==== online physics ==== the comment save_setting writes above online_physics in a file that lacks it (the Mods > Other row's).
 inline constexpr const char* online_physics_description =
-    "Online physics (on / off): in an online game your skater uses the real game's online physics: fewer solver passes, your own "
-    "arms and legs never hit each other, and off your board you pass through a loose board. Off = the offline physics online too. "
-    "Also in Game Settings > Mods > Other.";
+    "Online physics (on / off): in an online game or Party Play your skater uses the real game's online physics: fewer solver "
+    "passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you pass through a "
+    "loose board. Off = the offline physics there too. Also in Game Settings > Mods > Other.";
 
 // ==== vsync switch ==== the comment save_setting writes above vsync in a file that lacks it (and the Mods > Other row's).
 inline constexpr const char* vsync_description =
@@ -308,9 +308,9 @@ inline const char* default_text =
     "# Online speed (on / off): the game runs 2.5% faster, like an online game (the Skate 2 port's Online Speed).\n"
     "online_speed = on\n"
     "\n"
-    "# Online physics (on / off): in an online game your skater uses the real game's online physics: fewer solver passes,\n"
-    "# your own arms and legs never hit each other, and off your board you pass through a loose board. Off = the offline\n"
-    "# physics online too.\n"
+    "# Online physics (on / off): in an online game or Party Play your skater uses the real game's online physics: fewer\n"
+    "# solver passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you\n"
+    "# pass through a loose board. Off = the offline physics there too.\n"
     "online_physics = on\n"
     "\n"
     "# 1.0 bounce pop (on / off): getting off your board just before you land works like the game's first release\n"

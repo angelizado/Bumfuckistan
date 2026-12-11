@@ -738,6 +738,13 @@ skate 2 youve accidentally added to here"). main.cpp no longer reads slowmotion_
 SlowMotionController posts no sim rate and the clock stays at 60 Hz on every map. The reader is in git before that commit; the camera
 side and sim_rate.hpp are unchanged (the `sim_rate` test still runs). The notes below describe the TU3 behaviour as found.
 
+**Removed from the code (2026-12-11).** The user: "just completely remove the slow motion thing from the game". The camera's
+SlowMotionController (camera_rig.cpp `slow`, `slow_rate`, `set_slow_motion`, `take_sim_rates`, CameraSubject `predicted_air_time`),
+tools/deck_viewer/sim_rate.hpp, its `sim_rate` test and main.cpp's dispatch / countdown / `sim_rate.speed()` factor are gone: the
+game clock is 60 Hz (61.5 with Online Speed; the TAS speed and a replay edit's speed track are separate). The camera graph still enters
+Air.MegaParkAirBugFix for its shot. The port described under "Port" / "Checked" below is in git before that commit (branch
+`online-physics`). The Hall of Meat broken-bone "slow motion" is a camera shot only (no clock change) and stays.
+
 - **Correction to section 17 (R).** The broken-bone slow motion is a camera shot only: cameragraph_low.xml's WipeOut.SlowMo has just
   CameraChooseShot `wipeout_slowmo`; nothing posts a sim rate for it, and PlayerPhysics +0xDC is not its source. TU3's only senders of
   `cMsgSetSimRate` are `Sk8::Behaviours::SlowMotionController` and the Lua message binding (no retail script posts it: every .big
