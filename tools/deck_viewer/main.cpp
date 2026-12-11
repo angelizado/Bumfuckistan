@@ -20485,7 +20485,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 std::cout<<"SKATER_PICKER showing "<<read.recipe<<" in place (read "<<read.ms<<" ms on the worker, swap "
                                          <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<" ms)\n";
                             }else{
-                                std::cout<<"SKATER_PICKER "<<read.recipe<<(read.error.empty()?" cannot be swapped in place":" not read: "+read.error)<<"; the set reloads\n";
+                                std::cout<<"SKATER_PICKER "<<read.recipe<<(read.error.empty()?" cannot be swapped in place ("+(viewer.replace_refusal().empty()?std::string("the upload"):viewer.replace_refusal())+")":" not read: "+read.error)<<"; the set reloads\n";
                                 reload=row_model(row);
                                 if(!reload)given_up_row=row;
                             }

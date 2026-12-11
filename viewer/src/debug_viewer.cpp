@@ -1846,21 +1846,27 @@ struct DebugViewer::Impl {
         cloth_reset = false;
     }
 
+    std::string replace_refusal; // ==== skater setups ==== why the last replace_character said no (DebugViewer::replace_refusal)
     bool replace_character(assets::SkaterModel next, std::vector<assets::MaterialMap> maps, std::optional<assets::SkaterModel> board) {
-        if (!live_map || !live_board || !character || !next.skin || (!extra_actors.empty() && extra_bundle_sources.empty()) || !renderer) return false;
+        replace_refusal.clear();
+        const auto refuse = [&](std::string why) { replace_refusal = std::move(why); return false; };
+        if (!live_map || !live_board || !character || !next.skin || (!extra_actors.empty() && extra_bundle_sources.empty()) || !renderer)
+            return refuse(!next.skin ? "the new skater has no skin" : !live_map ? "the scene keeps no live map" : !live_board ? "the scene keeps no live board"
+                          : !character ? "the scene has no skinned character" : !renderer ? "no renderer" : "the scene's extra actors keep no bundle sources");
         for (const auto& m : next.materials)
-            if (m.name.starts_with("Retail_Skate")) return false;
+            if (m.name.starts_with("Retail_Skate")) return refuse("the new skater carries board material " + m.name);
         if (board) { // ==== Free Play characters ==== his own board: the load's checks (articulated, board parts only, the same rig kind)
-            if (board->rigid_bodies.empty() || board->board_rig.has_value() != live_board->board_rig.has_value() || !rigid_board) return false;
+            if (board->rigid_bodies.empty() || board->board_rig.has_value() != live_board->board_rig.has_value() || !rigid_board)
+                return refuse("his board is not articulated as the one on show");
             for (const auto& m : board->materials)
-                if (!m.name.starts_with("Retail_Skate")) return false;
+                if (!m.name.starts_with("Retail_Skate")) return refuse("his board carries material " + m.name);
         }
         // The live joint table stays as it is (the host's pose mapping is by index): the new skin is renumbered onto it by
         // name, joints it lacks keep their slot, joints it adds go after.
         const auto& names = character->skin->joint_names;
         auto& skin = *next.skin;
         const bool retail = !skin.inverse_bind.empty();
-        if (retail != !character->skin->inverse_bind.empty()) return false;
+        if (retail != !character->skin->inverse_bind.empty()) return refuse("one skin has inverse binds, the other not");
         std::vector<std::string> table = names;
         std::vector<std::int32_t> parents = character->skin->joint_parents;
         std::vector<Mat4> inverse = character->skin->inverse_bind;
@@ -1872,7 +1878,7 @@ struct DebugViewer::Impl {
                 if (retail) inverse[slot[j]] = skin.inverse_bind[j]; // the bind the new vertices were authored against
                 continue;
             }
-            if (table.size() >= 256) return false;
+            if (table.size() >= 256) return refuse("the joint table would pass 256 (" + std::to_string(names.size()) + " live joints)");
             slot[j] = static_cast<std::uint8_t>(table.size());
             table.push_back(skin.joint_names[j]);
             parents.push_back(-1);
@@ -4912,6 +4918,7 @@ void DebugViewer::set_extra_actor_poses(std::size_t i, std::vector<Mat4> poses) 
     actor.dirty = true;
 }
 void DebugViewer::set_cas_graphics(const std::array<render::FrameParams::CasGraphic, 5>& graphics) { impl_->cas_graphics = graphics; }
+const std::string& DebugViewer::replace_refusal() const { return impl_->replace_refusal; }
 bool DebugViewer::replace_character(assets::SkaterModel character, std::vector<assets::MaterialMap> maps, std::optional<assets::SkaterModel> board) { impl_->join_render();
     return impl_->replace_character(std::move(character), std::move(maps), std::move(board));
 }

@@ -372,6 +372,7 @@ public:
     // one on show too (the picker's in-place swap); it must be articulated like the loaded board.
     bool replace_character(assets::SkaterModel character, std::vector<assets::MaterialMap> maps,
                            std::optional<assets::SkaterModel> board = std::nullopt);
+    const std::string& replace_refusal() const; // why the last replace_character returned false (empty: it did not, or no reason known)
     // ==== Free Play characters ==== a skater, his board and their material maps read as the scene's load reads them (the
     // bundles, then the game's own textures in place of their RGBA), for replace_character. Pure CPU: any thread.
     struct CharacterSwap { assets::SkaterModel character; std::optional<assets::SkaterModel> board; std::vector<assets::MaterialMap> maps; };
