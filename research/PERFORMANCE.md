@@ -790,3 +790,84 @@ sources are untouched), skate3_rendering_tests (new: split_class ranges, the lea
 - The skater (~0.45 ms for a few % of the screen: 168 registers, lamp shadows 9 taps x 3 lamps, no depth pre-pass).
 - After Rain ~0.44 ms, Scene Refinements / Live Reflections / the custom sky ~0.25-0.3 ms each.
 - Skate 2's render thread (cull + record ~2.5 ms of CPU a frame): fine here, the limit on a weak CPU.
+
+## 17. Foliage: the early alpha test and the alpha-tested depth pre-pass (2026-12-11, branch `perf-pass`)
+
+User: "somehow weve gotta get the tree alpha rendering better cause its like halfing some players frame times from like 600 facing away to
+300 facing trees", "the worst cases are on the skate 1/2 maps as they have alot of foliage". Measured as section 16 (RTX 4070 Ti
+SUPER, 2560x1440 hidden, the user's config.ini and mod settings, frame mask 0x23f021), but the user's own game and another session's
+test shared the GPU, so every number below is an in-process A/B (`=ab`: the two modes by turns, one 120-frame RENDER_STATS window
+each, each window against the mean of its two neighbours; a run's median of those ratios), not fps between runs.
+
+### What the trees are
+
+Not blended. tree.default / animated.tree / environmentsimple.alphatest are alpha-tested (assets world_district.cpp: alpha_mode 1),
+drawn in the opaque world pass; map.frag discarded a fragment under the cutoff at the end of main(). Skate 2's San Vanelona: 2.03 M
+animated.tree, 308 k tree.default, 180 k alphatest triangles (plus 568 k blended environment.transparent). `SKATE3_ALPHA_CENSUS=1`
+(new, load-time log): triangles by alpha mode / family and the 50 m cells with the most alpha-tested area (where to test: Skate 1's
+park at (500, -27, 200); Skate 2's are hillside forests where a spawned skater keeps falling).
+
+All three translated programs output their i_diffuse texel's alpha and nothing else (the named Xenos listings: tree_defaultPS
+`max oC0.w, r0.w, r0.w` after `tfetch2D r0, r0.xy, tf4`, treeanimate_defaultPS r2.w, alphatestdefaultenvironment_defaultPS
+`max oC0, r5, r5` with r5.w never rewritten), each fetching it the same way (bank word 32, samplers[0], fetch constant 6 with
+constant 7's LOD bias 0). The stand-in path (Skate 1 / 2 worlds, custom maps) tests albedo.a.
+
+### Where a leaf's time goes (Skate 1 park, diagnostics since removed)
+
+Every alpha-tested pixel cut at the top of the shader (the most shading could save): 0.81 of the frame. Their triangles moved out
+of view in map.vert (everything but the vertices): 0.72. So foliage is ~28 % of that frame, ~19 % of it the shading of fragments that
+are then discarded or hidden: a leaf card's see-through part and every leaf behind the front one ran the live light, the lamps, the
+translated program and the tail before the alpha test. The old pre-pass (section 16 "tried": its main pass kept the late alpha test,
+so it still shaded every see-through fragment) explains why that attempt lost.
+
+### Changes
+
+1. **The early alpha test** (map.frag after the back-face discard; frame flags.z bit 1, `SKATE3_EARLY_ALPHA=0` off, `=ab`): the
+   same test early (the stand-in path's albedo.a; for the three programs `s3_world_diffuse_alpha`, the same fetch, 1/256 under the
+   cutoff), a fragment dropped only with its whole 2 x 2 quad (subgroupQuadSwap*: no surviving derivative loses a neighbour; quad
+   operations are now part of fragment_subgroup_vote). Exact. ~3 % at the Skate 1 park: few quads are all gap.
+2. **The alpha-tested depth pre-pass** (`SKATE3_ALPHA_PREPASS=0` off, `=ab`): the existing world depth pre-pass (map_depth.frag, the
+   `==== optimize ====` one; `SKATE3_DEPTH_PREPASS=0` off) used to discard every alpha-tested fragment. With frame flags.z bit 4 it now tests alpha for the materials
+   whose alpha it can take exactly (stand-in albedo; native with assets::SkateMaterial::native_diffuse_alpha, set by
+   viewer/src/retail_world.cpp for the three programs; Scene Refinements' distant-leaf footprint from flags.z bit 5) and writes the
+   kept fragments' depth. The world pass draws those clusters (DrawCluster::alpha_prepass, split_alpha ranges, Range::alpha) after
+   every other range with depth EQUAL, no depth write and map.frag's own alpha tests off (push mode.y bit 31: the pre-pass decided
+   the coverage, so a last-bit difference between the two compiles cannot leave a hole): the see-through part and the hidden leaves
+   are rejected before shading. Depth write / compare are dynamic on the world opaque and lean pipelines (linked: from the fragment
+   library; otherwise make_pipeline's map_dynamic_depth, recorded for bind_map_pipeline). Off in Performance Mode (its own pre-pass)
+   and in a skate.Park session (static materials switch to `skatepark` programs the pre-pass does not take).
+   - Drawn in their front-to-back place, switching the compare between GEQUAL and EQUAL many times a frame, it cost DownTown 11 % and
+     Skate 2's spawn 5 % (the GPU's coarse depth cull, presumably); after the rest (the pre-pass holds every opaque depth already, so
+     the order no longer decides what is shaded) the switch happens once.
+
+### Result (pre-pass on vs off, paired in-process windows; changes 1 and 2 both in, change 1 on in both modes)
+
+| view | quieter GPU (cut-outs drawn last) | busy GPU (user's game, final build) |
+|---|---|---|
+| Skate 1 park (500, -27, 200) | **0.831** (3.56 -> 2.87 ms, 281 -> 348 fps) | 0.881 |
+| University under the trees (285, 76, -447, yaw -113) | **0.862** (5.78 -> 4.97 ms, 173 -> 201 fps) | 0.931 |
+| Skate 2 spawn (distant palms) | 0.951 | 0.976 |
+| DownTown spawn | 1.016 (q1 1.003, q3 1.087) | 1.072 (q1 1.00, q3 1.17) |
+
+(Before the cut-outs went last: Skate 1 park 0.904, University 0.949, Skate 2 spawn 1.049, DownTown 1.108.) DownTown, with little
+foliage, is about even: the pre-pass's extra alpha fetches and the split ranges against what its fences save.
+
+Picture (the variant set 0x23f021, tick-paced stills `--script-input still4000 --script-live`, both sides capped at 90 fps: the
+Skate 2 look has a wall-clock part that made uncapped stills differ by ~145 k px at <= 3 levels with or without this, and by 11 k px
+between two identical runs): pre-pass on vs `SKATE3_ALPHA_PREPASS=0`, Skate 1 park 0 px, University under the trees 0 px, DownTown
+spawn 0 px, Skate 2 spawn 2 px of 3.7 M (isolated pixels on a wall and the ground: an alpha-tested surface at exactly another's depth
+now draws after it, so it wins the tie). The base set (the start-up shaders): University trees 0 px, DownTown 0 px, Skate 1 park 1 px.
+
+### Diagnostics
+
+`SKATE3_ALPHA_CENSUS=1`, `SKATE3_EARLY_ALPHA=ab`, `SKATE3_ALPHA_PREPASS=ab` (RENDER_STATS `mode early_alpha / late_alpha`,
+`mode alpha_prepass / no_alpha_prepass`).
+
+### Left
+
+- The cut-out ranges that stay on the late test: other translated alpha programs (DMOs, park pieces, the `skatepark` technique),
+  custom maps' Surface Detail materials, Performance Mode (its own pre-pass; its trees are on the stand-in path and could join).
+- Skate 2's 568 k blended environment.transparent triangles: a blended fragment with alpha 0 changes nothing (SRC_ALPHA /
+  ONE_MINUS_SRC_ALPHA) and could be dropped early, the same quad rule.
+- The pre-pass reads three bank words per native fragment to decide it can take it; a per-range push bit (the cluster flag already
+  says so) would leave one.

@@ -538,6 +538,8 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
         // Blend factors SRC_ALPHA / ONE_MINUS_SRC_ALPHA and the sorted blend pass are INFERRED.
         if(program=="wateralpha_defaultPS"||program=="flowingwateralpha_defaultPS")m.alpha_mode=2;
         word(i,24,program_id(program));word(i,31,0x53335732u);selected.push_back(i);
+        // ==== performance ==== (research/PERFORMANCE.md section 17) the alpha the depth pre-pass can take (map_depth.frag): layouts 0 / 1
+        m.native_diffuse_alpha=program=="tree_defaultPS"||program=="treeanimate_defaultPS"||program=="alphatestdefaultenvironment_defaultPS";
         if(program=="treeanimate_defaultPS"){
             // ==== tree animation ==== (research/TREE_ANIMATION.md) treeanimate_defaultVS reads m_params[0..2] (VS c8..c10: the sway
             // amplitudes in .w, the rates m_params[1].xyz and the per-weight phases m_params[2].xyz) with g_fAnimationTime and the mesh's

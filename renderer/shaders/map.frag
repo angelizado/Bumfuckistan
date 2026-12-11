@@ -4,6 +4,7 @@
 #ifndef SKATE3_NO_SUBGROUP_VOTE
 #extension GL_KHR_shader_subgroup_vote : require
 #extension GL_KHR_shader_subgroup_arithmetic : require
+#extension GL_KHR_shader_subgroup_quad : require
 #endif
 #if defined(SKATE3_NATIVE_CHARACTER) || defined(SKATE3_NATIVE_WORLD)
 #extension GL_EXT_spirv_intrinsics : require
@@ -294,6 +295,9 @@ layout(location = 13) in vec2 decal2_uv; // decal2environment_defaultVS o5.zw's 
 layout(location = 0) out vec4 out_colour;
 
 const uint VIEW_LIT = 0u, VIEW_ALBEDO = 1u, VIEW_LIGHTMAP = 2u, VIEW_MATERIAL = 3u, VIEW_DECAL = 4u;
+// ==== performance ==== (research/PERFORMANCE.md section 17) the alpha pre-pass decided this draw's coverage (vk_renderer.cpp
+// draw_world_opaque: depth EQUAL, push mode.y bit 31; the map shaders read nothing else of mode.y)
+#define s3_alpha_by_prepass ((pc.mode.y & 0x80000000u) != 0u)
 const uint FLAG_DECAL_CLAMP = 1u, FLAG_TWO_SIDED = 4u, FLAG_DYNAMIC_LIT = 8u;
 const uint FLAG_HAIR_PASSES = 16u;
 const uint BOARD_DECK = 1u, BOARD_TRUCK = 2u, BOARD_WHEEL = 3u; // visual_material_flags bits 28..29
@@ -441,6 +445,26 @@ vec4 s3_performance_world_program(uint program, uint profile, uint material, vec
     case 2381913163u: return s3_world_oceanreflection_defaultPS(profile, material, inputs);
     default: return s3_world_sky_defaultPS(profile, material, inputs);
     }
+}
+// ==== performance ==== (research/PERFORMANCE.md 17, the early alpha test) the translated programs whose output alpha is their
+// i_diffuse texel's alpha and nothing else (the named Xenos listings: tree_defaultPS `max oC0.w, r0.w, r0.w` after `tfetch2D r0,
+// r0.xy, tf4`; treeanimate_defaultPS r2; alphatestdefaultenvironment_defaultPS `max oC0, r5, r5`, r5.w never rewritten), each
+// fetching it the same way: bank word 32 on samplers[0], fetch constant 6 (the size word) with constant 7's LOD bias 0.
+bool s3_diffuse_alpha_program(uint program) {
+    return program == 1580167054u || program == 2115258819u || program == 1021481690u;
+}
+// That fetch, as the translated programs make it (the Xenos half-texel offset 0.00146484375 / size, the coarse gradients x 2^0,
+// s3_world_grad's V flip and footprint): its alpha, before the program and the lighting ahead of it run.
+float s3_world_diffuse_alpha(uint profile, uint material, vec2 xy) {
+    const uint id = s3_world_word(profile, material, 32);
+    const ivec2 size = textureSize(sampler2D(textures[nonuniformEXT(id)], samplers[0]), 0);
+    const uint packed_size = uint(size.x - 1) | (uint(size.y - 1) << 13);
+    precise float u = xy.x + 0.00146484375 / float(bitfieldExtract(packed_size, 0, 13) + 1u);
+    precise float v = xy.y + 0.00146484375 / float(bitfieldExtract(packed_size, 13, 13) + 1u);
+    const vec2 p = vec2(u, v);
+    precise vec2 dx = dFdxCoarse(p) * exp2(0.0);
+    precise vec2 dy = dFdyCoarse(p) * exp2(0.0);
+    return s3_world_grad(sampler2D(textures[nonuniformEXT(id)], samplers[0]), vec3(p, 0.0), dx, dy).w;
 }
 #endif
 // World receiver: the shadow term of defaultenvironment_defaultPS, ucode 10..22
@@ -2040,6 +2064,32 @@ void main() {
     // Back faces of materials TU3 culls (glass included). The opaque pipeline culls them in the rasterizer; the sorted blend draw is
     // unculled and drops them here, the same image. One primitive covers a whole quad, so this never splits a derivative quad.
     if ((m2.w & FLAG_CULL_BACK) != 0u && !gl_FrontFacing) discard;
+#ifndef SKATE3_NO_SUBGROUP_VOTE
+    // ==== performance ==== (research/PERFORMANCE.md 17, user 2026-12-11: "600 facing away to 300 facing trees") the alpha test
+    // below, early: a leaf card's see-through part ran the live light, the lamps, the translated program and the tail before its
+    // alpha test discarded it. A pixel is dropped here only if the test below would drop it (the stand-in path: the same albedo.a;
+    // a translated program that outputs its diffuse alpha: the same fetch, 1/256 under the cutoff, so a rounding difference keeps
+    // the pixel for the test below), and only with its whole 2 x 2 quad, so no surviving pixel's derivatives (the translated
+    // programs' coarse gradients) lose a neighbour. A quad with any kept pixel runs on as before. frame flags.z bit 1;
+    // SKATE3_EARLY_ALPHA=0 = off.
+    {
+        bool cut = false;
+        if ((s3_frame.flags.z & 2u) != 0u && !native_character && m.z == 1u && !s3_alpha_by_prepass) {
+            const float cutoff = uintBitsToFloat(m.w);
+#ifdef SKATE3_NATIVE_WORLD
+            if (native_world) {
+                const uint vs = s3_world_word(m3.w, material, 25); // layouts 2-4, 7, 8 rewrite inputs[0]
+                if (dmo_program == 0u && park_technique == 0u && vs != 7u && vs != 8u && (vs < 2u || vs > 4u) &&
+                    s3_diffuse_alpha_program(s3_world_word(m3.w, material, 24)))
+                    cut = s3_world_diffuse_alpha(m3.w, material, vec2(detail_uv.x, 1.0 - detail_uv.y)) < cutoff - 1.0 / 256.0;
+            } else
+#endif
+            cut = albedo.a < cutoff;
+        }
+        const bool cut_h = subgroupQuadSwapHorizontal(cut), cut_v = subgroupQuadSwapVertical(cut), cut_d = subgroupQuadSwapDiagonal(cut);
+        if (cut && cut_h && cut_v && cut_d) discard;
+    }
+#endif
 
     float exposure = uintBitsToFloat(pc.extra.y);
     if (m.y == 0u) lightmap = vec3(1.0 / max(exposure, 1e-3)); // no lightmap: show albedo as-is
@@ -2446,7 +2496,9 @@ void main() {
         float spec = pow(max(dot(nn, h), 0.0), gloss) * 0.35 * (1.0 - roughness) * (1.0 - roughness) * ndl;
         lit = (base * (ambient + sun * ndl) + sun * spec) * exposure * s3_frame.host_exposure.y; // gamma-space output: sqrt of the HOST scale
     }
-    if (!native_character && m.z == 1u && (native_world ? native_alpha : albedo.a) < uintBitsToFloat(m.w)) discard;
+    // ==== performance ==== (research/PERFORMANCE.md section 17) push mode.y bit 31: the world pass draws an alpha pre-pass cluster
+    // with depth EQUAL on the depth map_depth.frag wrote for the fragments this test keeps: that pre-pass decided the coverage
+    if (!native_character && m.z == 1u && !s3_alpha_by_prepass && (native_world ? native_alpha : albedo.a) < uintBitsToFloat(m.w)) discard;
     // ==== performance mode ==== hair (vk_renderer.cpp hair_passes, pc.mode.w 3): one opaque pass, the strands cut at alpha 0.5
     if (!native_character && pc.mode.w == 3u && albedo.a < 0.5) discard;
     if ((m2.w & FLAG_SKATE2_DECAL) != 0u && albedo.a < 16.0 / 255.0) discard; // ==== skate 2 world ==== decalzbias ALPHATEST GREATEREQUAL 16

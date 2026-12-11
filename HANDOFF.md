@@ -1,3 +1,26 @@
+FOLIAGE: THE EARLY ALPHA TEST AND THE ALPHA-TESTED DEPTH PRE-PASS (TREES, BUSHES, FENCES)
+  (2026-12-11, branch `perf-pass` (level with CE main 8d7db05c before this), worktree ..\.CLAUDE WORKSPACES\skate3-ce-skate1-perf;
+  user: "somehow weve gotta get the tree alpha rendering better cause its like halfing some players frame times from like 600 facing away to
+  300 facing trees", "the worst cases are on the skate 1/2 maps as they have alot of foliage"). Details: research/PERFORMANCE.md
+  section 17.
+- Trees are alpha-tested (not blended); a leaf card's see-through part and the leaves behind the front one ran the whole lighting
+  before the alpha test dropped them (~19 % of the frame at Skate 1's park, foliage ~28 %).
+- Now: (1) map.frag runs the same alpha test early and drops whole 2 x 2 quads (exact; ~3 %); (2) the world depth pre-pass
+  (map_depth.frag) also writes the kept depth of the alpha-tested materials it can test exactly (Skate 1 / 2 stand-in albedo; Skate 3's
+  tree / animated tree / alphatest programs: SkateMaterial::native_diffuse_alpha), and the world pass draws those clusters last with
+  depth EQUAL, no depth write, its own alpha test off (push mode.y bit 31). Dynamic depth state on the world opaque and lean pipelines.
+  Off in Performance Mode and skate.Park sessions.
+- A/B switches: SKATE3_EARLY_ALPHA=0 / ab, SKATE3_ALPHA_PREPASS=0 / ab. Diagnostic: SKATE3_ALPHA_CENSUS=1.
+- Measured (paired in-process windows, the user's settings, 1440p; the user's game shared the GPU): Skate 1 park 281 -> 348 fps
+  (-17 %), University under the trees 173 -> 201 (-14 %), Skate 2 spawn -5 %, DownTown spawn about even (+1.6 %, noise-level).
+- Checked: ctest -E world_query_candidate 256/256 (hud_colour tools: the known C1128), skate3_rendering_tests (new: split_alpha
+  ranges, which clusters get alpha_prepass); tick-paced stills on the variant set, pre-pass on vs off,
+  both capped at 90 fps: Skate 1 park, University trees, DownTown 0 px; Skate 2 spawn 2 px (a cut-out tying in depth now wins).
+- Not tried: AMD / Intel (no shader libraries: the map_dynamic_depth path), MSAA on, Normal physics, a hand-played look, Skate 2's
+  forests at ground level (a spawned skater keeps falling there).
+- State: MERGED into CE main on the user's word ("Commit and merge", 2026-12-11; rebased onto aab8eb07 first). Not pushed;
+  playtest not rebuilt.
+
 EDIT SKATER ITEM SWITCHES: ONE ~40 MS FRAME EACH, NOW THE SKATER'S PART OF THE UPLOAD ALONE, ONLY CHANGED TEXTURES UPLOADED, THE MAPS
   MOVED NOT COPIED (2026-12-11, branch `edit-skater-switch-frame` from CE main e6ccdaa2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip;
   user: "switching items in edit skater in the current playtest, it like drops the fps by like 100"). Details: research/CREATE_A_SKATER.md

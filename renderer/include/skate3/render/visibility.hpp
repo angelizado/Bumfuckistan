@@ -84,6 +84,9 @@ struct DrawCluster {
     // (water_surface), the sky (family 40 / skate2_sky) or a glass family (13 / 16). The rest draw with the lean world pipeline,
     // the same shader with that code compiled out (ClusterCullOptions::split_class).
     bool full_class = false;
+    // HOST ==== performance ==== an alpha-tested cluster whose depth the world's pre-pass writes (map_depth.frag, research/PERFORMANCE.md
+    // section 17): the world pass draws it with depth EQUAL (ClusterCullOptions::split_alpha, Range::alpha)
+    bool alpha_prepass = false;
 };
 
 // A run of consecutive clusters of one retail model with the union of their boxes: TU3 tests the entity's AABB first (the scene
@@ -186,7 +189,7 @@ void for_each_unexcluded(std::uint32_t first, std::uint32_t count, std::span<con
 struct CulledRanges {
     // depth: with ClusterCullOptions::front_to_back, the squared distance from the eye to the cluster's box (0 inside it).
     // prepass: with ClusterCullOptions::split_prepass, a range of DrawCluster::depth_prepass clusters only.
-    struct Range { std::uint32_t first{}, count{}; bool cull_back{}; float depth{}; bool prepass{}; bool full{}; };
+    struct Range { std::uint32_t first{}, count{}; bool cull_back{}; float depth{}; bool prepass{}; bool full{}; bool alpha{}; };
     std::vector<Range> ranges;
     std::uint32_t visible_clusters{}, area_culled{}, curtain_culled{}, triangles{};
     std::uint32_t residency_hidden{}; // clusters left out because their cells are not resident (or their proxy is not drawn)
@@ -218,6 +221,8 @@ struct ClusterCullOptions {
     // HOST ==== performance ==== ranges are not joined across DrawCluster::full_class, and carry it (Range::full); the order is
     // unchanged
     bool split_class = false;
+    // HOST ==== performance ==== ranges are not joined across DrawCluster::alpha_prepass, and carry it (Range::alpha)
+    bool split_alpha = false;
 };
 void cull_clusters(std::span<const DrawCluster>, std::span<const ClusterGroup>, const ViewFrustum&, const ClusterCullOptions&, CulledRanges& out);
 
