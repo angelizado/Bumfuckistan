@@ -656,6 +656,7 @@ std::vector<std::string> host_graphics_tick() {
     if (wanted != j.failed) j.failed.clear();
     if (!wanted.empty() && !j.cache.contains(wanted) && !j.loading.valid() && j.failed != wanted)
         j.loading = std::async(std::launch::async, load_job, j.loading_name = wanted);
+    render::set_host_sky_pending(j.loading.valid());
     publish();
     return messages;
 }
