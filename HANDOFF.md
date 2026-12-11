@@ -16,7 +16,7 @@ PERFORMANCE PASS: THE WORLD SHADER'S UNUSED CODE OUT OF ITS REGISTERS (SURFACE D
   DownTown high view 6 px <= 2 levels = its run-to-run noise).
 - Not tried: Normal physics / other weathers / Performance Mode / MSAA on with these changes; AMD / Intel GPUs (the speed of (4) is
   NVIDIA's code generation); a hand-played look.
-- State: NOT committed, NOT merged (waiting for the user's word). Playtest not rebuilt.
+- State: committed on `perf-pass` (3f519a87), NOT merged into CE main. Playtest not rebuilt.
 
 SWAP SKATER / EDIT SKATER: THE SKATER BUILDER'S CACHES HAVE A MEMORY LIMIT (2026-12-11, branch `swap-skater-items` from CE main 6446b366,
   worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the swap skater thing if you save too many alot of items just stop working it
