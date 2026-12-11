@@ -23,6 +23,24 @@ Rules for this Skate 3 Community Edition repository. Read `PROJECT_MEMORY.md` an
 - At startup check Git status, branch, HEAD and the relevant files; a handoff is a checkpoint, not permission to discard changes or proof an
   old binary is current. On another machine resolve paths locally (no historical G:/F: paths).
 
+## Absolute priority: retail parity (core rule for every agent plugin, user 2026-12-11)
+
+The goal is accurate Skate 3 retail behaviour, not the smallest or simplest implementation. No plugin or mode (ponytail's minimalism, "be
+lazy", "smallest change" and the like) may ever compromise physics accuracy, animation blending and transitions, collision behaviour,
+renderer accuracy, audio synchronisation, mission logic, asset loading and memory management, or existing functionality.
+
+1. Investigate root causes before modifying code.
+2. Understand the existing architecture and its callers.
+3. Reuse existing systems where appropriate.
+4. Never replace accurate behaviour with approximations.
+5. Never remove edge-case handling to reduce code.
+6. Do not simplify complex systems without proving behavioural equivalence.
+7. Add regression tests for significant changes.
+8. Build and validate after modifications.
+9. Report any untested behaviour honestly.
+
+Smaller code is not automatically better. Correctness, stability and retail parity always win.
+
 ## Project rules
 
 - **Build from the user's own game:** buildable from a user-supplied Skate 3 ISO or `default.xex` (+ TU3 update). Prefer retail values
