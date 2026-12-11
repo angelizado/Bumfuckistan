@@ -52,9 +52,10 @@ PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH T
   both sides (title and switches off screen). The notes are six short rows now (<= 56 characters, the other pages' size), and
   OptionsScreen::render_list fits a mod page that is too wide as it already fitted a too-tall one (one scale, centred). Hidden run
   (scratchpad pb\mods_page_run.ps1, --menu-input screen=Mods, 9 downs, select): the page is the Mods list's width. 5eb3157e.
-- State: 32e7f126 + 455471ac + d7b4be58 + d165f1b0 + 480669d7 + 5eb3157e on `pb-leaderboard`, not merged. New Mods test folder build
-  162538 (the user's own game data copied in; its launcher.exe added the four missing [mods] lines to that copy's config.ini at its
-  first start) is from before the page fix.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-11): CE main 1cdd2141 merged into the branch (75b1b40f, ctest
+  -E world_query_candidate 257/257), main fast-forwarded. Not pushed; playtest not rebuilt. New Mods test folder build 162538 (the
+  user's own game data copied in; its launcher.exe added the four missing [mods] lines to that copy's config.ini at its first start)
+  is from before the page fix.
 
 OLD SHADER CACHES ARE DELETED AT START-UP (2026-12-11, CE main session, committed on main; user: "the vulkan files in
   ...\local\cache are they the only shader caches" -> "Yes, do it"). Details: docs/rendering/WORLD_MATERIALS.md "Old caches".
