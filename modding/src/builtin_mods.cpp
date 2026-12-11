@@ -3223,8 +3223,8 @@ public:
             rows.push_back(std::move(row));
         };
         label("Tab while you skate opens it, as the PBs row of the Party Play and online pause menus does");
-        label("PB Ghost: your best run with a demo skates beside you, see-through, from the start of each Party Play run");
-        label("Auto Save PB Demos: a new PB saves its run as a demo, named after the game and the score");
+        label("PB Ghost: your best run with a demo skates beside you, see-through and wearing that run's skater, from the start of each Party Play run");
+        label("Auto Save PB Demos: a new PB saves its run as a demo in the demos' PBs folder (Load Demo > PBs folder), named after the game and the score");
         label("F10 right after a run saves its demo beside its score");
         screens.push_back(screen("pb-leaderboard", "PB Leaderboard", std::move(rows)));
     }

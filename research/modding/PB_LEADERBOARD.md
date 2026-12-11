@@ -52,7 +52,7 @@ The mod page's switches are the mod's storage (`local\mod-data\pb-leaderboard\st
   in an online game (the Replay Editor is off online).
 - Auto Save PB Demos (user, 2026-12-11: "maybe a setting to auto demo a pb would be cool"): a run that is its session's new PB and has
   no demo yet saves itself once it ends (`pb_record` asks, `pb_after_frame` saves after the runs' watch): `save_clip` over the run's own
-  ticks (at most five minutes, history on) into the demos folder as `<game> PB <score>.s3demo` (" (2)" and on when taken; a time's ":"
+  ticks (at most five minutes, history on) into the demos folder's `PBs` subfolder as `<game> PB <score>.s3demo` (" (2)" and on when taken; a time's ":"
   becomes "."), no Rename Demo prompt (the name is given), the notice "Saving your PB ..." then "Saved your PB: <name>". The clip's
   ticks are the run's, so the run gets it (`pb_link`) with its `from` / `to`.
 
@@ -79,6 +79,12 @@ User, 2026-12-11: "a compare against ghost would be sick".
 - The skin: the recorded joints by name (the demo's `skater_joints`), a joint the demo lacks on its nearest ancestor that it has
   (set_character_joint_poses_named's rule). The board: the deck body as online play's board (`online_play::rigid` of the snapshot's
   last body), its wheels turned by `board_wheel_spin`.
+- Its skater (user, 2026-12-11: "the demos literally pack the skater recipe in just use that"): the demo header's profile (the
+  Create-A-Skater recipe it was recorded with), built on a worker as online play builds another player's created skater
+  (`CasLiveSkater::build_for_puppet` + its own board, `board_for_puppet` / `marquee_board_model`) and swapped onto the pair in one
+  rebuild (`replace_extra_actors`; ghost scenes set `live_actor_looks`, so the swap replaces the model's part alone: 55-85 ms). The
+  swaps pass `ActorSwap::keep_look`, so the new bundles keep the ghost's look slot (a swapped instance had none: solid). A recipe is
+  built once a scene; one that does not build leaves the scene's own skater on the pair.
 - The look: opacity 0.5, TU3's ghost opacity (sub_8278C4D8's Sk8::Ghost; here the 4x4 dither of map.frag's look slot), and
   "PB <score>" over the hips (1.3 m, the online name tags' height) in the shxsta label's way (append_overhead_label).
 
@@ -105,6 +111,9 @@ User, 2026-12-11: "a compare against ghost would be sick".
   The menu closes (PauseFrontEnd `pbs_requested_`) and the overlay opens on this session.
 - The Party Play map's Versus list: a **PBs** type under 1-Up: All Sessions, then each Party Play session with a score (helper: PB,
   type, map, runs, demos); A opens the overlay on it (`party:pbs[:key]`, the menu closed a frame later).
+- Load Demo (the Replay Editor's menu) lists one folder at a time (user: "in the load demo have it click that folder then have the list
+  be that"): in the demos folder a row for each subfolder with demos first ("PBs folder (n demos)"), then its own demos; in a
+  subfolder "Back to all demos" first (`EditorModel::open_demo_folder`; opening Load Demo from the menu starts at the demos folder).
 - Game Settings > Mods > PB Leaderboard > Open PB Leaderboard (`pb_leaderboard_control().open_requested`); the same page has PB Ghost and
   Auto Save PB Demos.
 
@@ -125,5 +134,11 @@ User, 2026-12-11: "a compare against ghost would be sick".
   PB run's put the ghost and the skater at the very same board position at every traced tick (the clock is exact); a later round at
   another spot hid the ghost ("began 293.8 m from where this run began") and its 300 saved "John Cardiel - 1-Up PB 300.s3demo".
   Screens: the ghost dithered at 0.5 with "PB 132" over it (scratchpad pb\runs\u1_1900.png, u2_1800.png).
+- With the user's skater (scratchpad pb\pb_user_run.ps1: SKATER.P + config.ini copied from build-dist\My version): the ghost's skater
+  built from the demo's recipe in 43 ms and swapped in 55-85 ms, still dithered (u3_1800_zoom.png); Load Demo showed "PBs folder (1
+  demo)" and, picked, "Back to all demos" + the PB demo (u5_2760 / u5_2850). Video (notes folder ce-new-mods\pb_ghost_video.mp4):
+  run 1's PB saving itself, run 2's ghost (the skater standing so the camera watches it), Tab, Load Demo > PBs. Capture runs
+  (SKATE3_CAPTURE_VIDEO) step 1/30 s a frame: --menu-input / SKATE3_TEST_PB frames are about (tick - 61) / 2 there; a
+  --script-realtime run ends 2 s after its pad script's last line.
 - pb_book_units also: the run's ticks and start read back, an older R line (no ticks) reads as "not known", best_with_demo picks the
   PB, or the best run that began at the player's spot, or none; a PB demo's name.

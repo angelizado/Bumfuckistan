@@ -6281,7 +6281,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }catch(const std::exception& e){std::cout<<"DROPPER unavailable: "<<e.what()<<'\n';}
         }
         options.swap_with_extra_actors=!party_play_arg.empty(); // ==== Party Play ==== the waiting players' ghosts stay up through the swaps
-        options.live_actor_looks=online_puppets>0; // ==== online ==== the other players' own skaters (DebugViewer::replace_extra_actors)
+        options.live_actor_looks=online_puppets>0||pb_ghost_slot; // ==== online ==== the other players' own skaters (DebugViewer::replace_extra_actors) // ==== PB Leaderboard ==== the ghost's look (its demo's skater): a cheap swap
         options.live_character=cas_scene||scene_picker||!party_play_arg.empty(); // ==== Party Play ==== each turn swaps the skater to that player's pro // ==== Create-A-Skater ==== / ==== Free Play characters ==== the skater is swapped in place (DebugViewer::replace_character)
         // ==== world streaming ==== the first frame's blocking texture load at the host's start point (TU3 sub_828A3708)
         if(fixed_camera_at)options.stream_focus=std::array<float,3>{fixed_camera_at->x,fixed_camera_at->y,fixed_camera_at->z};
@@ -16655,6 +16655,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::future<pb_ghost::Track> loading;std::string loading_key,loading_label;
             std::vector<int> map;bool board_read=false;board_wheel_spin::Rig wheel_rig;board_wheel_spin::State wheels;std::size_t board_slots=0;
             std::string label;bool on=true,drawn=false;std::chrono::steady_clock::time_point read_at{};
+            std::future<online_looks::Built> look_building;std::string look_shown; // its own look: the demo's skater (the recipe the pair shows)
         };
         PbGhost pb_ghost_state;
         // A run's score into the book (and to the demos of this scene that show it).
@@ -16813,9 +16814,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         const auto pb_after_frame=[&]{
             if(auto a=std::exchange(pb_auto_demo,std::nullopt);a&&!demo_file&&!tas_run){
                 std::string why;const auto name=replay::demo::History::clean_name(a->name,&why);
-                auto file=demos_folder()/((name?*name:std::string("PB"))+".s3demo");
-                for(int n=2;skate3::io::exists(file)&&n<100;++n)file=demos_folder()/((name?*name:std::string("PB"))+" ("+std::to_string(n)+").s3demo");
-                std::error_code ec;skate3::io::create_directories(demos_folder(),ec);
+                const auto pbs_folder=demos_folder()/"PBs"; // (user, 2026-12-11: "put them in a subfolder in the demos thing": Load Demo's PBs folder row)
+                auto file=pbs_folder/((name?*name:std::string("PB"))+".s3demo");
+                for(int n=2;skate3::io::exists(file)&&n<100;++n)file=pbs_folder/((name?*name:std::string("PB"))+" ("+std::to_string(n)+").s3demo");
+                std::error_code ec;skate3::io::create_directories(pbs_folder,ec);
                 if(save_clip(a->from,a->to,file,"","Saved your PB: "+file.stem().string())){demo_notice_text="Saving your PB ...";std::cout<<"PB_LEADERBOARD auto demo: "<<file.string()<<'\n';}
                 else std::cout<<"PB_LEADERBOARD auto demo not saved (no such clip in this run's history)\n";}
             auto& g=pb_ghost_state;
@@ -16826,6 +16828,46 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 else std::cout<<"PB_GHOST "<<t->file.filename().string()<<": "<<t->frames.size()<<" recorded frames (ticks "<<t->frames.front().tick<<" to "<<t->frames.back().tick
                               <<"), the run "<<t->from<<" to "<<t->to<<", "<<t->joints.size()<<" recorded joints\n";
                 g.track=std::move(t);g.track_key=g.loading_key;g.label=g.loading_label;g.map.clear();}
+            // ==== PB Leaderboard ==== the ghost wears the skater its demo was recorded with (user, 2026-12-11: "the demos literally pack the
+            // skater recipe in just use that"): the header's profile, built on a worker as online play builds another player's created
+            // skater (Create-A-Skater parts, their own board), then swapped onto the ghost's pair in one rebuild (options.live_actor_looks
+            // keeps room for it). Until then, and for a demo with no recipe or one that does not build, the scene's own skater.
+            if(g.look_building.valid()&&g.look_building.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+                auto built=g.look_building.get();
+                g.look_shown=built.key; // (tried: not built again for this recipe, whatever came of it)
+                if(!built.error.empty())std::cout<<"PB_GHOST look: "<<built.error<<'\n';
+                if(built.model&&pb_ghost_first+1<viewer.extra_actor_count()){
+                    std::vector<viewer::DebugViewer::ActorSwap> swaps;
+                    swaps.push_back({pb_ghost_first,std::move(*built.model),std::move(built.maps),true}); // (keep_look: still see-through)
+                    if(built.board)swaps.push_back({pb_ghost_first+1,std::move(*built.board),std::move(built.board_maps),true});
+                    const auto began=std::chrono::steady_clock::now();
+                    const bool ok=viewer.replace_extra_actors(std::move(swaps));
+                    if(ok){g.map.clear();g.board_read=false;g.wheels={};g.drawn=false;} // (a new skin: its joints mapped again; hidden until posed)
+                    std::cout<<"PB_GHOST look: "<<built.what<<" built in "<<built.ms<<" ms, "<<(ok?"swapped":"NOT swapped (the scene keeps no sources)")<<" in "
+                             <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<" ms\n";}}
+            if(pb_ghost_slot&&g.track&&g.track->usable()&&!g.look_building.valid()&&!g.track->profile.empty()&&g.track->profile!=g.look_shown){
+                if(!cas_live_skater().ready())open_cas_live(options.game_big_dir);
+                if(!cas_live_skater().ready()){g.look_shown=g.track->profile;std::cout<<"PB_GHOST look: no Create-A-Skater data to build its skater from\n";}
+                else{std::cout<<"PB_GHOST look: building the skater of "<<g.track->file.filename().string()<<'\n';
+                    g.look_building=std::async(std::launch::async,[profile=g.track->profile,items=online_items_state().db,board_settings=stock_board_settings(options.game_big_dir),anim=anim_assets]{
+                        online_looks::Built out;out.key=profile;
+                        const auto began=std::chrono::steady_clock::now();
+                        try{
+                            const auto recipe=viewer::host::CasLiveSkater::parse(profile);
+                            auto built=cas_live_skater().build_for_puppet(recipe,items);
+                            out.model=std::move(built.model);out.maps=std::move(built.maps);out.what="the demo's skater";
+                            if(out.model){
+                                out.model->cloth.clear(); // extra actors are skinned rigidly
+                                if(auto& skin=out.model->skin;skin&&skin->joint_parents.size()==skin->joint_names.size()){
+                                    const auto& pres=presentation_skeleton(anim);
+                                    skin->joint_parents=helpers::presentation_skin_parents(skin->joint_names,skin->joint_parents,pres.names,pres.parents,nullptr);}}
+                            if(out.model&&board_settings){ // its own board (deck, trucks, wheels, graphic, grip)
+                                auto board=cas_live_skater().board_for_puppet(recipe,items);
+                                out.board=viewer::host::marquee_board_model(board.parts.parts,board.parts.albedo,*board_settings);
+                                out.board_maps=std::move(board.maps);out.what+=" + its own board";}
+                        }catch(const std::exception& e){out.error=e.what();if(!out.model){out.maps.clear();}out.board.reset();out.board_maps.clear();}
+                        out.ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count();
+                        return out;});}}
             if(!pb_ghost_slot||g.loading.valid())return;
             const auto now=std::chrono::steady_clock::now();
             if(now<g.read_at)return;
@@ -17032,6 +17074,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                      <<", ticks "<<from<<" to "<<to<<" (trim "<<take.start_head<<" .. "<<take.end_head<<"), "<<take.camera.count()<<" camera clip(s), into "<<video.string()<<std::endl;
         };
         bool demo_load_requested=false;std::vector<std::filesystem::path> demo_listed;
+        std::vector<int> demo_listed_kind;std::filesystem::path demo_folder_now; // ==== PB Leaderboard ==== Load Demo's rows (0 a demo, 1 a folder, 2 back) and folder
         std::vector<std::filesystem::path> replay_listed; // ==== replay studio ==== Load Replay's files (the editor menu)
         if(menu&&!demo_verify&&!demo_render){ // ==== demo player ==== Load Demo (the Replay Editor's menu): the demos folder, newest first
             auto& model=menu->replay_editor().model;
@@ -17047,12 +17090,36 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== the HUD a demo keeps ==== the editor's "HUD" row: the game's HUD over the replay as it was (demo_hud.hpp), or none
             model.hud=[&]{return menu->replay_hud();};
             model.set_hud=[&](bool on){menu->set_replay_hud(on);std::cout<<"DEMO_EDITOR HUD "<<(on?"on":"off")<<'\n';};
+            // ==== PB Leaderboard ==== (user, 2026-12-11: "with the auto demo put them in a subfolder in the demos thing, and in the load demo
+            // have it click that folder then have the list be that") Load Demo lists one folder at a time: the demos folder (a row for
+            // each subfolder that holds demos first, the PBs' "PBs" among them, then its own demos) or one subfolder ("Back to all demos"
+            // first). Opening Load Demo from the menu starts at the demos folder (open_demo_folder(-1)).
+            model.open_demo_folder=[&](int i)->bool{
+                if(i<0){demo_folder_now.clear();return true;}
+                if(static_cast<std::size_t>(i)>=demo_listed_kind.size()||demo_listed_kind[static_cast<std::size_t>(i)]==0)return false;
+                demo_folder_now=demo_listed_kind[static_cast<std::size_t>(i)]==1?demo_listed[static_cast<std::size_t>(i)].filename():std::filesystem::path();
+                std::cout<<"DEMO_EDITOR Load Demo folder: "<<(demo_folder_now.empty()?std::string("the demos folder"):demo_folder_now.string())<<'\n';
+                return true;};
             model.demo_list=[&]{
-                demo_listed.clear();std::vector<std::string> labels;
+                demo_listed.clear();demo_listed_kind.clear();std::vector<std::string> labels;
+                const auto is_demo=[](const std::filesystem::path& f){std::string ext=f.extension().string();for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));return ext==".s3demo";};
+                std::error_code dir_error;
+                if(!demo_folder_now.empty()&&!skate3::io::is_directory(demos_folder()/demo_folder_now,dir_error))demo_folder_now.clear(); // (gone: the demos folder again)
+                const auto here=demo_folder_now.empty()?demos_folder():demos_folder()/demo_folder_now;
+                if(!demo_folder_now.empty()){demo_listed.push_back(demos_folder());demo_listed_kind.push_back(2);labels.push_back("Back to all demos");}
+                else{std::vector<std::pair<std::string,std::size_t>> folders;
+                    for(const auto& entry:skate3::io::directory_iterator(demos_folder(),dir_error)){
+                        const auto d=demos_folder()/entry.path().filename();std::error_code e2;
+                        if(!entry.is_directory()||is_demo(d))continue;
+                        std::size_t n=0;for(const auto& inner:skate3::io::directory_iterator(d,e2))if(!inner.is_directory()&&is_demo(inner.path()))++n;
+                        if(n)folders.emplace_back(d.filename().string(),n);}
+                    std::sort(folders.begin(),folders.end());
+                    for(const auto& [name,n]:folders){demo_listed.push_back(demos_folder()/name);demo_listed_kind.push_back(1);
+                        labels.push_back(name+" folder ("+std::to_string(n)+(n==1?" demo)":" demos)"));}}
                 std::vector<std::pair<std::filesystem::file_time_type,std::filesystem::path>> found;std::error_code ec;
-                for(const auto& entry:skate3::io::directory_iterator(demos_folder(),ec)){ // (a folder named *.s3demo is no demo: read() refuses it below)
-                    const auto f=demos_folder()/entry.path().filename();std::string ext=f.extension().string();for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                    if(ext!=".s3demo")continue;
+                for(const auto& entry:skate3::io::directory_iterator(here,ec)){ // (a folder named *.s3demo is no demo: read() refuses it below)
+                    const auto f=here/entry.path().filename();
+                    if(!is_demo(f))continue;
                     std::error_code time_error;found.emplace_back(skate3::io::last_write_time(f,time_error),f);}
                 std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){return a.first>b.first;});
                 for(const auto& [when,f]:found){std::string label=f.stem().string();
@@ -17067,13 +17134,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 std::string kind=sf.size()>2?sf[2]:std::string();if(sf.size()>4&&sf[4]=="revert")kind+=kind.empty()?"revert map":", revert map";
                                 if(!title.empty())label+=": "+title;if(!kind.empty())label+=" ("+kind+")";}}}
                     catch(const std::exception&){continue;} // not a demo this build reads
-                    demo_listed.push_back(f);labels.push_back(label);}
-                std::cout<<"DEMO_EDITOR Load Demo: "<<labels.size()<<" demo(s) in "<<demos_folder().string()<<'\n';
+                    demo_listed.push_back(f);demo_listed_kind.push_back(0);labels.push_back(label);}
+                std::cout<<"DEMO_EDITOR Load Demo: "<<labels.size()<<" row(s) in "<<here.string()<<'\n';
+                for(std::size_t r=0;r<labels.size()&&r<8;++r)std::cout<<"DEMO_EDITOR   "<<r<<": "<<labels[r]<<'\n';
                 return labels;};
             // The pick: its recorded frames (the file's track) into the editor, in this game as it is; a demo of another map, or one
             // without a track (an older file), only by loading it (a question first: the game loads again)
             model.load_demo=[&](int i,bool reload)->std::string{
                 if(i<0||static_cast<std::size_t>(i)>=demo_listed.size())return {};
+                if(static_cast<std::size_t>(i)<demo_listed_kind.size()&&demo_listed_kind[static_cast<std::size_t>(i)]!=0)return {}; // (a folder row: open_demo_folder)
                 const auto file=demo_listed[static_cast<std::size_t>(i)];
                 if(!reload){
                     replay::demo::File f;
@@ -21765,7 +21834,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 static const auto env_int=[](const char* name)->int{char* e=nullptr;std::size_t n=0;int v=-1;if(_dupenv_s(&e,&n,name)==0&&e)v=std::atoi(e);std::free(e);return v;};
                 static const int test_load=env_int("SKATE3_TEST_LOAD_DEMO"),test_leave=env_int("SKATE3_TEST_LEAVE_EDITOR"),test_validate=env_int("SKATE3_TEST_VALIDATE");
                 static bool loaded=false,left=false,validated=false,rendered=false;static std::uint64_t shown=0;auto& model=menu->replay_editor().model;
-                if(!loaded&&test_load>=0&&menu->replay_active()&&model.demo_list&&model.load_demo){loaded=true;model.demo_list();
+                if(!loaded&&test_load>=0&&menu->replay_active()&&model.demo_list&&model.load_demo){loaded=true;
+                    {char* e=nullptr;std::size_t n=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_DEMO_FOLDER")==0&&e&&*e)demo_folder_now=e;std::free(e);} // ==== PB Leaderboard ==== a subfolder's list ("PBs")
+                    model.demo_list();
                     const auto question=model.load_demo(test_load,false);if(!question.empty())std::cout<<"DEMO_EDITOR test: Load Demo asks: "<<question<<'\n';}
                 shown=editor_demo_file&&menu->replay_active()?shown+1:0;
                 { // ==== the HUD a demo keeps ==== SKATE3_TEST_EDITOR_HUD=0 turns the editor's HUD row Off; SKATE3_TEST_EDITOR_SHOT=<png> takes a
@@ -25303,7 +25374,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(demo_render&&!render_status.empty())viewer.set_status(render_status); // ==== demo render ==== the progress in the title
         }
         g_render_video_asked=nullptr; // ==== demo render ==== (it holds this run's state)
-        if(menu){auto& model=menu->replay_editor().model;model.render_video=nullptr;model.demo_list=nullptr;model.load_demo=nullptr;model.validate=nullptr;model.view_inputs=nullptr;model.take_message=nullptr;
+        if(menu){auto& model=menu->replay_editor().model;model.render_video=nullptr;model.demo_list=nullptr;model.load_demo=nullptr;model.open_demo_folder=nullptr;model.validate=nullptr;model.view_inputs=nullptr;model.take_message=nullptr;
             model.controller_cam=nullptr;model.set_controller_cam=nullptr;menu->set_controller_input(std::nullopt); // (as do these: a carried menu outlives the run)
             model.hud=nullptr;model.set_hud=nullptr;menu->set_demo_playing(false); // ==== the HUD a demo keeps ====
             model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr; // ==== replay studio ==== (they hold this run's locals)

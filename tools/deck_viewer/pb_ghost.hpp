@@ -43,6 +43,7 @@ struct Track {
     std::int64_t from = -1, to = -1; // the run's first / end history tick in the demo
     std::string map;                 // the demo's map (a file name: "DownTown.skate")
     std::vector<std::string> joints; // the recorded joint table (empty: the ghost skin's own order)
+    std::string profile;             // the skater it was recorded with (the header's Create-A-Skater recipe; empty: none kept)
     std::vector<Frame> frames;       // tick order
     std::string error;               // why it cannot be shown (empty: it can)
     bool usable() const { return error.empty() && frames.size() >= 2; }
@@ -57,6 +58,7 @@ inline Track load(const std::filesystem::path& file, std::int64_t from, std::int
     try {
         auto f = skate3::replay::demo::read(file);
         t.map = f.header.map;
+        t.profile = f.header.profile;
         if (f.track.empty()) { t.error = "the demo has no recorded frames"; return t; }
         if (const auto* listed = f.header.setting("skater_joints")) {
             std::istringstream in(*listed);
