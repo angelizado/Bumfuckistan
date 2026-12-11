@@ -2038,57 +2038,6 @@ int main() {
                   "the Graphics Overhaul hands its old Debug Camera On to the game once and forgets it");
         }
 
-        // ==== peds / cars ==== (user, 2026-12-10: "add this to other section in mods called peds/cars clicked pulls up a submenu to
-        // toggle them on and off") a row of Mods > Other opens a page of its own (ModManager::set_other_pages); Video Settings no longer
-        // has the Skate 1 & 2 rows
-        {
-            bool peds = true;
-            assets::HostSettingRow toggle;
-            toggle.title = "Skate 1 & 2 Pedestrians";
-            toggle.text = [&] { return std::string(peds ? "On" : "Off"); };
-            toggle.change = [&](int) { peds = !peds; };
-            assets::HostSettingsScreen page;
-            page.id = "other.peds-cars";
-            page.title = "Peds / Cars";
-            page.rows = {toggle};
-            assets::HostSettingRow setting, entry;
-            setting.title = "Test Setting";
-            setting.text = [] { return std::string("On"); };
-            setting.change = [](int) {};
-            entry.title = "Peds / Cars";
-            entry.opens = "core:mods/other.peds-cars";
-            mm.set_other_rows({setting, entry});
-            mm.set_other_pages({page});
-            mm.set_enabled("media-controls", true); // (a switch rebuilds the screens)
-            pump();
-            mm.set_enabled("media-controls", false);
-            pump();
-            tick(10);
-            const auto& reg = assets::host_settings();
-            check(reg.find("core:mods/other") >= 0 && reg.find("core:mods/other.peds-cars") >= 0, "Other and its Peds / Cars page are registered");
-            open_mod("Other");
-            press(assets::FeInput::down); // the grid's second cell: Peds / Cars
-            press(assets::FeInput::select);
-            tick(90);
-            print_shown("in Peds / Cars");
-            check(has(u"Skate 1 & 2 Pedestrians") && !mods->grid(), "Other > Peds / Cars opens its page (a list)");
-            press(assets::FeInput::right);
-            check(!peds, "right on Skate 1 & 2 Pedestrians switches it off");
-            press(assets::FeInput::back);
-            tick(60);
-            check(mods->grid().has_value(), "B goes back to the Other page");
-            mm.set_other_rows({});
-            mm.set_other_pages({});
-            mm.set_enabled("media-controls", true);
-            pump();
-            mm.set_enabled("media-controls", false);
-            pump();
-            tick(10);
-            open_entry(2);
-            print_shown("in Video Settings");
-            check(!has(u"Skate 1 & 2 Pedestrians") && !has(u"Skate 1 & 2 Traffic"), "Video Settings no longer lists the Skate 1 & 2 rows");
-        }
-
         // ==== resolution ==== Video Settings > Resolution / Resolution Scale (main.cpp gives the setters): after Performance Mode,
         // right steps the list / the percent, left steps back
         {
@@ -2106,6 +2055,23 @@ int main() {
             check(scaled.size() == 1 && scaled[0] == 105 && options->resolution_scale() == 105, "right on Resolution Scale steps it to 105%");
             press(assets::FeInput::left);
             check(scaled.size() == 2 && scaled[1] == 100, "left steps it back to 100%");
+        }
+
+        // ==== anti-aliasing ==== Video Settings > Anti-Aliasing (moved from Mods > Other, main.cpp gives the setter): after
+        // Resolution Scale; right steps the level, and a level other than the renderer's says "(next map)"
+        {
+            std::vector<int> picked;
+            options->set_resolution({"Native (2560 x 1440)", "1280 x 720"}, 0, [](int) {});
+            options->set_resolution_scale(100, 50, 200, 5, [](int) {});
+            options->set_anti_aliasing({"Off", "2x", "4x", "8x"}, 2, 2, [&](int i) { picked.push_back(i); });
+            open_entry(2);
+            print_shown("in Video Settings (anti-aliasing)");
+            check(has(u"Anti-Aliasing") && has(u"4x") && !has(u"(next map)"), "Video Settings lists Anti-Aliasing (4x, this map's)");
+            for (int k = 0; k < 24 && picked.empty(); ++k) { press(assets::FeInput::right); if (picked.empty()) { press(assets::FeInput::left); press(assets::FeInput::down); } }
+            check(picked.size() == 1 && picked[0] == 3 && options->anti_aliasing_index() == 3, "right on Anti-Aliasing picks 8x");
+            tick(10);
+            print_shown("after picking 8x");
+            check(has(u"8x (next map)"), "a level other than the renderer's says (next map)");
         }
 
         // ---- Enabled: switching a mod off on its page

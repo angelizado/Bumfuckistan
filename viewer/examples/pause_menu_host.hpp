@@ -2098,6 +2098,36 @@ public:
     bool in_crossbar()const{return pause_fe->in_crossbar();}
     void open_spawn_picker(){pause_fe->open_spawn_picker();}
     void toggle() { pause_fe->toggle(); }
+    // ==== pause menu ==== HOST test aid SKATE3_CROSSBAR_ROWS=1: each time the crossbar opens (or its mode changes while open), its mode,
+    // tabs and rows, "(off)" after a greyed one. A hidden scripted run's frame can freeze on an arrival; this shows the menu anyway.
+    void log_crossbar_rows(){
+        static const bool on=[]{char* e=nullptr;std::size_t n=0;const bool v=_dupenv_s(&e,&n,"SKATE3_CROSSBAR_ROWS")==0&&e&&*e=='1';std::free(e);return v;}();
+        if(!on)return;
+        if(crossbar_tables&&!std::exchange(crossbar_tables_logged_,true)) // once: every mode's tabs as TU3's tables give them
+            for(const auto& mode:crossbar_tables->modes){
+                std::ostringstream s;
+                s<<"CROSSBAR_TABLE "<<mode.key<<':';
+                for(const auto& tab:mode.tabs){s<<" ["<<tab.category<<']';for(const auto& item:tab.items)s<<' '<<item;}
+                std::cout<<s.str()<<'\n';
+            }
+        const bool open=pause_fe->active()&&!pause_fe->closed();
+        const std::string key=open?crossbar_model->mode().key:std::string();
+        if(key==crossbar_rows_logged_)return;
+        crossbar_rows_logged_=key;
+        if(!open)return;
+        std::ostringstream s;
+        s<<"CROSSBAR_ROWS "<<key<<':';
+        for(int m=0;m<crossbar_model->num_menus();++m){
+            s<<" ["<<crossbar_model->menu_icon_name(m)<<']';
+            for(int o=0;o<crossbar_model->num_options(m);++o){
+                const auto* item=crossbar_model->option_item(o,m);
+                s<<' '<<(item?item->name:std::string("?"))<<(crossbar_model->item_enabled(o,m)?"":"(off)");
+            }
+        }
+        std::cout<<s.str()<<'\n';
+    }
+    std::string crossbar_rows_logged_;
+    bool crossbar_tables_logged_=false;
     void update_for_test(double seconds){update_custom_fonts();update_hud_style();update_hud_edge();pause_fe->update(seconds);update_name_box_preview(seconds);}
     // test hook (mods_check): one frame of the now-playing card alone, as render() draws it (==== Movable HUD ==== its place)
     void now_playing_frame_for_test(double seconds,std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
@@ -2169,6 +2199,7 @@ public:
     // are the FE input events the crossbar and challenge map states handle.
     void frame(DebugViewer& viewer, WORD buttons, double dt) {
         using assets::FeInput;
+        log_crossbar_rows(); // ==== pause menu ==== test aid SKATE3_CROSSBAR_ROWS=1
         if(update_custom_fonts())upload(viewer); // ==== Custom Font ==== a new font's atlases into the UI texture table
         if(update_hud_style())upload(viewer); // ==== HUD Style ==== another game's HUD (its textures into the UI table)
         if(update_hud_edge())upload(viewer); // ==== 16:9 HUD Area ==== switched: the HUD screens built again

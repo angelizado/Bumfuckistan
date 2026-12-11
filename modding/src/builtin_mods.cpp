@@ -3409,7 +3409,6 @@ struct ModManager::Impl {
     std::function<void(const ModInfo&)> on_choice;
     std::vector<std::pair<std::string, bool>> pending; // switches made in the menu, applied at the next frame
     std::vector<assets::HostSettingRow> other_rows;    // ==== Game Settings > Mods > Other ==== the game's own settings (set_other_rows)
-    std::vector<assets::HostSettingsScreen> other_pages; // ==== peds / cars ==== pages Other's rows open (set_other_pages)
     std::vector<assets::HostSettingRow> control_rows;  // the game's own Control Settings rows, before the mods' (set_control_rows)
     std::vector<PackMod> packs;                        // ==== plugins ==== mods from installed packs (add_pack_mod)
 
@@ -3609,7 +3608,7 @@ struct ModManager::Impl {
             entry.title = "Other";
             entry.opens = "core:mods/other";
             entry.card.name = "Other";
-            entry.card.description = "The game's own settings: frame rate cap, VSync, input delay, online speed, anti-aliasing and more.";
+            entry.card.description = "The game's own settings: frame rate cap, VSync, input delay, online speed, online physics and more.";
             list.rows.push_back(std::move(entry));
             assets::HostSettingsScreen page;
             page.owner = "core:mods";
@@ -3619,11 +3618,6 @@ struct ModManager::Impl {
             page.columns = 2; // two settings to a line, drawn by the host (OptionsScreen::grid)
             page.rows = other_rows;
             screens.push_back(std::move(page));
-            for (auto sub : other_pages) { // ==== peds / cars ==== the pages its rows open
-                sub.owner = "core:mods";
-                sub.listed = false;
-                screens.push_back(std::move(sub));
-            }
         }
         { // test aid (HOST): SKATE3_TEST_BLANK_MODS=<rows> makes the Mods list N rows with no text and no title: the retail panel's art, for a picture of it
             char* env = nullptr;
@@ -3675,7 +3669,6 @@ ModManager::~ModManager() {
 void ModManager::set_host(ModHost host) { impl_->game.host = std::move(host); }
 void ModManager::set_launcher_choice(const std::string& id, bool enabled) { impl_->launcher[id] = enabled; }
 void ModManager::set_other_rows(std::vector<assets::HostSettingRow> rows) { impl_->other_rows = std::move(rows); }
-void ModManager::set_other_pages(std::vector<assets::HostSettingsScreen> pages) { impl_->other_pages = std::move(pages); }
 void ModManager::set_control_rows(std::vector<assets::HostSettingRow> rows) { impl_->control_rows = std::move(rows); }
 void ModManager::on_choice(std::function<void(const ModInfo&)> saved) { impl_->on_choice = std::move(saved); }
 void ModManager::add_pack_mod(PackMod pack) {

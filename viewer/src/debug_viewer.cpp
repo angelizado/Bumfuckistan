@@ -1846,21 +1846,27 @@ struct DebugViewer::Impl {
         cloth_reset = false;
     }
 
+    std::string replace_refusal; // ==== skater setups ==== why the last replace_character said no (DebugViewer::replace_refusal)
     bool replace_character(assets::SkaterModel next, std::vector<assets::MaterialMap> maps, std::optional<assets::SkaterModel> board) {
-        if (!live_map || !live_board || !character || !next.skin || (!extra_actors.empty() && extra_bundle_sources.empty()) || !renderer) return false;
+        replace_refusal.clear();
+        const auto refuse = [&](std::string why) { replace_refusal = std::move(why); return false; };
+        if (!live_map || !live_board || !character || !next.skin || (!extra_actors.empty() && extra_bundle_sources.empty()) || !renderer)
+            return refuse(!next.skin ? "the new skater has no skin" : !live_map ? "the scene keeps no live map" : !live_board ? "the scene keeps no live board"
+                          : !character ? "the scene has no skinned character" : !renderer ? "no renderer" : "the scene's extra actors keep no bundle sources");
         for (const auto& m : next.materials)
-            if (m.name.starts_with("Retail_Skate")) return false;
+            if (m.name.starts_with("Retail_Skate")) return refuse("the new skater carries board material " + m.name);
         if (board) { // ==== Free Play characters ==== his own board: the load's checks (articulated, board parts only, the same rig kind)
-            if (board->rigid_bodies.empty() || board->board_rig.has_value() != live_board->board_rig.has_value() || !rigid_board) return false;
+            if (board->rigid_bodies.empty() || board->board_rig.has_value() != live_board->board_rig.has_value() || !rigid_board)
+                return refuse("his board is not articulated as the one on show");
             for (const auto& m : board->materials)
-                if (!m.name.starts_with("Retail_Skate")) return false;
+                if (!m.name.starts_with("Retail_Skate")) return refuse("his board carries material " + m.name);
         }
         // The live joint table stays as it is (the host's pose mapping is by index): the new skin is renumbered onto it by
         // name, joints it lacks keep their slot, joints it adds go after.
         const auto& names = character->skin->joint_names;
         auto& skin = *next.skin;
         const bool retail = !skin.inverse_bind.empty();
-        if (retail != !character->skin->inverse_bind.empty()) return false;
+        if (retail != !character->skin->inverse_bind.empty()) return refuse("one skin has inverse binds, the other not");
         std::vector<std::string> table = names;
         std::vector<std::int32_t> parents = character->skin->joint_parents;
         std::vector<Mat4> inverse = character->skin->inverse_bind;
@@ -1872,7 +1878,7 @@ struct DebugViewer::Impl {
                 if (retail) inverse[slot[j]] = skin.inverse_bind[j]; // the bind the new vertices were authored against
                 continue;
             }
-            if (table.size() >= 256) return false;
+            if (table.size() >= 256) return refuse("the joint table would pass 256 (" + std::to_string(names.size()) + " live joints)");
             slot[j] = static_cast<std::uint8_t>(table.size());
             table.push_back(skin.joint_names[j]);
             parents.push_back(-1);
@@ -2855,10 +2861,7 @@ struct DebugViewer::Impl {
                         const auto texture_base = static_cast<std::uint32_t>(skater->textures.size());
                         // A look slot per bundle; the pedestrian body (pedestrian_high_stamp -> livingworld_stamp) and the
                         // vehicle body (vehicle_chassis -> vehicle) carry the colourise mask (tools/livingworld material names:
-                        // '<slot>:<type>' for pedestrians, '<type>' for vehicles). ==== classic worlds ==== Skate 1's recipes name
-                        // the same two pedNormalSpecMapClothMaterialClass and vehicleMaterialClass (its pedcharacterspec.psh /
-                        // vehiclematerial.psh colourise them by the same green < 0.035 mask, RECOVERED; its vehicleLightMaterialClass
-                        // does not); living_world_data.cpp writes Skate 1's colours for this shader's form.
+                        // '<slot>:<type>' for pedestrians, '<type>' for vehicles).
                         ExtraBundleSource source; // swap_with_extra_actors: as read, before the merge below renumbers it
                         if (keeps_actor_sources()) { source.materials = model.materials; source.textures = model.textures; }
                         ActorBundleMaterials bundle{material_base, 0, {}};
@@ -2867,13 +2870,7 @@ struct DebugViewer::Impl {
                             bundle.slot = static_cast<std::uint32_t>(actor_looks.size());
                         }
                         for (auto m : model.materials) {
-                            const bool colorize = m.name.ends_with(":pedestrian_high_stamp") || m.name == "vehicle_chassis" || m.name.ends_with(":vehicle_chassis") ||
-                                                  m.name.ends_with(":pedNormalSpecMapClothMaterialClass") || m.name.ends_with(":vehicleMaterialClass");
-                            bundle.colorize.push_back(colorize);
-                            // ==== classic worlds ==== the colourise lives in map.frag's stand-in path: a colourised material is drawn there,
-                            // never by a native program (Skate 1's ped / car types matched the CAS cloth program, which drew the raw red /
-                            // blue masks; Skate 2's and Skate 3's types have no native program, so they are drawn as before)
-                            if (colorize) m.native_params = 0;
+                            bundle.colorize.push_back(m.name.ends_with(":pedestrian_high_stamp") || m.name == "vehicle_chassis" || m.name.ends_with(":vehicle_chassis"));
                             if (m.albedo) m.albedo += texture_base;
                             if (m.normal) m.normal += texture_base;
                             if (m.specular) m.specular += texture_base;
@@ -4922,6 +4919,7 @@ void DebugViewer::set_extra_actor_poses(std::size_t i, std::vector<Mat4> poses) 
     actor.dirty = true;
 }
 void DebugViewer::set_cas_graphics(const std::array<render::FrameParams::CasGraphic, 5>& graphics) { impl_->cas_graphics = graphics; }
+const std::string& DebugViewer::replace_refusal() const { return impl_->replace_refusal; }
 bool DebugViewer::replace_character(assets::SkaterModel character, std::vector<assets::MaterialMap> maps, std::optional<assets::SkaterModel> board) { impl_->join_render();
     return impl_->replace_character(std::move(character), std::move(maps), std::move(board));
 }

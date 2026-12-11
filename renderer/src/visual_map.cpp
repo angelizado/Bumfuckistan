@@ -782,6 +782,11 @@ void finish_clusters(const VisualMapData& data, const std::vector<std::uint32_t>
         c.depth_prepass = !c.never_cull && m < data.materials.size() && data.materials[m].alpha_mode == 0u; // ==== performance mode ====
         const float span = std::max({c.maximum.x - c.minimum.x, c.maximum.y - c.minimum.y, c.maximum.z - c.minimum.z});
         c.keep_far = span > 250.f || (m < data.materials.size() && (data.materials[m].flags & visual_material_flags::water_surface) != 0u);
+        if (m < data.materials.size()) { // ==== performance ==== the lean world pipeline's classes (map.frag S3_CLASS_*)
+            const VisualMaterial& v = data.materials[m];
+            c.full_class = (v.flags & (visual_material_flags::water_surface | 128u | visual_material_flags::skate2_sky)) != 0u || v.family == 40u ||
+                           v.family == 13u || v.family == 16u;
+        } else c.full_class = true;
     }
     std::sort(clusters.begin(), clusters.end(), [](const DrawCluster& a, const DrawCluster& b) { return a.first < b.first; });
 }

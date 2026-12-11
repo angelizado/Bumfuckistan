@@ -70,7 +70,9 @@ Only a very laggy peer, or one far ahead of the others, drops below 62 Hz (tempo
 
 - `Simulation::OnRequestSetSimRate` 82857EC8 (slow motion, `cMsgSetSimRate`) forces 1/60, i.e. `SetTimerHz(60)`, in a network game.
   `UpdateInputRate` overrides it on the next update. Slow motion is off online.
-- The timer change is the whole effect. Per-tick game logic (physics dt, FE dT = 16) is unchanged online.
+- The timer change is the whole effect on the clock: the tick's dt (physics dt, FE dT = 16) is unchanged online. The physics itself
+  is not: a network game solves with 25 passes instead of 50, drops the skater's self-collision, uses an online group table and
+  caps the ground contacts at 80 (research/ONLINE_PHYSICS.md, 2026-12-11).
 
 ## PS3 cross-check (BLUS30464)
 

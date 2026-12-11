@@ -707,11 +707,15 @@ const std::vector<std::string>& CrossbarMenuModel::online_rows(const CrossbarTab
 }
 
 // ==== online ==== HOST: rows of the online modes this port has nothing behind (Xbox LIVE contacts and invites), and the
-// ones that would take the player out of the running game's world (the replay editor, the Trick Guide's scene, the career
-// profile). Host Actions is the host's (Make Session Private / Public). Sign out of EA Nation works in a session too (it
-// asks first, ID_ONLINE_GAME_SIGNOUT_MESSAGE: the player leaves the session).
+// ones that would take the player out of the running game's world (the Trick Guide's scene, the career profile). Host Actions
+// is the host's (Make Session Private / Public). Sign out of EA Nation works in a session too (it asks first,
+// ID_ONLINE_GAME_SIGNOUT_MESSAGE: the player leaves the session).
+// ==== replay editor ==== (user, 2026-12-11: "it shouldn't exist anywhere else online but in a freeskate U can go on replay
+// editor") the Replay Editor row of TU3's ONLINE_FREESKATE Create tab works; no other online mode has it (main.cpp leaves the
+// editor when a round loads). Back during play stays refused online (TU3's pre-handler 0x825EB998, back_replay_refusal).
 bool CrossbarMenuModel::online_row_enabled(std::string_view name) const {
-    if (name == "Contacts" || name == "XBLPartyInvite" || name == "ViewInvites" || name == "ReplayEditor" || name == "TrickGuide" ||
+    if (name == "ReplayEditor") return mode_->key == "ONLINE_FREESKATE";
+    if (name == "Contacts" || name == "XBLPartyInvite" || name == "ViewInvites" || name == "TrickGuide" ||
         name == "SkateProfileOffline") return false;
     if (name == "HostOptions") return facts.online_host;
     return true;

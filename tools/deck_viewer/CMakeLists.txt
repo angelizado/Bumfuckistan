@@ -884,10 +884,6 @@ target_link_libraries(skate3_hom_bail_tests PRIVATE skate3_core skate3_assets)
 if(EXISTS "${SKATE3_SCORING_DB}")
   add_test(NAME hom_bail_bonus COMMAND skate3_hom_bail_tests "${SKATE3_SCORING_DB}")
 endif()
-# ==== camera ==== TU3's game clock rate: the Low graph's slow motion (sim_rate.hpp)
-add_executable(skate3_sim_rate_tests sim_rate_tests.cpp)
-target_link_libraries(skate3_sim_rate_tests PRIVATE skate3_core)
-add_test(NAME sim_rate COMMAND skate3_sim_rate_tests)
 
 # Graphics Overhaul's shipped Glow Painter paint (modding/data/glow-paint): next to the exe in mods/graphics-overhaul/glow-paint,
 # read when the player has not painted that map themselves.

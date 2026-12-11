@@ -13,6 +13,7 @@
 #include "skate3/render/debug_draw.hpp"
 #include "skate3/render/snapshot.hpp"
 #include "skate3/render/shadows.hpp"
+#include "skate3/render/shader_cache_files.hpp"
 #include "skate3/render/visual_map.hpp"
 #include "../../tools/deck_viewer/host_controls.hpp"
 #include <algorithm>
@@ -617,6 +618,29 @@ void test_university() {
             require(bits(m.vertices[3 * t + k].position[1]) == bits(asset.triangles[t].points[k].y), "University sampled vertices bit-exact");
 }
 // Glass material preparation and transparent ordering (docs/rendering/GLASS.md).
+// ==== shader caches ==== (shader_cache_files.hpp) the current file stays, the newest other one stays for a week, old .tmp saves go,
+// nothing outside vulkan-map-* is touched
+void test_stale_shader_caches() {
+    using skate3::render::ShaderCacheFile;
+    const std::int64_t day = 24 * 3600;
+    const auto gone = [](const std::vector<std::string>& out, const char* name) { return std::find(out.begin(), out.end(), name) != out.end(); };
+    const std::vector<ShaderCacheFile> files{
+        {"vulkan-map-1-2-4318-9989-7-bc.cache", 9 * day},                      // the current one, old: stays
+        {"vulkan-map-1-3-4318-9989-7-bc-lib.cache", 1 * day},                   // newest other, used yesterday: stays
+        {"vulkan-map-1-4-4318-9989-7-bc.cache", 2 * day},                       // older build: goes
+        {"vulkan-map-5-6-4318-9989-6-bc.cache", 8 * day},                       // older driver: goes
+        {"vulkan-map-1-4-4318-9989-7-bc.cache.14020.tmp", 5 * day},             // a save cut off days ago: goes
+        {"vulkan-map-1-2-4318-9989-7-bc.cache.3776.tmp", 60},                   // a save in progress (another instance): stays
+        {"map-variants.txt", 30 * day}, {"skaters", 30 * day}, {"other.cache", 30 * day}}; // not the map caches: stay
+    const auto out = skate3::render::stale_shader_caches(files, "vulkan-map-1-2-4318-9989-7-bc.cache");
+    require(out.size() == 3 && gone(out, "vulkan-map-1-4-4318-9989-7-bc.cache") && gone(out, "vulkan-map-5-6-4318-9989-6-bc.cache") &&
+                gone(out, "vulkan-map-1-4-4318-9989-7-bc.cache.14020.tmp"),
+            "shader caches: old builds, old drivers and dead .tmp saves are deleted; the current and the newest other stay");
+    const auto week_old = skate3::render::stale_shader_caches({{"vulkan-map-a.cache", 0}, {"vulkan-map-b.cache", 8 * day}}, "vulkan-map-a.cache");
+    require(week_old.size() == 1 && week_old[0] == "vulkan-map-b.cache", "shader caches: the other one goes once unused for a week");
+    require(skate3::render::stale_shader_caches({{"vulkan-map-a.cache", 0}}, "vulkan-map-a.cache").empty(), "shader caches: the current one alone stays");
+}
+
 void test_glass_materials() {
     assets::SkateMap map;
     map.materials.resize(5);
@@ -1504,6 +1528,18 @@ void test_frustum_cull() {
     require(out.ranges.size() == 3 && out.ranges[0].first == 0 && out.ranges[0].count == 60 && out.ranges[1].first == 90 &&
             out.ranges[1].count == 30 && out.ranges[2].first == 120 && !out.ranges[2].cull_back && out.triangles == 40,
             "Visible clusters merge into ranges, split at culled clusters and cull-mode changes");
+    // ==== performance ==== (research/PERFORMANCE.md section 16) split_class: a DrawCluster::full_class cluster is a range of its own,
+    // marked Range::full, the order kept; without the option the classes merge as before
+    clusters[1].full_class = true;
+    ClusterCullOptions by_class;
+    by_class.split_class = true;
+    cull_clusters(clusters, group_clusters(clusters), f, by_class, out);
+    require(out.ranges.size() == 4 && out.ranges[0].first == 0 && out.ranges[0].count == 30 && !out.ranges[0].full && out.ranges[1].first == 30 &&
+            out.ranges[1].count == 30 && out.ranges[1].full && out.ranges[2].first == 90 && !out.ranges[2].full && out.ranges[3].first == 120 &&
+            !out.ranges[3].full, "split_class: the full-class cluster is its own range, in order");
+    cull_clusters(clusters, group_clusters(clusters), f, {}, out);
+    require(out.ranges.size() == 3 && out.ranges[0].count == 60 && !out.ranges[0].full, "Without split_class the classes merge");
+    clusters[1].full_class = false;
     clusters[2].never_cull = true;
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.ranges.size() == 2 && out.ranges[0].count == 120, "A never-culled cluster (the sky) stays");
@@ -1558,6 +1594,8 @@ void test_frustum_cull() {
             data.opaque_clusters[2].first == 12 && !data.opaque_clusters[2].cull_back && !data.opaque_clusters[2].has_area &&
             data.opaque_clusters[2].group == 0,
             "Opaque: the two islands, a HOST block for the uncovered culled triangles, the two-sided island last");
+    require(!data.opaque_clusters[0].full_class && !data.opaque_clusters[1].full_class && !data.opaque_clusters[2].full_class,
+            "environment.default and tree.default draw with the lean world pipeline (not water, sky or glass)");
     require(data.blend_clusters.size() == 1 && data.blend_clusters[0].first == 0 && data.blend_clusters[0].count == 3 && data.blend_clusters[0].has_area,
             "The blended island addresses the blend list");
     require(data.source_triangle_slot.empty(), "The slot table is freed");
@@ -1853,6 +1891,7 @@ int main() {
         test_render_resolution();
         test_debug_draw_and_snapshot();
         test_university();
+        test_stale_shader_caches();
         test_glass_materials();
         test_native_world_bindings();
         test_uv_scroll_material();

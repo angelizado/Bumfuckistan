@@ -353,6 +353,11 @@ inline void set_host_sky_image(std::shared_ptr<const HostSkyImage> image) {
     std::scoped_lock lock(host_sky_mutex());
     host_sky_image_storage() = std::move(image);
 }
+// ==== performance ==== a custom sky's decode in flight (assets::host_graphics_tick): the frame's look is not final yet, so the
+// renderer starts no frame feature variant compile for its mask (research/PERFORMANCE.md section 16).
+inline std::atomic<bool>& host_sky_pending_storage() { static std::atomic<bool> on{false}; return on; }
+inline bool host_sky_pending() { return host_sky_pending_storage().load(std::memory_order_relaxed); }
+inline void set_host_sky_pending(bool on) { host_sky_pending_storage().store(on, std::memory_order_relaxed); }
 
 // RGB9E5 packing (EXT_texture_shared_exponent), the format of HostSkyImage::texels.
 inline std::uint32_t pack_rgb9e5(float r, float g, float b) {

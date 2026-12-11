@@ -623,6 +623,8 @@ at all").**
   SKATE3_ONLINE_TEST_QUIT_AFTER_LEAVE now walks down + A on the popup (quit_popup.png).
 - An online mode's tab with no row to press is not shown (`CrossbarMenuModel::visible_tabs`): TU3's tables give
   ONLINE_FREESKATE a Main tab (skate.Profile: Career) and a Create tab (Replay Editor), whose rows the port greys out.
+  (2026-12-11, the user: the Replay Editor belongs in online free skate: its row now works there and the Create tab shows;
+  research/REPLAY_EDITOR.md section 8.)
   The pause menu of a session then opens on the Xbox LIVE tab, with Learn and Options beside it, as ONLINE_CHALLENGE's.
 - RUN hidden, local Rust server, menu inputs: the list with one other player, the sub-menu (Kick, Make Host), Quit
   Session from a private lobby (offline at once, Career crossbar), the free skate session's three tabs; a S.K.A.T.E.
@@ -2376,3 +2378,20 @@ GIFs and AV1 (assets/local_cas_graphics.cpp, local_cas_video.cpp):
   (the message); against the public server; an older build in the same game (it asks for the picture items and refuses them as
   not the pack item it expected: bandwidth only). The test tank top takes no logo (a retail item without i_decal), so a shirt logo
   was not seen on screen (its sheet was loaded: "CAS_GRAPHIC OuterTorso loaded net-png:...png").
+
+## Downtown NorthWest has a key of its own (2026-12-11, CE main session)
+
+User: "Yes, fix it" (after the main checkout's `online_places` / `online_places_retail` failed "freeskate_downtown_west: a key of its
+own"; the worktrees passed because they cannot see `..\skate 2 data`, so San Vanelona is not listed there).
+
+- **The clash.** Skate 3's Downtown NorthWest and one of San Vanelona's Skate 2 free skates are both the collection
+  `freeskate_downtown_west`, and both used the retail key (StringHash64 of the name). With the player's Skate 2 world the server could
+  put a Skate 3 Downtown player and a San Vanelona player in one game, on different maps (`map_of` gave the last district: San
+  Vanelona). In the data since San Vanelona went online (2026-11-17).
+- **Now.** `shares_san_vanelona_name` (online_play.hpp): a place of the three Skate 3 districts whose name is also one of San
+  Vanelona's takes this port's own key, "skate3-native/freeskate_downtown_west" (`free_skate_key`). San Vanelona keeps the Skate 2
+  port's key, so Skate 2 port players still meet Community Edition players there. Every other Skate 3 place keeps its retail key.
+- **Older builds.** A Community Edition build from before this lists the old key for Downtown NorthWest: its players meet new builds'
+  players in San Vanelona's place, not in Downtown NorthWest, until they update.
+- Checked: `online_places` / `online_places_retail` in the main checkout (San Vanelona listed) and a new check that runs without the
+  Skate 2 world too; full ctest.

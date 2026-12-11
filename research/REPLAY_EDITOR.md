@@ -292,3 +292,19 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   rounded whole seconds alone). `footage_seconds` (whole, for IsEncodedLengthValid <= 60) is unchanged.
 - Save Replay / Load Replay (the editor menu, after Advanced Editor): .s3replay files with the ride, this take (take.txt) and the
   Advanced Editor's edit; Load Replay reopens one with its take (heads, cameras) as the edit timeline. Section 6 "saved replays".
+
+## 8. Where the editor opens: online free skate too (Community Edition, 2026-12-11)
+
+User: "Replay editor doesn't exiat in freeplay, it shouldn't exist anywhere else online but in a freeskate U can go on replay editor".
+- TU3's crossbar tables (read at run time; `SKATE3_CROSSBAR_ROWS=1` logs each mode's table once, `CROSSBAR_TABLE <mode>: [tab] rows`, and
+  the rows of every crossbar opened, `CROSSBAR_ROWS`): Create > ReplayEditor is in Career, CareerPark, FreePlay, FreePlayPark,
+  FreeSkateRestricted, #Party Play and **ONLINE_FREESKATE**; ONLINE_CHALLENGE has no Create tab. Offline Free Play had it already.
+- The port had the row off in every online mode (`CrossbarMenuModel::online_row_enabled`, since 2026-11-15), which also hid online free
+  skate's Create tab. Now ReplayEditor is on in ONLINE_FREESKATE only; the Back shortcut stays refused online (TU3's pre-handler
+  0x825EB998, `back_replay_refusal`). The online game goes on under it as under the pause menu.
+- A round loading while the editor is open (a free skate that becomes a challenge): main.cpp asks the editor to leave
+  (`EditorHost::request_exit`, Flow message 145 at the next frame; "ONLINE a round is loading: leaving the Replay Editor").
+- Checked (local 0.3.7 server, one client, `--online-join`): ONLINE_FREESKATE's rows `[multiplayer] OnlineChallengeMap HostOptions
+  PlayerList MyCareerTeam QuitSession [create] ReplayEditor [learn] TrickGuide(off) OnScreenHelp [options] ...`; pause, right, A:
+  `FE push ReplayEditor`, the session on to a clean shutdown. Not run: the round-loading exit (no free skate session starts a round on
+  the test server), the editor's own quit online by hand.

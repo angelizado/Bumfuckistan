@@ -19,9 +19,17 @@ SkaterSelfCulling skater_ragdoll_culling(){
         {5,{7,8,9,11,12,13,14,21,22}},{7,{11,12,13,14,17,18,22}},{8,{11,12,13,14,18,22}},{9,{11,12,13,14,17,18}},
         {16,{20,21,22}},{17,{20,21,22}},{18,{20,21}}});
 }
-bool native_collision_groups_allow(unsigned a,unsigned b){
+bool native_collision_groups_allow(unsigned a,unsigned b,bool online){
     constexpr std::array<std::uint32_t,21> rows{0x1876fd,0,0x120001,1,0x79d1,0x1079e1,0x1079f1,0x279f1,0x1676f0,0x7101,0x5101,0x1008f0,0x1d77f1,0x233f1,0xa57f1,0,0x1000,0x6184,0x1100,0x5001,0x1965};
-    if(a>=rows.size()||b>=rows.size())throw std::out_of_range("Collision group outside native table");return (rows[a]&(1u<<b))!=0;
+    if(a>=rows.size()||b>=rows.size())throw std::out_of_range("Collision group outside native table");
+    auto row=rows[a];
+    if(online)switch(a){ // ==== online physics ==== InitCullingTable's online part (827679B4: Island flags != 3)
+        case 4:row=0x79c1;break;   // no 4-4: riding board against riding board
+        case 5:row=0x107901;break; // no 5-5, 5-6, 5-7: skater against skater, a bailing skater, a loose board
+        case 6:row=0x1079d1;break; // no 6-5
+        case 7:row=0x279d1;break;  // no 7-5
+        default:break;}
+    return (row&(1u<<b))!=0;
 }
 SkaterAssembly::SkaterAssembly(SkaterProfile p,SkaterRigPose r,SkaterJointTopology t,const PoseWords& spawn,const SimulationWords& simulation,SkaterSelfCulling culling)
     :self_culling(culling),profile_(std::move(p)),rig_(std::move(r)),topology_(std::move(t)){

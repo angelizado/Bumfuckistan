@@ -47,8 +47,136 @@ PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH T
   --online-start-alone; a 1-Up needs two players): "PB_GHOST slots from actor 14" after 7 puppets, the ghost shown on each turn from
   the spot (0.0006 m apart), the demo's skater swapped in 53 ms. mods_builtin fails now and then under parallel ctest: its
   %TEMP%\skate3_mods_check folder is shared with other worktrees' ctest runs (passes alone).
-- State: 32e7f126 + 455471ac + d7b4be58 + d165f1b0 + 480669d7 on `pb-leaderboard`, not merged. New Mods test folder build 162538 (the user's own
-  game data copied in; its launcher.exe added the four missing [mods] lines to that copy's config.ini at its first start).
+- Then (user, the PB Leaderboard page at 1600x900: "you made it so you literally cant see it on the screen", "that still really
+  fucking wide bro"): the settings panel is as wide as its widest row and the page's notes ran to 183 characters, so the panel ran past
+  both sides (title and switches off screen). The notes are six short rows now (<= 56 characters, the other pages' size), and
+  OptionsScreen::render_list fits a mod page that is too wide as it already fitted a too-tall one (one scale, centred). Hidden run
+  (scratchpad pb\mods_page_run.ps1, --menu-input screen=Mods, 9 downs, select): the page is the Mods list's width. 5eb3157e.
+- State: 32e7f126 + 455471ac + d7b4be58 + d165f1b0 + 480669d7 + 5eb3157e on `pb-leaderboard`, not merged. New Mods test folder build
+  162538 (the user's own game data copied in; its launcher.exe added the four missing [mods] lines to that copy's config.ini at its
+  first start) is from before the page fix.
+
+OLD SHADER CACHES ARE DELETED AT START-UP (2026-12-11, CE main session, committed on main; user: "the vulkan files in
+  ...\local\cache are they the only shader caches" -> "Yes, do it"). Details: docs/rendering/WORLD_MATERIALS.md "Old caches".
+- Was: one vulkan-map-*.cache per shader build / driver / device, never deleted, plus .<pid>.tmp saves cut off by a close; the
+  user's My version local/cache was 3.7 GB with 69 MB in use.
+- Now: the first cache load of a run (vk_renderer.cpp remove_stale_map_caches) keeps the current file and the most recently used
+  other one if used within 7 days, keeps .tmp younger than an hour, deletes every other vulkan-map-* file (shader_cache_files.hpp,
+  rendering_tests test_stale_shader_caches). The loaded cache's time is set to now (its last use).
+- State: on CE main, not pushed; playtest not rebuilt.
+
+ONLINE: SKATE 3'S DOWNTOWN NORTHWEST HAS A KEY OF ITS OWN (SAN VANELONA HAS A freeskate_downtown_west TOO) (2026-12-11, CE main
+  session, committed on main; user: "Yes, fix it"). Details: research/ONLINE.md last section.
+- Was: both places used the retail key, so with the player's Skate 2 world a Skate 3 Downtown player and a San Vanelona player could
+  share one game on different maps; the main checkout's online_places / online_places_retail failed "a key of its own" (worktrees
+  pass: no ..\skate 2 data, San Vanelona not listed).
+- Now: online_play.hpp shares_san_vanelona_name -> free_skate_key "skate3-native/freeskate_downtown_west" for the Skate 3 place;
+  San Vanelona keeps the Skate 2 port's key; every other place unchanged. Older CE builds meet new builds' San Vanelona players there.
+- State: on CE main, not pushed; playtest not rebuilt.
+
+PERFORMANCE PASS: THE WORLD SHADER'S UNUSED CODE OUT OF ITS REGISTERS (SURFACE DETAIL ON RETAIL MAPS, A LEAN WORLD PIPELINE WITHOUT
+  WATER / SKY / GLASS, THE SUBGROUP'S LAMPS), THE SKY'S SHADER SETTLE
+  (2026-12-11, branch `perf-pass` from CE main 9b010e2f, worktree ..\.CLAUDE WORKSPACES\skate3-ce-skate1-perf; user: "research
+  optimization techniques and try to get our game running better"). Details: research/PERFORMANCE.md section 16.
+- Now (all exact, the picture unchanged): (1) a map with no Surface Detail material compiles OFF_DETAIL out (map_host_detail; world
+  168 -> 128 registers, skater 247 -> 168); (2) variants carry mp_world_lean (map.frag S3_CLASS_NO_WATER | NO_SKY | NO_GLASS, a third
+  fragment library), drawn for the clusters without DrawCluster::full_class (split_class ranges, same order); (3) the variant mask is
+  not settled while a custom sky decodes (render::host_sky_pending): no cold set compiled for the sky-less mask after an update;
+  (4) map.frag host_lamp_mask ORs the lamp masks over the subgroup (frame flags.z), which made the driver's code faster.
+- A/B switches: SKATE3_MAP_CENSUS=0, SKATE3_LEAN_WORLD=0, SKATE3_LAMP_UNION=0. Diagnostics: SKATE3_FORCE_OFF=<hex>,
+  SKATE3_MAP_FRAGMENTS=2, SKATE3_LAMP_STATS=1. fragment_subgroup_vote() now also needs subgroup arithmetic (else the *plain shaders).
+- Measured (user's settings, 1440p, RTX 4070 Ti SUPER): DownTown 340 -> 385-390 fps; University 232 -> 252 (after 1-3 -> after 4).
+- Tried and dropped: an alpha-tested depth pre-pass (University 234 -> 211: its overdraw is leaf cards' transparent parts).
+- Checked: ctest -E world_query_candidate 256/256 (hud_colour_dump / _check do not build with this worktree's /Zi: C1128, untouched),
+  skate3_rendering_tests incl. new split_class checks; tick-paced stills new vs old paths 0 px (DownTown, Industrial, University spawns;
+  DownTown high view 6 px <= 2 levels = its run-to-run noise).
+- Not tried: Normal physics / other weathers / Performance Mode / MSAA on with these changes; AMD / Intel GPUs (the speed of (4) is
+  NVIDIA's code generation); a hand-played look.
+- State: MERGED into CE main on the user's word ("Merge into CE main", 2026-12-11; rebased onto 45430afd first: ctest 256/256,
+  DownTown 390 fps). Not pushed; playtest not rebuilt.
+
+REPLAY EDITOR IN ONLINE FREE SKATE (TU3'S ONLINE_FREESKATE CREATE TAB); STILL NOWHERE ELSE ONLINE (2026-12-11, branch
+  `replay-editor-freeplay` from CE main 45430afd, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "Replay editor doesn't exiat in
+  freeplay, it shouldn't exist anywhere else online but in a freeskate U can go on replay editor"). Details: research/REPLAY_EDITOR.md 8.
+- Now: CrossbarMenuModel::online_row_enabled turns ReplayEditor on in ONLINE_FREESKATE (TU3's table has it there; ONLINE_CHALLENGE has
+  no Create tab); Back during play stays refused online (TU3). A round loading while the editor is open leaves it
+  (EditorHost::request_exit). Offline Free Play: TU3's FreePlay table has Create > ReplayEditor and the port shows it (unchanged).
+- Test aid: SKATE3_CROSSBAR_ROWS=1 logs every mode's table once (CROSSBAR_TABLE) and the rows of each crossbar opened (CROSSBAR_ROWS).
+- Checked: ctest -E world_query_candidate 256/256; local 0.3.7 server, --online-join: the Create tab with ReplayEditor, pause / right / A opens it, clean shutdown.
+- Not checked: the round-loading exit, the editor's quit online by hand, offline Free Play by hand (hidden Free Play arrivals freeze).
+- State: MERGED into CE main on the user's word ("merge that into main", 2026-12-11, CE main session) on top of the perf-pass merge
+  8d7db05c (no code overlap: the branch is menu / replay code, perf-pass is renderer code). Not pushed; playtest not rebuilt.
+
+SWAP SKATER / EDIT SKATER: THE SKATER BUILDER'S CACHES HAVE A MEMORY LIMIT (2026-12-11, branch `swap-skater-items` from CE main 6446b366,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the swap skater thing if you save too many alot of items just stop working it
+  seems to happen more with the items that are like skate 1/2 MQ", "items just not showing up at all, it was a friend he had like 20",
+  "Just fix what U think is the issue"). Details: research/SKATER_SETUPS.md "Memory: many saved skaters".
+- Not reproduced here (no log from the friend). Cause found in the code: CasLiveSkater kept every decoded texture and every built part
+  material (one per item + colour / stamp / tattoo placement, each with its full maps; Skate 1 / 2 / marquee / pack maps as RGBA; a
+  tattooed part 64 MB) for the whole process.
+- Now: after each build (the only one running) the entries no build since its start used are dropped, least recently used first, down
+  to SKATE3_CAS_CACHE_MB (default 512, 0 = no limit); part shapes stay. SKATE3_CAS_CACHE_LOG=1 logs the size; drops log CAS_CACHE.
+  Also: SKATER_PICKER says why a preview cannot swap in place (DebugViewer::replace_refusal).
+- Checked: ctest 255/256 (mods_builtin failed a HUD Colours / Realistic Mod saved-value check while another session's game ran
+  from the skate1-perf worktree on the same local\mod-data; alone it passed); 20 saved skaters (the user's 4 + 16 made with skate3_skater_setup_tool) previewed in place on a scratch
+  copy of the user's profile / packs / config: no limit 145 MB of caches; 64 MB limit drops after nearly every build and the 64 model
+  files both runs built are byte for byte the same.
+- Not checked: the friend's PC; a long Edit Skater session by hand.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-11). Not pushed; playtest not rebuilt.
+
+THE LIVING WORLD IS REMOVED: NO PEDS, TRAFFIC OR AI SKATERS IN THE OPEN WORLD (SKATE 3'S AND SKATE 1 & 2'S); NO PEDS / CARS PAGE, NO
+  LIVING WORLD ROW, NO living_world KEY (2026-12-11, branch `remove-classic-peds` from CE main 9b010e2f, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the Peds thing we added a few days ago just remove it, people don't want it even as a
+  option", then "remove skate 3s living world too and remove the option in other too"). Details: research/LIVING_WORLD.md (top note,
+  and "Classic worlds" (REMOVED)).
+- Skate 3's living world (second commit): config.ini living_world is read and ignored and taken out of a player's file with its comment
+  (retired_top_keys), not in the default file (make_playtest.py's template check now looks for exposure_ev); no Mods > Other row, no
+  session value. The system stays for Call Skater / a challenge's leader / NPC lines (lw_called_only) and the developer flags
+  (--living-world, --lw-*; a demo recorded with it on replays with it). Free Play's X Settings (traffic / pedestrians / AI skaters)
+  is the retail menu and stays; its sliders have nothing to act on.
+- Gone: the classic-peds work (c2dea8c8 / 4b9d0397) and the Peds / Cars page (59d275d6): living_world_data.cpp's Skate 2 / Skate 1
+  builders and the two palette headers, main.cpp's classic livingworld.big / g_classic_* / lw_classic_only / lw_world_name, the Skate 1
+  ped / car material names (debug_viewer.cpp), ModManager::set_other_pages, the mods_check Peds / Cars block (first commit; Living World
+  was a row of Mods > Other again, then went in the second).
+- config.ini: classic_pedestrians / classic_traffic are read and ignored, and remove_retired_keys (was remove_retired_mod_keys) takes
+  them and their comment out of a player's file before the first heading (the launcher would list them as switches).
+- Kept: the multi-mesh part reader (cas_part_geometry mesh_index / cas_part_mesh_count, marquee_skater.hpp).
+- Checked: ctest -E world_query_candidate 256/256 (mods_builtin without the Peds / Cars block; playtest_config_exposure: the retired top
+  keys and their comment leave a file, the same names under a heading stay). Hidden runs, living_world = on and a config.ini with
+  classic_pedestrians / classic_traffic: "removed classic_pedestrians, classic_traffic" and the file keeps the rest; San Vanelona and
+  San Van (skate1_data = the Skate 1 ISO) census 0 keys, 0 pedestrians / 0 vehicles at ticks 1 / 301 / 601; University (Skate 3) 14-15
+  pedestrians and 2 AI skaters as before.
+- Checked (second commit): ctest 256/256 (playtest_config_exposure: no living_world in the default file; living_world /
+  classic_pedestrians / classic_traffic and their comments leave a file). University with an old config.ini (living_world = on):
+  "removed living_world, classic_pedestrians, classic_traffic", "living world off", 0 pedestrians / vehicles / AI skaters at ticks
+  1 / 301 / 601 (the system still binds its called-skater slots: 0 pedestrian / 0 vehicle slots, as with it off before).
+- Not checked by a person: the Mods > Other grid without the row; Call Skater / a leader after the change (their path is untouched).
+- State: MERGED into CE main on the user's word ("Yes merge that into main", 2026-12-11). Not pushed; playtest not rebuilt.
+
+ONLINE PHYSICS: TU3'S NETWORK-GAME PHYSICS IN ONLINE GAMES AND PARTY PLAY, A TOGGLE IN MODS > OTHER; ANTI-ALIASING MOVED TO VIDEO
+  SETTINGS; SLOW MOTION REMOVED
+  (2026-12-11, branch `online-physics` from CE main 1fa80df5, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "do 1,2,3,4"
+  of the online physics notes, "add these under a toggle in the other section", "while you there move anti aliasing into video
+  settings", then "just completely remove the slow motion thing from the game, also the online physics should be a toggle so
+  players in party play can turn it on too"). Details: research/ONLINE_PHYSICS.md.
+- Now: DeckLab::set_online (main.cpp before every lab.tick: Online Physics on and in an online game or a running Party Play party;
+  the party's waiting players' own labs follow it; a played demo: its online_physics note) runs 25 solver passes (82763E00), no skater self-collision (825910D0), the online group table (827679B4: no
+  4-4, 5-5, 5-6, 5-7) and at most 80 ground contacts (827642D8; a full buffer drops the rest, no throw), the prop pool too
+  (dmo_physics.hpp). Mods > Other > Online Physics (config.ini online_physics, on by default; --online-physics 0|1). Offline nothing
+  changes; old demos have no note and play offline physics. No peds/traffic online was NOT done. In Party Play with it on, the
+  live skater passes through the waiting players (no knock-over).
+- Slow motion: removed from the code (camera SlowMotionController, sim_rate.hpp + its test, main.cpp's clock factor); it had been
+  switched off since 2026-11-29 (research/PARTY_PLAY.md section 18).
+- Anti-Aliasing left Mods > Other for Game Settings > Video Settings (after Resolution Scale, OptionsScreen::set_anti_aliasing,
+  value "(next map)" until a map is built with it).
+- Checked: ctest -E world_query_candidate 257/257 (skater_shared_solve_stock: the online table differs only in its four pairs, 25
+  passes; mods_builtin: Video Settings lists Anti-Aliasing after Resolution Scale, right picks 8x, "8x (next map)"); a clip_long
+  demo recorded on the old build verifies bit for bit on this one; local 0.3.7 server: ONLINE_PHYSICS on at tick 9, a forced
+  mid-turn bail ragdolls and ends clean (max 45 ground rows: the 80 cap not reached); an online demo verifies with its note.
+- Checked (Party Play + slow motion): ctest 256/256 (sim_rate removed); clip_long from 2cc86cf3 verifies bit for bit; a one-player
+  Party Play Spot Battle at The Kink: ONLINE_PHYSICS on as the party starts, a 2861-tick demo verifies bit for bit, on and off.
+- Not tried: arms / head through the loose board on screen, bails into stairs, two players (online, or a 2+ player party).
+- State: MERGED into CE main. Not pushed; playtest not rebuilt (the CE main session rebuilds it).
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
@@ -190,7 +318,8 @@ PEDS / CARS: SKATE 1 / 2 MAPS RUN THEIR OWN PEDS AND TRAFFIC WITH THE LIVING WOR
   Pedestrians, Skate 1 & 2 Traffic; the Video Settings rows (OptionsScreen::set_classic_population) are gone. Keys unchanged.
 - Checks: ctest -E world_query_candidate 257/257 (mods_check: Other > Peds / Cars opens its page, a toggle switches, Video Settings has
   no such rows); hidden runs: San Van with living_world = off: 15 peds, 6-10 cars, 0 AI skaters; the Other page and the Peds / Cars page.
-- State: MERGED into CE main on the user's word ("Merge it", 2026-12-10). Not pushed; playtest not rebuilt.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-10). Not pushed; playtest not rebuilt. REMOVED 2026-12-11 (the
+  user: "people don't want it even as a option"; see SKATE 1 & 2 PEDS AND TRAFFIC REMOVED above).
 
 COLOURED GRIPTAPE KEEPS THE TAPE'S SCRATCHES (2026-12-10, branch `grip-fixes` from CE main b0a65b1a, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "colored griptape has no scratches and going to a different boards that aren't the

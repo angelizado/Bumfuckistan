@@ -14,11 +14,13 @@
 #include "skate3/assets/foreign_cosmetics.hpp"
 #include "skate3/assets/griptape.hpp"
 #include "skate3/assets/ropa.hpp"
+#include "skate3/assets/xenos_texture.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <unordered_map>
 #include <filesystem>
 #include <functional>
@@ -653,7 +655,7 @@ private:
     const assets::SkateTexture& texture(std::uint64_t id, const std::string& name) {
         {
             std::lock_guard lock(cache_mutex_);
-            if (const auto it = textures_.find(id); it != textures_.end()) return *it->second;
+            if (const auto it = textures_.find(id); it != textures_.end()) { texture_used_[id] = cache_generation_; return *it->second; }
         }
         std::shared_ptr<assets::SkateTexture> t;
         if (assets::is_custom_cosmetic_texture(id)) { // ==== Custom Cosmetics ==== (HOST) a pack item's image (custom_cosmetics.hpp)
@@ -672,6 +674,7 @@ private:
             t = std::make_shared<assets::SkateTexture>(std::move(*image));
         } else t = std::make_shared<assets::SkateTexture>(assets::decode_cas_texture(read(assets::cas_texture_path(id)), name));
         std::lock_guard lock(cache_mutex_);
+        texture_used_[id] = cache_generation_;
         return *textures_.emplace(id, std::move(t)).first->second;
     }
     using Tint = std::optional<std::array<std::array<float, 3>, 2>>;
@@ -775,7 +778,7 @@ private:
         {
             std::lock_guard lock(cache_mutex_);
             if (face && face_material_.first == key.str()) return face_material_.second;
-            if (const auto it = materials_.find(key.str()); it != materials_.end()) return it->second;
+            if (const auto it = materials_.find(key.str()); it != materials_.end()) { material_used_[it->first] = cache_generation_; return it->second; }
         }
         // ==== Custom Cosmetics PBR ==== (HOST) a pack item with its own maps: the host PBR material (map.frag's PBR branch), not a
         // translated TU3 program
@@ -786,6 +789,7 @@ private:
         if (custom && custom->pbr) {
             auto built = std::make_shared<const assets::CasPartMaterial>(assets::build_custom_cosmetic_pbr_material(*custom, p.slot));
             std::lock_guard lock(cache_mutex_);
+            material_used_[key.str()] = cache_generation_;
             return materials_.emplace(key.str(), std::move(built)).first->second;
         }
         const auto m = cdb()->materials.find(p.material);
@@ -940,6 +944,7 @@ private:
         }
         std::lock_guard lock(cache_mutex_);
         if (face) return (face_material_ = {key.str(), std::move(built)}).second;
+        material_used_[key.str()] = cache_generation_;
         return materials_.emplace(key.str(), std::move(built)).first->second;
     }
     // remember: the shown skater for morphed() (only for the set's builds)
@@ -1013,6 +1018,17 @@ private:
         }
     }
     Built build(const Request& r, const Request* remember, bool puppet = false) {
+        // ==== skater setups ==== this build's number (what it uses is marked with it) and one more build running (trim_caches)
+        std::uint64_t generation = 0;
+        {
+            std::lock_guard lock(cache_mutex_);
+            generation = ++cache_generation_;
+            ++builds_running_;
+        }
+        struct Running {
+            CasLiveSkater* self;
+            ~Running() { std::lock_guard lock(self->cache_mutex_); --self->builds_running_; }
+        } running{this};
         // ==== full characters ==== the skater is the character's glb (another player's: online_items.hpp builds it)
         if (r.character && !puppet)
             if (auto c = build_character(r, remember)) {
@@ -1414,7 +1430,79 @@ private:
         }
         std::cout << "CAS_PARTS built " << raw.size() << " parts in "
                   << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count() << " ms\n";
+        trim_caches(generation);
         return out;
+    }
+
+    // ==== skater setups ==== (user, 2026-12-11: a friend with about 20 saved skaters had items "just not showing up at all", more
+    // with the Skate 1 / 2 / marquee ones) The decoded textures and the built part materials were kept for the whole process: every
+    // item ever built, and every colour, stamp and tattoo placement of it again (the material key names them), each holding its full
+    // maps (a tattooed part's decal sheet is 2048 x 2048 RGBA, 16 MB; a Skate 1 / 2 / marquee / pack item keeps its maps as RGBA: one
+    // saved skater's .native.s3matx is 165 MB where a Skate 3 one is about 10). Swap Skater builds every saved skater it shows, so a
+    // long list grew the process by gigabytes. After a build, while it is the only one running (texture() hands out references into
+    // the cache), what no build since this one's start used is dropped, the least recently used first, until the two caches hold at
+    // most the budget (SKATE3_CAS_CACHE_MB, default 512, 0 = no limit). A dropped item is decoded / built again when worn.
+    // The part shapes (geometry_) stay: a pack mesh takes the joints it lacks from the shapes read so far. SKATE3_CAS_CACHE_LOG=1 logs
+    // the caches' size after every build.
+    static std::uint64_t texture_bytes(const assets::SkateTexture& t) { return t.rgba.size() + (t.original ? t.original->data.size() : 0u); }
+    static std::uint64_t material_bytes(const assets::CasPartMaterial& m) {
+        std::uint64_t n = texture_bytes(m.albedo);
+        for (const auto& map : m.maps) n += texture_bytes(map.texture);
+        return n;
+    }
+    static std::uint64_t cache_budget_bytes() {
+        static const std::uint64_t budget = [] {
+            char* e = nullptr;
+            std::size_t n = 0;
+            long long mb = 512;
+            if (_dupenv_s(&e, &n, "SKATE3_CAS_CACHE_MB") == 0 && e && *e) mb = std::atoll(e);
+            std::free(e);
+            return mb <= 0 ? 0ull : static_cast<std::uint64_t>(mb) << 20;
+        }();
+        return budget;
+    }
+    void trim_caches(std::uint64_t generation) {
+        static const bool log = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_CAS_CACHE_LOG") == 0 && e && *e == '1'; std::free(e); return on; }();
+        const auto budget = cache_budget_bytes();
+        std::lock_guard lock(cache_mutex_);
+        if (builds_running_ != 1) return; // another build may hold a texture() reference
+        struct Entry { std::uint64_t used, bytes; const std::string* material; std::uint64_t texture; };
+        std::vector<Entry> old;
+        std::uint64_t total = 0;
+        for (const auto& [key, m] : materials_) {
+            const auto bytes = material_bytes(*m);
+            total += bytes;
+            const auto used = material_used_.find(key);
+            if (used == material_used_.end() || used->second < generation) old.push_back({used == material_used_.end() ? 0u : used->second, bytes, &key, 0});
+        }
+        for (const auto& [id, t] : textures_) {
+            const auto bytes = texture_bytes(*t);
+            total += bytes;
+            const auto used = texture_used_.find(id);
+            if (used == texture_used_.end() || used->second < generation) old.push_back({used == texture_used_.end() ? 0u : used->second, bytes, nullptr, id});
+        }
+        if (log) std::cout << "CAS_CACHE " << materials_.size() << " materials + " << textures_.size() << " textures = " << (total >> 20) << " MB (budget "
+                           << (budget ? std::to_string(budget >> 20) + " MB" : std::string("none")) << ", " << geometry_.size() << " part shapes kept)\n";
+        if (!budget || total <= budget) return;
+        std::sort(old.begin(), old.end(), [](const Entry& a, const Entry& b) { return a.used < b.used; });
+        std::size_t materials = 0, textures = 0;
+        std::uint64_t freed = 0;
+        for (const auto& e : old) {
+            if (total - freed <= budget) break;
+            if (e.material) {
+                const std::string key = *e.material; // (the map owns the string the entry points at)
+                material_used_.erase(key);
+                materials_.erase(key);
+                ++materials;
+            } else {
+                texture_used_.erase(e.texture);
+                textures_.erase(e.texture);
+                ++textures;
+            }
+            freed += e.bytes;
+        }
+        std::cout << "CAS_CACHE dropped " << materials << " part materials and " << textures << " textures no build since the last one's start wore ("
+                  << (freed >> 20) << " MB): " << ((total - freed) >> 20) << " MB kept, budget " << (budget >> 20) << " MB (SKATE3_CAS_CACHE_MB)\n";
     }
 
     std::shared_ptr<const assets::CasSources> sources_;
@@ -1435,6 +1523,11 @@ private:
     std::filesystem::file_time_type character_time_{};
     std::map<std::uint64_t, std::shared_ptr<const assets::SkateTexture>> textures_;
     std::map<std::string, std::shared_ptr<const assets::CasPartMaterial>> materials_;
+    // ==== skater setups ==== (trim_caches) the build each entry was last used by, the latest build's number, the builds running
+    std::map<std::uint64_t, std::uint64_t> texture_used_;
+    std::map<std::string, std::uint64_t> material_used_;
+    std::uint64_t cache_generation_ = 0;
+    int builds_running_ = 0;
     std::pair<std::string, std::shared_ptr<const assets::CasPartMaterial>> face_material_; // ==== face hair ====
     assets::FaceHairBuilder face_hair_;
     // ==== marquee items ==== Skate 3's deck "skateboard" (the deck of the board every skater rides: its map's layout is what a picked
