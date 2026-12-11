@@ -835,6 +835,9 @@ void PauseFrontEnd::input(FeInput input) {
                 crossbar_.leave(sound_hash(sound_crossbar_leave));
                 if (picker_) { picker_->open(); picker_in_set_ = false; state_ = State::spawn_skater; events.push_back("FE push spawn skater"); }
                 else { options_->open(); state_ = State::free_skate_options; events.push_back("FE push free skate options"); }
+            } else if(item->name=="PBs"){ // ==== PB Leaderboard ==== the menu closes and the host opens the overlay over the game
+                pbs_requested_=true;crossbar_.close();state_=State::closed;
+                events.push_back("FE PBs");
             } else if(item->name=="ResumeCareer"){
                 resume_career_=true;crossbar_.close();state_=State::closed;
                 events.push_back("FE resume career requested");

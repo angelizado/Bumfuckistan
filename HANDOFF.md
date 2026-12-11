@@ -1,3 +1,25 @@
+PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH THE RUNS' DEMOS, IN A SEE-THROUGH OVERLAY (2026-12-11,
+  branch `pb-leaderboard` from CE main 1fa80df5, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "want a PB leaderboard ... a
+  list of all the scores youve got on that session ... transparent overaly that pops up when you press tab ... saves a demo run ... show
+  the demo file and allow you to click it to view the run ... PBs in the party play menu and online ... custom icon ... lock the player
+  controls ... d-pad and analog stick ... colored outline like the mods page ... b or esc to exit"). Details: research/modding/PB_LEADERBOARD.md.
+- Now: built-in mod `pb-leaderboard` (config pb_leaderboard, on; builtin_mods.cpp PbLeaderboard, modding/pb_leaderboard.hpp). The book
+  (viewer/examples/pb_book.hpp, local\mod-data\pb-leaderboard\pbs.txt): a session = mode|challenge|map, a run = the script's running
+  state to its end state (main.cpp pb_frame): 1-Up vars.RunBestScore, Session Spot the DPO bar's A, plain Spot Battle vars.TopSequence,
+  else the board's rise; online races their final result (pb_online_final). Demos: save_clip notes its ticks (g_pb_scene_demos), a run
+  60 % inside a clip gets it, Rename Demo follows. The overlay (viewer/examples/pb_overlay.hpp: CeListKit = render_mod_list's drawing,
+  PbOverlay runs / sessions views): Tab, the PBs crossbar row (ce_pbs_icon.hpp trophy; "#Party Play" above Exit Party Play, online
+  Multiplayer under the Player List), the Party Play map's PBs type (All Sessions + the party sessions), the mod page's Open PB
+  Leaderboard. While open the pad is its (main.cpp pb_pad: the frame's readers get a neutral pad); A on a run with a demo opens it in the
+  Replay Editor over the game (this map's, with recorded frames) or loads it after a question (not online).
+- Checked: ctest -E world_query_candidate 258/258 (new pb_book_units; crossbar_tests: the PBs row's places; mods_check: fourteen
+  built-in mods; long_paths_runtime_opens caught plain std::ifstream / ofstream / exists, fixed to skate3::io). Launcher pytest 263
+  passed. Hidden Party Play runs (scratchpad pb\pb_run.ps1, --script-live push-and-flick pad, SKATE3_PB_TRACE / SKATE3_TEST_PB):
+  Berm Turn 22 then 125 (DPO), 1up_univ_01 313 then 746 (RunBestScore), Wrong Hole 11 then 22 (TopSequence); an F10 at a turn's end
+  linked its demo; the pause row and the map list open the overlay; A on a linked run opened the Replay Editor on its 964 frames.
+- Not run: an online game, Hall of Meat (the board's rise), a real pad's lock, the mouse, the Mods page row in a run.
+- State: committed on `pb-leaderboard`, not merged. New Mods test folder refreshed.
+
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
   make em work online"). Details: research/modding/CUSTOM_CHALLENGES.md "Online", research/ONLINE.md "Challenge packs online".

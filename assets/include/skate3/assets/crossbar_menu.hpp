@@ -91,6 +91,8 @@ struct CrossbarFacts {
     bool party_end = false;
     // ==== EA Nation sign-out ==== signed in to the online server: the Options tab's SignIn row reads "Sign out of EA Nation"
     bool online_signed_in = false;
+    // ==== PB Leaderboard ==== the mod is on: the PBs row in "#Party Play"'s challenge column and the online Multiplayer column
+    bool pbs_available = false;
 };
 
 class CrossbarMenuModel {
@@ -150,6 +152,7 @@ private:
     CrossbarItem mods_item_{"Mods", "##Mods", {}, "##Manage Community Edition mods"};
     CrossbarItem challenge_options_item_, end_challenge_item_; // ==== online 0.3.6 ==== the Skate 2 Rust port's host rows
     CrossbarItem party_end_item_; // ==== Better Party Play ==== End Challenge of an Infinite Rounds battle ("PartyEndChallenge")
+    CrossbarItem pbs_item_;       // ==== PB Leaderboard ==== "PBs" (its own icon: ce_pbs_icon.hpp)
     int menu_ = 0, level_ = 1, sub_option_ = 0;
     std::vector<int> option_;
 };
@@ -188,6 +191,7 @@ public:
     CrossbarScreen(Movies, CrossbarMenuModel&);
     std::optional<AptTextureBinding> mods_icon;
     std::optional<AptTextureBinding> challenge_options_icon; // ==== online ==== the host's Challenge Options row (ce_challenge_options_icon.hpp)
+    std::optional<AptTextureBinding> pbs_icon; // ==== PB Leaderboard ==== the PBs row (ce_pbs_icon.hpp)
     ~CrossbarScreen() override;
 
     // FE state 7 entered/left: OpenScreen + ActivateDimmer(true) / CloseScreen + ActivateDimmer(false).

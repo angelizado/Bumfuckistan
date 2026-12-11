@@ -121,6 +121,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/modding/mod_manager.hpp"   // HOST: the Community Edition mods (docs/MODDING.md)
 #include "skate3/modding/windows_media.hpp" // HOST: the Media Controls mod's connection to Windows' media session
 #include "skate3/modding/realistic_mod.hpp" // HOST: the Realistic Mod's request (Skater XL-style physics, docs/MODDING.md)
+#include "skate3/modding/pb_leaderboard.hpp" // ==== PB Leaderboard ==== the mod page's Open PB Leaderboard
 #include "skate3/viewer/custom_map_world.hpp" // HOST: custom maps from .blend files (research/CUSTOM_MAPS.md)
 #include "trick_dump.hpp"                      // HOST: --dump-tricks, the Blender add-on's trick picker list
 #include "../../viewer/examples/custom_challenges.hpp" // HOST: a custom map's challenge boxes on retail challenges
@@ -746,6 +747,10 @@ static std::optional<std::pair<double,double>> g_render_test_trim; // test hook 
 static std::optional<std::filesystem::path> g_demo_load_request;
 static std::optional<std::vector<std::string>> g_demo_return_arguments;
 static bool g_demo_return_requested=false;
+// ==== PB Leaderboard ==== this scene's saved demos and the history ticks they show (a run of the book they cover gets the demo,
+// pb_book.hpp); here, not a scene local, so Rename Demo (its prompt can outlive the scene) follows a rename. Emptied as a scene starts.
+struct PbSceneDemo{std::filesystem::path file;std::uint64_t from=0,to=0;};
+static std::vector<PbSceneDemo> g_pb_scene_demos;
 struct MapTravelRequest { std::string id,district; std::filesystem::path map; bool signup=false; std::filesystem::path character; /* non-empty: reload this map with that skinned character (Free Play skater picker) */
                         std::string open_screen; /* with open_crossbar: that row's screen opened over it */ bool resume_career=false, scene=false, leave_scene=false, open_crossbar=false, scene_swap=false; int scene_row=1; /* scene: show the picker in the character-creator set; leave_scene: return to the saved map */  double scene_seconds=0.;
                         std::chrono::steady_clock::time_point requested_at=std::chrono::steady_clock::now();
@@ -3075,6 +3080,11 @@ static bool party_play_plus_on(const std::map<std::string,bool>& launcher){
     if(const auto s=g_session_mods.find("party-play-plus");s!=g_session_mods.end())return s->second;
     if(const auto l=launcher.find("party-play-plus");l!=launcher.end())return l->second;
     return true;}
+// ==== PB Leaderboard ==== the same for a menu a scene opens at its start (the Party Play map's PBs list), before the mod manager
+static bool pb_leaderboard_on(const std::map<std::string,bool>& launcher){
+    if(const auto s=g_session_mods.find("pb-leaderboard");s!=g_session_mods.end())return s->second;
+    if(const auto l=launcher.find("pb-leaderboard");l!=launcher.end())return l->second;
+    return true;}
 // ==== custom maps ==== Why the last custom map could not be shown (Blender missing, the export failed): the game went to
 // University instead and says this in its popup once a menu exists.
 std::string g_custom_map_error;
@@ -3779,7 +3789,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(!id){ // ==== plugins ==== a plugin mod's id (its pack decides whether it exists): taken as written, lower case
                     std::string name=v.substr(0,eq);for(char& c:name)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                     if(name.size()>=2&&std::all_of(name.begin(),name.end(),[](char c){return std::isalnum(static_cast<unsigned char>(c))||c=='-'||c=='_'||c=='.';}))id=name;}
-                if(!id||!on)throw std::invalid_argument("--mod expects <mod>=on|off (christmas, clean-replays, custom-font, custom-logos, graphics-overhaul, hud-colours, media-controls, movable-hud, party-play-plus, realistic-mod, weather): "+v);
+                if(!id||!on)throw std::invalid_argument("--mod expects <mod>=on|off (christmas, clean-replays, custom-challenges, custom-font, custom-logos, graphics-overhaul, hud-colours, hud-style, media-controls, movable-hud, party-play-plus, pb-leaderboard, realistic-mod, weather): "+v);
                 mod_launcher[*id]=*on;continue;}
             if(arg=="--performance-mode"&&i+1<argc){ // ==== performance mode ==== on / off (overrides config.ini performance_mode)
                 const auto on=playtest_config::parse_bool(argv[++i]);if(!on)throw std::invalid_argument(std::string("--performance-mode expects on or off: ")+argv[i]);
@@ -5591,6 +5601,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // port's FE stack has no overlay (the popup replaces the screen), so its choice reopens Extras.
                 host->show_park_popup(outcome.text,{outcome.option},0,[host](int){if(!host->open_screen("Extras"))std::cout<<"CHEAT Extras not reopened\n";},outcome.title);
             };
+            if(menu)menu->set_pb_state(pb_leaderboard_on(mod_launcher),{}); // ==== PB Leaderboard ==== (a map opened now lists its PBs; each frame sets it after)
             if(menu&&arrival&&!arrival->open_screen.empty()&&!menu->open_screen(arrival->open_screen))std::cout<<"MENU no screen for row "<<arrival->open_screen<<'\n'; // ==== Create-A-Skater ==== back to Edit Skaters
             if(menu&&!open_menu_screen.empty()&&!menu->open_screen(open_menu_screen))std::cout<<"MENU no screen for row "<<open_menu_screen<<'\n';
             if(open_freeskate_options&&menu&&menu->freeskate_options_screen())menu->freeskate_options_screen()->open();
@@ -16598,6 +16609,119 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"TAS exported "<<file.string()<<" ("<<out.size()<<" ticks, "<<info.greenzone<<" checked)\n";
             return "";
         };
+        // ==== PB Leaderboard ==== (viewer/examples/pb_book.hpp, pb_overlay.hpp; user, 2026-12-11: "a PB leaderboard ... a list of all the
+        // scores youve got on that session ... if someone saves a demo run while on this map it will show the demo file") A session is a
+        // challenge on a map ("party|cc_s3c_berm_turn|DownTown"); each run of it that ends gets its score in the book, read as the
+        // challenge's script ends the run (pb_frame below): the run is the stretch from the script's running state (challenge_running:
+        // Spot Battle / Session Spot / Hall of Meat; perform_run: 1-Up) to its end state (end_turn / end_run). A demo saved in this scene
+        // (F9 / F10, its history ticks) goes with each run it shows (most of the run inside the clip), whichever is saved first.
+        // The book is the game's (pb::book(): read at its first use), written at each run and link.
+        {static bool pb_said=false;
+            if(!std::exchange(pb_said,true))std::cout<<"PB_LEADERBOARD "<<viewer::pb::book().runs().size()<<" run(s) in "<<viewer::pb::book().file().string()<<'\n';}
+        struct PbSceneRun{std::size_t run=0;std::uint64_t from=0,to=0;};
+        std::vector<PbSceneRun> pb_scene_runs;
+        g_pb_scene_demos.clear(); // (this scene's history ticks start again)
+        const auto pb_link=[&](const PbSceneRun& r,const PbSceneDemo& d)->bool{
+            const std::uint64_t a=std::max(r.from,d.from),z=std::min(r.to,d.to);
+            if(r.to<=r.from||z<=a||static_cast<double>(z-a)<.6*static_cast<double>(r.to-r.from))return false;
+            viewer::pb::book().link_demo(r.run,d.file);
+            std::cout<<"PB_LEADERBOARD demo "<<d.file.filename().string()<<" goes with run "<<r.run<<" (ticks "<<r.from<<" to "<<r.to<<")\n";
+            return true;};
+        static const bool pb_trace=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_PB_TRACE")==0&&e&&*e=='1';std::free(e);return on;}();
+        struct PbWatch{std::string key,state;std::uint64_t entries=~std::uint64_t{0};int player=-1;std::uint64_t from=0;int board_before=0;const void* host=nullptr;int game_runs=0;};
+        PbWatch pb_watch;
+        std::string pb_key_now; // the session played now ("" none): the overlay's "this session"
+        // A run's score into the book (and to the demos of this scene that show it).
+        const auto pb_record=[&](const viewer::pb::Session& s,const std::string& player,std::int64_t value,double fvalue,std::uint64_t from,std::uint64_t to){
+            auto& book=viewer::pb::book();
+            const auto run=book.add(s,player,value,fvalue,static_cast<std::int64_t>(std::time(nullptr)));
+            pb_scene_runs.push_back({run,from,to});
+            for(const auto& d:g_pb_scene_demos)pb_link(pb_scene_runs.back(),d);
+            const bool saved=book.save();
+            std::cout<<"PB_LEADERBOARD run "<<s.key<<" ("<<s.title<<", "<<s.type<<"): "<<player<<' '<<viewer::pb::score_text(s.kind,book.run(run))
+                     <<", place "<<book.place(run)<<" of "<<book.ranked(s.key).size()<<(saved?"":" (the book could not be written)")<<'\n';};
+        // The script's state, once a frame (a turn's end state lasts seconds): a run's start and end, its score. `player`: the player whose
+        // run starts now (-1: not one of this game's: another online player's).
+        const auto pb_frame=[&]{
+#if defined(SKATE3_HAS_MISSIONS)
+            const auto watch=[&](const char* mode,auto& host,int player,const std::string& name_of_player){
+                const auto& c=host.challenge();
+                const std::string map=options.map.stem().string();
+                const std::string key=std::string(mode)+"|"+c.name+"|"+map;
+                pb_key_now=key;
+                if(&host!=pb_watch.host){pb_watch=PbWatch{};pb_watch.host=&host;}
+                auto& rt=host.runtime();auto& ctx=host.context();
+                if(rt.state_entries()==pb_watch.entries&&key==pb_watch.key)return;
+                const std::string was=pb_watch.state,state=rt.state();
+                if(key!=pb_watch.key)pb_watch.game_runs=0;
+                pb_watch.key=key;pb_watch.entries=rt.state_entries();pb_watch.state=state;
+                const auto& rows=ctx.hud.leaderboard.rows;
+                const auto board=[&](int p){return p>=0&&static_cast<std::size_t>(p)<rows.size()?rows[static_cast<std::size_t>(p)].value:0;};
+                if(pb_trace){ // the script's variables at each state change (numbers, switches, words): which hold a run's score
+                    std::string vars;
+                    const auto all=rt.vars_snapshot(1);
+                    for(const auto& [k,v]:all.fields){
+                        if(v.kind==party_play::V::Kind::Number)vars+=" "+k+"="+std::to_string(v.n);
+                        else if(v.kind==party_play::V::Kind::Bool)vars+=" "+k+"="+(v.b?"true":"false");
+                        else if(v.kind==party_play::V::Kind::String)vars+=" "+k+"=\""+v.s+"\"";}
+                    std::cout<<"PB_LEADERBOARD state "<<(was.empty()?"-":was)<<" -> "<<state<<" (player "<<player<<", board "<<board(player)<<", dpo "<<ctx.hud.dpo.a<<" / "<<ctx.hud.dpo.b
+                             <<", layout "<<ctx.hud.leaderboard.menu_type<<"):"<<vars<<'\n';}
+                const bool running=state=="challenge_running"||state=="perform_run";
+                const bool ending=state=="end_turn"||state=="end_run";
+                if(running){
+                    if(pb_watch.player<0||pb_watch.player!=player){pb_watch.player=player;pb_watch.from=history.ticks();pb_watch.board_before=board(player);}
+                    return;}
+                if(!ending||pb_watch.player<0)return;
+                const int p=std::exchange(pb_watch.player,-1);
+                if(!mod_manager.is_running("pb-leaderboard")||demo_file||tas_run)return; // (a played demo's or a TAS run's scores are not the player's)
+                if(c.type==4)return; // S.K.A.T.E.: letters, no score
+                // the run's score (SKATE3_PB_TRACE runs, 2026-12-11): 1-Up's RunBestScore (taken as end_run starts); a Session Spot's turn
+                // total, its DPO bar's A (Berm Turn: 22, then 125.4 from six lines); a plain Spot Battle's best line of the turn, the
+                // spot_battle script's TopSequence (0 as each turn starts, the best line at end_turn: 55 of the six); else the board's
+                // value when the run raised it. A run that scored nothing (no line landed in the spot) is not a score.
+                std::optional<double> score;std::string from_what;
+                if(c.type==32)if(const auto v=rt.var("RunBestScore",1);v&&v->kind==party_play::V::Kind::Number){score=v->n;from_what="RunBestScore";}
+                if(!score&&host.cumulative()&&ctx.hud.dpo.params_serial>0){score=ctx.hud.dpo.a;from_what="the DPO bar";}
+                if(!score&&c.type==53)if(const auto v=rt.var("TopSequence",1);v&&v->kind==party_play::V::Kind::Number){score=v->n;from_what="TopSequence";}
+                if(!score&&board(p)>pb_watch.board_before){score=board(p);from_what="the leaderboard";}
+                if(!score||*score<=0.0){std::cout<<"PB_LEADERBOARD "<<key<<": the run of player "<<p<<" scored nothing (board "<<board(p)<<", was "<<pb_watch.board_before
+                                                <<(score?", "+from_what+" 0":std::string())<<"): not in the book\n";return;}
+                const int layout=ctx.hud.leaderboard.menu_type;
+                const auto kind=layout==4?viewer::pb::Kind::time:layout==6||layout==9||layout==10?viewer::pb::Kind::distance:viewer::pb::Kind::points;
+                std::string title=c.title_id;
+                if(title.starts_with('#'))title.erase(0,1);
+                else if(menu&&!title.empty()){const auto text=menu->localize_utf8(title);if(!text.empty()&&text!=title)title=text;}
+                const char* type=c.type==53?(host.cumulative()?"Session Spot":"Spot Battle"):c.type==32?"1-Up":c.type==33||c.type==31?"Hall of Meat":c.type==9?"Own the Spot":"Challenge";
+                ++pb_watch.game_runs;
+                if(pb_trace)std::cout<<"PB_LEADERBOARD score from "<<from_what<<'\n';
+                pb_record(viewer::pb::Session{key,title,type,options.map.filename().string(),mode,kind},name_of_player,
+                          kind==viewer::pb::Kind::points?static_cast<std::int64_t>(std::llround(*score)):0,kind==viewer::pb::Kind::points?0.0:*score,pb_watch.from,history.ticks());
+            };
+            if(party&&party->running()){const int p=party->shown();watch("party",*party,p,p>=0?party->player_name(p):std::string());}
+            else if(online_host&&online_host->running()){auto& s=online_play::Session::instance();watch("online",*online_host,online_host->local_turn()?online_host->local():-1,s.nickname());}
+            else pb_key_now.clear(); // (the watch stays on the last game: its final online result may come later this frame)
+#endif
+        };
+        // An online game in which no run of this player's ended (a race: every player at once): its final result, once (take_result).
+        const auto pb_online_final=[&](int score,float time){
+#if defined(SKATE3_HAS_MISSIONS)
+            if(!online_host||!mod_manager.is_running("pb-leaderboard")||demo_file||tas_run)return;
+            if(pb_watch.host==online_host.get()&&pb_watch.game_runs>0)return;
+            const auto& c=online_host->challenge();
+            if(c.type==4)return; // S.K.A.T.E.: letters
+            const auto kind=online_host->context().hud.leaderboard.menu_type==4?viewer::pb::Kind::time:viewer::pb::Kind::points;
+            if(kind==viewer::pb::Kind::time&&time<=0.f)return; // (a race not finished)
+            const std::string key="online|"+c.name+"|"+options.map.stem().string();
+            std::string title=c.title_id;
+            if(title.starts_with('#'))title.erase(0,1);
+            else if(menu&&!title.empty()){const auto text=menu->localize_utf8(title);if(!text.empty()&&text!=title)title=text;}
+            const char* type=kind==viewer::pb::Kind::time?"Race":c.type==53?"Spot Battle":c.type==32?"1-Up":c.type==33||c.type==31?"Hall of Meat":"Challenge";
+            pb_record(viewer::pb::Session{key,title,type,options.map.filename().string(),"online",kind},online_play::Session::instance().nickname(),
+                      kind==viewer::pb::Kind::points?score:0,kind==viewer::pb::Kind::time?static_cast<double>(time):0.0,pb_watch.from,history.ticks());
+#else
+            (void)score;(void)time;
+#endif
+        };
         // The file is written on a worker (packing the clip's recorded frames takes seconds): `done` is the notice once it is on disk.
         struct PendingSave{std::future<replay::demo::History::Saved> written;std::filesystem::path file;std::uint64_t from=0,to=0;std::string done;bool rename=false;};
         std::vector<PendingSave> pending_saves; // (a run that ends waits for them: the futures' destructors)
@@ -16639,6 +16763,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 copy->header.set("recorded_in",in);
                 if(!spot.empty()&&!career)copy->header.set("spot",spot);
                 std::cout<<"DEMO recorded in "<<in<<(spot.empty()||career?std::string():", spot "+spot)<<'\n';}
+            { // ==== PB Leaderboard ==== the runs of the book this clip shows get it (and a run that ends later, pb_record)
+                g_pb_scene_demos.push_back({file,from,to});bool linked=false;
+                for(const auto& r:pb_scene_runs)linked=pb_link(r,g_pb_scene_demos.back())||linked;
+                if(linked)viewer::pb::book().save();}
             std::cout<<"DEMO track: "<<track_frames<<" recorded frame(s) of the clip's "<<(to-from)<<" ticks, "<<track.size()<<" bytes before packing; writing "<<file.string()<<'\n';
             pending_saves.push_back({std::async(std::launch::async,[copy=std::move(*copy),file,track=std::move(track)]{return replay::demo::History::write_clip(copy,file,track);}),file,from,to,std::move(done),named_here});
             return file;};
@@ -17552,6 +17680,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(found_slot<0){found_slot=static_cast<int>(slot);pad_state.Gamepad=XINPUT_GAMEPAD{g.buttons,g.left_trigger,g.right_trigger,g.left_x,g.left_y,g.right_x,g.right_y};}
                 }
             }
+            // ==== PB Leaderboard ==== (user, 2026-12-11: "when your in the leaderboard lock the player controls") while the overlay is up the
+            // pad is the list's: kept here for it (the menu host gets it as its buttons and left stick) and taken from the frame's other readers
+            // (the skater, Party Play's ready screen and end options, the mods), as the debug camera takes it
+            XINPUT_GAMEPAD pb_pad{};
+            const bool pb_pad_held=menu&&menu->pb_is_open()&&found_slot>=0;
+            if(pb_pad_held){pb_pad=pad_state.Gamepad;pad_state.Gamepad={};for(auto& fp:frame_pads)if(fp)*fp=gs::PadState{0,0,0,0,0,0,0,fp->subtype_7};}
             // ==== Media Controls mod ==== LB + A plays / pauses the Windows music (the LB quick menu below sends it). While LB holds the
             // quick menu up, A is the mod's: taken out of the pad before the frame's readers see it, so the skater does not push on it.
             // Not in a menu (the Park Editor and the object dropper are menu screens: their LB + A duplicates), a challenge's modal
@@ -17632,7 +17766,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             skate3::io::rename(file,to,ec);
                             if(ec){demo_notice_text="The demo could not be renamed";std::cout<<"DEMO rename failed: "<<ec.message()<<'\n';return;}
                             demo_notice_text="Demo renamed: "+*name;
-                            std::cout<<"DEMO renamed "<<file.filename().string()<<" to "<<to.filename().string()<<'\n';};
+                            std::cout<<"DEMO renamed "<<file.filename().string()<<" to "<<to.filename().string()<<'\n';
+                            // ==== PB Leaderboard ==== the runs that have it, and this scene's list (a run that ends later gets the new name)
+                            if(viewer::pb::book().rename_demo(file,to))viewer::pb::book().save();
+                            for(auto& d:g_pb_scene_demos)if(d.file==file)d.file=to;};
                         if(menu->open_demo_name(file.stem().string(),rename_demo)){demo_rename_file.reset();std::cout<<"DEMO Rename Demo open: "<<file.filename().string()<<'\n';}
                     }
                     // (take_key_press: kept until read, so a press on a frame that skips this block is not lost; F10 on a window
@@ -17763,7 +17900,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     tas_layout_now=layout;
                     if(menu)menu->host_overlay=[&tas_screen,&realistic_screen,&tas_layout_now](std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
                         if(tas_layout_now==skate3::tas::TasScreen::Layout::over_game)tas_screen.render(v,b);realistic_screen.render(v,b);}; // (==== Realistic Mod ==== its window over both)
-                    if(menu)menu->host_overlay_mouse=[&tas_screen,&realistic_screen]{return tas_screen.wants_mouse()||realistic_screen.is_open();};
+                    if(menu)menu->host_overlay_mouse=[&tas_screen,&realistic_screen,pb_menu=menu.get()]{return tas_screen.wants_mouse()||realistic_screen.is_open()||pb_menu->pb_is_open();}; // (==== PB Leaderboard ====)
                     if(menu)menu->host_overlay_only=[&tas_screen,tas_run]{ // ==== TAS scrubbing ==== an earlier tick's picture, or the one held while a seek runs
                         return tas_run&&(tas_screen.view_tick().has_value()||tas_host::state().freeze!=nullptr);};
                 }
@@ -17811,11 +17948,61 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     realistic_screen.frame(in,raw_frame_seconds,visible);
                     if(realistic_screen.typing()&&visible)viewer.set_text_input(true);
                 }
+                { // ==== PB Leaderboard ==== (pb_overlay.hpp) the runs' watch, the overlay's session and demo player, Tab, the mod page's row.
+                  // Tab opens it while you skate (not over a menu, typing, an editor, the debug camera, a demo playing or the Replay Editor) and
+                  // shuts it; the pad is the list's meanwhile (pb_pad above), Enter / Esc / the arrows its A / B / D-pad (below, with the menus').
+                    pb_frame();
+                    const bool pb_on=mod_manager.is_running("pb-leaderboard");
+                    if(menu){
+                        menu->set_pb_state(pb_on,pb_key_now);
+                        // A run's demo: in the Replay Editor over this game when it is this map's and has its recorded frames (Load Demo's way,
+                        // nothing of the game changes); else, after a question, by loading it (the game loads again, as Load Demo's re-run).
+                        // Not in an online game (the Replay Editor is off there).
+                        menu->pb_overlay().links.view_demo=[&](const std::filesystem::path& file,bool confirmed)->std::string{
+                            if(online_play::Session::instance().in_game())return "!Watch demos outside an online game (the Replay Editor is off online)";
+                            replay::demo::File f;
+                            try{f=replay::demo::read(file);}catch(const std::exception& e){return "!This demo cannot be read: "+std::string(e.what());}
+                            if(!f.track.empty()&&f.header.map==options.map.filename().string()){
+                                try{auto frames=replay::decode_track(f.track);
+                                    std::cout<<"PB_LEADERBOARD demo into the editor: "<<file.string()<<" ("<<frames.size()<<" recorded frames)\n";
+                                    editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
+                                catch(const std::exception& e){return "!This demo's recorded frames cannot be read: "+std::string(e.what());}
+                                return {};}
+                            if(!confirmed)return f.track.empty()?"?This demo has no recorded frames (an older file). Play it by re-running it? Your game loads again."
+                                                                :"?This run was on "+std::filesystem::path(f.header.map).stem().string()+". Load that map and play it there? Your game loads again.";
+                            g_demo_load_request=file;demo_load_requested=true;
+                            std::cout<<"PB_LEADERBOARD demo re-run: "<<file.string()<<std::endl;
+                            return {};};
+                        if(auto& control=skate3::modding::pb_leaderboard_control();control.open_requested){control.open_requested=false;if(pb_on)menu->pb_open();}
+                        const bool pb_can_open=pb_on&&!menu->active()&&!menu->freeskate_open()&&!menu->typing()&&!online_chat_keys&&!tas_screen.is_open()&&!realistic_screen.typing()
+                            &&assets::lamp_editor_panel().title.empty()&&!assets::hud_editor_view().open&&!debug_cam&&!scene_picker&&!(demo_file&&!demo_done)&&!demo_render&&!menu->replay_active();
+                        if(viewer.key_pressed(VK_TAB)){if(menu->pb_is_open())menu->pb_close();else if(pb_can_open)menu->pb_open();}
+                        { // test hook (hidden runs): SKATE3_TEST_PB="FRAME:command,..." at presented frames: open, sessions, close, up, down, a, b, y,
+                          // shot=<png> (a picture), log (what it shows)
+                            static const std::vector<std::pair<std::uint64_t,std::string>> pb_test=[]{
+                                std::vector<std::pair<std::uint64_t,std::string>> out;char* e=nullptr;std::size_t n=0;std::string v;
+                                if(_dupenv_s(&e,&n,"SKATE3_TEST_PB")==0&&e)v=e;std::free(e);
+                                std::stringstream in(v);std::string item;
+                                while(std::getline(in,item,',')){const auto colon=item.find(':');if(colon==std::string::npos)continue;
+                                    try{out.emplace_back(std::stoull(item.substr(0,colon)),item.substr(colon+1));}catch(const std::exception&){}}
+                                return out;}();
+                            static std::size_t pb_test_next=0;
+                            using A=viewer::host::PbOverlay::Action;
+                            while(pb_test_next<pb_test.size()&&pb_test[pb_test_next].first<=viewer.presented_frames()){
+                                const auto& cmd=pb_test[pb_test_next++].second;auto& o=menu->pb_overlay();
+                                if(cmd=="open")menu->pb_open();else if(cmd=="sessions")menu->pb_open_sessions();else if(cmd=="close")menu->pb_close();
+                                else if(cmd=="up")o.input(A::up);else if(cmd=="down")o.input(A::down);else if(cmd=="a")o.input(A::accept);
+                                else if(cmd=="b")o.input(A::back);else if(cmd=="y")o.input(A::switch_view);
+                                else if(cmd.starts_with("shot="))viewer.request_screenshot(std::filesystem::path(cmd.substr(5)));
+                                std::cout<<"PB_TEST frame "<<viewer.presented_frames()<<' '<<cmd<<": "<<(o.is_open()?o.describe():std::string("closed"))<<'\n';}
+                        }
+                    }
+                }
                 { // ==== exposure ==== Up / Down arrow in play: the HOST picture exposure, 0.25 EV a press on the 0.25 grid (-3..3); a held
                   // key repeats after 0.45 s every 0.12 s. Off while a menu is up (its text boxes type) and while a Keyboard pad of the
                   // input config has the arrows (RPCS3's keyboard default: the D-pad). --exposure-key-test FRAME,STEPS: STEPS presses
                   // (signed) from that presented frame, one a frame, through the same path (hidden runs cannot press keys).
-                    const bool arrows_free=!online_chat_keys&&!tas_screen.captures_keys()&&!assets::hud_editor_view().open; // (==== TAS ==== / ==== Movable HUD ==== the editors' arrows)
+                    const bool arrows_free=!online_chat_keys&&!tas_screen.captures_keys()&&!assets::hud_editor_view().open&&!(menu&&menu->pb_is_open()); // (==== TAS ==== / ==== Movable HUD ==== the editors' arrows; ==== PB Leaderboard ==== the overlay's)
                     const bool up=arrows_free&&viewer.key_down(VK_UP),down=arrows_free&&viewer.key_down(VK_DOWN);
                     const auto frame_number=viewer.presented_frames();
                     int dir=0;
@@ -19763,6 +19950,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
             if(menu) {
                 WORD menu_buttons=found_slot>=0?pad_state.Gamepad.wButtons:0;
+                if(pb_pad_held)menu_buttons=pb_pad.wButtons; // ==== PB Leaderboard ==== the overlay's pad (the frame's readers see a neutral one)
                 if(test_pad_frames>0){menu_buttons|=test_pad_buttons;if(--test_pad_frames==0)test_pad_buttons=0;} // test aid: --menu-input padbtn=
                 // ==== online chat ==== T in an online game opens the chat prompt (PC addition, the Skate 2 Rust port's key and rule:
                 // once the server said ChatEnabled). It is the game's keyboard stand-in over the RUNNING game, not a pause: the pad
@@ -19834,6 +20022,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(viewer.key_pressed(VK_ESCAPE))menu_buttons|=XINPUT_GAMEPAD_B;
                     }
                 }
+                if(menu->pb_is_open()&&!menu->active()&&!menu->typing()){ // ==== PB Leaderboard ==== the keyboard on the overlay: Enter = A,
+                    // Esc = B, Up / Down = the D-pad (as buttons: a Keyboard pad that has the same keys gives the same press, not two)
+                    if(viewer.key_down(VK_RETURN))menu_buttons|=XINPUT_GAMEPAD_A;
+                    if(viewer.key_down(VK_ESCAPE))menu_buttons|=XINPUT_GAMEPAD_B;
+                    if(viewer.key_down(VK_UP))menu_buttons|=XINPUT_GAMEPAD_DPAD_UP;
+                    if(viewer.key_down(VK_DOWN))menu_buttons|=XINPUT_GAMEPAD_DPAD_DOWN;}
                 if(menu_test_pad.frames>0&&--menu_test_pad.frames==0)std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad released\n";
                 for(const auto& [frame,path]:menu_shots)if(viewer.presented_frames()==frame)viewer.request_screenshot(path); // (--shot-every)
                 if(!menu_inputs.empty()){ // ==== pause submenus ==== --menu-input test script ("|" ends this scene's part: a CAS reload runs the rest)
@@ -20140,6 +20334,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const bool was_open=menu->holds_game();
                 const auto& menu_pad=pad_state.Gamepad;
                 SHORT menu_lx=menu_pad.sThumbLX,menu_ly=menu_pad.sThumbLY;
+                if(pb_pad_held){menu_lx=pb_pad.sThumbLX;menu_ly=pb_pad.sThumbLY;} // ==== PB Leaderboard ==== the left stick moves the overlay's selection
                 if(menu_test_sticks[0][0]!=0.f||menu_test_sticks[0][1]!=0.f){ // --menu-input lstick=x/y
                     menu_lx=static_cast<SHORT>(std::clamp(menu_test_sticks[0][0],-1.f,1.f)*32767.f);
                     menu_ly=static_cast<SHORT>(std::clamp(menu_test_sticks[0][1],-1.f,1.f)*32767.f);
@@ -20244,6 +20439,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else if(!options.hidden){const auto mouse=viewer.mouse_input();mods_pointer=mouse.pointer;mods_down=mouse.left;mods_wheel=mouse.wheel;}
                     if(menu_test_wheel!=0.f){mods_wheel+=menu_test_wheel;menu_test_wheel=0.f;}
                     menu->mods_mouse(mods_pointer,mods_down,mods_wheel);
+                    menu->pb_mouse(mods_pointer,mods_down,mods_wheel); // ==== PB Leaderboard ==== the overlay's rows and buttons (open only)
                 }
                 if(assets::hud_editor_has_pad())menu_buttons=0; // ==== Movable HUD ==== the layout editor has the pad (Start does not pause over it)
                 {const skate3::viewer::frame_profile::Scope profile_hud(skate3::viewer::frame_profile::hud);menu->frame(viewer,menu_buttons,options.screenshot?1.0/60.0:frame_seconds);} // HOST diagnostic scope
@@ -23860,7 +24056,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         for(const auto& online_out:online_host->take_outgoing())online.send_facts(online_out.tick,online_out.stint,online_out.notes,online_out.data);
                         if(const auto online_sync=online_host->take_sync_point())online.send_sync_point(*online_sync);
                         if(const auto online_carry=online_host->take_carry())online.send_carry(*online_carry); // ==== online 0.3.6 ==== a Spot Battle held for a joiner
-                        if(const auto online_result=online_host->take_result())online.round_result(online_result->ranking,online_result->score,online_result->time,online_result->finish_reason,online_result->players_choice);
+                        if(const auto online_result=online_host->take_result()){online.round_result(online_result->ranking,online_result->score,online_result->time,online_result->finish_reason,online_result->players_choice);
+                            pb_online_final(online_result->score,online_result->time);} // ==== PB Leaderboard ==== a game with no run of this player's ended (a race)
                         for(const auto& l:std::exchange(online_host->log,{}))std::cout<<'['<<viewer.presented_frames()<<"] "<<l<<'\n';
                         for(const auto& online_gone:online_host->take_stalled_out())online_notices.push_back(online_gone+" stopped responding: the 1-Up goes on without them"); // ==== CE 1-Up time limits ====
                         if(menu&&online_host->running()){auto& ctx=online_host->context();

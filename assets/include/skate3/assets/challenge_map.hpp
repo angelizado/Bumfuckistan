@@ -261,6 +261,8 @@ public:
     std::string take_challenge_action(){return std::exchange(challenge_action_,{});}
     // ==== online ==== an online mode's Multiplayer row the player chose (OnlineChallengeMap / OnlineStartChallenge / PlayerList / QuitSession).
     std::string take_online_action(){return std::exchange(online_action_,{});}
+    // ==== PB Leaderboard ==== the PBs row was chosen (the crossbar has closed; the host opens the overlay)
+    bool take_pbs_request(){return std::exchange(pbs_requested_,false);}
     // ==== online ==== Called as the Challenge Map screen is about to open, with whether the Online Challenge Map row
     // opened it: the host fills the model with that map's listings (the career's, or the online ones).
     std::function<void(bool online)> map_opening;
@@ -302,6 +304,7 @@ private:
     bool picker_in_set_ = false; // the picker was opened by open_spawn_picker (the character-creator set scene)
     std::string challenge_action_;
     std::string online_action_; // ==== online ====
+    bool pbs_requested_ = false; // ==== PB Leaderboard ====
     bool screen_over_set_ = false; // current_ was opened by open_screen_over_set
     std::vector<FeScreen*> under_; // push_overlay: the screens under current_, bottom first (they stay open)
     FeScreen* crossbar_popup_ = nullptr; // push_crossbar_popup: the popup over the crossbar state

@@ -215,9 +215,10 @@ struct Config {
 };
 
 // ==== mods ==== the [mods] keys: one per mod built into the game (skate3::modding::builtin_mods' config_key).
-inline constexpr std::array<std::string_view, 13> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
+inline constexpr std::array<std::string_view, 14> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
                                                            "party_play_plus", "media_controls", "realistic_mod", "weather", "christmas",
-                                                           "movable_hud", "custom_font", "hud_style", "custom_challenges"};
+                                                           "movable_hud", "custom_font", "hud_style", "custom_challenges",
+                                                           "pb_leaderboard"};
 
 // ==== speed wobble ==== the [dev] tuning ranges (HOST; 1 / 0 / 1 = TU3).
 inline constexpr float speed_wobble_strength_max = 5.f, speed_wobble_start_min = -20.f, speed_wobble_start_max = 50.f, speed_camera_shake_max = 5.f;
@@ -375,6 +376,9 @@ inline const char* default_text =
     "# Custom Challenges: the challenge packs' games in Party Play (Smokeys Challenges.sce: the comp menu's sessions); install a\n"
     "# challenges .sce in the launcher. Off: Party Play lists only the game's own challenges.\n"
     "custom_challenges = on\n"
+    "# PB Leaderboard: every score of each Party Play and online session, the best first, with your runs' demos (Tab while\n"
+    "# you skate, or the PBs row of the Party Play and online pause menus).\n"
+    "pb_leaderboard = on\n"
     "\n"
     "# Custom maps: every .blend file in the maps folder is a map. The game reads them with Blender (blender.org). Leave\n"
     "# this empty to let the game find Blender, or give the path to blender.exe.\n"
