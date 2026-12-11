@@ -3223,7 +3223,7 @@ public:
             rows.push_back(std::move(row));
         };
         label("Tab while you skate opens it, as the PBs row of the Party Play and online pause menus does");
-        label("PB Ghost: your best run with a demo skates beside you, see-through and wearing that run's skater, from the start of each Party Play run");
+        label("PB Ghost: your best run with a demo skates beside you, see-through and wearing that run's skater, from the start of each Party Play run and each online turn of yours (only you see it)");
         label("Auto Save PB Demos: a new PB saves its run as a demo in the demos' PBs folder (Load Demo > PBs folder), named after the game and the score");
         label("F10 right after a run saves its demo beside its score");
         screens.push_back(screen("pb-leaderboard", "PB Leaderboard", std::move(rows)));
@@ -3334,7 +3334,8 @@ const std::vector<Entry>& entries() {
             "Every score you get in Party Play and online, kept for each session (a challenge on a map), the best first, with the demos "
             "of your runs: F10 right after a run saves its demo beside its score, and A on it plays the run. Tab opens it while you skate "
             "(B or Esc closes it; the pad is the list's while it is up), as the PBs row of the Party Play and online pause menus and the "
-            "Party Play map's PBs list do.",
+            "Party Play map's PBs list do. PB Ghost: your best run skates beside you, see-through, in Party Play and on your online turns "
+            "(only you see it). Auto Save PB Demos: a new PB saves its own demo (Load Demo > PBs folder). Both switch on the mod's page.",
             make_mod<PbLeaderboard>);
         add("realistic-mod", "realistic_mod", "Realistic Mod", "1.0.0",
             "Skater XL-style physics for your skater, with the Flick-It controls kept (one stick does the tricks): gravity, pop, push and "
@@ -3365,7 +3366,7 @@ const std::vector<Entry>& entries() {
             {"media-controls", "The game's music controls play your own music, whatever plays in Windows."},
             {"movable-hud", "Move and size every part of the gameplay HUD, with layouts of your own."},
             {"party-play-plus", "Party Play for 1 to 4 players with your own skater: solo 1-Up, no 3-2-1, round reset."},
-            {"pb-leaderboard", "Every score of each session, the best first, with your runs' demos: Tab while you skate."},
+            {"pb-leaderboard", "Every score of each session, the best first, your PB as a ghost and its demo saved: Tab while you skate."},
             {"realistic-mod", "Skater XL-style physics sliders with the Flick-It controls kept."},
             {"weather", "Snow, rain and thunderstorms, cloudy and sunny days, or Random Weather."},
         };

@@ -34,6 +34,19 @@ PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH T
   profile built as online builds a created skater, swapped with ActorSwap::keep_look so it stays see-through; ghost scenes keep
   live_actor_looks); auto PB demos go to demos\PBs; Load Demo shows subfolders as rows (EditorModel::open_demo_folder, "Back to all
   demos"). Video: notes folder ce-new-mods\pb_ghost_video.mp4.
+- Then (user: "do the PBS ghosts show up online btw, ovs only for U ... where is the toggle to turn on and off auto demo pbs, make this
+  entire like pb system a togglable mod in the mods section, it should be inbuilt"): the ghost online too (a scene with online puppet
+  slots keeps its pair; the watch starts it on this game's own turns, player >= 0; drawn here only). It already was a built-in mod with
+  both switches on its in-game page; the LAUNCHER had no card for it because it lists the game's mods from config.ini [mods] lines and
+  the user's config.ini is older than the mod (no pb_leaderboard, custom_font, custom_challenges, movable_hud lines; copy_my_gamedata
+  copies it over make_playtest's add_missing_keys). Now the launcher adds missing [mods] lines at its start from the default config.ini it
+  carries (bundled_game.add_missing_mods, GameSettings.add_missing; valued by the game's own local\mods.txt switch, else the default), and
+  its PB Leaderboard card has PB Ghost / Auto Save PB Demos (main_window MOD_PAGE_SWITCHES -> gamedata\cache\files\local\mod-data\
+  pb-leaderboard\storage.txt). Also: an online game's final result of 0 points is no longer a score (it had auto-saved "PB 0").
+  Checked: launcher pytest 265; hidden online Own the Spot alone on the local 0.3.7 server (scratchpad pb\pb_online_run.ps1,
+  --online-start-alone; a 1-Up needs two players): "PB_GHOST slots from actor 14" after 7 puppets, the ghost shown on each turn from
+  the spot (0.0006 m apart), the demo's skater swapped in 53 ms. mods_builtin fails now and then under parallel ctest: its
+  %TEMP%\skate3_mods_check folder is shared with other worktrees' ctest runs (passes alone).
 - State: 32e7f126 + 455471ac + d7b4be58 + d165f1b0 on `pb-leaderboard`, not merged. New Mods test folder build 335953 (the user's own game data copied in).
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch

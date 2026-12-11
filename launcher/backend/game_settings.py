@@ -176,6 +176,28 @@ class GameSettings:
         self._parse(self.newline.join(self.lines))
         return True
 
+    def add_missing(self, defaults: "GameSettings", section: str, value_of=None) -> list[str]:
+        """The keys of `section` that `defaults` (the game's default config.ini) has and this file does not: each goes in at the end of
+        the section here with its comment lines from `defaults`, valued `value_of(key)` (None or no value_of: the default's). An older
+        config.ini lacks the settings added since it was written. Returns the keys added; nothing is saved."""
+        theirs = next((s for s in defaults.sections if s.name.lower() == section.lower()), None)
+        added: list[str] = []
+        for setting in theirs.settings if theirs else []:
+            mine = next((s for s in self.sections if s.name.lower() == section.lower()), None)
+            if mine is None:
+                break  # (no such section here: nothing to add it under)
+            if any(s.key == setting.key for s in mine.settings):
+                continue
+            comment: list[str] = []
+            at = setting.line - 1
+            while at >= 0 and defaults.lines[at].strip().startswith("#"):
+                comment.insert(0, defaults.lines[at].strip()[1:].strip())
+                at -= 1
+            value = value_of(setting.key) if value_of else None
+            if self.add_after(mine.settings[-1].key, setting.key, setting.value if value is None else value, tuple(comment)):
+                added.append(setting.key)
+        return added
+
     def save(self) -> None:
         """Written whole to a temporary file beside it, then put in place (the game never reads half a file).
 
@@ -198,3 +220,60 @@ def config_for(executable: str) -> Path | None:
     """The game's config.ini: gamedata\\config.ini in a Community Edition game folder (backend/game_folder.py), else beside
     skate 3.exe."""
     return game_file(Path(executable).parent, "config.ini") if executable else None
+
+
+# ==== mods ==== The game keeps its Game Settings > Mods switches and each built-in mod's own saved values in its working folder's
+# local\ (modding/src/builtin_mods.cpp: mods.txt, mod-data\<mod id>\storage.txt). In a Community Edition folder that is
+# gamedata\cache\files\local (tools/deck_viewer/playtest_layout.hpp: skate 3.exe works in gamedata\cache\files).
+def game_local_dir(config: Path) -> Path:
+    """The game's own local\\ folder for the config.ini `config` (gamedata\\config.ini -> gamedata\\cache\\files\\local)."""
+    return Path(config).parent / "cache" / "files" / "local"
+
+
+def game_mod_choices(config: Path) -> dict[str, bool]:
+    """The mods switched in the game (its local\\mods.txt: `off <id>` / `on <id>`), by mod id (`pb-leaderboard`)."""
+    try:
+        text = (game_local_dir(config) / "mods.txt").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    choices: dict[str, bool] = {}
+    for line in text.splitlines():
+        word, _, mod_id = line.strip().partition(" ")
+        if word in ("on", "off") and mod_id:
+            choices[mod_id.strip()] = word == "on"
+    return choices
+
+
+def _mod_storage(config: Path, mod_id: str) -> Path:
+    return game_local_dir(config) / "mod-data" / mod_id / "storage.txt"
+
+
+def mod_flag(config: Path, mod_id: str, key: str, fallback: bool) -> bool:
+    """One switch a built-in mod's page keeps (its storage's `key<TAB>b:0|1` line); `fallback` when it was never set."""
+    try:
+        text = _mod_storage(config, mod_id).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return fallback
+    for line in text.splitlines():
+        name, tab, value = line.rstrip("\r").partition("\t")
+        if tab and name == key and value.startswith("b:") and len(value) > 2:
+            return value[2] != "0"
+    return fallback
+
+
+def set_mod_flag(config: Path, mod_id: str, key: str, on: bool) -> None:
+    """Set that switch, the mod's other saved values kept (written as the game writes the file: sorted, one per line)."""
+    path = _mod_storage(config, mod_id)
+    values: dict[str, str] = {}
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            name, tab, value = line.rstrip("\r").partition("\t")
+            if tab and len(value) >= 2:
+                values[name] = value
+    except FileNotFoundError:
+        pass
+    values[key] = "b:1" if on else "b:0"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_bytes("".join(f"{k}\t{v}\r\n" for k, v in sorted(values.items())).encode("utf-8"))
+    os.replace(temp, path)

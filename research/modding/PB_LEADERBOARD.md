@@ -60,7 +60,8 @@ The mod page's switches are the mod's storage (`local\mod-data\pb-leaderboard\st
 
 User, 2026-12-11: "a compare against ghost would be sick".
 
-- A Party Play scene (with the mod on, not the character-creator set) keeps two extra actors: a copy of the player's character and of
+- A Party Play scene, and a scene of a game that can go online (it keeps the online puppets' slots: user, 2026-12-11: "do the PBS
+  ghosts show up online btw, ovs only for U"), with the mod on and not the character-creator set, keeps two extra actors: a copy of the player's character and of
   the stock board, each as a bundle of its own (`pb_ghost::own_bundle`, the same file spelt `<folder>/./<name>`): the instances of one
   bundle share one look, and the ghost's is see-through, which must not reach the online puppets or a waiting Party Play player that
   ride the same files.
@@ -71,8 +72,9 @@ User, 2026-12-11: "a compare against ghost would be sick".
   no start is measured this way); "PB <score>" over it, "Best here <score>" when it is not the session's PB. A demo of another map or
   without recorded frames is not shown.
   The frames are kept packed (`replay::math::pack_actor`, 20 bytes a joint) with the deck body and the hips.
-- Its clock: a Party Play run of this game's starts it (the watch's running state: `live_from`, the history tick, as the book's
-  `from`); each drawn frame shows the PB run's tick `from + (ticks - 2 + alpha) - live_from` (a recorded frame after n ticks is tick
+- Its clock: a Party Play run, or an online turn of this game's player (the watch's `player` >= 0; another player's turn is -1),
+  starts it at the watch's running state (`live_from`, the history tick, as the book's `from`). Online it is drawn in this game
+  only: nothing of it goes over the wire, and its label goes with the online name tags. Each drawn frame shows the PB run's tick `from + (ticks - 2 + alpha) - live_from` (a recorded frame after n ticks is tick
   n - 1, and the frame's skater is drawn between the last two), blended between the two recorded frames around it as the Replay Editor
   blends (`Recorder::sample`). It goes at the end of that run's ticks, when the run ends or restarts, in the Replay Editor, while a
   demo or a TAS run plays, and when PB Ghost is off.
@@ -116,6 +118,14 @@ User, 2026-12-11: "a compare against ghost would be sick".
   subfolder "Back to all demos" first (`EditorModel::open_demo_folder`; opening Load Demo from the menu starts at the demos folder).
 - Game Settings > Mods > PB Leaderboard > Open PB Leaderboard (`pb_leaderboard_control().open_requested`); the same page has PB Ghost and
   Auto Save PB Demos.
+- The launcher's Mods page: a PB Leaderboard card (built in, its switch the config.ini `[mods] pb_leaderboard` line) whose details also
+  have PB Ghost and Auto Save PB Demos (user, 2026-12-11: "where is the toggle to turn on and off auto demo pbs ... make this entire like
+  pb system a togglable mod in the mods section"): launcher/gui/main_window.py MOD_PAGE_SWITCHES, written to the game's own storage of
+  them (gamedata\cache\files\local\mod-data\pb-leaderboard\storage.txt, backend/game_settings.py `set_mod_flag`). The launcher lists the
+  game's mods from the config.ini's [mods] lines, so a config.ini older than a mod gave it no card (the user's had no
+  `pb_leaderboard`, `custom_font`, `custom_challenges` or `movable_hud`): at its start the launcher adds the missing lines from the
+  default config.ini it carries (backend/bundled_game.py `add_missing_mods`), valued as the game has them (its local\mods.txt switch,
+  else the default).
 
 ## Checks (2026-12-11, build\game Release)
 

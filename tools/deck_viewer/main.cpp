@@ -4694,9 +4694,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== PB Leaderboard ==== the PB ghost (user, 2026-12-11: "a compare against ghost would be sick"): a Party Play scene keeps a
         // skater and a board for the session's best run with a demo (pb_ghost.hpp), drawn see-through from that demo's recorded frames
         // while the player's run goes: the player's own character and the stock board, as bundles of their own (pb_ghost::own_bundle: the
-        // instances of one bundle share its look, and the ghost's look is see-through; a waiting Party Play player rides the stock board)
+        // instances of one bundle share its look, and the ghost's look is see-through; a waiting Party Play player rides the stock board).
+        // Online too (user, 2026-12-11: "do the PBS ghosts show up online btw, ovs only for U"): a game that can go online keeps them for
+        // the online challenges' runs of this game's; drawn here only, nothing of it goes over the wire.
         const std::size_t pb_ghost_first=options.extra_actor_models.size();bool pb_ghost_slot=false;
-        if(!party_play_arg.empty()&&pb_leaderboard_on(mod_launcher)&&!scene_picker&&options.skinned_character_model&&skate3::io::exists(ride_board)){
+        if((!party_play_arg.empty()||online_puppets>0)&&pb_leaderboard_on(mod_launcher)&&!scene_picker&&options.skinned_character_model&&skate3::io::exists(ride_board)){
             options.extra_actor_models.push_back(pb_ghost::own_bundle(*options.skinned_character_model));options.extra_actor_models.push_back(pb_ghost::own_bundle(ride_board));pb_ghost_slot=true;
             std::cout<<"PB_GHOST slots from actor "<<pb_ghost_first<<'\n';}
         // ==== online ==== this game's own look (the character this scene loads) for the Recipe message, and its key: every
@@ -16704,8 +16706,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(running){
                     if(pb_watch.player<0||pb_watch.player!=player){pb_watch.player=player;pb_watch.from=history.ticks();pb_watch.board_before=board(player);
                         const auto& deck=lab.body();pb_watch.at=std::array<float,3>{f(deck[4]),f(deck[5]),f(deck[6])};
-                        // ==== PB Leaderboard ==== the PB ghost starts with a Party Play run of this game's (from this tick, the run's first)
-                        if(std::string_view(mode)=="party"&&player>=0){pb_ghost_state.key=key;pb_ghost_state.live_from=pb_watch.from;pb_ghost_state.live_at=*pb_watch.at;
+                        // ==== PB Leaderboard ==== the PB ghost starts with a Party Play run, or an online turn of this game's player (from
+                        // this tick, the run's first; player -1: another online player's turn, no ghost)
+                        if(player>=0){pb_ghost_state.key=key;pb_ghost_state.live_from=pb_watch.from;pb_ghost_state.live_at=*pb_watch.at;
                             pb_ghost_state.read_at={}; // (the ghost's run is picked again for where this run begins)
                             std::cout<<"PB_GHOST run starts at tick "<<pb_watch.from<<" at "<<(*pb_watch.at)[0]<<','<<(*pb_watch.at)[1]<<','<<(*pb_watch.at)[2]<<" ("<<key<<")\n";}}
                     return;}
@@ -16750,6 +16753,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(c.type==4)return; // S.K.A.T.E.: letters
             const auto kind=online_host->context().hud.leaderboard.menu_type==4?viewer::pb::Kind::time:viewer::pb::Kind::points;
             if(kind==viewer::pb::Kind::time&&time<=0.f)return; // (a race not finished)
+            if(kind==viewer::pb::Kind::points&&score<=0)return; // (no line landed: not a score, as a run's; it got a "PB 0" demo of its own)
             const std::string key="online|"+c.name+"|"+options.map.stem().string();
             std::string title=c.title_id;
             if(title.starts_with('#'))title.erase(0,1);
@@ -23035,7 +23039,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"CHEAT shxsta label "<<(shx_labels.empty()?"not drawn (no font)":"drawn")<<" over the head at "<<(*shx_head_world)[0]<<' '<<(*shx_head_world)[1]<<' '<<(*shx_head_world)[2]<<'\n';}
                 }
                 { // ==== PB Leaderboard ==== the PB ghost (pb_ghost.hpp; user, 2026-12-11: "a compare against ghost would be sick"): while a Party
-                  // Play run of this game's goes, the session's best run with a demo on the reserved skater and board, at the tick of it as far into
+                  // Play run or an online turn of this game's goes, the session's best run with a demo on the reserved skater and board, at the tick of it as far into
                   // that run as this frame's skater is into his (both counted from the tick their running state began, the frame's alpha between
                   // ticks), see-through at TU3's ghost opacity (0.5, sub_8278C4D8's Sk8::Ghost; a 4x4 dither, map.frag), "PB <score>" over it.
                   // Gone at the end of that run's ticks, in the Replay Editor, while a demo plays and when the mod page's PB Ghost is off.
