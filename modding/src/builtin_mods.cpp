@@ -3222,9 +3222,13 @@ public:
             row.title = std::move(text);
             rows.push_back(std::move(row));
         };
-        label("Tab while you skate opens it, as the PBs row of the Party Play and online pause menus does");
-        label("PB Ghost: your best run with a demo skates beside you, see-through and wearing that run's skater, from the start of each Party Play run and each online turn of yours (only you see it)");
-        label("Auto Save PB Demos: a new PB saves its run as a demo in the demos' PBs folder (Load Demo > PBs folder), named after the game and the score");
+        // (user, 2026-12-11: "you made it so you literally cant see it on the screen": the panel is as wide as its widest row, so the
+        // notes stay as short as the other mods' pages')
+        label("Tab while you skate opens it, or PBs in the pause menu");
+        label("PB Ghost: your best run skates beside you, see-through");
+        label("in Party Play and on your online turns (only you see it)");
+        label("Auto Save PB Demos: a new PB saves its run as a demo");
+        label("in Load Demo > PBs, named after the game and the score");
         label("F10 right after a run saves its demo beside its score");
         screens.push_back(screen("pb-leaderboard", "PB Leaderboard", std::move(rows)));
     }

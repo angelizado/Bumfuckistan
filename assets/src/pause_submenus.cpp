@@ -1118,19 +1118,23 @@ void OptionsScreen::render_list(std::vector<render::UiVertex>& v, std::vector<re
     RetailScreen::render(v, b);
     if (screen_ < kHostScreen || screen_ >= kHostEntry || first == v.size()) return;
 
-    // The authored panel grows with the row count, including past the screen edges.
-    // Fit long mod panels as a whole so labels, controls and button help stay together.
-    float top = v[first].position[1], bottom = top;
+    // The authored panel grows with the row count, including past the screen edges, and with its widest row's text (user, 2026-12-11,
+    // the PB Leaderboard page's long notes: "you made it so you literally cant see it on the screen": the panel ran past both sides).
+    // Fit long or wide mod panels as a whole so labels, controls and button help stay together.
+    float top = v[first].position[1], bottom = top, left = v[first].position[0], right = left;
     for (std::size_t i = first + 1; i < v.size(); ++i) {
         top = std::min(top, v[i].position[1]);
         bottom = std::max(bottom, v[i].position[1]);
+        left = std::min(left, v[i].position[0]);
+        right = std::max(right, v[i].position[0]);
     }
     constexpr float safe_edge = 0.94f;
-    if (top >= -safe_edge && bottom <= safe_edge) return;
-    const float centre = (top + bottom) * 0.5f;
-    const float scale = std::min(1.f, 2.f * safe_edge / (bottom - top));
+    const bool tall = top < -safe_edge || bottom > safe_edge, wide = left < -safe_edge || right > safe_edge;
+    if (!tall && !wide) return;
+    const float centre = tall ? (top + bottom) * 0.5f : 0.f, middle = wide ? (left + right) * 0.5f : 0.f;
+    const float scale = std::min({1.f, 2.f * safe_edge / (bottom - top), 2.f * safe_edge / (right - left)});
     for (std::size_t i = first; i < v.size(); ++i) {
-        v[i].position[0] *= scale;
+        v[i].position[0] = (v[i].position[0] - middle) * scale;
         v[i].position[1] = (v[i].position[1] - centre) * scale;
     }
 }
