@@ -34,7 +34,7 @@ PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH T
   profile built as online builds a created skater, swapped with ActorSwap::keep_look so it stays see-through; ghost scenes keep
   live_actor_looks); auto PB demos go to demos\PBs; Load Demo shows subfolders as rows (EditorModel::open_demo_folder, "Back to all
   demos"). Video: notes folder ce-new-mods\pb_ghost_video.mp4.
-- State: 32e7f126 + 455471ac + d7b4be58 + the look/folder commit on `pb-leaderboard`, not merged. New Mods test folder: rebuilt after it.
+- State: 32e7f126 + 455471ac + d7b4be58 + d165f1b0 on `pb-leaderboard`, not merged. New Mods test folder build 335953 (the user's own game data copied in).
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
