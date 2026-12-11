@@ -235,6 +235,13 @@ in `LOADING gpu phase=pipelines`: the driver's compile time grows much faster th
   skatepark-only, 0 unsupported).
 - Cache key: `vulkan-map-<map.vert hash>-<hash of the three variant modules>-<device>.cache`; 13.5 MB per descriptor
   capacity (was 18.9 MB).
+- Old caches (2026-12-11, user: "the vulkan files in ...\local\cache, are they the only shader caches" -> "Yes, do it"): every
+  shader build, driver or device makes a new file and nothing deleted the old ones (a player's `local/cache` held 3.7 GB, 69 MB in
+  use, plus 1 GB of `.<pid>.tmp` saves cut off by a close). Now the first cache load of a run deletes every other `vulkan-map-*`
+  file except the most recently used one if used within a week (another GPU, shader safe mode, an A / B shader switch), and `.tmp`
+  files older than an hour (`shader_cache_files.hpp` `stale_shader_caches`; the loaded cache is touched, so a file's time is its last
+  use). Log: `LOADING pipeline_cache removed N old file(s), X MB`. The driver's own cache (NVIDIA: `%LOCALAPPDATA%\NVIDIA\DXCache`
+  / `GLCache`) holds the other pipelines (HUD, UI, sky ...), which the game does not save itself.
 - The pipelines compile on parallel workers (hardware threads / 2, at most 11; `SKATE3_MAP_PIPELINE_WORKERS=N`
   overrides, HOST). The NVIDIA driver compiles a module once per state class (opaque, blend, ghost RGB-mask blend,
   depth only) and shares it between concurrent pipelines of the same class (the hair passes reuse the blend compile,

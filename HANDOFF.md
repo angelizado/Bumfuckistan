@@ -1,3 +1,12 @@
+OLD SHADER CACHES ARE DELETED AT START-UP (2026-12-11, CE main session, committed on main; user: "the vulkan files in
+  ...\local\cache are they the only shader caches" -> "Yes, do it"). Details: docs/rendering/WORLD_MATERIALS.md "Old caches".
+- Was: one vulkan-map-*.cache per shader build / driver / device, never deleted, plus .<pid>.tmp saves cut off by a close; the
+  user's My version local/cache was 3.7 GB with 69 MB in use.
+- Now: the first cache load of a run (vk_renderer.cpp remove_stale_map_caches) keeps the current file and the most recently used
+  other one if used within 7 days, keeps .tmp younger than an hour, deletes every other vulkan-map-* file (shader_cache_files.hpp,
+  rendering_tests test_stale_shader_caches). The loaded cache's time is set to now (its last use).
+- State: on CE main, not pushed; playtest not rebuilt.
+
 ONLINE: SKATE 3'S DOWNTOWN NORTHWEST HAS A KEY OF ITS OWN (SAN VANELONA HAS A freeskate_downtown_west TOO) (2026-12-11, CE main
   session, committed on main; user: "Yes, fix it"). Details: research/ONLINE.md last section.
 - Was: both places used the retail key, so with the player's Skate 2 world a Skate 3 Downtown player and a San Vanelona player could

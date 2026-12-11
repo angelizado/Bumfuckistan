@@ -6,6 +6,7 @@
 #include "skate3/render/game_closing.hpp" // ==== closing ====
 #include "skate3/render/host_glow_paint.hpp"
 #include "skate3/render/weather.hpp" // ==== weather ====
+#include "skate3/render/shader_cache_files.hpp" // ==== shader caches ====
 #include "skate3/assets/xenos_texture.hpp"
 #include <windows.h>
 #include <psapi.h>
@@ -6877,10 +6878,30 @@ struct VulkanRenderer::Impl {
                                                      +(map_fixed_slots?"-L"+std::to_string(map_fixed_slots)+"x"+std::to_string(map_fixed_cubes):std::string())
                                                      +(pipeline_libraries?"-lib":"")+".cache"); // ==== shader libraries ==== another feature set: its own file
     }
+    // ==== shader caches ==== (shader_cache_files.hpp) the map caches of older builds / drivers and dead .tmp saves go, once a run
+    // (the first load); the current file and the most recently used other one (within a week) stay. Never fails a load.
+    static void remove_stale_map_caches(const std::filesystem::path& current) {
+        try {
+            const auto dir=current.parent_path();
+            const auto now=std::filesystem::file_time_type::clock::now();
+            std::vector<skate3::render::ShaderCacheFile> files;
+            std::error_code walk;
+            for(skate3::io::directory_iterator it(dir,walk),end;!walk&&it!=end;it.increment(walk))
+                if(it->is_regular_file())files.push_back({it->path().filename().string(),std::chrono::duration_cast<std::chrono::seconds>(now-it->last_write_time()).count()});
+            std::uintmax_t bytes=0;std::size_t removed=0;
+            for(const auto& name:skate3::render::stale_shader_caches(std::move(files),current.filename().string())) {
+                std::error_code size_error,remove_error;
+                const auto size=skate3::io::file_size(dir/name,size_error);
+                if(skate3::io::remove(dir/name,remove_error)){++removed;if(!size_error)bytes+=size;}
+            }
+            if(removed)std::cout<<"LOADING pipeline_cache removed "<<removed<<" old file(s), "<<bytes/(1024*1024)<<" MB\n";
+        }catch(...){}
+    }
     void load_map_pipeline_cache() {
         if(map_pipeline_cache)return;
         std::vector<char> data;
         constexpr std::uint64_t magic=0x3148434143333353ull;
+        remove_stale_map_caches(map_cache_path());
         try {
             skate3::io::ifstream file(map_cache_path(),std::ios::binary|std::ios::ate);
             const auto size=file?static_cast<std::streamoff>(file.tellg()):0;
@@ -6902,6 +6923,9 @@ struct VulkanRenderer::Impl {
         auto result=vkCreatePipelineCache(device,&info,nullptr,&map_pipeline_cache);
         if(result!=VK_SUCCESS&&!data.empty()) {data.clear();info.initialDataSize=0;info.pInitialData=nullptr;result=vkCreatePipelineCache(device,&info,nullptr,&map_pipeline_cache);}
         if(result!=VK_SUCCESS)map_pipeline_cache=VK_NULL_HANDLE;
+        if(!data.empty()&&map_pipeline_cache) { // ==== shader caches ==== its time is its last use (remove_stale_map_caches keeps the newest)
+            std::error_code ec;skate3::io::last_write_time(map_cache_path(),std::filesystem::file_time_type::clock::now(),ec);
+        }
         std::cout<<"LOADING pipeline_cache bytes="<<data.size()<<" enabled="<<(map_pipeline_cache!=VK_NULL_HANDLE)<<'\n';
     }
     void save_map_pipeline_cache() {
