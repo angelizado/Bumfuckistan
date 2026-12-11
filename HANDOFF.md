@@ -1,3 +1,20 @@
+SWAP SKATER / EDIT SKATER: THE SKATER BUILDER'S CACHES HAVE A MEMORY LIMIT (2026-12-11, branch `swap-skater-items` from CE main 6446b366,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the swap skater thing if you save too many alot of items just stop working it
+  seems to happen more with the items that are like skate 1/2 MQ", "items just not showing up at all, it was a friend he had like 20",
+  "Just fix what U think is the issue"). Details: research/SKATER_SETUPS.md "Memory: many saved skaters".
+- Not reproduced here (no log from the friend). Cause found in the code: CasLiveSkater kept every decoded texture and every built part
+  material (one per item + colour / stamp / tattoo placement, each with its full maps; Skate 1 / 2 / marquee / pack maps as RGBA; a
+  tattooed part 64 MB) for the whole process.
+- Now: after each build (the only one running) the entries no build since its start used are dropped, least recently used first, down
+  to SKATE3_CAS_CACHE_MB (default 512, 0 = no limit); part shapes stay. SKATE3_CAS_CACHE_LOG=1 logs the size; drops log CAS_CACHE.
+  Also: SKATER_PICKER says why a preview cannot swap in place (DebugViewer::replace_refusal).
+- Checked: ctest 255/256 (mods_builtin failed a HUD Colours / Realistic Mod saved-value check while another session's game ran
+  from the skate1-perf worktree on the same local\mod-data; alone it passed); 20 saved skaters (the user's 4 + 16 made with skate3_skater_setup_tool) previewed in place on a scratch
+  copy of the user's profile / packs / config: no limit 145 MB of caches; 64 MB limit drops after nearly every build and the 64 model
+  files both runs built are byte for byte the same.
+- Not checked: the friend's PC; a long Edit Skater session by hand.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-11). Not pushed; playtest not rebuilt.
+
 THE LIVING WORLD IS REMOVED: NO PEDS, TRAFFIC OR AI SKATERS IN THE OPEN WORLD (SKATE 3'S AND SKATE 1 & 2'S); NO PEDS / CARS PAGE, NO
   LIVING WORLD ROW, NO living_world KEY (2026-12-11, branch `remove-classic-peds` from CE main 9b010e2f, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the Peds thing we added a few days ago just remove it, people don't want it even as a
