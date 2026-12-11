@@ -721,6 +721,16 @@ bool PauseFrontEnd::push_crossbar_popup(std::string_view row) {
     return true;
 }
 
+bool PauseFrontEnd::push_map_popup(std::string_view row) { // ==== Party Play random ====
+    const auto found = screens_.find(row);
+    if (found == screens_.end() || !found->second || state_ != State::challenge_map || !map_ || !map_->is_open()) return false;
+    if (map_popup_ && map_popup_ != found->second) map_popup_->close();
+    map_popup_ = found->second;
+    map_popup_->open();
+    events.push_back("FE popup " + std::string(row) + " (over the challenge map)");
+    return true;
+}
+
 bool PauseFrontEnd::open_screen_over_set(std::string_view row) {
     if (!open_screen_alone(row)) return false;
     screen_over_set_ = true;
@@ -769,6 +779,7 @@ void PauseFrontEnd::toggle() {
         break;
     case State::challenge_map:
         // INFERRED: Start leaves the whole pause stack (the map state does not handle it).
+        if (map_popup_) { map_popup_->close(); map_popup_ = nullptr; } // ==== Party Play random ====
         if (map_) map_->close();
         crossbar_.release_blur();
         state_ = State::closed;
@@ -960,6 +971,22 @@ void PauseFrontEnd::input(FeInput input) {
         }
         return;
     }
+    if (map_popup_) { // ==== Party Play random ==== the popup over the map takes the input before it (push_map_popup)
+        if (state_ != State::challenge_map) map_popup_ = nullptr;
+        else {
+            if (map_popup_->input(input)) {
+                map_popup_->close();
+                map_popup_ = nullptr;
+                events.push_back("FE popup closed (the challenge map is current again)");
+                return;
+            }
+            if (!(party_map_ && party_pick && party_pick())) return;
+            map_popup_->close(); // a pick made on it: the setup page, as a row's pick opens it (below)
+            map_popup_ = nullptr;
+            open_party_setup();
+            return;
+        }
+    }
     if (state_ == State::challenge_map && map_ && map_->input(input)) {
         map_->close();             // OnExit sub_82629AF0
         crossbar_.open(false);     // crossbar OnEnter sub_825FF570; the pause blur stays up
@@ -969,19 +996,21 @@ void PauseFrontEnd::input(FeInput input) {
         return;
     }
     // ==== Party Play setup ==== a row picked on the Party Play map: the setup page in its place
-    if (state_ == State::challenge_map && party_map_ && party_pick && party_pick()) {
-        const auto found = screens_.find(kPartySetupRow);
-        if (found == screens_.end() || !found->second) { events.push_back("FE party pick: no setup page"); return; }
-        if (map_) map_->close();
-        current_ = found->second;
-        current_->open();
-        screen_over_set_ = pop_to_world_ = false;
-        under_.clear();
-        party_map_ = map_reopen_ = false;
-        back_to_party_map_ = true;
-        state_ = State::screen;
-        events.push_back("FE party map -> " + std::string(kPartySetupRow));
-    }
+    if (state_ == State::challenge_map && party_map_ && party_pick && party_pick()) open_party_setup();
+}
+
+void PauseFrontEnd::open_party_setup() { // ==== Party Play setup ==== the map gives way to the setup page (B there comes back to it)
+    const auto found = screens_.find(kPartySetupRow);
+    if (found == screens_.end() || !found->second) { events.push_back("FE party pick: no setup page"); return; }
+    if (map_) map_->close();
+    current_ = found->second;
+    current_->open();
+    screen_over_set_ = pop_to_world_ = false;
+    under_.clear();
+    party_map_ = map_reopen_ = false;
+    back_to_party_map_ = true;
+    state_ = State::screen;
+    events.push_back("FE party map -> " + std::string(kPartySetupRow));
 }
 
 void PauseFrontEnd::update(double seconds) {

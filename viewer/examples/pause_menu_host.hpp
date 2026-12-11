@@ -95,6 +95,7 @@
 #include <set>
 #include <memory>
 #include <optional>
+#include <random> // ==== Party Play random ====
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -1552,8 +1553,13 @@ public:
             listing.items.push_back(header("ID_MAP_COMMAND_UNRANKED_VERSUS"));
             for(const auto& type:types){
                 Item category;category.text=u16(std::string(type.label));category.helper=u16(std::string(type.helper));category.listed=0;
+                category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
+                if(!lists[static_cast<std::size_t>(type.event)].empty()){ // ==== Party Play random ==== Select Random (A: its popup)
+                    Item row;row.mission_id="party:random:"+std::to_string(type.event);row.text=u16("#Select Random");
+                    row.helper=u16("#A random challenge of this type, from the kinds and games you choose.");
+                    row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
+                }
                 if(filtering){ // ==== game filter ==== the Game row (A: the next game), as the online map's Versus Options
-                    category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
                     std::string games;for(std::size_t g=1;g<party_filter_games_.size();++g)games+=(g>1?", ":"")+game_name(party_filter_games_[g]);
                     Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places ("+games+") or all of them. A changes it.");
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
@@ -1641,6 +1647,14 @@ public:
             pb_map_request_=id.size()>10?id.substr(10):std::string();
             std::cout<<"PB_LEADERBOARD Party Play map pick "<<(pb_map_request_->empty()?std::string("All Sessions"):*pb_map_request_)<<'\n';
             return false;}
+        if(int event=-1;sscanf_s(id.c_str(),"party:random:%d",&event)==1){ // ==== Party Play random ==== the popup over the map
+            if(!options_||!party_setup_||event<0||event>3)return false;
+            party_random_event_=event;
+            register_party_random_screen();
+            options_->open_on="core:party/random";
+            if(!pause_fe->push_map_popup("GameSettings")){options_->open_on.clear();std::cout<<"PARTY_RANDOM the popup could not be opened\n";}
+            else std::cout<<"PARTY_RANDOM popup for "<<localize_utf8(assets::PartyPlaySetupScreen::event_id(event))<<" ("<<party_random_matches().size()<<" to pick from)\n";
+            return false;}
         if(id=="party:filter"){ // ==== game filter ==== the Game row: the next game's places, the map stays up on the same list and row
             auto& model=challenge_map_model;
             auto* screen=mission_map_screen();
@@ -1665,6 +1679,76 @@ public:
         return true;}
     // The Challenge Map's model holds the Party Play listings: the career map fills its own again (once per filling).
     bool take_party_listed(){return std::exchange(party_listed_,false);}
+    // ==== Party Play random ==== (user 2026-12-11: "on spot battle and all other gamemodes have a "select random" have it pop up with a
+    // selection menu where it lets you select like session spot or spot battle, game thing like skate 1/2/3/custom") Each type's list
+    // on the Party Play map opens with Select Random ("party:random:<event>"); A on it opens Game Settings' own screen on the host screen
+    // core:party/random as a popup over the map (PauseFrontEnd::push_map_popup, the CAS Filter's pattern): Pick Random, then an On / Off
+    // row for each kind (a Spot Battle list's Spot Battles / Session Spots) and each game (Skate 3, Skate 2, Skate 1, Custom Maps,
+    // Challenge Packs) that type's list has, and how many challenges they leave. Pick Random takes one of those at random as A on its
+    // row would (party_map_row_, so B on the setup page comes back to that row); B closes the popup. The last kind / game left on
+    // stays on. The choices stay for the process and are the same for every type (a game switched off is off in every list).
+    static std::string party_random_game(const assets::PartyPlaySetupScreen::Location& at){
+        if(at.challenge.starts_with("cc_"))return "Challenge Packs"; // ==== custom challenges ====
+        if(at.world.starts_with("custom:"))return "Custom Maps";
+        if(at.world=="SanVanelona"||assets::find_skate2_dlc_world(at.world)!=nullptr)return "Skate 2";
+        if(at.world=="SanVanelonaSkate1")return "Skate 1";
+        return "Skate 3";}
+    static std::string party_random_kind(int event,const assets::PartyPlaySetupScreen::Location& at){
+        return event!=0?std::string():at.session_spot?"Session Spots":"Spot Battles";} // only a Spot Battle list has two kinds
+    // the type's kinds and games, in the popup's order (only those its list has)
+    std::pair<std::vector<std::string>,std::vector<std::string>> party_random_choices()const{
+        std::vector<std::string> kinds,games;
+        if(!party_setup_||party_random_event_<0)return {};
+        const auto& list=party_setup_->locations()[static_cast<std::size_t>(party_random_event_)];
+        for(const char* k:{"Spot Battles","Session Spots"})
+            if(std::any_of(list.begin(),list.end(),[&](const auto& at){return party_random_kind(party_random_event_,at)==k;}))kinds.push_back(k);
+        for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})
+            if(std::any_of(list.begin(),list.end(),[&](const auto& at){return party_random_game(at)==g;}))games.push_back(g);
+        return {kinds,games};}
+    // the indexes into the type's list the choices leave
+    std::vector<std::size_t> party_random_matches()const{
+        std::vector<std::size_t> out;
+        if(!party_setup_||party_random_event_<0)return out;
+        const auto& list=party_setup_->locations()[static_cast<std::size_t>(party_random_event_)];
+        for(std::size_t i=0;i<list.size();++i){
+            const auto kind=party_random_kind(party_random_event_,list[i]);
+            if((!kind.empty()&&party_random_off_.contains(kind))||party_random_off_.contains(party_random_game(list[i])))continue;
+            out.push_back(i);}
+        return out;}
+    void register_party_random_screen(){
+        auto& registry=assets::host_settings();
+        std::erase_if(registry.screens,[](const assets::HostSettingsScreen& s){return s.key()=="core:party/random";});
+        assets::HostSettingsScreen screen;
+        screen.owner="core:party";screen.id="random";screen.listed=false; // key "core:party/random"
+        screen.title="Random "+localize_utf8(assets::PartyPlaySetupScreen::event_id(party_random_event_));
+        assets::HostSettingRow pick;pick.title="Pick Random";pick.activate=[this]{party_random_pick();};
+        screen.rows.push_back(std::move(pick));
+        const auto [kinds,games]=party_random_choices();
+        const auto toggles=[&](const std::vector<std::string>& group){
+            if(group.size()<2)return; // one kind / game: nothing to choose
+            for(const auto& name:group){
+                assets::HostSettingRow row;row.title=name;row.select_toggles=true;
+                row.text=[this,name]{return std::string(party_random_off_.contains(name)?"Off":"On");};
+                row.change=[this,name,group](int){
+                    if(party_random_off_.erase(name))return; // was off: on again
+                    const auto on=std::count_if(group.begin(),group.end(),[&](const std::string& g){return !party_random_off_.contains(g);});
+                    if(on>1)party_random_off_.insert(name);}; // the last one on stays on
+                screen.rows.push_back(std::move(row));}};
+        toggles(kinds);toggles(games);
+        assets::HostSettingRow count;count.label=true;
+        count.title_now=[this]{const auto n=party_random_matches().size();return n==1?std::string("1 challenge to pick from"):std::to_string(n)+" challenges to pick from";};
+        count.title=count.title_now();
+        screen.rows.push_back(std::move(count));
+        registry.screens.push_back(std::move(screen));
+        ++registry.revision;}
+    // Pick Random: one of the matches, as A on its row (the front end then closes the popup and opens the setup page: party_pick)
+    void party_random_pick(){
+        const auto matches=party_random_matches();
+        if(matches.empty()||party_random_event_<0){std::cout<<"PARTY_RANDOM nothing to pick from\n";return;}
+        static std::mt19937 rng{std::random_device{}()};
+        const auto i=matches[std::uniform_int_distribution<std::size_t>(0,matches.size()-1)(rng)];
+        challenge_map_model.teleport_request="party:"+std::to_string(party_random_event_)+":"+std::to_string(i);
+        std::cout<<"PARTY_RANDOM picked "<<party_setup_->locations()[static_cast<std::size_t>(party_random_event_)][i].challenge<<" (1 of "<<matches.size()<<")\n";}
     // A localization key as UTF-8 (the base strings, then the DLC packs'); the key itself when nothing has it.
     std::string localize_utf8(std::string_view key)const{const auto t=crossbar_model->localize(key);return t.empty()?std::string(key):assets::fe_utf8(t);}
     // ==== Party Play ==== a pro's natural stance: the regular flag (Hash A43E91B7F8380244) of his characters_marquee leaf, the
@@ -5119,6 +5203,7 @@ private:
     bool party_listed_=false;                                    // ==== Party Play setup ==== the map's model holds the Party Play listings
     std::string party_map_row_;                                 // ==== Party Play setup ==== the last pick's row
     int party_game_filter_=0;std::vector<int> party_filter_games_{0}; // ==== game filter ==== the Party Play map's Game row (fill_party_map)
+    int party_random_event_=-1;std::set<std::string> party_random_off_; // ==== Party Play random ==== the popup's type and the kinds / games switched off
     std::unique_ptr<assets::CommonBrowserScreen> my_parks_;
     std::array<assets::AptTextureBinding,8> park_thumb_bindings_{}; // My Parks thumbnails (memcard_texture)
     std::array<std::uint32_t,8> park_thumb_ids_{};
