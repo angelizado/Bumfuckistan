@@ -25,7 +25,7 @@ THE LIVING WORLD IS REMOVED: NO PEDS, TRAFFIC OR AI SKATERS IN THE OPEN WORLD (S
   "removed living_world, classic_pedestrians, classic_traffic", "living world off", 0 pedestrians / vehicles / AI skaters at ticks
   1 / 301 / 601 (the system still binds its called-skater slots: 0 pedestrian / 0 vehicle slots, as with it off before).
 - Not checked by a person: the Mods > Other grid without the row; Call Skater / a leader after the change (their path is untouched).
-- State: committed on `remove-classic-peds`, not merged, not pushed.
+- State: MERGED into CE main on the user's word ("Yes merge that into main", 2026-12-11). Not pushed; playtest not rebuilt.
 
 ONLINE PHYSICS: TU3'S NETWORK-GAME PHYSICS IN ONLINE GAMES AND PARTY PLAY, A TOGGLE IN MODS > OTHER; ANTI-ALIASING MOVED TO VIDEO
   SETTINGS; SLOW MOTION REMOVED
