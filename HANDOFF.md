@@ -21,7 +21,7 @@ ONLINE PHYSICS: TU3'S NETWORK-GAME PHYSICS IN ONLINE GAMES AND PARTY PLAY, A TOG
 - Checked (Party Play + slow motion): ctest 256/256 (sim_rate removed); clip_long from 2cc86cf3 verifies bit for bit; a one-player
   Party Play Spot Battle at The Kink: ONLINE_PHYSICS on as the party starts, a 2861-tick demo verifies bit for bit, on and off.
 - Not tried: arms / head through the loose board on screen, bails into stairs, two players (online, or a 2+ player party).
-- State: committed on `online-physics`, not merged, not pushed.
+- State: MERGED into CE main. Not pushed; playtest not rebuilt (the CE main session rebuilds it).
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
