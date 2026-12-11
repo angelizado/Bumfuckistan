@@ -3275,7 +3275,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::string lw_test_peds; // --lw-test-peds a,b,...: pedestrian bundles (private/livingworld/peds) walking near the spawn
         unsigned lw_test_walkers=0; // --lw-test-walk N: copies of the character skin walking NPC_WNDR_WLK_N_0_CYC (bank / root motion check)
         bool dlc_challenges_all=true; // ==== DLC link ==== config.ini dlc_challenges_all (dlc_link.hpp)
-        bool lw_enabled=false; // --living-world: pedestrians / traffic / AI skaters (living_world.hpp, research/LIVING_WORLD.md)
+        bool lw_enabled=false; // --living-world: pedestrians / traffic / AI skaters (living_world.hpp, research/LIVING_WORLD.md). Removed from the
+                               // game 2026-12-11 (no menu row, no config.ini key): only the developer flags below and a demo recorded with it
+                               // (its header) still start it; Call Skater / a challenge's leader use the system on their own (lw_called_only)
         std::vector<std::string> lw_skate_with; // --lw-skate-with a,b,c: Call Skater's called pros (recipes; reserved AI slots, max 3)
         std::vector<std::string> lw_ai_cast; // --lw-ai-cast a,b,c: HOST test flag, the ambient AI skaters' characters (marquee recipes) instead of a random draw
         bool controller_enabled=true;
@@ -3903,7 +3905,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.score_multiplier)score_multiplier=*config.score_multiplier;
                 exposure_config=argv[i]; // ==== exposure ==== the file Up / Down write back to (and Game Settings > Mods its [mods] keys)
                 for(const auto& [key,on]:config.mods)if(const auto id=skate3::modding::mod_id(key))mod_launcher[*id]=on; // ==== mods ==== [mods]
-                playtest_config::remove_retired_keys(argv[i]); // ==== mods list ==== Regular Board Catch / Skater Trail are gone: their switches too (and the Skate 1 & 2 peds' keys)
+                playtest_config::remove_retired_keys(argv[i]); // ==== mods list ==== Regular Board Catch / Skater Trail are gone: their switches too (and the living world's keys)
                 if(config.blender&&!config.blender->empty())blender_path=*config.blender; // ==== custom maps ====
                 if(config.skaterxl_maps)skate3::viewer::set_skaterxl_linked_folders(*config.skaterxl_maps); // ==== Skater XL maps ==== linked folders
                 if(config.exposure_ev)exposure_ev=*config.exposure_ev;
@@ -3928,7 +3930,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"CAS_FILTER items shown: "<<shown.text()<<'\n';
                         playtest_config::save_setting(path,"cosmetics_sources",shown.text(),playtest_config::cosmetics_sources_description);};
                 }
-                if(config.living_world)lw_enabled=*config.living_world; // ==== iso playtest ==== living_world = on / off (a later --living-world still turns it on)
                 if(config.input_delay_ms)input_delay_ms=*config.input_delay_ms; // ==== input delay ==== [dev]
                 if(config.pad_poll_hz)pad_poll_hz=*config.pad_poll_hz; // ==== pad poll rate ==== [dev]
                 if(config.startup_sequence)startup_sequence=*config.startup_sequence; // ==== startup sequence ==== [dev]
@@ -4186,7 +4187,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.online_physics)online_physics=*s.online_physics; // ==== online physics ====
             if(s.v10_bounce_pop)v10_bounce_pop=*s.v10_bounce_pop;
             if(s.world_dmos)world_dmos::enabled=*s.world_dmos;
-            if(s.living_world)lw_enabled=*s.living_world;
             if(s.skate_barrier_break)skate_barrier_break=*s.skate_barrier_break;
             if(s.skate_out_of_bounds)skate_out_of_bounds=*s.skate_out_of_bounds;
             if(s.msaa)options.msaa_samples=static_cast<std::uint32_t>(*s.msaa);
@@ -4201,7 +4201,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(carried_renderer&&!viewer::DebugViewer::renderer_has_msaa(carried_renderer,options.msaa_samples)){
             std::cout<<"MSAA the carried renderer has another level than "<<options.msaa_samples<<" samples: this map gets a new renderer\n";
             carried_renderer.reset();}
-        const bool living_world_asked=lw_enabled; // ==== Game Settings > Mods > Other ==== what the file / flags asked for (the scene may force it off below)
         // HOST test plumbing (user 2026-11-11: "i keep hearing it"): a --hidden (scripted) run is silent like --mute-audio,
         // so automated runs never reach the speakers. --hidden-audio keeps the sound for work on the audio itself.
         if (options.hidden && !hidden_audio && !audio_out_chosen) menu_options.mute_audio = true;
@@ -6654,12 +6653,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 g_session_config.world_dmos=on;std::cout<<"OTHER world objects "<<other_on_off(on)<<" (next map)\n";
                 other_keep("world_dmos",other_on_off(on),"World objects (on / off): the bins, benches and other movable objects of the open-world maps.");},
                 [&]{return other_pending(g_session_config.world_dmos.value_or(other_dmos_now)!=other_dmos_now);}));
-            // ==== living world ==== (the Skate 1 & 2 peds and traffic and their Peds / Cars page were removed 2026-12-11, user: "the Peds
-            // thing we added a few days ago just remove it, people don't want it even as a option"; Living World is a row here again)
-            other_rows.push_back(os::toggle_row("Living World",[&]{return g_session_config.living_world.value_or(living_world_asked);},[&](bool on){
-                g_session_config.living_world=on;std::cout<<"OTHER living world "<<other_on_off(on)<<" (next map)\n";
-                other_keep("living_world",other_on_off(on),"Living world (on / off): pedestrians, traffic and AI skaters in the open-world maps.");},
-                [&]{return other_pending(g_session_config.living_world.value_or(living_world_asked)!=living_world_asked);}));
+            // ==== living world ==== no Living World row (removed 2026-12-11 with the Skate 1 & 2 peds and the Peds / Cars page, user: "the
+            // Peds thing we added a few days ago just remove it, people don't want it even as a option", then "remove skate 3s living world
+            // too and remove the option in other too"): the open-world pedestrians, traffic and AI skaters are not in the game
             other_rows.push_back(os::choice_row("Speed Wobble",
                 [&]{std::vector<std::string> out;for(const float v:os::wobble_strengths(g_session_config.speed_wobble_strength.value_or(other_wobble_now)))out.push_back(os::amount_label(v));return out;},
                 [&]{const float now=g_session_config.speed_wobble_strength.value_or(other_wobble_now);return os::index_of(os::wobble_strengths(now),now);},

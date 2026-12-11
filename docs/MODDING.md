@@ -97,7 +97,6 @@ show it), **A** steps to the next value, **B** goes back.
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
 | World Objects | `world_dmos` | next map |
-| Living World | `living_world` | next map: the Skate 3 maps' pedestrians, traffic and AI skaters |
 | Speed Wobble | `speed_wobble_strength` | next map |
 | Speed Camera Shake | `speed_camera_shake` | next map |
 

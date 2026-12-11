@@ -1,10 +1,17 @@
-SKATE 1 & 2 PEDS AND TRAFFIC REMOVED; MODS > OTHER > PEDS / CARS GONE, LIVING WORLD A ROW OF OTHER AGAIN (2026-12-11, branch
-  `remove-classic-peds` from CE main 9b010e2f, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the Peds thing we added a few days
-  ago just remove it, people don't want it even as a option"). Details: research/LIVING_WORLD.md "Classic worlds" (REMOVED).
+THE LIVING WORLD IS REMOVED: NO PEDS, TRAFFIC OR AI SKATERS IN THE OPEN WORLD (SKATE 3'S AND SKATE 1 & 2'S); NO PEDS / CARS PAGE, NO
+  LIVING WORLD ROW, NO living_world KEY (2026-12-11, branch `remove-classic-peds` from CE main 9b010e2f, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the Peds thing we added a few days ago just remove it, people don't want it even as a
+  option", then "remove skate 3s living world too and remove the option in other too"). Details: research/LIVING_WORLD.md (top note,
+  and "Classic worlds" (REMOVED)).
+- Skate 3's living world (second commit): config.ini living_world is read and ignored and taken out of a player's file with its comment
+  (retired_top_keys), not in the default file (make_playtest.py's template check now looks for exposure_ev); no Mods > Other row, no
+  session value. The system stays for Call Skater / a challenge's leader / NPC lines (lw_called_only) and the developer flags
+  (--living-world, --lw-*; a demo recorded with it on replays with it). Free Play's X Settings (traffic / pedestrians / AI skaters)
+  is the retail menu and stays; its sliders have nothing to act on.
 - Gone: the classic-peds work (c2dea8c8 / 4b9d0397) and the Peds / Cars page (59d275d6): living_world_data.cpp's Skate 2 / Skate 1
   builders and the two palette headers, main.cpp's classic livingworld.big / g_classic_* / lw_classic_only / lw_world_name, the Skate 1
-  ped / car material names (debug_viewer.cpp), ModManager::set_other_pages, the mods_check Peds / Cars block. Skate 3's Living World
-  is a toggle of Mods > Other again (where it was before 2026-12-10); docs/MODDING.md likewise.
+  ped / car material names (debug_viewer.cpp), ModManager::set_other_pages, the mods_check Peds / Cars block (first commit; Living World
+  was a row of Mods > Other again, then went in the second).
 - config.ini: classic_pedestrians / classic_traffic are read and ignored, and remove_retired_keys (was remove_retired_mod_keys) takes
   them and their comment out of a player's file before the first heading (the launcher would list them as switches).
 - Kept: the multi-mesh part reader (cas_part_geometry mesh_index / cas_part_mesh_count, marquee_skater.hpp).
@@ -13,7 +20,11 @@ SKATE 1 & 2 PEDS AND TRAFFIC REMOVED; MODS > OTHER > PEDS / CARS GONE, LIVING WO
   classic_pedestrians / classic_traffic: "removed classic_pedestrians, classic_traffic" and the file keeps the rest; San Vanelona and
   San Van (skate1_data = the Skate 1 ISO) census 0 keys, 0 pedestrians / 0 vehicles at ticks 1 / 301 / 601; University (Skate 3) 14-15
   pedestrians and 2 AI skaters as before.
-- Not checked by a person: the Mods > Other grid with Living World back on it.
+- Checked (second commit): ctest 256/256 (playtest_config_exposure: no living_world in the default file; living_world /
+  classic_pedestrians / classic_traffic and their comments leave a file). University with an old config.ini (living_world = on):
+  "removed living_world, classic_pedestrians, classic_traffic", "living world off", 0 pedestrians / vehicles / AI skaters at ticks
+  1 / 301 / 601 (the system still binds its called-skater slots: 0 pedestrian / 0 vehicle slots, as with it off before).
+- Not checked by a person: the Mods > Other grid without the row; Call Skater / a leader after the change (their path is untouched).
 - State: committed on `remove-classic-peds`, not merged, not pushed.
 
 ONLINE PHYSICS: TU3'S NETWORK-GAME PHYSICS IN ONLINE GAMES AND PARTY PLAY, A TOGGLE IN MODS > OTHER; ANTI-ALIASING MOVED TO VIDEO
