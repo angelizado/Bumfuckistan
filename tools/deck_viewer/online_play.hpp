@@ -567,11 +567,23 @@ inline bool location_available(const District& district, std::string_view name) 
     static const bool available = skate3::assets::skate2_world_available();
     return available;
 }
+// A place of the three Skate 3 districts whose collection has the name of one of San Vanelona's: freeskate_downtown_west is
+// Downtown NorthWest in Skate 3 and a San Vanelona place in Skate 2. Under the retail key both maps' players were put in one
+// game (user 2026-12-11: "fix it"), so the Skate 3 place has a key of this port's own; San Vanelona keeps the Skate 2 port's.
+inline bool shares_san_vanelona_name(const District& district, std::string_view name) {
+    if (name.empty() || (district.map_stem != "university" && district.map_stem != "downtown" && district.map_stem != "industrial")) return false;
+    for (const District& other : districts)
+        if (other.map_stem == "sanvanelona")
+            for (const std::string_view location : other.locations)
+                if (location == name) return true;
+    return false;
+}
 // The key a free skate location's games are made under: the collection's own (shared with the Skate 2 port's players), or this port's
-// own where that port has no such place. The server offers a player only the keys its build listed (Content), so neither Skate 2
-// port players nor older Community Edition builds are offered those games.
+// own where that port has no such place (or San Vanelona has one of the name). The server offers a player only the keys its build
+// listed (Content), so neither Skate 2 port players nor older Community Edition builds are offered those games.
 inline std::uint64_t free_skate_key(const District& district, std::string_view name, std::uint64_t (*hash)(std::string_view)) {
-    const bool own = district.own_key || (!district.whole.empty() && name == district.whole); // ==== whole-map free skates ====
+    const bool own = district.own_key || (!district.whole.empty() && name == district.whole) // ==== whole-map free skates ====
+                     || shares_san_vanelona_name(district, name);
     return own ? hash("skate3-native/" + std::string(name) + std::string(district.key_suffix)) : hash(name);
 }
 // ==== custom map free skates ==== (custom_free_skate.hpp) each custom map's whole-map free skate as a district of one location, its

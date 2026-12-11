@@ -1,3 +1,12 @@
+ONLINE: SKATE 3'S DOWNTOWN NORTHWEST HAS A KEY OF ITS OWN (SAN VANELONA HAS A freeskate_downtown_west TOO) (2026-12-11, CE main
+  session, committed on main; user: "Yes, fix it"). Details: research/ONLINE.md last section.
+- Was: both places used the retail key, so with the player's Skate 2 world a Skate 3 Downtown player and a San Vanelona player could
+  share one game on different maps; the main checkout's online_places / online_places_retail failed "a key of its own" (worktrees
+  pass: no ..\skate 2 data, San Vanelona not listed).
+- Now: online_play.hpp shares_san_vanelona_name -> free_skate_key "skate3-native/freeskate_downtown_west" for the Skate 3 place;
+  San Vanelona keeps the Skate 2 port's key; every other place unchanged. Older CE builds meet new builds' San Vanelona players there.
+- State: on CE main, not pushed; playtest not rebuilt.
+
 PERFORMANCE PASS: THE WORLD SHADER'S UNUSED CODE OUT OF ITS REGISTERS (SURFACE DETAIL ON RETAIL MAPS, A LEAN WORLD PIPELINE WITHOUT
   WATER / SKY / GLASS, THE SUBGROUP'S LAMPS), THE SKY'S SHADER SETTLE
   (2026-12-11, branch `perf-pass` from CE main 9b010e2f, worktree ..\.CLAUDE WORKSPACES\skate3-ce-skate1-perf; user: "research
