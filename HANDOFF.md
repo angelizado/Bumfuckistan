@@ -1,3 +1,32 @@
+THE LIVING WORLD IS REMOVED: NO PEDS, TRAFFIC OR AI SKATERS IN THE OPEN WORLD (SKATE 3'S AND SKATE 1 & 2'S); NO PEDS / CARS PAGE, NO
+  LIVING WORLD ROW, NO living_world KEY (2026-12-11, branch `remove-classic-peds` from CE main 9b010e2f, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the Peds thing we added a few days ago just remove it, people don't want it even as a
+  option", then "remove skate 3s living world too and remove the option in other too"). Details: research/LIVING_WORLD.md (top note,
+  and "Classic worlds" (REMOVED)).
+- Skate 3's living world (second commit): config.ini living_world is read and ignored and taken out of a player's file with its comment
+  (retired_top_keys), not in the default file (make_playtest.py's template check now looks for exposure_ev); no Mods > Other row, no
+  session value. The system stays for Call Skater / a challenge's leader / NPC lines (lw_called_only) and the developer flags
+  (--living-world, --lw-*; a demo recorded with it on replays with it). Free Play's X Settings (traffic / pedestrians / AI skaters)
+  is the retail menu and stays; its sliders have nothing to act on.
+- Gone: the classic-peds work (c2dea8c8 / 4b9d0397) and the Peds / Cars page (59d275d6): living_world_data.cpp's Skate 2 / Skate 1
+  builders and the two palette headers, main.cpp's classic livingworld.big / g_classic_* / lw_classic_only / lw_world_name, the Skate 1
+  ped / car material names (debug_viewer.cpp), ModManager::set_other_pages, the mods_check Peds / Cars block (first commit; Living World
+  was a row of Mods > Other again, then went in the second).
+- config.ini: classic_pedestrians / classic_traffic are read and ignored, and remove_retired_keys (was remove_retired_mod_keys) takes
+  them and their comment out of a player's file before the first heading (the launcher would list them as switches).
+- Kept: the multi-mesh part reader (cas_part_geometry mesh_index / cas_part_mesh_count, marquee_skater.hpp).
+- Checked: ctest -E world_query_candidate 256/256 (mods_builtin without the Peds / Cars block; playtest_config_exposure: the retired top
+  keys and their comment leave a file, the same names under a heading stay). Hidden runs, living_world = on and a config.ini with
+  classic_pedestrians / classic_traffic: "removed classic_pedestrians, classic_traffic" and the file keeps the rest; San Vanelona and
+  San Van (skate1_data = the Skate 1 ISO) census 0 keys, 0 pedestrians / 0 vehicles at ticks 1 / 301 / 601; University (Skate 3) 14-15
+  pedestrians and 2 AI skaters as before.
+- Checked (second commit): ctest 256/256 (playtest_config_exposure: no living_world in the default file; living_world /
+  classic_pedestrians / classic_traffic and their comments leave a file). University with an old config.ini (living_world = on):
+  "removed living_world, classic_pedestrians, classic_traffic", "living world off", 0 pedestrians / vehicles / AI skaters at ticks
+  1 / 301 / 601 (the system still binds its called-skater slots: 0 pedestrian / 0 vehicle slots, as with it off before).
+- Not checked by a person: the Mods > Other grid without the row; Call Skater / a leader after the change (their path is untouched).
+- State: MERGED into CE main on the user's word ("Yes merge that into main", 2026-12-11). Not pushed; playtest not rebuilt.
+
 ONLINE PHYSICS: TU3'S NETWORK-GAME PHYSICS IN ONLINE GAMES AND PARTY PLAY, A TOGGLE IN MODS > OTHER; ANTI-ALIASING MOVED TO VIDEO
   SETTINGS; SLOW MOTION REMOVED
   (2026-12-11, branch `online-physics` from CE main 1fa80df5, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "do 1,2,3,4"
@@ -163,7 +192,8 @@ PEDS / CARS: SKATE 1 / 2 MAPS RUN THEIR OWN PEDS AND TRAFFIC WITH THE LIVING WOR
   Pedestrians, Skate 1 & 2 Traffic; the Video Settings rows (OptionsScreen::set_classic_population) are gone. Keys unchanged.
 - Checks: ctest -E world_query_candidate 257/257 (mods_check: Other > Peds / Cars opens its page, a toggle switches, Video Settings has
   no such rows); hidden runs: San Van with living_world = off: 15 peds, 6-10 cars, 0 AI skaters; the Other page and the Peds / Cars page.
-- State: MERGED into CE main on the user's word ("Merge it", 2026-12-10). Not pushed; playtest not rebuilt.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-10). Not pushed; playtest not rebuilt. REMOVED 2026-12-11 (the
+  user: "people don't want it even as a option"; see SKATE 1 & 2 PEDS AND TRAFFIC REMOVED above).
 
 COLOURED GRIPTAPE KEEPS THE TAPE'S SCRATCHES (2026-12-10, branch `grip-fixes` from CE main b0a65b1a, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "colored griptape has no scratches and going to a different boards that aren't the

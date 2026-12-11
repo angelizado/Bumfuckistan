@@ -2854,10 +2854,7 @@ struct DebugViewer::Impl {
                         const auto texture_base = static_cast<std::uint32_t>(skater->textures.size());
                         // A look slot per bundle; the pedestrian body (pedestrian_high_stamp -> livingworld_stamp) and the
                         // vehicle body (vehicle_chassis -> vehicle) carry the colourise mask (tools/livingworld material names:
-                        // '<slot>:<type>' for pedestrians, '<type>' for vehicles). ==== classic worlds ==== Skate 1's recipes name
-                        // the same two pedNormalSpecMapClothMaterialClass and vehicleMaterialClass (its pedcharacterspec.psh /
-                        // vehiclematerial.psh colourise them by the same green < 0.035 mask, RECOVERED; its vehicleLightMaterialClass
-                        // does not); living_world_data.cpp writes Skate 1's colours for this shader's form.
+                        // '<slot>:<type>' for pedestrians, '<type>' for vehicles).
                         ExtraBundleSource source; // swap_with_extra_actors: as read, before the merge below renumbers it
                         if (keeps_actor_sources()) { source.materials = model.materials; source.textures = model.textures; }
                         ActorBundleMaterials bundle{material_base, 0, {}};
@@ -2866,13 +2863,7 @@ struct DebugViewer::Impl {
                             bundle.slot = static_cast<std::uint32_t>(actor_looks.size());
                         }
                         for (auto m : model.materials) {
-                            const bool colorize = m.name.ends_with(":pedestrian_high_stamp") || m.name == "vehicle_chassis" || m.name.ends_with(":vehicle_chassis") ||
-                                                  m.name.ends_with(":pedNormalSpecMapClothMaterialClass") || m.name.ends_with(":vehicleMaterialClass");
-                            bundle.colorize.push_back(colorize);
-                            // ==== classic worlds ==== the colourise lives in map.frag's stand-in path: a colourised material is drawn there,
-                            // never by a native program (Skate 1's ped / car types matched the CAS cloth program, which drew the raw red /
-                            // blue masks; Skate 2's and Skate 3's types have no native program, so they are drawn as before)
-                            if (colorize) m.native_params = 0;
+                            bundle.colorize.push_back(m.name.ends_with(":pedestrian_high_stamp") || m.name == "vehicle_chassis" || m.name.ends_with(":vehicle_chassis"));
                             if (m.albedo) m.albedo += texture_base;
                             if (m.normal) m.normal += texture_base;
                             if (m.specular) m.specular += texture_base;
