@@ -19,6 +19,18 @@ PERFORMANCE PASS: THE WORLD SHADER'S UNUSED CODE OUT OF ITS REGISTERS (SURFACE D
 - State: MERGED into CE main on the user's word ("Merge into CE main", 2026-12-11; rebased onto 45430afd first: ctest 256/256,
   DownTown 390 fps). Not pushed; playtest not rebuilt.
 
+REPLAY EDITOR IN ONLINE FREE SKATE (TU3'S ONLINE_FREESKATE CREATE TAB); STILL NOWHERE ELSE ONLINE (2026-12-11, branch
+  `replay-editor-freeplay` from CE main 45430afd, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "Replay editor doesn't exiat in
+  freeplay, it shouldn't exist anywhere else online but in a freeskate U can go on replay editor"). Details: research/REPLAY_EDITOR.md 8.
+- Now: CrossbarMenuModel::online_row_enabled turns ReplayEditor on in ONLINE_FREESKATE (TU3's table has it there; ONLINE_CHALLENGE has
+  no Create tab); Back during play stays refused online (TU3). A round loading while the editor is open leaves it
+  (EditorHost::request_exit). Offline Free Play: TU3's FreePlay table has Create > ReplayEditor and the port shows it (unchanged).
+- Test aid: SKATE3_CROSSBAR_ROWS=1 logs every mode's table once (CROSSBAR_TABLE) and the rows of each crossbar opened (CROSSBAR_ROWS).
+- Checked: ctest -E world_query_candidate 256/256; local 0.3.7 server, --online-join: the Create tab with ReplayEditor, pause / right / A opens it, clean shutdown.
+- Not checked: the round-loading exit, the editor's quit online by hand, offline Free Play by hand (hidden Free Play arrivals freeze).
+- State: MERGED into CE main on the user's word ("merge that into main", 2026-12-11, CE main session) on top of the perf-pass merge
+  8d7db05c (no code overlap: the branch is menu / replay code, perf-pass is renderer code). Not pushed; playtest not rebuilt.
+
 SWAP SKATER / EDIT SKATER: THE SKATER BUILDER'S CACHES HAVE A MEMORY LIMIT (2026-12-11, branch `swap-skater-items` from CE main 6446b366,
   worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the swap skater thing if you save too many alot of items just stop working it
   seems to happen more with the items that are like skate 1/2 MQ", "items just not showing up at all, it was a friend he had like 20",
