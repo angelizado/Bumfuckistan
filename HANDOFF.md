@@ -18,7 +18,10 @@ PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH T
   Berm Turn 22 then 125 (DPO), 1up_univ_01 313 then 746 (RunBestScore), Wrong Hole 11 then 22 (TopSequence); an F10 at a turn's end
   linked its demo; the pause row and the map list open the overlay; A on a linked run opened the Replay Editor on its 964 frames.
 - Not run: an online game, Hall of Meat (the board's rise), a real pad's lock, the mouse, the Mods page row in a run.
-- State: committed on `pb-leaderboard`, not merged. New Mods test folder refreshed.
+- Then (user: "Why are buttons so large", "shrink em on most of the mod shi"): the host-drawn button hints at the game's own size
+  (its map / pause hints: ~21-unit buttons beside ~21-unit words): 22 / 19 on the Mods list and the settings-grid pages (was 30 / 22),
+  20 / 17 on the PB overlay; keycaps and the lamp editor's glyphs were already that size. 455471ac; ctest 258/258; shots checked.
+- State: 32e7f126 + 455471ac on `pb-leaderboard`, not merged. New Mods test folder build 235836 (Smokey's Challenges 1.2.0 in it).
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
