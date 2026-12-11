@@ -23612,6 +23612,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(scene_picker){if(online.take_round_load()){if(online_host)online_round_over();std::cout<<"ONLINE a round is loading while the character-creator set is up: this game sits it out\n";online.round_loaded(false);}} // Edit Skater: not in the district
                     else if(const auto online_load=online.take_round_load()){ // the server's loading phase: the challenge's data (seconds, so the game says Busy)
                         if(online_host)online_round_over();
+                        // ==== replay editor ==== (online free skate has the Replay Editor row) a round loading takes the player out of it
+                        if(menu&&menu->replay_active()){menu->replay_editor().request_exit();std::cout<<"ONLINE a round is loading: leaving the Replay Editor\n";}
                         online_results_until={}; // the next round: the last one's results screen goes
                         online.loading();
                         online_host=std::make_unique<online_challenge::Host>();

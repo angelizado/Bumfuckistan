@@ -623,6 +623,8 @@ at all").**
   SKATE3_ONLINE_TEST_QUIT_AFTER_LEAVE now walks down + A on the popup (quit_popup.png).
 - An online mode's tab with no row to press is not shown (`CrossbarMenuModel::visible_tabs`): TU3's tables give
   ONLINE_FREESKATE a Main tab (skate.Profile: Career) and a Create tab (Replay Editor), whose rows the port greys out.
+  (2026-12-11, the user: the Replay Editor belongs in online free skate: its row now works there and the Create tab shows;
+  research/REPLAY_EDITOR.md section 8.)
   The pause menu of a session then opens on the Xbox LIVE tab, with Learn and Options beside it, as ONLINE_CHALLENGE's.
 - RUN hidden, local Rust server, menu inputs: the list with one other player, the sub-menu (Kick, Make Host), Quit
   Session from a private lobby (offline at once, Career crossbar), the free skate session's three tabs; a S.K.A.T.E.
