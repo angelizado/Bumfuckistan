@@ -1,3 +1,23 @@
+PARTY PLAY SELECT RANDOM; FIRST PERSON BHOP ONLINE AS A T-POSE (2026-12-11, branch `party-random` from CE main 509d4138, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "on spot battle and all other gamemodes have a "select random" have it pop up with a
+  selection menu where it lets you select like session spot or spot battle, game thing like skate 1/2/3/custom", then "make the bhop mod
+  work online just render the player like tposing while bhopping", "make the tpose hide the board").
+- Select Random (a8e64eb7): each type's list on the Party Play map opens with Select Random under Versus Options (pause_menu_host.hpp
+  fill_party_map, "party:random:<event>"). A opens a popup over the map (PauseFrontEnd::push_map_popup: the map stays drawn under it; Game
+  Settings' host screen core:party/random, the CAS Filter's pattern): Pick Random, On / Off rows for the kinds (a Spot Battle list's Spot
+  Battles / Session Spots) and the games that list has (Skate 3, Skate 2, Skate 1, Custom Maps, Challenge Packs; the last one on stays on),
+  and how many challenges they leave. Pick Random = A on a random matching row (the setup page opens; its B comes back to that row); B
+  closes the popup. Choices kept for the process. Hidden run (scratchpad pb\party_random_run.ps1, screen=PartyPlay): 218 Spot Battles,
+  Session Spots off -> 194, a Skate 1 spot picked, the setup page on it. Not run: B on the popup, the other types' popups, a real pad.
+- Bhop online: plugins may take the player in an online free skate (main.cpp `allowed`: not in an online challenge's round). While one
+  has him, the frames sent are online_play::tpose_wire (RIG_TPOSE with the upper arms and forearms turned level and out) at the plugin's
+  focus facing its view, board speed 0, the board at scale 0; to_puppet marks such a board hidden and main.cpp draws neither it nor its
+  floor shade (a board sent 1 km down lost the watcher the whole skater). First frame each way = teleport. The plugin is unchanged (no
+  new signature). Test online_play_pose (level arms, arms out, board hidden). Two hidden games on the local 0.3.7 server (scratchpad
+  pb\bhop_online_run.ps1, --online-join / --online-pick, --fixed-camera on the watcher): T-posing, no board, at the spot; with the
+  plugin's test bot hopping the watcher draws him moving 5.4 m/s, hips bobbing. A game older than this draws the board under him.
+- State: see the merge line below.
+
 FOLIAGE: THE EARLY ALPHA TEST AND THE ALPHA-TESTED DEPTH PRE-PASS (TREES, BUSHES, FENCES)
   (2026-12-11, branch `perf-pass` (level with CE main 8d7db05c before this), worktree ..\.CLAUDE WORKSPACES\skate3-ce-skate1-perf;
   user: "somehow weve gotta get the tree alpha rendering better cause its like halfing some players frame times from like 600 facing away to

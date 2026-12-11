@@ -476,12 +476,73 @@ inline std::vector<net::Bone> to_wire(const Rig& rig, const SkinBinding& skin, c
     return pose;
 }
 
+// ==== Bhop online ==== (user, 2026-12-11: "make the bhop mod work online just render the player like tposing while bhopping") A
+// T-pose for the wire, in the root's space: every bone at its RIG_TPOSE bind under its parent (that rest pose stands with the arms
+// down and out, on the board), then each upper arm and forearm turned straight out to the side, level (the bind's own direction with
+// its height taken out), the hands and everything under them following at bind. The hips and board are in the root's space as
+// to_wire sends them, the board at scale 0 (hidden); the caller sends it with the plugin player's root.
+inline std::vector<net::Bone> tpose_wire(const Rig& rig) {
+    const std::size_t count = rig.names.size();
+    std::vector<Mat4> world(count);
+    const auto local_of = [&](std::size_t b) {
+        const auto& bind = rig.bind[b];
+        return rigid(normalized({bind.rotation[0], bind.rotation[1], bind.rotation[2], bind.rotation[3]}), bind.translation[0], bind.translation[1], bind.translation[2]);
+    };
+    const auto parent_world = [&](std::size_t b) { const std::int32_t parent = rig.parents[b]; return parent >= 0 ? world[static_cast<std::size_t>(parent)] : identity(); };
+    std::vector<Mat4> local(count);
+    for (std::size_t b = 0; b < count; ++b) { local[b] = local_of(b); world[b] = mul(parent_world(b), local[b]); }
+    const auto find = [&](std::string_view name) { for (std::size_t b = 0; b < count; ++b) if (rig.names[b] == name) return static_cast<int>(b); return -1; };
+    const auto straighten = [&](int bone, int toward) { // turn `bone` so the way to `toward` is level, about its own joint
+        if (bone < 0 || toward < 0) return;
+        const auto& from = world[static_cast<std::size_t>(bone)];
+        const auto& to = world[static_cast<std::size_t>(toward)];
+        float d[3] = {to[12] - from[12], to[13] - from[13], to[14] - from[14]};
+        const float dl = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), hl = std::hypot(d[0], d[2]);
+        if (dl < 1e-5f || hl < 1e-5f) return;
+        for (float& v : d) v /= dl;
+        const float t[3] = {d[0] * dl / hl, 0.f, d[2] * dl / hl}; // (d is a unit vector now: its level part, made unit)
+        const float c[3] = {d[1] * t[2] - d[2] * t[1], d[2] * t[0] - d[0] * t[2], d[0] * t[1] - d[1] * t[0]};
+        const Quat q = normalized({c[0], c[1], c[2], 1.f + d[0] * t[0] + d[1] * t[1] + d[2] * t[2]});
+        Mat4 turned = mul(rigid(q, 0.f, 0.f, 0.f), from);
+        turned[12] = from[12]; turned[13] = from[13]; turned[14] = from[14];
+        local[static_cast<std::size_t>(bone)] = mul(inverse_affine(parent_world(static_cast<std::size_t>(bone))), turned);
+        for (std::size_t b = 0; b < count; ++b) world[b] = mul(parent_world(b), local[b]); // (parents come first)
+    };
+    for (const char* side : {"LEFT", "RIGHT"}) {
+        const std::string s(side);
+        straighten(find(s + "ARM"), find(s + "FOREARM"));
+        straighten(find(s + "FOREARM"), find(s + "HAND"));
+    }
+    std::vector<net::Bone> pose(wire_bones, net::Bone{1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f});
+    for (std::size_t b = 0; b < count; ++b) {
+        const int wire = rig.wire[b];
+        if (wire < 0) continue;
+        const bool rooted = static_cast<int>(b) == rig.hips || static_cast<int>(b) == rig.board;
+        const Mat4& m = rooted ? world[b] : local[b]; // (the root is the identity here)
+        const Quat q = quat_of(m);
+        pose[static_cast<std::size_t>(wire)] = {1.f, 1.f, 1.f, 1.f, q.x, q.y, q.z, q.w, m[12], m[13], m[14], 1.f};
+    }
+    // (user, 2026-12-11: "make the tpose hide the board") the board at its bind under the feet, its scale 0 (the wire carries a bone's
+    // scale): a game with this port's to_puppet hides a board sent so (PuppetPose::board_hidden); an older one draws it there. (Sent a
+    // kilometre down instead, the watcher's game lost the whole skater: his parts are culled round the board too.)
+    if (rig.board >= 0 && rig.wire[static_cast<std::size_t>(rig.board)] >= 0) {
+        net::Bone& board = pose[static_cast<std::size_t>(rig.wire[static_cast<std::size_t>(rig.board)])];
+        board[0] = board[1] = board[2] = 0.f;
+    }
+    for (std::size_t k = 0; k < wire_extras.size(); ++k) {
+        const WireExtra& extra = wire_extras[k];
+        pose[wire_shared + k] = {1.f, 1.f, 1.f, 1.f, extra.rotation[0], extra.rotation[1], extra.rotation[2], extra.rotation[3], extra.translation[0], extra.translation[1], extra.translation[2], 1.f};
+    }
+    return pose;
+}
+
 // A remote skater's pose on a puppet: the skin's palette, and its hips and board in the world. An empty palette when
 // the pose is not the wire rig's.
 struct PuppetPose {
     std::vector<Mat4> palette;
     Mat4 board = identity();
     Mat4 hips = identity();
+    bool board_hidden = false; // ==== Bhop online ==== the board came at scale 0 (a T-posing plugin player's): not drawn
 };
 
 inline PuppetPose to_puppet(const Rig& rig, const SkinBinding& skin, const Mat4& root, const std::vector<net::Bone>& pose) {
@@ -507,6 +568,10 @@ inline PuppetPose to_puppet(const Rig& rig, const SkinBinding& skin, const Mat4&
     }
     out.hips = world[static_cast<std::size_t>(rig.hips)];
     if (rig.board >= 0) out.board = world[static_cast<std::size_t>(rig.board)];
+    if (rig.board >= 0 && rig.wire[static_cast<std::size_t>(rig.board)] >= 0) { // ==== Bhop online ==== (tpose_wire)
+        const net::Bone& board = pose[static_cast<std::size_t>(rig.wire[static_cast<std::size_t>(rig.board)])];
+        out.board_hidden = std::fabs(board[0]) < 0.25f && std::fabs(board[1]) < 0.25f && std::fabs(board[2]) < 0.25f;
+    }
     const std::size_t joints = skin.joint_bone.size();
     out.palette.assign(joints, identity());
     for (std::size_t j = 0; j < joints; ++j)

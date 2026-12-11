@@ -60,7 +60,8 @@ typedef struct S3PluginFrame {
     uint32_t scene;       /* counts map loads / travels: a new value = a new scene (start over) */
     uint32_t enabled;     /* the mod is switched on (Game Settings > Mods > <mod> > Enabled) */
     uint32_t allowed;     /* the plugin may take the player now: free roam (not a challenge, a cutscene, the Replay Editor, a demo,
-                             an online game, the park editor) */
+                             an online challenge's round, the park editor; an online free skate is free roam: the other games
+                             see the player as a T-posing skater at `focus`, facing the view's horizontal way, no board) */
     uint32_t held;        /* the game is held (paused, a menu, loading): nothing moves this frame */
     uint32_t hidden;      /* a hidden test run (no window input) */
     double seconds;       /* game time since the last frame (0 while held) */

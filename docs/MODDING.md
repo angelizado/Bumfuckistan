@@ -865,7 +865,8 @@ unsigned one is refused. A checkout's game reads `plugins` beside the exe (the b
 
 A fun mod, a plugin (above): with `Bhop.sce` installed, Game Settings > Mods > First Person Bhop. Switch it on and you leave your board and
 play on foot in first person, moving like a Source game, with bunny hopping. Switch it off and your skater is back, standing where you are.
-It works in free roam: a challenge, the Replay Editor, Edit Skater or an online game gives you your skater back.
+It works in free roam, an online free skate too (the other players see your skater T-posing where you are, no board, hopping about with you): a
+challenge (online too), the Replay Editor or Edit Skater gives you your skater back.
 
 - **Movement**: **Half-Life 2**, **CS:GO** (the default) or **Portal**.
   - Half-Life 2: Half-Life 2's movement. Run backwards and jump, then keep jumping as you land while facing away from where you are going,

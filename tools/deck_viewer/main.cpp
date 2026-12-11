@@ -6455,6 +6455,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== plugins ==== a plugin mod that has the player (S3PluginOutput::possess): his skater held and hidden, its view and stream focus
         bool plugin_possess=false,plugin_capture=false,plugin_crosshair=false;std::optional<FreeFlyCamera> plugin_view,plugin_view_previous;
         std::optional<std::array<float,3>> plugin_focus;std::string plugin_hud;viewer::plugins::MouseCapture plugin_mouse;
+        // ==== Bhop online ==== the plugin player's feet and the way it faces (x, y, z, then the view's horizontal x / z), sent online as a
+        // T-posing skater; plugin_sent_online: the last frame sent was one (the first one each way goes out as a teleport)
+        std::optional<std::array<float,5>> plugin_body;bool plugin_sent_online=false;
         static std::uint32_t plugin_scenes=0;const std::uint32_t plugin_scene=++plugin_scenes; // (a new scene: the plugins start over)
         // ==== debug camera ==== Control Settings > Debug Camera is the game's own (user, 2026-12-03: "make it so you don't need the
         // graphics mod on when you want to debug cam"; it was the Graphics Overhaul's): it switches F2 and D-pad Left + right stick
@@ -21546,11 +21549,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // skater and the camera are; its answer: has it the player (his skater held still and hidden: the pads above next frame, the
             // view and stream focus below), and put the skater somewhere (on foot, as a location teleport). It may take the player only in
             // free roam: not in a challenge, a cutscene, the Replay Editor, Edit Skater, the object dropper / park editor, a demo or TAS run,
-            // or an online game. A place asked for outside free roam is not done (a challenge's own start teleport stands).
-            plugin_view.reset();plugin_focus.reset();plugin_hud.clear();plugin_crosshair=false;
+            // or an online challenge's round. A place asked for outside free roam is not done (a challenge's own start teleport stands).
+            // ==== Bhop online ==== (user, 2026-12-11: "make the bhop mod work online just render the player like tposing while bhopping")
+            // an online free skate is free roam too: the other games see this player as a T-posing skater where the plugin has him (the
+            // online block below); a round of an online challenge is not.
+            plugin_view.reset();plugin_focus.reset();plugin_body.reset();plugin_hud.clear();plugin_crosshair=false;
             if(!plugin_mods.empty()){
                 viewer::plugins::set_world(&world);
-                bool allowed=lab.skater()!=nullptr&&!tas_run&&!(demo_file&&!demo_done)&&!online_play::Session::instance().in_game()&&
+                bool allowed=lab.skater()!=nullptr&&!tas_run&&!(demo_file&&!demo_done)&&!(online_play::Session::instance().in_game()&&online_play::Session::instance().in_round())&&
                              !(menu&&(menu->replay_active()||menu->cas_open()||menu->object_dropper_open()))&&!(park_editor::hand&&park_editor::hand->active());
 #if defined(SKATE3_HAS_CHALLENGE)
                 allowed=allowed&&!(challenge_bridge&&challenge_bridge->running())&&!story_nis;
@@ -21584,6 +21590,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     fc.look_at(fc.position+Vec3{out.forward[0],out.forward[1],out.forward[2]});fc.roll=0.f;
                     if(out.fov_y_degrees>1.f&&out.fov_y_degrees<170.f)fc.fov_y=out.fov_y_degrees*0.017453292519943295f;
                     plugin_view=fc;plugin_focus=std::array<float,3>{out.focus[0],out.focus[1],out.focus[2]};
+                    plugin_body=std::array<float,5>{out.focus[0],out.focus[1],out.focus[2],out.forward[0],out.forward[2]}; // ==== Bhop online ====
                     plugin_hud=out.hud;plugin_crosshair=out.crosshair!=0;
                 }
                 plugin_capture=capture;
@@ -23087,9 +23094,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             const Vec3 x=render::normalize(render::cross(up,at));const Vec3 y=render::cross(at,x);
                             const Mat4 online_cam{x.x,x.y,x.z,0.f, y.x,y.y,y.z,0.f, at.x,at.y,at.z,0.f, oc.position.x,oc.position.y,oc.position.z,1.f};
                             online.set_local_camera(online_cam,camera_rig?camera_rig->fov_degrees():oc.fov_y*57.29578f);}
+                        if(plugin_possess&&plugin_body){ // ==== Bhop online ==== a plugin has the player: a T-posing skater where it has him
+                            const auto& pbody=*plugin_body;const float len=std::hypot(pbody[3],pbody[4]);
+                            const float sx=len>1e-4f?pbody[3]/len:0.f,sz=len>1e-4f?pbody[4]/len:1.f;
+                            const Mat4 plugin_root{sz,0.f,-sx,0.f, 0.f,1.f,0.f,0.f, sx,0.f,sz,0.f, pbody[0],pbody[1],pbody[2],1.f}; // Ri, Up, At (his way), his feet
+                            online.send_local(lab.ticks(),plugin_root,online_play::tpose_wire(online_rig),
+                                              {online_rig.ratios.arm,online_rig.ratios.forearm,online_rig.ratios.forearm1,online_rig.ratios.upleg},0.f,replay_cut||!plugin_sent_online);
+                            if(!plugin_sent_online)std::cout<<"ONLINE the player is a plugin's: sent as a T-pose at "<<pbody[0]<<' '<<pbody[1]<<' '<<pbody[2]<<'\n';
+                            plugin_sent_online=true;
+                        }else{
                         online.send_local(lab.ticks(),root,online_play::to_wire(online_rig,online_skin,online_send_joints,root,board),
                                           {online_rig.ratios.arm,online_rig.ratios.forearm,online_rig.ratios.forearm1,online_rig.ratios.upleg},
-                                          std::hypot(f(deck_words[8]),f(deck_words[9]),f(deck_words[10])),replay_cut);
+                                          std::hypot(f(deck_words[8]),f(deck_words[9]),f(deck_words[10])),replay_cut||plugin_sent_online);
+                        if(plugin_sent_online)std::cout<<"ONLINE the player is back with his skater\n";
+                        plugin_sent_online=false;
+                        }
                         if(online_trace&&viewer.presented_frames()%120==0)std::cout<<"ONLINE frame "<<viewer.presented_frames()<<" tick "<<lab.ticks()<<" local root "<<root[12]<<' '<<root[13]<<' '<<root[14]<<" ("<<online.status()<<")\n";
                     }
 #if defined(SKATE3_HAS_MISSIONS)
@@ -23507,9 +23526,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 online_wheel_rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(instance+1),online_wheels,online_deck_slot);
                             std::cout<<"ONLINE remote boards' wheels: "<<(online_wheel_rig.valid?"roll (radius "+std::to_string(online_wheel_rig.radius)+")":std::string("not turned (no wheel bodies in the board)"))<<"\n";}
                         if(online_wheel_spin.size()<online_puppets)online_wheel_spin.resize(online_puppets);
-                        viewer.set_extra_actor_poses(instance+1,board_wheel_spin::palette(online_wheel_rig,puppet.board,online_wheel_spin[static_cast<std::size_t>(view.puppet)],online_board_slots));
+                        if(puppet.board_hidden)viewer.set_extra_actor_poses(instance+1,{}); // ==== Bhop online ==== a T-posing plugin player's board (scale 0): not drawn, no floor shade
+                        else viewer.set_extra_actor_poses(instance+1,board_wheel_spin::palette(online_wheel_rig,puppet.board,online_wheel_spin[static_cast<std::size_t>(view.puppet)],online_board_slots));
                         online_drawn[static_cast<std::size_t>(view.puppet)]=true;
-                        online_decks.push_back(puppet.board);
+                        if(!puppet.board_hidden)online_decks.push_back(puppet.board);
                         if(online_play::Session::motion_log()) // diagnostic SKATE3_ONLINE_FRAME_LOG: what is drawn of this player this frame, and on which clocks
                             std::cout<<std::setprecision(9)<<"ONLINE_DRAW "<<viewer.presented_frames()<<" clock "<<online.frame_clock()<<" wall "<<online.wall_clock()<<" ticks "<<lab.ticks()<<" alpha "<<alpha
                                      <<' '<<view.name<<" moment "<<view.moment<<" root "<<view.root[12]<<' '<<view.root[13]<<' '<<view.root[14]<<" hips "<<puppet.hips[12]<<' '<<puppet.hips[13]<<' '<<puppet.hips[14]

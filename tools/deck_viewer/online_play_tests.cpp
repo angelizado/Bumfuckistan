@@ -163,6 +163,27 @@ int main(int argc, char** argv) {
         check(direct_error < 2e-3f, "the palette survives the wire (worst " + std::to_string(direct_error) + " at " + rig.names[where] + ")");
         check(std::fabs(direct.board[12] - board[12]) < 1e-3f && std::fabs(direct.board[13] - board[13]) < 1e-3f, "the board comes back where it was");
 
+        { // ==== Bhop online ==== a plugin player goes out as a T-pose: the arms level and out to the sides, the rest at bind
+            const std::vector<online::Bone> t = op::tpose_wire(rig);
+            check(t.size() == op::wire_bones, "the T-pose has every wire bone");
+            const op::PuppetPose tp = op::to_puppet(rig, skin, op::identity(), t);
+            check(tp.palette.size() == bones, "the T-pose makes a puppet");
+            if (tp.palette.size() == bones) {
+                const auto at = [&](std::string_view name) {
+                    for (std::size_t b = 0; b < bones; ++b) if (rig.names[b] == name) return op::mul(tp.palette[b], bind_world[b]);
+                    return op::identity();
+                };
+                const op::Mat4 la = at("LEFTARM"), lf = at("LEFTFOREARM"), lh = at("LEFTHAND"), ra = at("RIGHTARM"), rf = at("RIGHTFOREARM"), rh = at("RIGHTHAND");
+                const float level = std::max({std::fabs(lf[13] - la[13]), std::fabs(lh[13] - la[13]), std::fabs(rf[13] - ra[13]), std::fabs(rh[13] - ra[13])});
+                check(level < 0.01f, "the T-pose's elbows and hands are level with its shoulders (worst " + std::to_string(level) + " m)");
+                const float span = std::hypot(lh[12] - rh[12], lh[14] - rh[14]), shoulders = std::hypot(la[12] - ra[12], la[14] - ra[14]);
+                check(span > shoulders + 0.9f, "the T-pose's arms reach out to the sides (hands " + std::to_string(span) + " m apart, shoulders " + std::to_string(shoulders) + ")");
+                check(std::fabs(t[1][9] - bind_world[static_cast<std::size_t>(rig.hips)][13]) < 1e-3f, "the T-pose stands at the bind's hip height");
+                check(tp.board_hidden, "the T-pose's board comes as hidden");
+                check(!direct.board_hidden, "a skater's own board is drawn");
+            }
+        }
+
         // A Skate 2 skater's skin has joints on Skate 2's own bones (its hair): they follow the wire, as a Skate 2 player sends them.
         {
             const std::size_t all = rig.names.size();

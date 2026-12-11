@@ -55,7 +55,8 @@ bytes and a rebuild does not need a new signature.
   the pad, the keyboard (when the window is in front), the mouse motion while the plugin holds the mouse, the wheel, where the skater and
   the game camera are, whether the mod is on, whether the game is held, and whether the plugin may take the player now ("allowed": free
   roam only, not in a challenge, a cutscene, the Replay Editor, Edit Skater, the object dropper / park editor, a demo or TAS run, an online
-  game).
+  challenge's round; an online free skate is free roam since 2026-12-11, and while a plugin has the player the other games get him as a
+  T-pose at the plugin's `focus`, facing its view's horizontal way, the board at scale 0, which new games do not draw: online_play::tpose_wire).
 - What a plugin can do (S3PluginOutput):
   - `possess`: it has the player. His skater gets neutral pads and is pinned (graph->set_pinned: the ForceBrake a pinned actor gets), is
     not drawn (viewer.set_player_hidden: his board at zero scale, the people and props in the same stream stay; his character's joint
