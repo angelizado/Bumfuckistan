@@ -4231,7 +4231,9 @@ private:
         std::vector<Hint> hints;
         for(const auto& [letter,label]:grid->hints)hints.push_back({letter,label,disc_colour(letter)});
         if(hints.empty())hints={{"A","Change",disc_colour("A")},{"B","Back",disc_colour("B")}};
-        constexpr float disc=30.f,hint_gap=24.f;
+        // (user, 2026-12-11: "shrink em on most of the mod shi it looks oversized alot of the time") the game's own hint size: its pause
+        // and map hints draw the button about 21 units high beside about 21-unit words (the Party Play map at 720p); was 30 / 22
+        constexpr float disc=22.f,hint_gap=18.f,hint_text=19.f;
         const auto game_button=[&](std::string_view letter,float bx,float by)->bool{
             const auto it=fe_images.find("button_"+std::string(letter)+".Texture");
             if(it==fe_images.end()||it->second.height==0)return false;
@@ -4255,16 +4257,16 @@ private:
             pause_batches.push_back({first,6,false});
             return true;};
         float total=0.f;
-        for(const auto& h:hints)total+=disc+8.f+advance(h.label,22.f/std::max(1.f,metrics.line_height))+hint_gap;
+        for(const auto& h:hints)total+=disc+7.f+advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         float x=left+panel_w-pad-(total-hint_gap);
         const float y=top+panel_h-foot_h*.5f-disc*.5f+2.f;
         for(const auto& h:hints){
             if(!game_button(h.letter,x,y)){
                 round_box(x,y,x+disc,y+disc,disc*.5f,h.colour);
-                text(h.letter,x+disc*.5f-.5f*advance(h.letter,18.f/std::max(1.f,metrics.line_height)),y+5.f,18.f,{1.f,1.f,1.f,1.f},false);}
-            x+=disc+8.f;
-            text(h.label,x,y+1.f,22.f,{.12f,.12f,.14f,1.f},false);
-            x+=advance(h.label,22.f/std::max(1.f,metrics.line_height))+hint_gap;
+                text(h.letter,x+disc*.5f-.5f*advance(h.letter,14.f/std::max(1.f,metrics.line_height)),y+4.f,14.f,{1.f,1.f,1.f,1.f},false);}
+            x+=disc+7.f;
+            text(h.label,x,y+1.f,hint_text,{.12f,.12f,.14f,1.f},false);
+            x+=advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         }
     }
     // ==== mods list ==== (user, 2026-12-08: "right time to make a ui overhaul for the mods list, so this as the bg", "this is how its gonna
@@ -4627,7 +4629,8 @@ private:
         const std::vector<Hint> hints{{"A","Select"},{"Y",icons?"List View":"Icon View"},{"B","Back"}};
         const auto disc_colour=[](std::string_view letter)->Rgba{
             return letter=="B"?Rgba{.72f,.12f,.08f,1.f}:letter=="X"?Rgba{.1f,.35f,.8f,1.f}:letter=="Y"?Rgba{.85f,.65f,.05f,1.f}:Rgba{.38f,.62f,.12f,1.f};};
-        constexpr float disc=30.f,hint_gap=24.f,label_size=22.f;
+        // (user, 2026-12-11: "shrink em ... it looks oversized") the game's own hint size, as render_settings_grid's (was 30 / 24 / 22)
+        constexpr float disc=22.f,hint_gap=18.f,label_size=19.f;
         const auto game_button=[&](std::string_view letter,float bx,float by)->float{ // the drawn width; 0 when the picture is missing
             const auto it=fe_images.find("button_"+std::string(letter)+".Texture");
             if(it==fe_images.end()||it->second.height==0)return 0.f;
@@ -4646,7 +4649,7 @@ private:
             quad(bx,by,bx+disc*aspect,by+disc,{1.f,1.f,1.f,1.f},asset.slot,uv);
             return disc*aspect;};
         float total=0.f;
-        for(const auto& h:hints)total+=disc+8.f+advance(h.label,label_size)+hint_gap;
+        for(const auto& h:hints)total+=disc+7.f+advance(h.label,label_size)+hint_gap;
         float x=left+panel_w-pad_x-6.f-(total-hint_gap);
         const float y=top+panel_h-foot_h*.5f-disc*.5f+2.f;
         for(const auto& h:hints){
@@ -4654,9 +4657,9 @@ private:
             float drawn=game_button(h.letter,x,y);
             if(drawn<=0.f){
                 round_box(x,y,x+disc,y+disc,disc*.5f,disc_colour(h.letter));
-                text(h.letter,x+disc*.5f-.5f*advance(h.letter,18.f),y+5.f,18.f,{1.f,1.f,1.f,1.f},false);
+                text(h.letter,x+disc*.5f-.5f*advance(h.letter,14.f),y+4.f,14.f,{1.f,1.f,1.f,1.f},false);
                 drawn=disc;}
-            x+=std::max(drawn,disc)+8.f;
+            x+=std::max(drawn,disc)+7.f;
             text(h.label,x,y+1.f,label_size,{.12f,.12f,.14f,1.f},false);
             x+=advance(h.label,label_size)+hint_gap;
             layout.buttons.push_back({h.letter,{x_start-4.f,y-4.f,x-hint_gap+4.f,y+disc+4.f}});

@@ -512,7 +512,7 @@ public:
         constexpr Rgba soft{.55f, .66f, .76f, 1.f}, title_ink{.86f, .83f, .74f, 1.f}, cream_dim{.86f, .83f, .74f, .7f};
         constexpr Rgba panel_fill{.035f, .05f, .07f, .78f}, edge{.44f, .74f, 1.f, .22f};
         constexpr Rgba box{.06f, .075f, .09f, .55f}, box_lit{.07f, .11f, .15f, .8f};
-        constexpr float panel_w = 680.f, pad = 20.f, header_h = 86.f, strip_h = 62.f, footer_h = 52.f, row_h = 58.f, row_gap = 7.f;
+        constexpr float panel_w = 680.f, pad = 20.f, header_h = 86.f, strip_h = 62.f, footer_h = 44.f, row_h = 58.f, row_gap = 7.f;
         const auto* session = sessions_view_ ? nullptr : pb::book().session(key_);
         const int count = static_cast<int>(sessions_view_ ? summaries_.size() : ranked_.size());
         const bool strip = !sessions_view_ && count > 0;
@@ -619,17 +619,19 @@ public:
         }
         hints.push_back({"Y", sessions_view_ ? "This Session" : "All Sessions"});
         hints.push_back({"B", !sessions_view_ && from_sessions_ ? "Back" : "Close"});
-        constexpr float disc = 28.f, gap = 22.f, label_size = 20.f;
+        // (user, 2026-12-11: "Why are buttons so large": the Mods list's 30-unit pictures and 22-unit labels suit its cream card, not this
+        // panel; here they match the rows' small text)
+        constexpr float disc = 20.f, gap = 16.f, label_size = 17.f;
         float total = 0.f;
-        for (const auto& h : hints) total += disc + 7.f + k.advance(h.label, label_size) + gap;
+        for (const auto& h : hints) total += disc + 6.f + k.advance(h.label, label_size) + gap;
         float x = right - pad - 4.f - (total - gap);
-        if (!message_.empty()) k.text(k.fitted(message_, 17.f, x - left - pad - 16.f), left + pad + 4.f, fy + 5.f, 17.f, lit_value, false);
-        else if (!sessions_view_ && count > 0) k.text("Tab or B to close", left + pad + 4.f, fy + 5.f, 17.f, ink, false);
+        if (!message_.empty()) k.text(k.fitted(message_, 15.f, x - left - pad - 16.f), left + pad + 4.f, fy + 2.f, 15.f, lit_value, false);
+        else if (!sessions_view_ && count > 0) k.text("Tab or B to close", left + pad + 4.f, fy + 2.f, 15.f, ink, false);
         for (const auto& h : hints) {
             const float x_start = x;
             const float drawn = draw_button(k, button, h.letter, x, fy, disc);
-            x += drawn + 7.f;
-            k.text(h.label, x, fy + 2.f, label_size, title_ink, true);
+            x += drawn + 6.f;
+            k.text(h.label, x, fy + 1.f, label_size, title_ink, true);
             x += k.advance(h.label, label_size) + gap;
             layout.buttons.push_back({h.letter, {x_start - 4.f, fy - 4.f, x - gap + 4.f, fy + disc + 4.f}});
         }
@@ -638,18 +640,18 @@ public:
         if (!question_.empty()) {
             const float qw = 520.f;
             const auto lines = k.wrapped(question_, 20.f, qw - 48.f, 3);
-            const float qh = 44.f + static_cast<float>(lines.size()) * 24.f + 46.f;
+            const float qh = 44.f + static_cast<float>(lines.size()) * 24.f + 38.f;
             const float qx = std::round(.5f * (width - qw)), qy = std::round(.5f * (720.f - qh));
             k.round_box(qx - 1.f, qy - 1.f, qx + qw + 1.f, qy + qh + 1.f, 11.f, Rgba{.44f, .74f, 1.f, .5f});
             k.round_box(qx, qy, qx + qw, qy + qh, 10.f, Rgba{.03f, .045f, .06f, .96f});
             for (std::size_t l = 0; l < lines.size(); ++l) k.text(lines[l], qx + 24.f, qy + 22.f + static_cast<float>(l) * 24.f, 20.f, lit, false);
             float bx = qx + qw - 24.f;
             for (const auto& [letter, label] : std::array<std::pair<const char*, const char*>, 2>{{{"B", "No"}, {"A", "Yes"}}}) {
-                bx -= k.advance(label, 20.f) + disc + 7.f;
+                bx -= k.advance(label, label_size) + disc + 6.f;
                 const float start = bx;
-                const float d = draw_button(k, button, letter, bx, qy + qh - 40.f, disc);
-                k.text(label, bx + d + 7.f, qy + qh - 38.f, 20.f, title_ink, true);
-                layout.buttons.push_back({letter, {start - 4.f, qy + qh - 44.f, start + d + 7.f + k.advance(label, 20.f) + 4.f, qy + qh - 8.f}});
+                const float d = draw_button(k, button, letter, bx, qy + qh - 34.f, disc);
+                k.text(label, bx + d + 6.f, qy + qh - 33.f, label_size, title_ink, true);
+                layout.buttons.push_back({letter, {start - 4.f, qy + qh - 38.f, start + d + 6.f + k.advance(label, label_size) + 4.f, qy + qh - 10.f}});
                 bx -= gap;
             }
         }
@@ -746,7 +748,8 @@ private:
         const CeListKit::Rgba c = letter == "B" ? CeListKit::Rgba{.72f, .12f, .08f, 1.f} : letter == "Y" ? CeListKit::Rgba{.85f, .65f, .05f, 1.f}
                                                                                                          : CeListKit::Rgba{.38f, .62f, .12f, 1.f};
         k.round_box(bx, by, bx + disc, by + disc, disc * .5f, c);
-        k.text(letter, bx + disc * .5f - .5f * k.advance(letter, 17.f), by + 4.f, 17.f, {1.f, 1.f, 1.f, 1.f}, false);
+        const float size = disc * .6f;
+        k.text(letter, bx + disc * .5f - .5f * k.advance(letter, size), by + .14f * disc, size, {1.f, 1.f, 1.f, 1.f}, false);
         return disc;
     }
     void draw_run_row(CeListKit& k, int i, pb::Kind kind, float x0, float y0, float x1, bool sel) {
