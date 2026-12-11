@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <type_traits>
 
 namespace skate3::assets {
 namespace {
@@ -222,16 +223,20 @@ bool patch_material_map_words(SkateTexture& t, const std::vector<std::pair<std::
     return true;
 }
 
-void attach_material_maps(SkaterModel& model, const std::vector<MaterialMap>& maps) {
+template <class Maps> static void attach_maps(SkaterModel& model, Maps& maps);
+void attach_material_maps(SkaterModel& model, const std::vector<MaterialMap>& maps) { attach_maps(model, maps); }
+void take_material_maps(SkaterModel& model, std::vector<MaterialMap>& maps) { attach_maps(model, maps); }
+template <class Maps> static void attach_maps(SkaterModel& model, Maps& maps) { // Maps: const (copies) or not (moves) std::vector<MaterialMap>
     for (auto& material : model.materials) {
         material.dynamic_lit = true;
         std::array<std::uint32_t,6> native_textures{material.albedo,0,0,0,0,0};
         std::uint32_t pbr_strip=0,pbr_emissive=0; // ==== Custom Cosmetics PBR ==== kinds 11..15
         std::uint32_t tattoo_chart=0,tattoo_colour=0; // ==== tattoos ==== kinds 16 / 17
-        for (const auto& m : maps) {
+        for (auto& m : maps) {
             if (m.material != material.name) continue;
             if (m.kind < 1 || m.kind > material_map_kind_max) continue;
-            model.textures.push_back(m.texture);
+            if constexpr (std::is_const_v<Maps>) model.textures.push_back(m.texture);
+            else model.textures.push_back(std::move(m.texture));
             const auto id=static_cast<std::uint32_t>(model.textures.size());
             if(m.kind<=3)(m.kind == 1 ? material.normal : m.kind == 2 ? material.specular : material.params)=id;
             else if(m.kind==4)material.native_params=id;
