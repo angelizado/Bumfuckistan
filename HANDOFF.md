@@ -47,7 +47,8 @@ PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH T
   --online-start-alone; a 1-Up needs two players): "PB_GHOST slots from actor 14" after 7 puppets, the ghost shown on each turn from
   the spot (0.0006 m apart), the demo's skater swapped in 53 ms. mods_builtin fails now and then under parallel ctest: its
   %TEMP%\skate3_mods_check folder is shared with other worktrees' ctest runs (passes alone).
-- State: 32e7f126 + 455471ac + d7b4be58 + d165f1b0 on `pb-leaderboard`, not merged. New Mods test folder build 335953 (the user's own game data copied in).
+- State: 32e7f126 + 455471ac + d7b4be58 + d165f1b0 + 480669d7 on `pb-leaderboard`, not merged. New Mods test folder build 162538 (the user's own
+  game data copied in; its launcher.exe added the four missing [mods] lines to that copy's config.ini at its first start).
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
