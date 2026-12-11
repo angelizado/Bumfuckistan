@@ -173,9 +173,11 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
     VisualMapData out;
     out.vertices = map.geometry.vertices;
     out.materials.resize(map.materials.size() + (skater ? skater->materials.size() : 0) + 1);
+    out.native_diffuse_alpha.assign(out.materials.size(), 0);
     for (std::size_t i = 0; i < map.materials.size(); ++i) {
         const auto& m = map.materials[i];
         VisualMaterial& v = out.materials[i + 1];
+        out.native_diffuse_alpha[i + 1] = m.native_diffuse_alpha ? 1 : 0;
         v = {m.textures[0], m.textures[1], m.alpha_mode, m.alpha_cutoff};
         if (m.host_dynamic_lit) v.flags |= visual_material_flags::dynamic_lit;
         if (m.host_sun_lit) v.flags |= visual_material_flags::host_sun_lit;
@@ -786,6 +788,14 @@ void finish_clusters(const VisualMapData& data, const std::vector<std::uint32_t>
             const VisualMaterial& v = data.materials[m];
             c.full_class = (v.flags & (visual_material_flags::water_surface | 128u | visual_material_flags::skate2_sky)) != 0u || v.family == 40u ||
                            v.family == 13u || v.family == 16u;
+            // ==== performance ==== (research/PERFORMANCE.md section 17) an alpha-tested material whose alpha map_depth.frag takes exactly:
+            // the stand-in path's albedo, or a translated program that outputs its diffuse alpha (native_diffuse_alpha); not water, the
+            // sky, a Skate 2 decal, a glow card, a look slot, a dynamic-lit / hair / surface-detail material (their alpha is another's)
+            const bool native = (v.flags & visual_material_flags::native_world) != 0u && v.reserved[1] != 0u;
+            c.alpha_prepass = !c.never_cull && v.alpha_mode == 1u && v.family != host_family_glare && v.family != host_family_godray &&
+                              (v.flags & (visual_material_flags::water_surface | 128u | visual_material_flags::skate2_sky | visual_material_flags::skate2_decal |
+                                          visual_material_flags::dynamic_lit | visual_material_flags::hair_passes | visual_material_flags::host_detail)) == 0u &&
+                              ((v.flags >> 16) & 255u) == 0u && (!native || (m < data.native_diffuse_alpha.size() && data.native_diffuse_alpha[m] != 0u));
         } else c.full_class = true;
     }
     std::sort(clusters.begin(), clusters.end(), [](const DrawCluster& a, const DrawCluster& b) { return a.first < b.first; });

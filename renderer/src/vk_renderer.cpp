@@ -802,7 +802,7 @@ struct VulkanRenderer::Impl {
     // reject hidden pixels early; each model keeps its own index order). SKATE3_WORLD_SORT=0 draws them in index order (A / B).
     // ==== performance mode ==== a piece keeps its range's Range::prepass (a split_prepass range is all one kind) and pieces of
     // different kinds are not joined: the Performance Mode pre-pass draws the prepass ranges only.
-    struct SortPiece { float distance; std::uint32_t order, first, count; bool cull_back, prepass, full; };
+    struct SortPiece { float distance; std::uint32_t order, first, count; bool cull_back, prepass, full, alpha; };
     std::vector<SortPiece> sort_pieces;
     void sort_world_nearest_first(CulledRanges& visible, Vec3 eye) {
         static const bool on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_WORLD_SORT") == 0 && v && *v == '0'; std::free(v); return !off; }();
@@ -818,7 +818,7 @@ struct VulkanRenderer::Impl {
             std::uint32_t at = r.first;
             while (at < end) {
                 if (c == clusters.end() || c->first != at) { // not on a cluster boundary: keep the rest of the range whole
-                    sort_pieces.push_back({0.f, static_cast<std::uint32_t>(sort_pieces.size()), at, end - at, r.cull_back, r.prepass, r.full});
+                    sort_pieces.push_back({0.f, static_cast<std::uint32_t>(sort_pieces.size()), at, end - at, r.cull_back, r.prepass, r.full, r.alpha});
                     break;
                 }
                 const std::uint32_t group = c->group;
@@ -833,9 +833,9 @@ struct VulkanRenderer::Impl {
                     }
                     piece_end = c->first + c->count;
                 }
-                if (piece_end <= at) { sort_pieces.push_back({0.f, static_cast<std::uint32_t>(sort_pieces.size()), at, end - at, r.cull_back, r.prepass, r.full}); break; }
+                if (piece_end <= at) { sort_pieces.push_back({0.f, static_cast<std::uint32_t>(sort_pieces.size()), at, end - at, r.cull_back, r.prepass, r.full, r.alpha}); break; }
                 piece_end = std::min(piece_end, end);
-                sort_pieces.push_back({distance, static_cast<std::uint32_t>(sort_pieces.size()), at, piece_end - at, r.cull_back, r.prepass, r.full});
+                sort_pieces.push_back({distance, static_cast<std::uint32_t>(sort_pieces.size()), at, piece_end - at, r.cull_back, r.prepass, r.full, r.alpha});
                 at = piece_end;
             }
         }
@@ -844,9 +844,9 @@ struct VulkanRenderer::Impl {
         for (const SortPiece& s : sort_pieces) {
             auto& out = visible.ranges;
             if (!out.empty() && out.back().first + out.back().count == s.first && out.back().cull_back == s.cull_back && out.back().prepass == s.prepass &&
-                out.back().full == s.full)
+                out.back().full == s.full && out.back().alpha == s.alpha)
                 out.back().count += s.count;
-            else out.push_back({s.first, s.count, s.cull_back, 0.f, s.prepass, s.full});
+            else out.push_back({s.first, s.count, s.cull_back, 0.f, s.prepass, s.full, s.alpha});
         }
     }
     struct TimingView {
@@ -1306,6 +1306,14 @@ struct VulkanRenderer::Impl {
     bool weather_ab = false; // ==== weather ==== SKATE3_WEATHER_AB=1: every other RENDER_STATS window without the weather (its frame cost)
     // SKATE3_PROXY_AB=1 (HOST measurement): the proxy world alternates off (every Pres cell in full detail) / on per RENDER_STATS window.
     bool proxy_ab = false;
+    // ==== performance ==== SKATE3_EARLY_ALPHA=ab (HOST measurement): map.frag's early alpha test off every other RENDER_STATS window
+    bool alpha_ab = false;
+    // ==== performance ==== (research/PERFORMANCE.md section 17) the alpha-tested pre-pass: map_depth.frag writes the depth of the
+    // alpha-tested fragments it can test exactly, the world pass draws those clusters (DrawCluster::alpha_prepass) with depth EQUAL.
+    // SKATE3_ALPHA_PREPASS=0: off; =ab (HOST measurement): off every other RENDER_STATS window. alpha_prepass_frame: this frame's
+    // (write_shadow_uniform: frame flags.z bit 4 for map_depth.frag)
+    bool alpha_prepass_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_ALPHA_PREPASS") == 0 && v && *v == '0'; std::free(v); return !off; }();
+    bool prepass_ab = false, alpha_prepass_frame = false;
     bool frame_cull = true; // this frame's effective FrameParams::frustum_cull
     bool map_host_islands = false; // the map's islands are a map pack's levels of detail (VisualMapData::host_islands)
     // HOST performance: HOST-block maps drawn nearest first (cull_clusters front_to_back); SKATE3_FRONT_TO_BACK=0 turns it off (A / B).
@@ -1456,6 +1464,10 @@ struct VulkanRenderer::Impl {
     static inline thread_local const VkSpecializationInfo* map_fragment_specialization = nullptr;
     // ==== memory ==== this thread's make_pipeline calls take the pipeline from the cache or return VK_NULL_HANDLE (no compile)
     static inline thread_local bool map_cache_only = false;
+    // ==== performance ==== (research/PERFORMANCE.md section 17) make_pipeline on this thread: depth write and compare dynamic (as a
+    // linked pipeline's are, from its fragment library) for the world opaque and lean pipelines, so the world pass can draw the
+    // alpha pre-pass's clusters with depth EQUAL; recorded with their own states for bind_map_pipeline
+    static inline thread_local bool map_dynamic_depth = false;
     bool pipeline_cache_control = false; // VkPhysicalDeviceVulkan13Features::pipelineCreationCacheControl enabled
     // ==== shader libraries ==== (research/PERFORMANCE.md "Shader libraries") VK_EXT_graphics_pipeline_library: compile_map_pipelines
     // compiles each of the two heavy map fragment shaders once a set, as a fragment-shader library, and every map pipeline that uses
@@ -1563,6 +1575,12 @@ struct VulkanRenderer::Impl {
         }
         vkDestroyPipeline(device, pipeline, nullptr);
     }
+    // ==== performance ==== the pipeline's depth write / compare are dynamic (linked, or made with map_dynamic_depth)
+    bool map_dynamic_depth_pipeline(VkPipeline pipeline) {
+        if (!pipeline || !any_linked.load(std::memory_order_acquire)) return false;
+        std::lock_guard lock(linked_lock);
+        return linked_pipelines.contains(pipeline);
+    }
     // Binds a map pipeline; a linked one also gets its depth write / compare (dynamic in the shared fragment library).
     void bind_map_pipeline(VkCommandBuffer cb, VkPipeline pipeline) {
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
@@ -1604,6 +1622,7 @@ struct VulkanRenderer::Impl {
     // S3_CLASS_* too), drawn for the ranges without DrawCluster::full_class when this frame's cull split them (map_opaque_split)
     VkPipeline map_lean_pipeline = VK_NULL_HANDLE;
     bool map_opaque_split = false;
+    bool map_alpha_split = false; // ==== performance ==== this frame's cull split the ranges by DrawCluster::alpha_prepass (Range::alpha)
     bool map_lean_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_LEAN_WORLD") == 0 && v && *v == '0'; std::free(v); return !off; }();
     VkPipeline char_opaque_pipeline = VK_NULL_HANDLE, char_blend_pipeline = VK_NULL_HANDLE;
     VkPipeline char_blend_depth_pipeline = VK_NULL_HANDLE; // TU3 cac_alpha: blend 8307DE98 + depth write 8307DDAC
@@ -2081,9 +2100,9 @@ struct VulkanRenderer::Impl {
         vkGetPhysicalDeviceProperties2(physical, &properties);
         char* v = nullptr; std::size_t n = 0; // SKATE3_SUBGROUP_VOTE=0: the plain shaders (A / B, tests)
         const bool off = _dupenv_s(&v, &n, "SKATE3_SUBGROUP_VOTE") == 0 && v && *v == '0'; std::free(v);
-        // (and arithmetic: map.frag host_lamp_mask's subgroupOr, ==== performance ====)
+        // (and arithmetic: map.frag host_lamp_mask's subgroupOr; quad: the early alpha test's 2 x 2 vote, ==== performance ====)
         return !off && (subgroup.supportedStages & VK_SHADER_STAGE_FRAGMENT_BIT) && (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_VOTE_BIT) &&
-               (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_ARITHMETIC_BIT);
+               (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_ARITHMETIC_BIT) && (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT);
     }
     std::span<const std::uint32_t> map_world_frag() const {
         static const bool vote = fragment_subgroup_vote();
@@ -2788,6 +2807,8 @@ struct VulkanRenderer::Impl {
         std::vector<VkDynamicState> dynamic{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
         if (dynamic_depth_test) dynamic.push_back(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
         if (dynamic_cull) dynamic.push_back(VK_DYNAMIC_STATE_CULL_MODE); // core in Vulkan 1.3
+        const bool dynamic_depth = map_dynamic_depth && !fragment_library; // ==== performance ==== (a linked one has them from its library)
+        if (dynamic_depth) { dynamic.push_back(VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE); dynamic.push_back(VK_DYNAMIC_STATE_DEPTH_COMPARE_OP); } // core in 1.3
         VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
         dyn.dynamicStateCount = static_cast<std::uint32_t>(dynamic.size());
         dyn.pDynamicStates = dynamic.data();
@@ -2861,6 +2882,10 @@ struct VulkanRenderer::Impl {
         vkDestroyShaderModule(device, f, nullptr);
         if (r == VK_PIPELINE_COMPILE_REQUIRED) return VK_NULL_HANDLE; // map_cache_only: not in the cache
         check(r, "vkCreateGraphicsPipelines");
+        if (dynamic_depth) { // ==== performance ==== bind_map_pipeline sets its own depth states, as for a linked pipeline
+            { std::lock_guard lock(linked_lock); linked_pipelines[pipeline] = LinkedPipeline{PipelineLibrary{}, PipelineLibrary{}, depth.depthWriteEnable, depth.depthCompareOp}; }
+            any_linked.store(true, std::memory_order_release);
+        }
         return pipeline;
     }
 
@@ -2931,7 +2956,13 @@ struct VulkanRenderer::Impl {
         ab = nullptr;
         weather_ab = _dupenv_s(&ab, &ab_length, "SKATE3_WEATHER_AB") == 0 && ab && *ab == '1';
         std::free(ab);
-        if (cull_ab || proxy_ab || weather_ab) render_stats = true;
+        ab = nullptr;
+        alpha_ab = _dupenv_s(&ab, &ab_length, "SKATE3_EARLY_ALPHA") == 0 && ab && ab[0] == 'a' && ab[1] == 'b';
+        std::free(ab);
+        ab = nullptr;
+        prepass_ab = _dupenv_s(&ab, &ab_length, "SKATE3_ALPHA_PREPASS") == 0 && ab && ab[0] == 'a' && ab[1] == 'b';
+        std::free(ab);
+        if (cull_ab || proxy_ab || weather_ab || alpha_ab || prepass_ab) render_stats = true;
         if (render_stats && physical_features.pipelineStatisticsQuery) {
             VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
             q.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
@@ -2986,7 +3017,7 @@ struct VulkanRenderer::Impl {
         stats_record_ms += last_record_ms;
         if (++stats_frames < 120) return;
         const double n = stats_frames;
-        std::cout << "RENDER_STATS" << (cull_ab ? (ab_off ? " mode nocull" : " mode cull") : "") << (proxy_ab ? (ab_off ? " mode full" : " mode proxy") : "") << (weather_ab ? (ab_off ? " mode clear" : " mode weather") : "") << " gpu_ms "
+        std::cout << "RENDER_STATS" << (cull_ab ? (ab_off ? " mode nocull" : " mode cull") : "") << (proxy_ab ? (ab_off ? " mode full" : " mode proxy") : "") << (weather_ab ? (ab_off ? " mode clear" : " mode weather") : "") << (alpha_ab ? (ab_off ? " mode late_alpha" : " mode early_alpha") : "") << (prepass_ab ? (ab_off ? " mode no_alpha_prepass" : " mode alpha_prepass") : "") << " gpu_ms "
                   << (stats_gpu_frames ? stats_gpu_ms / stats_gpu_frames : 0.0) << " cpu_record_ms " << stats_record_ms / n << " draw_calls " << stats_draw_calls / n << " draws " << stats_draw_items / n << " primitives "
                   << stats_primitives / n << " map_opaque_triangles " << stats_map_triangles / n << " of " << map_opaque_indices / 3
                   << " map_ranges " << stats_map_ranges / n << " clusters " << stats_visible_clusters / n << " of " << map_opaque_clusters.size()
@@ -3007,7 +3038,7 @@ struct VulkanRenderer::Impl {
             stats_blend_triangles = stats_cull_ms = stats_primitives = stats_curtain_culled = stats_distance_culled = stats_anti = stats_gpu_ms = stats_record_ms = 0;
         stats_map_fragments = stats_pixels = 0;
         stats_gpu_frames = 0;
-        if (cull_ab || proxy_ab || weather_ab) ab_off = !ab_off;
+        if (cull_ab || proxy_ab || weather_ab || alpha_ab || prepass_ab) ab_off = !ab_off;
     }
 
     // SKATE3_GPU_TIMING: the frame slot's previous timestamps (its fence has signalled).
@@ -4770,7 +4801,9 @@ struct VulkanRenderer::Impl {
         u.flags[1] = p.deck_occlusion.enabled ? 1u : 0u;
         { // ==== performance ==== map.frag host_lamp_mask: the subgroup's lamps in one order (SKATE3_LAMP_UNION=0: each pixel's own)
             static const bool lamp_union = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_LAMP_UNION") == 0 && v && *v == '0'; std::free(v); return !off; }();
-            u.flags[2] = lamp_union ? 1u : 0u;
+            // bit 1: the early alpha test (map.frag, after the back-face discard; SKATE3_EARLY_ALPHA=0: only the late one)
+            static const bool early_alpha = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_EARLY_ALPHA") == 0 && v && *v == '0'; std::free(v); return !off; }();
+            u.flags[2] = (lamp_union ? 1u : 0u) | (early_alpha && !(alpha_ab && ab_off) ? 2u : 0u); // (=ab: by RENDER_STATS window)
         }
         { // ==== online ==== the other players' boards (only with the deck's own shade on: the same setting)
             const std::size_t others = p.deck_occlusion.enabled ? std::min(p.deck_occlusion.others.size(), DeckOcclusionParams::kMaxOtherDecks) : 0;
@@ -5191,6 +5224,13 @@ struct VulkanRenderer::Impl {
                 if (_dupenv_s(&v, &n, "SKATE3_FORCE_OFF") == 0 && v) m = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 16)); std::free(v); return m; }();
             frame_off |= forced;
         }
+        // ==== performance ==== (research/PERFORMANCE.md section 17) the alpha-tested pre-pass this frame: with the world's depth pre-pass
+        // (draw_scene's conditions) and not in a skate.Park session (its static materials switch to their `skatepark` programs, which
+        // map_depth.frag does not take). Bit 4: map_depth.frag writes their depth; bit 5: host_scene_refinements (its distant leaves).
+        alpha_prepass_frame = alpha_prepass_on && !(prepass_ab && ab_off) && depth_prepass_on && !host_performance_mode() && (frame_off & 262144u) == 0u &&
+                              p.map_view == MapView::lit && !p.park_items.skatepark;
+        if (alpha_prepass_frame) u.flags[2] |= 16u;
+        if (u.host_atmos[3] > 0.f) u.flags[2] |= 32u;
         if (u.flags[3] && glow_mapped[frame]) std::memcpy(glow_mapped[frame], &painted_lamp_glow, sizeof painted_lamp_glow);
         std::memcpy(static_cast<std::uint8_t*>(shadow_uniform_mapped) + frame * shadow_uniform_stride, &u, sizeof u);
         return lamp_frame;
@@ -7930,6 +7970,48 @@ struct VulkanRenderer::Impl {
         }
         map_sun_lit = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_sun_lit) != 0; });
         map_host_detail = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_detail) != 0; });
+        { // ==== performance ==== SKATE3_ALPHA_CENSUS=1 (diagnostic): the map's triangles by alpha mode and retail family
+            static const bool census = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_ALPHA_CENSUS") == 0 && v && *v == '1'; std::free(v); return on; }();
+            if (census) {
+                std::map<std::pair<std::uint32_t, std::uint32_t>, std::size_t> by; // (alpha mode, family) -> triangles
+                const auto scan = [&](const std::vector<std::uint32_t>& list, std::size_t count) {
+                    for (std::size_t t = 0; t + 2 < count && t + 2 < list.size(); t += 3) {
+                        const auto m = data.vertices[list[t]].material;
+                        if (m < data.materials.size()) ++by[{data.materials[m].alpha_mode, data.materials[m].family}];
+                    }
+                };
+                scan(data.opaque_indices, data.map_opaque_count);
+                scan(data.blend_indices, data.map_blend_count);
+                std::cout << "ALPHA_CENSUS (alpha mode / family: triangles)";
+                for (const auto& [k, n] : by) std::cout << ' ' << k.first << '/' << k.second << ':' << n;
+                std::cout << '\n';
+                // where the cut-out (and blended) foliage is densest: 50 m cells by summed triangle area, the lowest vertex as the ground
+                struct Cell { double area = 0; std::size_t triangles = 0; float low = 1e30f; };
+                for (const std::uint32_t mode : {1u, 2u}) {
+                    std::map<std::pair<int, int>, Cell> cells;
+                    const auto& list = mode == 1u ? data.opaque_indices : data.blend_indices;
+                    const std::size_t count = mode == 1u ? data.map_opaque_count : data.map_blend_count;
+                    for (std::size_t t = 0; t + 2 < count && t + 2 < list.size(); t += 3) {
+                        const auto& a = data.vertices[list[t]], & b = data.vertices[list[t + 1]], & c = data.vertices[list[t + 2]];
+                        if (a.material >= data.materials.size() || data.materials[a.material].alpha_mode != mode) continue;
+                        const float ux = b.position[0] - a.position[0], uy = b.position[1] - a.position[1], uz = b.position[2] - a.position[2];
+                        const float vx = c.position[0] - a.position[0], vy = c.position[1] - a.position[1], vz = c.position[2] - a.position[2];
+                        const float cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+                        Cell& cell = cells[{static_cast<int>(std::floor(a.position[0] / 50.f)), static_cast<int>(std::floor(a.position[2] / 50.f))}];
+                        cell.area += 0.5 * std::sqrt(double(cx) * cx + double(cy) * cy + double(cz) * cz);
+                        ++cell.triangles;
+                        cell.low = std::min({cell.low, a.position[1], b.position[1], c.position[1]});
+                    }
+                    std::vector<std::pair<std::pair<int, int>, Cell>> top(cells.begin(), cells.end());
+                    std::sort(top.begin(), top.end(), [](const auto& x, const auto& y) { return x.second.area > y.second.area; });
+                    std::cout << "ALPHA_CENSUS densest " << (mode == 1u ? "alpha-tested" : "blended") << " cells (centre x,z low y: m2 triangles)";
+                    for (std::size_t i = 0; i < top.size() && i < 8; ++i)
+                        std::cout << ' ' << top[i].first.first * 50 + 25 << ',' << top[i].first.second * 50 + 25 << " y" << top[i].second.low << ':'
+                                  << static_cast<long>(top[i].second.area) << "m2/" << top[i].second.triangles;
+                    std::cout << '\n';
+                }
+            }
+        }
         upload(map_materials, data.materials.data(), data.materials.size() * sizeof(VisualMaterial),
                static_cast<std::uint32_t>(data.materials.size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,progress,
                live_model.valid ? VkDeviceSize{data.reserve_model_materials} * sizeof(VisualMaterial) : 0);
@@ -8622,7 +8704,11 @@ struct VulkanRenderer::Impl {
                 // front of the opaque core the char blend-depth pipeline laid first (map.frag pc.mode.w == 2), not over it again
                 [&]{return make_pipeline(cv,cf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,false,false,pipeline_layout,true,true,VK_CULL_MODE_FRONT_BIT,true,map_pipeline_cache,false,false,VK_COMPARE_OP_GREATER);},
                 [&]{return make_pipeline(cv,cf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,false,false,pipeline_layout,true,true,VK_CULL_MODE_BACK_BIT,true,map_pipeline_cache,false,false,VK_COMPARE_OP_GREATER);},
-                [&]{return make_pipeline(wv,wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,true,false,pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,true);},
+                [&]{ // (the world opaque pipeline: ==== performance ==== its depth states dynamic, map_dynamic_depth)
+                    map_dynamic_depth=true;VkPipeline made=VK_NULL_HANDLE;
+                    try{made=make_pipeline(wv,wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,true,false,pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,true);}
+                    catch(...){map_dynamic_depth=false;throw;}
+                    map_dynamic_depth=false;return made;},
                 [&]{return make_pipeline(wv,wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,false,false,pipeline_layout,true,true,VK_CULL_MODE_NONE,false,map_pipeline_cache);},
                 // skate.Park `foreground` pass 0: depth-stencil state 8307DDB0 / 8307DDB8 (depth ALWAYS, write on), blend 8307DE80
                 // (opaque); the rasterizer is the effect's (830782E0 BACK for the decal / diffuse / dynamicobject effects, 830782E8
@@ -8670,9 +8756,10 @@ struct VulkanRenderer::Impl {
                     const VkSpecializationInfo* const set_spec=map_fragment_specialization;
                     map_fragment_specialization=&lean_spec;
                     VkPipeline made=VK_NULL_HANDLE;
+                    map_dynamic_depth=true; // (as the world opaque pipeline's)
                     try{made=make_pipeline(wv,wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,true,false,pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,true);}
-                    catch(...){map_fragment_specialization=set_spec;throw;}
-                    map_fragment_specialization=set_spec;
+                    catch(...){map_fragment_specialization=set_spec;map_dynamic_depth=false;throw;}
+                    map_fragment_specialization=set_spec;map_dynamic_depth=false;
                     return made;}};
             std::array<VkPipeline,mp_count> result{};
             std::array<double,mp_count> took{};
@@ -9536,6 +9623,7 @@ struct VulkanRenderer::Impl {
             scene_options.lod_select = map_host_islands; // (a map pack's levels of detail)
             scene_options.split_prepass = host_performance_mode(); // ==== performance mode ==== the depth pre-pass's ranges
             scene_options.split_class = map_opaque_split = map_lean_pipeline != VK_NULL_HANDLE; // ==== performance ==== the lean world pipeline's ranges
+            scene_options.split_alpha = map_alpha_split = alpha_prepass_on && !host_performance_mode(); // ==== performance ==== the alpha pre-pass's
             cull_clusters(map_opaque_clusters, map_opaque_groups, view, scene_options, map_opaque_visible);
             if (!scene_options.front_to_back) sort_world_nearest_first(map_opaque_visible, p.camera_position); // ==== gpu load ==== retail islands: nearest model first
             VkDrawIndexedIndirectCommand* commands_out = map_indirect_mapped[frame];
@@ -10181,6 +10269,14 @@ struct VulkanRenderer::Impl {
                 // by_class (the world pass, not the depth pre-pass): ==== performance ==== the ranges without DrawCluster::full_class draw
                 // with the set's lean pipeline (map_lean_pipeline), the others with the whole one, in the same order (research/
                 // PERFORMANCE.md section 16); the whole one stays bound after it.
+                // ==== performance ==== (research/PERFORMANCE.md section 17) alpha_equal: the pre-pass below writes the alpha pre-pass's
+                // clusters' depth this frame (map_depth.frag, frame flags.z bit 4), so the world pass draws their ranges (Range::alpha) with
+                // depth EQUAL, no depth write and map.frag's alpha test off (push mode.y bit 31): only the fragments the pre-pass kept, the
+                // front one of each pixel, are shaded. Needs the dynamic depth states (linked or map_dynamic_depth pipelines).
+                const bool depth_prepass_drawn = depth_prepass_on && depth_prepass_pipeline && !host_performance_mode() && (frame_off & 262144u) == 0u &&
+                                                 map_opaque_indices && p.map_view == MapView::lit;
+                const bool alpha_equal = depth_prepass_drawn && alpha_prepass_frame && map_alpha_split && (frame_cull || map_residency_on) &&
+                                         map_dynamic_depth_pipeline(map_opaque_pipeline) && (!map_lean_pipeline || map_dynamic_depth_pipeline(map_lean_pipeline));
                 const auto draw_world_opaque = [&](bool by_class) {
                     if (map_opaque_indices && !frame_cull && !map_residency_on) draw_opaque(map_opaque_runs, 0);
                     else if (map_opaque_indices) {
@@ -10188,14 +10284,32 @@ struct VulkanRenderer::Impl {
                         // multi-draw indirect).
                         const auto& ranges = map_opaque_visible.ranges;
                         const bool classes = by_class && map_opaque_split && map_lean_pipeline;
+                        const bool equal = by_class && alpha_equal;
                         int bound = 1; // 0 the lean pipeline, 1 the whole one (bound by the caller)
+                        bool depth_equal = false; // this run's depth state: EQUAL, no write, map.frag's alpha test off
+                        const auto set_equal = [&](bool on) {
+                            if (on == depth_equal) return;
+                            vkCmdSetDepthCompareOp(cb, on ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL);
+                            vkCmdSetDepthWriteEnable(cb, on ? VK_FALSE : VK_TRUE);
+                            const std::uint32_t mode_y = map_push.mode[1] | (on ? 0x80000000u : 0u);
+                            vkCmdPushConstants(cb, map_layout, stages, offsetof(PushConstants, mode) + sizeof(std::uint32_t), sizeof mode_y, &mode_y);
+                            depth_equal = on;
+                        };
+                        // with `equal` the alpha pre-pass's ranges go after all the others (the pre-pass already holds every opaque
+                        // depth, so the order no longer decides what is shaded): the depth compare changes to EQUAL once, at the end. Changed
+                        // back and forth through the front-to-back order it cost DownTown 11 % (the GPU's coarse depth cull, presumably).
+                        for (int phase = 0; phase < (equal ? 2 : 1); ++phase)
                         for (std::size_t r = 0; r < ranges.size();) {
+                            if (equal && ranges[r].alpha != (phase == 1)) { ++r; continue; }
                             std::size_t end = r + 1;
-                            while (end < ranges.size() && ranges[end].cull_back == ranges[r].cull_back && (!classes || ranges[end].full == ranges[r].full)) ++end;
+                            while (end < ranges.size() && ranges[end].cull_back == ranges[r].cull_back && (!classes || ranges[end].full == ranges[r].full) &&
+                                   (!equal || ranges[end].alpha == ranges[r].alpha)) ++end;
                             if (classes && (ranges[r].full ? 1 : 0) != bound) {
                                 bound = ranges[r].full ? 1 : 0;
-                                bind_map_pipeline(cb, bound ? map_opaque_pipeline : map_lean_pipeline);
+                                bind_map_pipeline(cb, bound ? map_opaque_pipeline : map_lean_pipeline); // (its own depth states)
+                                if (depth_equal) { depth_equal = false; set_equal(true); }
                             }
+                            if (equal) set_equal(phase == 1);
                             vkCmdSetCullMode(cb, ranges[r].cull_back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
                             const VkDeviceSize stride = sizeof(VkDrawIndexedIndirectCommand);
                             if (multi_draw_indirect)
@@ -10204,6 +10318,7 @@ struct VulkanRenderer::Impl {
                                 for (std::size_t k = r; k < end; ++k) vkCmdDrawIndexedIndirect(cb, map_indirect[frame].buffer, k * stride, 1, static_cast<std::uint32_t>(stride));
                             r = end;
                         }
+                        set_equal(false);
                         if (bound == 0) bind_map_pipeline(cb, map_opaque_pipeline);
                     }
                 };
@@ -10211,8 +10326,7 @@ struct VulkanRenderer::Impl {
                 // pass below shades each pixel once. Same vertex shader, ranges and cull modes as the world pass. Not in Performance
                 // Mode: its set's pre-pass (depth_only.frag, above) is in this slot and must not see the clusters that discard (nor
                 // while this frame's set is still that one: frame_off's OFF_PROGRAMS bit, 262144, picks it).
-                if (depth_prepass_on && depth_prepass_pipeline && !host_performance_mode() && (frame_off & 262144u) == 0u && map_opaque_indices &&
-                    p.map_view == MapView::lit) {
+                if (depth_prepass_drawn) {
                     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, depth_prepass_pipeline);
                     vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
                     draw_world_opaque(false);

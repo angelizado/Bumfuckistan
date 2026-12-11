@@ -1555,6 +1555,17 @@ void test_frustum_cull() {
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.ranges.size() == 3 && out.ranges[0].count == 60 && !out.ranges[0].full, "Without split_class the classes merge");
     clusters[1].full_class = false;
+    // ==== performance ==== (research/PERFORMANCE.md section 17) split_alpha: a DrawCluster::alpha_prepass cluster is a range of its
+    // own, marked Range::alpha (the world pass draws it with depth EQUAL after the others); without the option they merge
+    clusters[0].alpha_prepass = true;
+    ClusterCullOptions by_alpha;
+    by_alpha.split_alpha = true;
+    cull_clusters(clusters, group_clusters(clusters), f, by_alpha, out);
+    require(out.ranges.size() == 4 && out.ranges[0].first == 0 && out.ranges[0].count == 30 && out.ranges[0].alpha && out.ranges[1].first == 30 &&
+            !out.ranges[1].alpha && out.ranges[2].first == 90 && !out.ranges[2].alpha, "split_alpha: the alpha pre-pass cluster is its own range, in order");
+    cull_clusters(clusters, group_clusters(clusters), f, {}, out);
+    require(out.ranges.size() == 3 && out.ranges[0].count == 60 && !out.ranges[0].alpha, "Without split_alpha they merge");
+    clusters[0].alpha_prepass = false;
     clusters[2].never_cull = true;
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.ranges.size() == 2 && out.ranges[0].count == 120, "A never-culled cluster (the sky) stays");
@@ -1611,6 +1622,33 @@ void test_frustum_cull() {
             "Opaque: the two islands, a HOST block for the uncovered culled triangles, the two-sided island last");
     require(!data.opaque_clusters[0].full_class && !data.opaque_clusters[1].full_class && !data.opaque_clusters[2].full_class,
             "environment.default and tree.default draw with the lean world pipeline (not water, sky or glass)");
+    { // ==== performance ==== (research/PERFORMANCE.md section 17) which clusters the alpha pre-pass (map_depth.frag) tests exactly
+        assets::SkateMap cut;
+        cut.name = "cut-outs";
+        cut.materials.resize(5);
+        for (auto& m : cut.materials) { m.retail.emplace().shader = "tree.default"; m.retail->family = 9u; m.alpha_mode = 1; }
+        cut.materials[1].native_world_params = 3; // a translated program whose alpha the pre-pass cannot take
+        cut.materials[2].native_world_params = 3;
+        cut.materials[2].native_diffuse_alpha = true; // tree_defaultPS / treeanimate / alphatestdefaultenvironment
+        cut.materials[3].retail->shader = "water.default";
+        cut.materials[4].alpha_mode = 0;
+        for (std::uint32_t m = 1; m <= 5; ++m)
+            for (unsigned v = 0; v < 3; ++v) {
+                assets::SkateVertex vertex{};
+                vertex.material = m;
+                vertex.position[0] = static_cast<float>(m * 100 + v);
+                vertex.position[2] = static_cast<float>(v);
+                cut.geometry.indices.push_back(static_cast<std::uint32_t>(cut.geometry.vertices.size()));
+                cut.geometry.vertices.push_back(vertex);
+            }
+        const auto cut_data = build_visual_map(cut);
+        std::vector<DrawCluster> opaque, blend;
+        make_host_clusters(cut_data, opaque, blend);
+        std::array<int, 6> flag{-1, -1, -1, -1, -1, -1};
+        for (const auto& c : opaque) flag[cut_data.vertices[cut_data.opaque_indices[c.first]].material] = c.alpha_prepass ? 1 : 0;
+        require(flag[1] == 1 && flag[2] == 0 && flag[3] == 1 && flag[4] == 0 && flag[5] == 0,
+                "The alpha pre-pass takes stand-in and diffuse-alpha cut-outs; not other translated programs, water or opaque");
+    }
     require(data.blend_clusters.size() == 1 && data.blend_clusters[0].first == 0 && data.blend_clusters[0].count == 3 && data.blend_clusters[0].has_area,
             "The blended island addresses the blend list");
     require(data.source_triangle_slot.empty(), "The slot table is freed");
