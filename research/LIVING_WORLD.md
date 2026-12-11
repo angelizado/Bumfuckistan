@@ -1781,6 +1781,16 @@ contacts). Not played by a person.
 
 ## Classic worlds: Skate 2's and Skate 1's peds and traffic (2026-12-07)
 
+**REMOVED 2026-12-11.** The user: "the Peds thing we added a few days ago just remove it, people don't want it even as a option". The
+Skate 2 / Skate 1 maps have no pedestrians or traffic again (living world on or off), and the Mods > Other > Peds / Cars page is gone:
+Living World is a row of Mods > Other again. Gone: living_world_data.cpp's classic builders (back to its state before c2dea8c8),
+skate2_world_palette.hpp / skate1_world_palette.hpp, main.cpp's classic livingworld.big / switches / `lw_classic_only`, the Skate 1
+ped / car material names in debug_viewer.cpp, `ModManager::set_other_pages`, config.ini `classic_pedestrians` / `classic_traffic`
+(read and ignored, and taken out of a player's file with their comment: playtest_config.hpp `remove_retired_keys`, since the launcher
+shows every key as a switch). Kept: the multi-mesh part reader (cas_part_geometry `mesh_index`, marquee_skater.hpp), which any
+living-world recipe with a part of several meshes uses. The notes below describe the removed work; its code is in git before that
+commit (branch `remove-classic-peds`).
+
 User, 2026-12-07: "pull all skate 1 and 2 peds and traffic and make them work, wispp has the peds working in skate 2 and the skate 1
 code exists too make all this togglable normal settings page idk which section to put it in you pick".
 

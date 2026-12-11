@@ -272,14 +272,23 @@ int main() {
             write_bytes(old_file, "max_fps = 60\r\n[mods]\r\n# HUD Colours: recolour.\r\nhud_colours = on\r\n# Regular Board Catch: in regular\r\n"
                                   "# stance ...\r\nregular_board_catch = off\r\n# Skater Trail: a trail.\r\nskater_trail = on\r\nweather = on\r\n"
                                   "[dev]\r\ndebug_camera = off\r\n");
-            require(pc::remove_retired_mod_keys(old_file), "the retired [mods] keys are removed");
+            require(pc::remove_retired_keys(old_file), "the retired [mods] keys are removed");
             std::ifstream in(old_file, std::ios::binary);
             const std::string after((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             require(after == "max_fps = 60\r\n[mods]\r\n# HUD Colours: recolour.\r\nhud_colours = on\r\nweather = on\r\n[dev]\r\ndebug_camera = off\r\n",
                     "only their lines and their comments go (CRLF kept)");
             in.close();
-            require(!pc::remove_retired_mod_keys(old_file), "a file without them is left alone");
-            require(!pc::remove_retired_mod_keys(fresh), "the default file has none of them");
+            require(!pc::remove_retired_keys(old_file), "a file without them is left alone");
+            require(!pc::remove_retired_keys(fresh), "the default file has none of them");
+            // the Skate 1 & 2 peds' keys (removed 2026-12-11) before the first heading, with their comment; the same names under a
+            // heading are not this game's settings and stay
+            const auto peds_file = dir / "retired_peds.ini";
+            write_bytes(peds_file, "# Living world: people.\r\nliving_world = off\r\n# Skate 1 & 2 pedestrians / traffic (on / off): the\r\n"
+                                   "# people.\r\nclassic_pedestrians = on\r\nclassic_traffic = off\r\nmax_fps = 60\r\n[dev]\r\nclassic_traffic = on\r\n");
+            require(pc::remove_retired_keys(peds_file), "the retired top keys are removed");
+            require(read_bytes(peds_file) == "# Living world: people.\r\nliving_world = off\r\nmax_fps = 60\r\n[dev]\r\nclassic_traffic = on\r\n",
+                    "classic_pedestrians / classic_traffic and their comment go, living_world and the rest stay");
+            require(!pc::load(peds_file).living_world.value_or(true), "the file still reads");
         }
         const auto mods = dir / "mods.ini";
         write_bytes(mods, "max_fps = 120\n[mods]\nhud_colours = off  # no recolour\n[dev]\ndebug_camera = on\n");

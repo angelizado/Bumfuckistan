@@ -203,8 +203,6 @@ struct Config {
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
     std::optional<bool> living_world;              // ==== iso playtest ==== unset = off
     std::optional<bool> dlc_challenges_all;        // ==== DLC link ==== unset = on (dlc_link.hpp)
-    std::optional<bool> classic_pedestrians;       // ==== classic worlds ==== the Skate 1 / Skate 2 maps' pedestrians, unset = on
-    std::optional<bool> classic_traffic;           // ==== classic worlds ==== their traffic, unset = on
     std::optional<float> input_delay_ms;           // [dev] ==== input delay ==== 0..input_delay_ms_max, unset = 0
     std::optional<int> pad_poll_hz;                // [dev] ==== pad poll rate ==== 0..pad_poll_hz_max, unset = default_pad_poll_hz
     std::optional<bool> startup_sequence;          // [dev] ==== startup sequence ==== unset = off (every build)
@@ -253,11 +251,6 @@ inline constexpr const char* online_physics_description =
 inline constexpr const char* vsync_description =
     "VSync (on / off): on = frames wait for the monitor's refresh, so the game never runs faster than the screen shows (a 240 Hz "
     "monitor caps it at 240); off = no wait, only max_fps caps it. Also in Game Settings > Mods > Other.";
-
-// ==== classic worlds ==== the comment save_setting writes above classic_pedestrians / classic_traffic in a file that lacks them.
-inline constexpr const char* classic_population_description =
-    "Skate 1 & 2 pedestrians / traffic (on / off): the people and cars of the Skate 2 and Skate 1 maps, the living world on or "
-    "off. Also in Game Settings > Mods > Other > Peds / Cars.";
 
 inline const char* default_text =
     "# Skate 3 Native playtest settings. Save this file and restart the game to apply them.\n"
@@ -333,10 +326,6 @@ inline const char* default_text =
     "# Living world (on / off): pedestrians, traffic and AI skaters in the open-world maps (work in progress). How many\n"
     "# of each follows Start > Free Play > X Settings (traffic / pedestrians / AI skaters).\n"
     "living_world = off\n"
-    "# Skate 1 & 2 pedestrians / traffic (on / off): the people and cars of the Skate 2 and Skate 1 maps (their own, from those\n"
-    "# games' files), the living world on or off. Also in Game Settings > Mods > Other > Peds / Cars.\n"
-    "classic_pedestrians = on\n"
-    "classic_traffic = on\n"
     "\n"
     "# Brightness (exposure) in stops, -3 to 3: 0 = the game's own picture, 1 = twice as bright, -1 = half as bright.\n"
     "# The Up and Down arrow keys change it while you play (a quarter stop, 0.25, a press) and save it here.\n"
@@ -643,9 +632,8 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "living_world") { // ==== iso playtest ====
             config.living_world = parse_bool(value);
             if (!config.living_world) std::cout << "CONFIG line " << number << ": living_world needs on or off, got \"" << value << "\"\n";
-        } else if (key == "classic_pedestrians" || key == "classic_traffic") { // ==== classic worlds ====
-            (key == "classic_pedestrians" ? config.classic_pedestrians : config.classic_traffic) = parse_bool(value);
-            if (!parse_bool(value)) std::cout << "CONFIG line " << number << ": " << key << " needs on or off, got \"" << value << "\"\n";
+        } else if (key == "classic_pedestrians" || key == "classic_traffic") { // (older files) read and ignored: the Skate 1 & 2 peds and
+            // traffic were removed 2026-12-11 (remove_retired_keys takes these lines out of a player's file)
         } else if (key == "dlc_challenges_all") { // ==== DLC link ====
             config.dlc_challenges_all = parse_bool(value);
             if (!config.dlc_challenges_all) std::cout << "CONFIG line " << number << ": dlc_challenges_all needs on or off, got \"" << value << "\"\n";
@@ -872,9 +860,11 @@ inline bool save_setting(const std::filesystem::path& path, std::string_view key
 
 // ==== mods list ==== (user, 2026-12-08: "remove reg board catch all together", "remove skater trail no one uses it") the [mods] switches
 // of mods the game no longer has, with the comment lines right above each, taken out of a player's config.ini (the launcher lists every
-// [mods] switch it finds, so a switch left there would do nothing). The file is not written when it has none of them.
+// key it finds, so a switch left there would do nothing). The same for the settings before the first heading the game no longer has:
+// the Skate 1 & 2 peds and traffic (user, 2026-12-11: "people don't want it even as a option"). The file is not written when it has none.
 inline constexpr std::array<std::string_view, 2> retired_mod_keys{"regular_board_catch", "skater_trail"};
-inline bool remove_retired_mod_keys(const std::filesystem::path& path) {
+inline constexpr std::array<std::string_view, 2> retired_top_keys{"classic_pedestrians", "classic_traffic"};
+inline bool remove_retired_keys(const std::filesystem::path& path) {
     std::vector<std::string> lines;
     {
         skate3::io::ifstream in(path, std::ios::binary);
@@ -889,14 +879,15 @@ inline bool remove_retired_mod_keys(const std::filesystem::path& path) {
     };
     std::vector<std::string> kept;
     std::string removed;
-    bool in_mods = false;
+    bool in_mods = false, in_top = true;
+    const auto retired = [](const auto& list, const std::string& key) { return std::find(list.begin(), list.end(), std::string_view(key)) != list.end(); };
     for (const auto& line : lines) {
         const std::string active = trim(line.substr(0, line.find_first_of("#;")));
-        if (!active.empty() && active.front() == '[') in_mods = lower(active) == "[mods]";
-        else if (in_mods && !active.empty()) {
+        if (!active.empty() && active.front() == '[') { in_mods = lower(active) == "[mods]"; in_top = false; }
+        else if ((in_mods || in_top) && !active.empty()) {
             const auto equals = active.find('=');
             const std::string key = lower(trim(active.substr(0, equals)));
-            if (equals != std::string::npos && std::find(retired_mod_keys.begin(), retired_mod_keys.end(), std::string_view(key)) != retired_mod_keys.end()) {
+            if (equals != std::string::npos && (in_mods ? retired(retired_mod_keys, key) : retired(retired_top_keys, key))) {
                 while (!kept.empty()) { // its own comment lines, right above it
                     const std::string above = trim(kept.back());
                     if (above.empty() || (above.front() != '#' && above.front() != ';')) break;
@@ -915,7 +906,7 @@ inline bool remove_retired_mod_keys(const std::filesystem::path& path) {
         skate3::io::ofstream out(temp, std::ios::binary | std::ios::trunc);
         for (const auto& line : kept) out << line << '\n';
         if (!out) {
-            std::cout << "CONFIG " << temp.string() << ": not writable, the retired [mods] keys stay\n";
+            std::cout << "CONFIG " << temp.string() << ": not writable, the retired keys stay\n";
             return false;
         }
     }
@@ -923,10 +914,10 @@ inline bool remove_retired_mod_keys(const std::filesystem::path& path) {
     skate3::io::rename(temp, path, error);
     if (error) {
         skate3::io::remove(temp, error);
-        std::cout << "CONFIG " << path.string() << ": could not replace the file, the retired [mods] keys stay\n";
+        std::cout << "CONFIG " << path.string() << ": could not replace the file, the retired keys stay\n";
         return false;
     }
-    std::cout << "CONFIG " << path.string() << ": removed " << removed << " ([mods] switches of mods the game no longer has)\n";
+    std::cout << "CONFIG " << path.string() << ": removed " << removed << " (settings the game no longer has)\n";
     return true;
 }
 

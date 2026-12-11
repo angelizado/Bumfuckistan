@@ -2193,18 +2193,15 @@ static std::optional<std::filesystem::path> marquee_recipe_model(const std::stri
 // ==== cutscenes ==== a living-world recipe of content/livingworld.big (a cutscene's `livingworld` prop, zprop_rail ...: one Accessory
 // part skinned to its ZPROP_* rig), the same run-time build as a marquee character (cached beside the marquee builds, private/cas/marquee/<recipe>.s3skater: zprop_* names are not marquee recipes)
 // ==== retail direct ==== `category` "vehicle": a car of the same archive (recipe/vehicle/<name>.xml, content root vehicle/).
-// ==== classic worlds ==== `classic_big`: another game's livingworld.big (Skate 2's or Skate 1's content/livingworld.big: the same recipe /
-// model / texture layout), its builds cached apart in private/cas/marquee/<classic_dir> (Skate 3 has recipes of the same names).
 static std::optional<std::filesystem::path> livingworld_recipe_model(const std::string& recipe,const std::optional<std::filesystem::path>& game_big_dir,
-                                                                     std::string_view category="livingworld",const std::filesystem::path& classic_big={},
-                                                                     std::string_view classic_dir="classic"){
+                                                                     std::string_view category="livingworld"){
     const auto marquee=marquee_big_path(game_big_dir);
     std::error_code ec;
-    const auto big=!classic_big.empty()?classic_big:marquee.empty()?std::filesystem::path():marquee.parent_path()/"livingworld.big";
+    const auto big=marquee.empty()?std::filesystem::path():marquee.parent_path()/"livingworld.big";
     if(big.empty()||!skate3::io::exists(big,ec)){std::cout<<"LIVINGWORLD_RECIPE no content/livingworld.big: "<<recipe<<" is not built\n";return std::nullopt;}
     const auto built=viewer::host::marquee_skater_cached(recipe,big,
         [&]()->const assets::CasBankContext*{return open_cas_live(game_big_dir)?cas_live_skater().banks():nullptr;},
-        classic_big.empty()?std::filesystem::path("private/cas/marquee"):std::filesystem::path("private/cas/marquee")/std::string(classic_dir),std::nullopt,category);
+        std::filesystem::path("private/cas/marquee"),std::nullopt,category);
     if(built)std::cout<<"LIVINGWORLD_RECIPE "<<recipe<<" from livingworld.big ("<<built->string()<<")\n";
     return built;
 }
@@ -2212,13 +2209,7 @@ static std::optional<std::filesystem::path> livingworld_recipe_model(const std::
 // (private/livingworld/peds|vehicles, tools/livingworld/convert_peds.py / convert_vehicles.py) when it has one, else the recipe built
 // from livingworld.big at run time (livingworld_recipe_model; the material names carry the recipe type for the colourised
 // clothes and paint). Empty when neither is there.
-// ==== classic worlds ==== a Skate 2 / Skate 1 world's population comes from that game's livingworld.big (set with the world; empty in a
-// Skate 3 one; g_classic_livingworld_dir its cache folder), Skate 3's build of the name when that recipe does not build.
-static std::filesystem::path g_classic_livingworld_big;
-static std::string g_classic_livingworld_dir="classic";
 static std::filesystem::path living_world_model(const std::string& recipe,bool vehicle,const std::optional<std::filesystem::path>& game_big_dir){
-    if(!g_classic_livingworld_big.empty())
-        if(const auto built=livingworld_recipe_model(recipe,game_big_dir,vehicle?"vehicle":"livingworld",g_classic_livingworld_big,g_classic_livingworld_dir))return *built;
     const auto converted=std::filesystem::path(vehicle?"private/livingworld/vehicles":"private/livingworld/peds")/(recipe+".s3skater");
     if(skate3::io::exists(converted))return converted;
     if(const auto built=livingworld_recipe_model(recipe,game_big_dir,vehicle?"vehicle":"livingworld"))return *built;
@@ -3054,9 +3045,6 @@ std::optional<int> g_session_fov_percent; // ==== field of view ==== the Video S
 // --resolution-scale: they win over config.ini's
 std::optional<std::string> g_session_resolution;
 std::optional<int> g_session_resolution_scale;
-// ==== classic worlds ==== Video Settings > Skate 1 & 2 Pedestrians / Traffic (config.ini classic_pedestrians / classic_traffic):
-// the launch's values, read by the living world each tick; g_classic_world: the map is a Skate 2 / Skate 1 world.
-bool g_classic_pedestrians = true, g_classic_traffic = true, g_classic_world = false;
 // ==== mods ==== The mods the player switched in Game Settings > Mods during this launch (mod id -> on): they win over config.ini
 // [mods] and --mod in every later run_viewer of the process, as the exposure above.
 std::map<std::string,bool> g_session_mods;
@@ -3892,8 +3880,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if (config.fps_counter) fps_counter = *config.fps_counter;
                 if (config.advanced_replay_editor) menu_options.advanced_replay_editor = *config.advanced_replay_editor; // ==== replay studio ====
                 if (config.colour_grade) colour_grade_setting = *config.colour_grade;
-                if (config.classic_pedestrians) g_classic_pedestrians = *config.classic_pedestrians; // ==== classic worlds ====
-                if (config.classic_traffic) g_classic_traffic = *config.classic_traffic;
                 if (config.mods_view_icons) mods_view_icons = *config.mods_view_icons; // ==== mods list ====
                 if (config.performance_mode) performance_mode = *config.performance_mode;
                 else playtest_config::save_setting(argv[i], "performance_mode", "off", playtest_config::performance_mode_description); // ==== performance mode ==== once, so the launcher lists it
@@ -3917,7 +3903,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.score_multiplier)score_multiplier=*config.score_multiplier;
                 exposure_config=argv[i]; // ==== exposure ==== the file Up / Down write back to (and Game Settings > Mods its [mods] keys)
                 for(const auto& [key,on]:config.mods)if(const auto id=skate3::modding::mod_id(key))mod_launcher[*id]=on; // ==== mods ==== [mods]
-                playtest_config::remove_retired_mod_keys(argv[i]); // ==== mods list ==== Regular Board Catch / Skater Trail are gone: their switches too
+                playtest_config::remove_retired_keys(argv[i]); // ==== mods list ==== Regular Board Catch / Skater Trail are gone: their switches too (and the Skate 1 & 2 peds' keys)
                 if(config.blender&&!config.blender->empty())blender_path=*config.blender; // ==== custom maps ====
                 if(config.skaterxl_maps)skate3::viewer::set_skaterxl_linked_folders(*config.skaterxl_maps); // ==== Skater XL maps ==== linked folders
                 if(config.exposure_ev)exposure_ev=*config.exposure_ev;
@@ -4865,12 +4851,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // called pros and a mission's leader still stay out of one).
         if(demo_run&&!ticked_world&&(lw_enabled||!lw_skate_with.empty()))std::cout<<"DEMO: pedestrians, traffic and other skaters stay off while a demo records or plays (they are not replayed yet)\n";
         if(scene_picker||no_living_world||(demo_run&&!ticked_world))lw_enabled=false;
-        // ==== peds / cars ==== (user, 2026-12-10: the Skate 1 / 2 peds "just wasnt there": config.ini living_world = off held every
-        // population back) a Skate 2 / Skate 1 map runs its own peds and traffic by their own switches (Mods > Other > Peds / Cars),
-        // the living world on or off; with it off, only them: no AI skaters (the policy below). Their switches apply at once.
-        const bool lw_classic_only=!lw_enabled&&!scene_picker&&!no_living_world&&!(demo_run&&!ticked_world)&&
-                                   (assets::is_skate2_world(options.map.stem().string())||options.map.stem().string()==assets::kSkate1WorldStem);
-        if(lw_classic_only){lw_enabled=true;std::cout<<"LIVING_WORLD classic map with the living world off: its own pedestrians and traffic only (no AI skaters)\n";}
         // A played demo is somebody's recorded run with their skater: nothing of it (stats, spots, settings changed while it
         // plays) goes into the player's save, for the rest of this process.
         if(demo_play_path)assets::ProfileSave::set_frozen(true);
@@ -4982,17 +4962,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         const std::size_t lw_system_first=options.extra_actor_models.size();
         if(lw_enabled&&lw_peds&&lw_test_specs.empty()&&lw_car_count==0&&lw_test_ai.empty()&&options.skinned_character_model)try{
             const auto lw_file=[&](std::string_view ext){return living_world_file(options.map.stem().string(),ext,options.game_big_dir,session.retail_executable);};
-            g_classic_world=assets::is_skate2_world(options.map.stem().string())||options.map.stem().string()==assets::kSkate1WorldStem; // ==== classic worlds ====
-            if(assets::is_skate2_world(options.map.stem().string()))if(const auto data=assets::find_skate2_data()) // ==== classic worlds ====
-                if(skate3::io::exists(*data/"content"/"livingworld.big")){g_classic_livingworld_big=*data/"content"/"livingworld.big";g_classic_livingworld_dir="skate2";}
-            if(options.map.stem().string()==assets::kSkate1WorldStem)if(const auto data=assets::find_skate1_data())
-                if(skate3::io::exists(*data/"content"/"livingworld.big")){g_classic_livingworld_big=*data/"content"/"livingworld.big";g_classic_livingworld_dir="skate1";}
             if(const auto f=lw_file(".s3census");!f.empty())lw_census=lw::Census::load(f);
             if(const auto f=lw_file(".s3rain");!f.empty())lw_roads=lw::Roads::load(f);
             if(const auto f=lw_file(".s3navmesh");!f.empty())lw_nav=lw::NavMesh::load(f); // pedestrians walk the game's navmesh
             lw::Policy policy;policy.pedestrian_cap=lw_policy_peds;policy.ambient_ai=lw_policy_ai;
             if(lw_called_only){policy.pedestrian_cap=0;policy.vehicle_cap=0;policy.ambient_ai=0;} // Call Skater without --living-world
-            if(lw_classic_only)policy.ambient_ai=0; // ==== peds / cars ==== the living world off: the classic map's peds / traffic, no AI skaters
             // ==== Call Skater ==== the called skaters' models: a teammate's built from his CAC record (call_skater_model), a pro built from
             // the game's marquee.big as the Free Play picker builds him (marquee_character; the converted bundle only without marquee.big)
             std::vector<std::filesystem::path> called;
@@ -6431,7 +6405,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             "Anti-aliasing (MSAA): off, 2, 4 or 8 samples a pixel. It takes effect when the next map loads. Also in Game Settings > Video Settings.");});
             }
             // ==== field of view ==== lives only in Mods > Other (no Video Settings row: set_fov_percent is never called)
-            // ==== classic worlds ==== Skate 1 & 2 Pedestrians / Traffic are Mods > Other > Peds / Cars (user, 2026-12-10), not Video Settings
         }
         if (menu) // ==== mods list ==== Game Settings > Mods opens in the view picked last (Y switches; config.ini mods_view)
             menu->set_mod_list_icons(g_session_mods_view_icons.value_or(mods_view_icons), [config = exposure_config](bool icons) {
@@ -6607,7 +6580,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto other_prompts_now=button_prompts;
             const auto other_pending=[](bool differs){return differs?std::string("next map"):std::string();};
             std::vector<assets::HostSettingRow> other_rows;
-            std::vector<assets::HostSettingsScreen> other_pages; // ==== peds / cars ==== the pages Other's rows open
             other_rows.push_back(os::choice_row("Frame Rate Cap",
                 [&]{std::vector<std::string> out;for(const float fps:os::fps_caps(viewer.max_frame_rate()))out.push_back(os::fps_label(fps));return out;},
                 [&]{return os::index_of(os::fps_caps(viewer.max_frame_rate()),viewer.max_frame_rate());},
@@ -6682,28 +6654,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 g_session_config.world_dmos=on;std::cout<<"OTHER world objects "<<other_on_off(on)<<" (next map)\n";
                 other_keep("world_dmos",other_on_off(on),"World objects (on / off): the bins, benches and other movable objects of the open-world maps.");},
                 [&]{return other_pending(g_session_config.world_dmos.value_or(other_dmos_now)!=other_dmos_now);}));
-            { // ==== peds / cars ==== (user, 2026-12-10: "add this to other section in mods called peds/cars clicked pulls up a submenu to
-              // toggle them on and off") one entry, Peds / Cars, opening a page of its own: Living World (the Skate 3 maps' pedestrians,
-              // traffic and AI skaters; next map), Skate 1 & 2 Pedestrians and Skate 1 & 2 Traffic (the classic maps' own, at once, the
-              // living world on or off). The config.ini keys are as before: living_world, classic_pedestrians, classic_traffic.
-                assets::HostSettingsScreen page;
-                page.id="other.peds-cars";page.title="Peds / Cars";
-                page.rows.push_back(os::toggle_row("Living World",[&]{return g_session_config.living_world.value_or(living_world_asked);},[&](bool on){
-                    g_session_config.living_world=on;std::cout<<"OTHER living world "<<other_on_off(on)<<" (next map)\n";
-                    other_keep("living_world",other_on_off(on),"Living world (on / off): pedestrians, traffic and AI skaters in the open-world maps.");},
-                    [&]{return other_pending(g_session_config.living_world.value_or(living_world_asked)!=living_world_asked);}));
-                page.rows.push_back(os::toggle_row("Skate 1 & 2 Pedestrians",[]{return g_classic_pedestrians;},[&](bool on){
-                    g_classic_pedestrians=on;std::cout<<"OTHER Skate 1 & 2 pedestrians "<<other_on_off(on)<<'\n';
-                    other_keep("classic_pedestrians",other_on_off(on),playtest_config::classic_population_description);}));
-                page.rows.push_back(os::toggle_row("Skate 1 & 2 Traffic",[]{return g_classic_traffic;},[&](bool on){
-                    g_classic_traffic=on;std::cout<<"OTHER Skate 1 & 2 traffic "<<other_on_off(on)<<'\n';
-                    other_keep("classic_traffic",other_on_off(on),playtest_config::classic_population_description);}));
-                other_pages.push_back(std::move(page));
-                assets::HostSettingRow entry;
-                entry.title="Peds / Cars";
-                entry.opens="core:mods/other.peds-cars";
-                other_rows.push_back(std::move(entry));
-            }
+            // ==== living world ==== (the Skate 1 & 2 peds and traffic and their Peds / Cars page were removed 2026-12-11, user: "the Peds
+            // thing we added a few days ago just remove it, people don't want it even as a option"; Living World is a row here again)
+            other_rows.push_back(os::toggle_row("Living World",[&]{return g_session_config.living_world.value_or(living_world_asked);},[&](bool on){
+                g_session_config.living_world=on;std::cout<<"OTHER living world "<<other_on_off(on)<<" (next map)\n";
+                other_keep("living_world",other_on_off(on),"Living world (on / off): pedestrians, traffic and AI skaters in the open-world maps.");},
+                [&]{return other_pending(g_session_config.living_world.value_or(living_world_asked)!=living_world_asked);}));
             other_rows.push_back(os::choice_row("Speed Wobble",
                 [&]{std::vector<std::string> out;for(const float v:os::wobble_strengths(g_session_config.speed_wobble_strength.value_or(other_wobble_now)))out.push_back(os::amount_label(v));return out;},
                 [&]{const float now=g_session_config.speed_wobble_strength.value_or(other_wobble_now);return os::index_of(os::wobble_strengths(now),now);},
@@ -6723,7 +6679,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     other_keep("speed_camera_shake",os::number_text(v),"Camera shake at speed: 1 = the real game, 0 = none.");},
                 [&]{return other_pending(std::fabs(g_session_config.speed_camera_shake.value_or(other_shake_now)-other_shake_now)>.001f);}));
             mod_manager.set_other_rows(std::move(other_rows));
-            mod_manager.set_other_pages(std::move(other_pages)); // ==== peds / cars ====
             // ==== debug camera ==== Control Settings > Debug Camera, with or without the mods (set_debug_camera above)
             std::vector<assets::HostSettingRow> control_rows;
             control_rows.push_back(os::toggle_row("Debug Camera",[&]{return debug_camera_enabled;},[&](bool on){set_debug_camera(on,"Control Settings");}));
@@ -7635,11 +7590,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }catch(const std::exception& e){std::cout<<"LIVING_WORLD test AI skater "<<k<<" unavailable: "<<e.what()<<'\n';}
         // ==== living world ==== recorded AI skater lines (<map>.s3aipath, tools/livingworld/pack_aipaths.py): each test AI skater
         // plays the line whose first node is nearest the spawn (HOST choice until the spawner rules are ported), looping.
-        // ==== classic worlds ==== Skate 2's / Skate 1's world asset is their stream ("BAM"): their living world data goes by the map stem
-        const std::string lw_world_name=assets::is_skate2_world(options.map.stem().string())||options.map.stem().string()==assets::kSkate1WorldStem?options.map.stem().string():world.asset().name;
         std::optional<lw::AiPaths> lw_paths;struct LwAiLine{const lw::AiPath* path=nullptr;float seconds=0.f;};std::vector<LwAiLine> lw_ai_lines;
         if(!lw_ai_skaters.empty())try{
-            const auto file=living_world_file(lw_world_name,".s3aipath",options.game_big_dir,session.retail_executable);
+            const auto file=living_world_file(world.asset().name,".s3aipath",options.game_big_dir,session.retail_executable);
             if(!file.empty()){lw_paths=lw::AiPaths::load(file);
                 std::vector<std::pair<float,const lw::AiPath*>> nearest;
                 for(const auto& path:lw_paths->paths)if(!path.nodes.empty()){const auto& n=path.nodes.front().position;
@@ -7650,7 +7603,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::cout<<"LIVING_WORLD AI lines "<<file.string()<<": "<<lw_paths->paths.size()<<" paths\n";}
         }catch(const std::exception& e){std::cout<<"LIVING_WORLD AI lines unavailable: "<<e.what()<<'\n';}
         if(lw_system)try{ // ==== living world ==== bind the population pools (and load the lines for the AI skaters)
-            const auto file=lw_system->ai_skater_slots()&&!lw_paths?living_world_file(lw_world_name,".s3aipath",options.game_big_dir,session.retail_executable):std::filesystem::path{};
+            const auto file=lw_system->ai_skater_slots()&&!lw_paths?living_world_file(world.asset().name,".s3aipath",options.game_big_dir,session.retail_executable):std::filesystem::path{};
             if(!file.empty())lw_paths=lw::AiPaths::load(file);
             // ==== Call Skater / skin ancestry ==== a skater actor's palette roots ride on their presentation-skeleton ancestor, as the
             // player's and the picker's do (most pros store their face joints as roots: the called pros' faces fell off their heads)
@@ -15946,9 +15899,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 settings.traffic=assets::FreeSkateOptionsScreen::displayed_bars(m.traffic);settings.pedestrians=assets::FreeSkateOptionsScreen::displayed_bars(m.pedestrians);settings.ai_skaters=!session.active||m.ai_skaters;} // the AI byte counts only in Free Play (aiOption 8245C708: gameMode 3, else 1)
             if(demo_lw_settings){const auto& a=*demo_lw_settings;settings.pedestrians=a[0];settings.traffic=a[1];settings.ai_skaters=a[2]!=0;
                 settings.zombie=a[3]!=0;settings.miniskaters=a[4]!=0;settings.hoverboards=a[5]!=0;}
-            if(g_classic_world&&!demo_lw_settings){ // ==== classic worlds ==== Video Settings > Skate 1 & 2 Pedestrians / Traffic off: none
-                if(!g_classic_pedestrians)settings.pedestrians=0;
-                if(!g_classic_traffic)settings.traffic=0;}
             return settings;};
         const auto lw_settings_text=[](const lw::Settings& s){return std::to_string(s.pedestrians)+","+std::to_string(s.traffic)+","+(s.ai_skaters?"1":"0")+","
             +(s.zombie?"1":"0")+","+(s.miniskaters?"1":"0")+","+(s.hoverboards?"1":"0");};
