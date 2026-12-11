@@ -13,7 +13,7 @@ SWAP SKATER / EDIT SKATER: THE SKATER BUILDER'S CACHES HAVE A MEMORY LIMIT (2026
   copy of the user's profile / packs / config: no limit 145 MB of caches; 64 MB limit drops after nearly every build and the 64 model
   files both runs built are byte for byte the same.
 - Not checked: the friend's PC; a long Edit Skater session by hand.
-- State: committed on `swap-skater-items`, not merged, not pushed.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-11). Not pushed; playtest not rebuilt.
 
 THE LIVING WORLD IS REMOVED: NO PEDS, TRAFFIC OR AI SKATERS IN THE OPEN WORLD (SKATE 3'S AND SKATE 1 & 2'S); NO PEDS / CARS PAGE, NO
   LIVING WORLD ROW, NO living_world KEY (2026-12-11, branch `remove-classic-peds` from CE main 9b010e2f, worktree
