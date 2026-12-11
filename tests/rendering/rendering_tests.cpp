@@ -1504,6 +1504,18 @@ void test_frustum_cull() {
     require(out.ranges.size() == 3 && out.ranges[0].first == 0 && out.ranges[0].count == 60 && out.ranges[1].first == 90 &&
             out.ranges[1].count == 30 && out.ranges[2].first == 120 && !out.ranges[2].cull_back && out.triangles == 40,
             "Visible clusters merge into ranges, split at culled clusters and cull-mode changes");
+    // ==== performance ==== (research/PERFORMANCE.md section 16) split_class: a DrawCluster::full_class cluster is a range of its own,
+    // marked Range::full, the order kept; without the option the classes merge as before
+    clusters[1].full_class = true;
+    ClusterCullOptions by_class;
+    by_class.split_class = true;
+    cull_clusters(clusters, group_clusters(clusters), f, by_class, out);
+    require(out.ranges.size() == 4 && out.ranges[0].first == 0 && out.ranges[0].count == 30 && !out.ranges[0].full && out.ranges[1].first == 30 &&
+            out.ranges[1].count == 30 && out.ranges[1].full && out.ranges[2].first == 90 && !out.ranges[2].full && out.ranges[3].first == 120 &&
+            !out.ranges[3].full, "split_class: the full-class cluster is its own range, in order");
+    cull_clusters(clusters, group_clusters(clusters), f, {}, out);
+    require(out.ranges.size() == 3 && out.ranges[0].count == 60 && !out.ranges[0].full, "Without split_class the classes merge");
+    clusters[1].full_class = false;
     clusters[2].never_cull = true;
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.ranges.size() == 2 && out.ranges[0].count == 120, "A never-culled cluster (the sky) stays");
@@ -1558,6 +1570,8 @@ void test_frustum_cull() {
             data.opaque_clusters[2].first == 12 && !data.opaque_clusters[2].cull_back && !data.opaque_clusters[2].has_area &&
             data.opaque_clusters[2].group == 0,
             "Opaque: the two islands, a HOST block for the uncovered culled triangles, the two-sided island last");
+    require(!data.opaque_clusters[0].full_class && !data.opaque_clusters[1].full_class && !data.opaque_clusters[2].full_class,
+            "environment.default and tree.default draw with the lean world pipeline (not water, sky or glass)");
     require(data.blend_clusters.size() == 1 && data.blend_clusters[0].first == 0 && data.blend_clusters[0].count == 3 && data.blend_clusters[0].has_area,
             "The blended island addresses the blend list");
     require(data.source_triangle_slot.empty(), "The slot table is freed");

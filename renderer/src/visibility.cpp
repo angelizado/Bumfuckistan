@@ -216,14 +216,14 @@ void cull_group_range(std::span<const DrawCluster> clusters, std::span<const Clu
         if (o.front_to_back) { // its own range, with its box's squared distance from the eye
             const float dx = std::max(std::fabs(o.eye.x - c.centre.x) - c.extent.x, 0.f), dy = std::max(std::fabs(o.eye.y - c.centre.y) - c.extent.y, 0.f),
                         dz = std::max(std::fabs(o.eye.z - c.centre.z) - c.extent.z, 0.f);
-            out.ranges.push_back({c.first, c.count, c.cull_back, dx * dx + dy * dy + dz * dz, o.split_prepass && c.depth_prepass});
+            out.ranges.push_back({c.first, c.count, c.cull_back, dx * dx + dy * dy + dz * dz, o.split_prepass && c.depth_prepass, o.split_class && c.full_class});
             return;
         }
-        const bool prepass = o.split_prepass && c.depth_prepass;
+        const bool prepass = o.split_prepass && c.depth_prepass, full = o.split_class && c.full_class;
         if (!out.ranges.empty() && out.ranges.back().first + out.ranges.back().count == c.first && out.ranges.back().cull_back == c.cull_back &&
-            out.ranges.back().prepass == prepass)
+            out.ranges.back().prepass == prepass && out.ranges.back().full == full)
             out.ranges.back().count += c.count;
-        else out.ranges.push_back({c.first, c.count, c.cull_back, 0.f, prepass});
+        else out.ranges.push_back({c.first, c.count, c.cull_back, 0.f, prepass, full});
     };
     for (const ClusterGroup& g : groups) {
         if (g.residency != ClusterGroup::mixed_residency && hidden(g.residency)) {
@@ -287,7 +287,8 @@ void cull_join(CulledRanges& out, const CulledRanges& part, bool front_to_back) 
     out.distance_culled += part.distance_culled;
     std::size_t k = 0;
     if (!front_to_back && !part.ranges.empty() && !out.ranges.empty() && out.ranges.back().first + out.ranges.back().count == part.ranges.front().first &&
-        out.ranges.back().cull_back == part.ranges.front().cull_back && out.ranges.back().prepass == part.ranges.front().prepass) {
+        out.ranges.back().cull_back == part.ranges.front().cull_back && out.ranges.back().prepass == part.ranges.front().prepass &&
+        out.ranges.back().full == part.ranges.front().full) {
         out.ranges.back().count += part.ranges.front().count;
         k = 1;
     }

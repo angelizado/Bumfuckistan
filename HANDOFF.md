@@ -1,3 +1,24 @@
+PERFORMANCE PASS: THE WORLD SHADER'S UNUSED CODE OUT OF ITS REGISTERS (SURFACE DETAIL ON RETAIL MAPS, A LEAN WORLD PIPELINE WITHOUT
+  WATER / SKY / GLASS, THE SUBGROUP'S LAMPS), THE SKY'S SHADER SETTLE
+  (2026-12-11, branch `perf-pass` from CE main 9b010e2f, worktree ..\.CLAUDE WORKSPACES\skate3-ce-skate1-perf; user: "research
+  optimization techniques and try to get our game running better"). Details: research/PERFORMANCE.md section 16.
+- Now (all exact, the picture unchanged): (1) a map with no Surface Detail material compiles OFF_DETAIL out (map_host_detail; world
+  168 -> 128 registers, skater 247 -> 168); (2) variants carry mp_world_lean (map.frag S3_CLASS_NO_WATER | NO_SKY | NO_GLASS, a third
+  fragment library), drawn for the clusters without DrawCluster::full_class (split_class ranges, same order); (3) the variant mask is
+  not settled while a custom sky decodes (render::host_sky_pending): no cold set compiled for the sky-less mask after an update;
+  (4) map.frag host_lamp_mask ORs the lamp masks over the subgroup (frame flags.z), which made the driver's code faster.
+- A/B switches: SKATE3_MAP_CENSUS=0, SKATE3_LEAN_WORLD=0, SKATE3_LAMP_UNION=0. Diagnostics: SKATE3_FORCE_OFF=<hex>,
+  SKATE3_MAP_FRAGMENTS=2, SKATE3_LAMP_STATS=1. fragment_subgroup_vote() now also needs subgroup arithmetic (else the *plain shaders).
+- Measured (user's settings, 1440p, RTX 4070 Ti SUPER): DownTown 340 -> 385-390 fps; University 232 -> 252 (after 1-3 -> after 4).
+- Tried and dropped: an alpha-tested depth pre-pass (University 234 -> 211: its overdraw is leaf cards' transparent parts).
+- Checked: ctest -E world_query_candidate 256/256 (hud_colour_dump / _check do not build with this worktree's /Zi: C1128, untouched),
+  skate3_rendering_tests incl. new split_class checks; tick-paced stills new vs old paths 0 px (DownTown, Industrial, University spawns;
+  DownTown high view 6 px <= 2 levels = its run-to-run noise).
+- Not tried: Normal physics / other weathers / Performance Mode / MSAA on with these changes; AMD / Intel GPUs (the speed of (4) is
+  NVIDIA's code generation); a hand-played look.
+- State: MERGED into CE main on the user's word ("Merge into CE main", 2026-12-11; rebased onto 45430afd first: ctest 256/256,
+  DownTown 390 fps). Not pushed; playtest not rebuilt.
+
 SWAP SKATER / EDIT SKATER: THE SKATER BUILDER'S CACHES HAVE A MEMORY LIMIT (2026-12-11, branch `swap-skater-items` from CE main 6446b366,
   worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the swap skater thing if you save too many alot of items just stop working it
   seems to happen more with the items that are like skate 1/2 MQ", "items just not showing up at all, it was a friend he had like 20",
