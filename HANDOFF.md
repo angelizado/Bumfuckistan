@@ -29,7 +29,7 @@ PB LEADERBOARD: EVERY SCORE OF A PARTY PLAY / ONLINE SESSION, BEST FIRST, WITH T
   same tick into the run, opacity 0.5 (TU3's ghost), "PB <score>" over it. Hidden 1-Up runs (scratchpad pb\pb_ghost_run.ps1,
   --script-realtime keeps demo history on): the same inputs gave the ghost and the skater the very same board positions all run; a
   round at another spot hid it (293 m); new PBs saved their demos.
-- State: 32e7f126 + 455471ac + the ghost commit on `pb-leaderboard`, not merged. New Mods test folder: see the session notes.
+- State: 32e7f126 + 455471ac + d7b4be58 on `pb-leaderboard`, not merged. New Mods test folder build 317950 (the user's own game data copied in).
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
