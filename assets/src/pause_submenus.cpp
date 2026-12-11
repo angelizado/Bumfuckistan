@@ -841,6 +841,7 @@ enum SettingsRowId {
     row_performance_mode = 102, // HOST ==== performance mode ==== (render/host_sky.hpp host_performance_mode), after Colour Grade
     row_fov = 103, // HOST ==== field of view ==== after Performance Mode (only when the host gave it a setter)
     row_resolution = 106, row_resolution_scale = 107, // HOST ==== resolution ==== after Performance Mode (with a setter)
+    row_anti_aliasing = 108, // HOST ==== anti-aliasing ==== after Resolution Scale (with a setter)
     // HOST rows (not in TU3's table): the mod system's settings (host_settings.hpp). Entries opening a mod screen (after Video
     // Settings) 2000 + screen, Control Settings rows 3000 + row, a mod screen's rows 10000 + 100 x screen + row.
     };
@@ -1158,6 +1159,7 @@ int OptionsScreen::row_at(int index) const {
         std::vector<int> extra{row_fps_counter, row_colour_grade, row_performance_mode};
         if (save_resolution_ && !resolution_labels_.empty()) extra.push_back(row_resolution); // ==== resolution ====
         if (save_resolution_scale_) extra.push_back(row_resolution_scale);
+        if (save_anti_aliasing_ && !aa_labels_.empty()) extra.push_back(row_anti_aliasing); // ==== anti-aliasing ====
         if (save_fov_percent_) extra.push_back(row_fov);
         return i - rows.size() < extra.size() ? extra[i - rows.size()] : -1;
     }
@@ -1275,6 +1277,15 @@ void OptionsScreen::change(int row, int direction) { // ReceiveInput 0x8260C258,
         scale_percent_ = next;
         if (save_resolution_scale_) save_resolution_scale_(scale_percent_);
         events.push_back("GameSettings Resolution Scale " + std::to_string(scale_percent_));
+        queue_state(50);
+        return;
+    }
+    if (row == row_anti_aliasing) { // ==== anti-aliasing ====
+        const int next = std::clamp(aa_index_ + direction, 0, static_cast<int>(aa_labels_.size()) - 1);
+        if (next == aa_index_) return;
+        aa_index_ = next;
+        if (save_anti_aliasing_) save_anti_aliasing_(aa_index_);
+        events.push_back("GameSettings Anti-Aliasing " + aa_labels_[static_cast<std::size_t>(aa_index_)]);
         queue_state(50);
         return;
     }
@@ -1405,6 +1416,12 @@ std::optional<AptValue> OptionsScreen::native(std::string_view object, std::stri
         if (method == "GameSettings_GetOptionType") return AptValue::of("selector");
         if (method == "GameSettings_GetOptionTitle") return AptValue::of("#Resolution Scale");
         if (method == "GameSettings_GetStringValue") return text(literal_utf16(std::to_string(scale_percent_) + "%"));
+    }
+    if (row == row_anti_aliasing && !aa_labels_.empty()) { // ==== anti-aliasing ====
+        if (method == "GameSettings_GetOptionType") return AptValue::of("selector");
+        if (method == "GameSettings_GetOptionTitle") return AptValue::of("#Anti-Aliasing");
+        if (method == "GameSettings_GetStringValue")
+            return text(literal_utf16(aa_labels_[static_cast<std::size_t>(aa_index_)] + (aa_index_ != aa_running_ ? " (next map)" : "")));
     }
     if (row == row_fov) { // ==== field of view ====
         if (method == "GameSettings_GetOptionType") return AptValue::of("selector");

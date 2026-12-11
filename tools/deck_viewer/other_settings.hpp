@@ -6,7 +6,8 @@
 // config.ini and keep the choice for the maps that follow); this header has the widgets, the value lists and their labels.
 //
 // Most rows act at once. A row for something the game reads when a map loads (world objects, the living world, the speed wobble,
-// the camera shake, the anti-aliasing: the renderer is built with it) says "(next map)" until the map that follows has it.
+// the camera shake) says "(next map)" until the map that follows has it. The anti-aliasing levels below are Video Settings >
+// Anti-Aliasing's since 2026-12-11 (user: "move anti aliasing into video settings"; the renderer is built with it: next map).
 #include "playtest_config.hpp"
 #include "skate3/assets/host_settings.hpp"
 #include <algorithm>

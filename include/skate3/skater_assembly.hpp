@@ -18,7 +18,8 @@ SkaterSelfCulling cull_all_skater_pairs();
 SkaterSelfCulling skater_normal_culling();
 SkaterSelfCulling skater_ragdoll_culling();
 // 82765FF8..827679B0, zero-initialized by82A81E38:21x21 group table.
-bool native_collision_groups_allow(unsigned a,unsigned b);
+// ==== online physics ==== online: the network game's table (827679B4, the island's flags != 3): 4-4, 5-5, 5-6 and 5-7 never collide.
+bool native_collision_groups_allow(unsigned a,unsigned b,bool online=false);
 VectorWords skater_velocity_clamp_candidate(const VectorWords&,std::uint32_t maximum,const SkaterSpawnOps&);
 // Owns actual dynamic bodies and static drive endpoints, never a separate
 // integrator. DeckLab borrows these into its contact/joint/drive iteration.

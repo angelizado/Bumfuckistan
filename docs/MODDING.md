@@ -90,19 +90,21 @@ show it), **A** steps to the next value, **B** goes back.
 | Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
 | Input Delay | `input_delay_ms` | at once: the game reads every controller this many ms late, in 1 ms steps (Off, 1, 2 ... 500 ms); the game reads the pad once a tick (about 17 ms), so it plays as the nearest whole tick |
 | Online Speed | `online_speed` | at once |
+| Online Physics | `online_physics` | at once: in an online game your skater uses the real game's online physics (25 solver passes instead of 50, your own arms and legs never hit each other, off your board you pass through a loose board, at most 80 ground contacts); off = the offline physics online too. On by default |
 | Custom Meshes | `online_custom_meshes` | the next look a player sends: off, other players' full characters show as the default skater (their files are not even fetched) and their custom items with a mesh of their own as the game's own item; custom pictures still show |
 | 1.0 Bounce Pop | `v10_bounce_pop` | at once (F5 does the same in play) |
 | Barrier Break | `skate_barrier_break` | at once (the next challenge) |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
-| Anti-Aliasing | `msaa` | next map: Off, 2x, 4x or 8x (only the levels your GPU takes are listed) |
 | World Objects | `world_dmos` | next map |
 | Peds / Cars | (a page of its own) | opens Peds / Cars: **Living World** (`living_world`, the Skate 3 maps' pedestrians, traffic and AI skaters; next map), **Skate 1 & 2 Pedestrians** (`classic_pedestrians`) and **Skate 1 & 2 Traffic** (`classic_traffic`): the Skate 2 and Skate 1 maps' own people and cars, at once, whether the living world is on or off (with it off, those maps have no AI skaters) |
 | Speed Wobble | `speed_wobble_strength` | next map |
 | Speed Camera Shake | `speed_camera_shake` | next map |
 
-Anti-Aliasing builds the next map's renderer with the level you chose, so the next map load takes a little longer than usual
-once. `--msaa N` / `--no-aa` on the command line still win over `config.ini` at start-up, but not over a change made in the game.
+Anti-Aliasing (`msaa`: Off, 2x, 4x or 8x, only the levels your GPU takes) is in **Game Settings > Video Settings**, after
+Resolution Scale (it was on this page until 2026-12-11). It builds the next map's renderer with the level you chose, so its value
+says "(next map)" until then and the next map load takes a little longer than usual once. `--msaa N` / `--no-aa` on the command
+line still win over `config.ini` at start-up, but not over a change made in the game.
 
 ## Where a mod keeps its things
 
