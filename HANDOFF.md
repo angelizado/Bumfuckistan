@@ -1,3 +1,28 @@
+ONLINE PHYSICS: TU3'S NETWORK-GAME PHYSICS IN ONLINE GAMES AND PARTY PLAY, A TOGGLE IN MODS > OTHER; ANTI-ALIASING MOVED TO VIDEO
+  SETTINGS; SLOW MOTION REMOVED
+  (2026-12-11, branch `online-physics` from CE main 1fa80df5, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "do 1,2,3,4"
+  of the online physics notes, "add these under a toggle in the other section", "while you there move anti aliasing into video
+  settings", then "just completely remove the slow motion thing from the game, also the online physics should be a toggle so
+  players in party play can turn it on too"). Details: research/ONLINE_PHYSICS.md.
+- Now: DeckLab::set_online (main.cpp before every lab.tick: Online Physics on and in an online game or a running Party Play party;
+  the party's waiting players' own labs follow it; a played demo: its online_physics note) runs 25 solver passes (82763E00), no skater self-collision (825910D0), the online group table (827679B4: no
+  4-4, 5-5, 5-6, 5-7) and at most 80 ground contacts (827642D8; a full buffer drops the rest, no throw), the prop pool too
+  (dmo_physics.hpp). Mods > Other > Online Physics (config.ini online_physics, on by default; --online-physics 0|1). Offline nothing
+  changes; old demos have no note and play offline physics. No peds/traffic online was NOT done. In Party Play with it on, the
+  live skater passes through the waiting players (no knock-over).
+- Slow motion: removed from the code (camera SlowMotionController, sim_rate.hpp + its test, main.cpp's clock factor); it had been
+  switched off since 2026-11-29 (research/PARTY_PLAY.md section 18).
+- Anti-Aliasing left Mods > Other for Game Settings > Video Settings (after Resolution Scale, OptionsScreen::set_anti_aliasing,
+  value "(next map)" until a map is built with it).
+- Checked: ctest -E world_query_candidate 257/257 (skater_shared_solve_stock: the online table differs only in its four pairs, 25
+  passes; mods_builtin: Video Settings lists Anti-Aliasing after Resolution Scale, right picks 8x, "8x (next map)"); a clip_long
+  demo recorded on the old build verifies bit for bit on this one; local 0.3.7 server: ONLINE_PHYSICS on at tick 9, a forced
+  mid-turn bail ragdolls and ends clean (max 45 ground rows: the 80 cap not reached); an online demo verifies with its note.
+- Checked (Party Play + slow motion): ctest 256/256 (sim_rate removed); clip_long from 2cc86cf3 verifies bit for bit; a one-player
+  Party Play Spot Battle at The Kink: ONLINE_PHYSICS on as the party starts, a 2861-tick demo verifies bit for bit, on and off.
+- Not tried: arms / head through the loose board on screen, bails into stairs, two players (online, or a 2+ player party).
+- State: MERGED into CE main. Not pushed; playtest not rebuilt (the CE main session rebuilds it).
+
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,
   make em work online"). Details: research/modding/CUSTOM_CHALLENGES.md "Online", research/ONLINE.md "Challenge packs online".

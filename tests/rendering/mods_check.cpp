@@ -2107,6 +2107,23 @@ int main() {
             check(scaled.size() == 2 && scaled[1] == 100, "left steps it back to 100%");
         }
 
+        // ==== anti-aliasing ==== Video Settings > Anti-Aliasing (moved from Mods > Other, main.cpp gives the setter): after
+        // Resolution Scale; right steps the level, and a level other than the renderer's says "(next map)"
+        {
+            std::vector<int> picked;
+            options->set_resolution({"Native (2560 x 1440)", "1280 x 720"}, 0, [](int) {});
+            options->set_resolution_scale(100, 50, 200, 5, [](int) {});
+            options->set_anti_aliasing({"Off", "2x", "4x", "8x"}, 2, 2, [&](int i) { picked.push_back(i); });
+            open_entry(2);
+            print_shown("in Video Settings (anti-aliasing)");
+            check(has(u"Anti-Aliasing") && has(u"4x") && !has(u"(next map)"), "Video Settings lists Anti-Aliasing (4x, this map's)");
+            for (int k = 0; k < 24 && picked.empty(); ++k) { press(assets::FeInput::right); if (picked.empty()) { press(assets::FeInput::left); press(assets::FeInput::down); } }
+            check(picked.size() == 1 && picked[0] == 3 && options->anti_aliasing_index() == 3, "right on Anti-Aliasing picks 8x");
+            tick(10);
+            print_shown("after picking 8x");
+            check(has(u"8x (next map)"), "a level other than the renderer's says (next map)");
+        }
+
         // ---- Enabled: switching a mod off on its page
         choices.clear();
         open_mod("HUD Colours");

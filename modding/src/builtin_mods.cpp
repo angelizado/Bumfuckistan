@@ -3553,7 +3553,7 @@ struct ModManager::Impl {
             entry.title = "Other";
             entry.opens = "core:mods/other";
             entry.card.name = "Other";
-            entry.card.description = "The game's own settings: frame rate cap, VSync, input delay, online speed, anti-aliasing and more.";
+            entry.card.description = "The game's own settings: frame rate cap, VSync, input delay, online speed, online physics and more.";
             list.rows.push_back(std::move(entry));
             assets::HostSettingsScreen page;
             page.owner = "core:mods";

@@ -43,6 +43,7 @@ int main() {
         require(!config.online && (!config.online_name || config.online_name->empty()), "default file has no online key and no name");
         require(lf(read_bytes(fresh)).find("\nonline =") == std::string::npos, "default text has no online switch");
         require(config.online_speed && *config.online_speed, "default file has online_speed = on");
+        require(config.online_physics && *config.online_physics, "default file has online_physics = on"); // ==== online physics ====
         require(config.living_world && !*config.living_world, "default file has living_world = off"); // ==== iso playtest ====
         {
             const auto on = dir / "living.ini";
