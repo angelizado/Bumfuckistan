@@ -5226,10 +5226,9 @@ struct VulkanRenderer::Impl {
         }
         // ==== performance ==== (research/PERFORMANCE.md section 17) the alpha-tested pre-pass this frame: with the world's depth pre-pass
         // (draw_scene's conditions) and not in a skate.Park session (its static materials switch to their `skatepark` programs, which
-        // map_depth.frag does not take). Bit 4: map_depth.frag writes their depth; bit 5: host_scene_refinements (its distant leaves).
+        // map_depth.frag does not take). Bit 5: host_scene_refinements (map_depth.frag's distant leaves).
         alpha_prepass_frame = alpha_prepass_on && !(prepass_ab && ab_off) && depth_prepass_on && !host_performance_mode() && (frame_off & 262144u) == 0u &&
                               p.map_view == MapView::lit && !p.park_items.skatepark;
-        if (alpha_prepass_frame) u.flags[2] |= 16u;
         if (u.host_atmos[3] > 0.f) u.flags[2] |= 32u;
         if (u.flags[3] && glow_mapped[frame]) std::memcpy(glow_mapped[frame], &painted_lamp_glow, sizeof painted_lamp_glow);
         std::memcpy(static_cast<std::uint8_t*>(shadow_uniform_mapped) + frame * shadow_uniform_stride, &u, sizeof u);
@@ -10270,7 +10269,7 @@ struct VulkanRenderer::Impl {
                 // with the set's lean pipeline (map_lean_pipeline), the others with the whole one, in the same order (research/
                 // PERFORMANCE.md section 16); the whole one stays bound after it.
                 // ==== performance ==== (research/PERFORMANCE.md section 17) alpha_equal: the pre-pass below writes the alpha pre-pass's
-                // clusters' depth this frame (map_depth.frag, frame flags.z bit 4), so the world pass draws their ranges (Range::alpha) with
+                // clusters' depth this frame (map_depth.frag, their runs marked with push mode.y bit 31), so the world pass draws their ranges (Range::alpha) with
                 // depth EQUAL, no depth write and map.frag's alpha test off (push mode.y bit 31): only the fragments the pre-pass kept, the
                 // front one of each pixel, are shaded. Needs the dynamic depth states (linked or map_dynamic_depth pipelines).
                 const bool depth_prepass_drawn = depth_prepass_on && depth_prepass_pipeline && !host_performance_mode() && (frame_off & 262144u) == 0u &&
@@ -10285,6 +10284,15 @@ struct VulkanRenderer::Impl {
                         const auto& ranges = map_opaque_visible.ranges;
                         const bool classes = by_class && map_opaque_split && map_lean_pipeline;
                         const bool equal = by_class && alpha_equal;
+                        // the pre-pass (not by_class): the alpha pre-pass's runs marked (push mode.y bit 31) for map_depth.frag's alpha test
+                        const bool mark = !by_class && alpha_equal;
+                        bool marked = false;
+                        const auto set_mark = [&](bool on) {
+                            if (on == marked) return;
+                            const std::uint32_t mode_y = map_push.mode[1] | (on ? 0x80000000u : 0u);
+                            vkCmdPushConstants(cb, map_layout, stages, offsetof(PushConstants, mode) + sizeof(std::uint32_t), sizeof mode_y, &mode_y);
+                            marked = on;
+                        };
                         int bound = 1; // 0 the lean pipeline, 1 the whole one (bound by the caller)
                         bool depth_equal = false; // this run's depth state: EQUAL, no write, map.frag's alpha test off
                         const auto set_equal = [&](bool on) {
@@ -10303,13 +10311,14 @@ struct VulkanRenderer::Impl {
                             if (equal && ranges[r].alpha != (phase == 1)) { ++r; continue; }
                             std::size_t end = r + 1;
                             while (end < ranges.size() && ranges[end].cull_back == ranges[r].cull_back && (!classes || ranges[end].full == ranges[r].full) &&
-                                   (!equal || ranges[end].alpha == ranges[r].alpha)) ++end;
+                                   (!(equal || mark) || ranges[end].alpha == ranges[r].alpha)) ++end;
                             if (classes && (ranges[r].full ? 1 : 0) != bound) {
                                 bound = ranges[r].full ? 1 : 0;
                                 bind_map_pipeline(cb, bound ? map_opaque_pipeline : map_lean_pipeline); // (its own depth states)
                                 if (depth_equal) { depth_equal = false; set_equal(true); }
                             }
                             if (equal) set_equal(phase == 1);
+                            if (mark) set_mark(ranges[r].alpha);
                             vkCmdSetCullMode(cb, ranges[r].cull_back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
                             const VkDeviceSize stride = sizeof(VkDrawIndexedIndirectCommand);
                             if (multi_draw_indirect)
@@ -10319,6 +10328,7 @@ struct VulkanRenderer::Impl {
                             r = end;
                         }
                         set_equal(false);
+                        set_mark(false);
                         if (bound == 0) bind_map_pipeline(cb, map_opaque_pipeline);
                     }
                 };

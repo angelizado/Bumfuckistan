@@ -12,7 +12,9 @@ FOLIAGE: THE EARLY ALPHA TEST AND THE ALPHA-TESTED DEPTH PRE-PASS (TREES, BUSHES
   Off in Performance Mode and skate.Park sessions.
 - A/B switches: SKATE3_EARLY_ALPHA=0 / ab, SKATE3_ALPHA_PREPASS=0 / ab. Diagnostic: SKATE3_ALPHA_CENSUS=1.
 - Measured (paired in-process windows, the user's settings, 1440p; the user's game shared the GPU): Skate 1 park 281 -> 348 fps
-  (-17 %), University under the trees 173 -> 201 (-14 %), Skate 2 spawn -5 %, DownTown spawn about even (+1.6 %, noise-level).
+  (-17 %), University under the trees 173 -> 201 (-14 %), Skate 2 spawn -5 %, DownTown spawn even (0.994 paired, 321 -> 323 fps)
+  after the trim (user: "just make it in main"): the renderer marks the pre-pass's cut-out runs (push mode.y bit 31) instead of
+  map_depth.frag reading three bank words a fragment to decide (before it: DownTown +1.6 % quiet, +7 % with the user's game running).
 - Checked: ctest -E world_query_candidate 256/256 (hud_colour tools: the known C1128), skate3_rendering_tests (new: split_alpha
   ranges, which clusters get alpha_prepass); tick-paced stills on the variant set, pre-pass on vs off,
   both capped at 90 fps: Skate 1 park, University trees, DownTown 0 px; Skate 2 spawn 2 px (a cut-out tying in depth now wins).

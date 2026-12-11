@@ -827,8 +827,8 @@ so it still shaded every see-through fragment) explains why that attempt lost.
    cutoff), a fragment dropped only with its whole 2 x 2 quad (subgroupQuadSwap*: no surviving derivative loses a neighbour; quad
    operations are now part of fragment_subgroup_vote). Exact. ~3 % at the Skate 1 park: few quads are all gap.
 2. **The alpha-tested depth pre-pass** (`SKATE3_ALPHA_PREPASS=0` off, `=ab`): the existing world depth pre-pass (map_depth.frag, the
-   `==== optimize ====` one; `SKATE3_DEPTH_PREPASS=0` off) used to discard every alpha-tested fragment. With frame flags.z bit 4 it now tests alpha for the materials
-   whose alpha it can take exactly (stand-in albedo; native with assets::SkateMaterial::native_diffuse_alpha, set by
+   `==== optimize ====` one; `SKATE3_DEPTH_PREPASS=0` off) used to discard every alpha-tested fragment. Now, in the runs the renderer marks (push mode.y bit 31: the
+   DrawCluster::alpha_prepass ranges), it tests alpha for the materials whose alpha it can take exactly (stand-in albedo; native with assets::SkateMaterial::native_diffuse_alpha, set by
    viewer/src/retail_world.cpp for the three programs; Scene Refinements' distant-leaf footprint from flags.z bit 5) and writes the
    kept fragments' depth. The world pass draws those clusters (DrawCluster::alpha_prepass, split_alpha ranges, Range::alpha) after
    every other range with depth EQUAL, no depth write and map.frag's own alpha tests off (push mode.y bit 31: the pre-pass decided
@@ -869,5 +869,7 @@ now draws after it, so it wins the tie). The base set (the start-up shaders): Un
   custom maps' Surface Detail materials, Performance Mode (its own pre-pass; its trees are on the stand-in path and could join).
 - Skate 2's 568 k blended environment.transparent triangles: a blended fragment with alpha 0 changes nothing (SRC_ALPHA /
   ONE_MINUS_SRC_ALPHA) and could be dropped early, the same quad rule.
-- The pre-pass reads three bank words per native fragment to decide it can take it; a per-range push bit (the cluster flag already
-  says so) would leave one.
+- (Done, same day, user: "just make it in main") the pre-pass first read three bank words per native fragment (program, layout,
+  DMO kind) to decide it could take it; the renderer now marks those runs (push mode.y bit 31), so it reads only the texture id.
+  A quieter GPU, paired: DownTown spawn 0.994 (q1 0.972, q3 1.011; 321 -> 323 fps, was 1.016), Skate 1 park 0.833 (278 -> 333 fps).
+  Stills on the variant set, on vs off: DownTown, University trees 0 px; Skate 1 park 0 px outside a TRAX track notice one run showed.
