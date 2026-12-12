@@ -1,3 +1,17 @@
+GRIPTAPE GIFS / VIDEOS PLAY (A PAINTED VIDEO: EACH FRAME PAINTED OVER THE DECK'S MAP); THE DECK'S BOTTOM GRAPHIC ALREADY PLAYED
+  (2026-12-12, branch `moving-grip` from CE main 4654ab47, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the clothing gifs like
+  tshirts move, however on your board both the bottom at the griptape still dont move when its a gif/video"). Details:
+  research/CREATE_A_SKATER.md "Moving pictures on the griptape".
+- Found (hidden runs, Customizable Board, a 4-frame test GIF): the deck's bottom graphic (a stamp, i_decal) played in Edit Skater,
+  after Finish and on a fresh start; the grip showed its picture's first frame (painted into the deck map once).
+- Now: assets::CasVideoPainter registered by name ("cas-painted:grip-<FNV of the look>"); LocalCasVideo(painter) paints each frame on
+  its worker; the renderer plays painted names; grip_map registers one for a moving grip picture; the material maps keep the name, so
+  the grip plays in the world too; a moving grip change rebuilds (no in-place still patch).
+- Checked: ctest -E world_query_candidate 257/257 (griptape: 5 new checks); hidden runs: grip frames change in Edit Skater, "video
+  playing cas-painted:grip-..." after Finish and on a fresh start.
+- Not checked: by hand (test build made for the user); an MP4 on the grip; online.
+- State: committed on the branch, NOT merged; test folder `.TESTING BUILDS\Skate 3 Community Edition - Moving Grip`.
+
 CHAT INVISIBLE WITH THE SKATE 2 HUD (HUD STYLE): SKATE 2'S EVENT LOG MOVIE NEVER KEPT ITS LINES; NOW INITIALISED AS SKATE 2'S FRONT END DOES
   (2026-12-12, branch `classic-hud-chat` from CE main a0fc2820, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "when person switches
   there hud to skate 1/2 ui on they cant see chat"). Details: research/modding/HUD_STYLE.md "Skate 2" (event log / chat).

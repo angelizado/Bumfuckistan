@@ -7490,7 +7490,7 @@ struct VulkanRenderer::Impl {
             for (; next < total; ++next) {
                 const bool is_white = next == 0 || stand_in(texture(next - 1));
                 const assets::GpuTexture* gpu = is_white ? nullptr : original_of(texture(next - 1));
-                if(cacheable&&!is_white&&!assets::is_local_cas_video(texture(next-1).name)){
+                if(cacheable&&!is_white&&!assets::plays_as_cas_video(texture(next-1).name)){
                     const auto& src=texture(next-1);
                     const auto range=retained_textures.equal_range(TextureCacheKey{src.name,src.width,src.height});
                     auto found=range.first;
@@ -7576,7 +7576,7 @@ struct VulkanRenderer::Impl {
                 v.format = d.format;
                 v.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, p.levels, 0, layers};
                 check(vkCreateImageView(device, &v, nullptr, &t.view), "vkCreateImageView(texture)");
-                if(cacheable&&!is_white&&!assets::is_local_cas_video(texture(p.slot-1).name))
+                if(cacheable&&!is_white&&!assets::plays_as_cas_video(texture(p.slot-1).name))
                     t.original_pixels=std::make_shared<const assets::SkateTexture>(texture(p.slot-1));
             }
             vkUnmapMemory(device, staging.memory);
@@ -7945,7 +7945,7 @@ struct VulkanRenderer::Impl {
         stats.texture_bytes = upload_textures(source,false,false,nullptr,progress);
         for (std::size_t i = 0; i < source.size(); ++i) {
             const auto& t = source[i];
-            if (!t.original && t.width && t.height && assets::is_local_cas_video(t.name))
+            if (!t.original && t.width && t.height && assets::plays_as_cas_video(t.name))
                 animated_decals[{t.name, t.width, t.height}].slots.push_back(static_cast<std::uint32_t>(i + 1));
         }
         map_texture_bytes = stats.texture_bytes;
@@ -8426,7 +8426,7 @@ struct VulkanRenderer::Impl {
         for (auto& entry : animated_decals) std::erase_if(entry.second.slots, [&](std::uint32_t slot) { return slot >= first; });
         for (std::size_t i = 0; i < source.size(); ++i) {
             const auto& t = *source[i];
-            if (!t.original && t.width && t.height && assets::is_local_cas_video(t.name)) {
+            if (!t.original && t.width && t.height && assets::plays_as_cas_video(t.name)) {
                 auto& decal = animated_decals[{t.name, t.width, t.height}];
                 decal.slots.push_back(static_cast<std::uint32_t>(first + i));
                 if (is_fresh[i]) decal.uploaded.reset(); // its picture goes to the new image on the next frame
@@ -9143,9 +9143,14 @@ struct VulkanRenderer::Impl {
         VkDeviceSize bytes = 0;
         for (auto& [key, decal] : animated_decals) {
             const auto& [reference, width, height] = key;
-            if (!decal.video) decal.video = std::make_unique<assets::LocalCasVideo>(reference, width, height);
+            if (!decal.video) {
+                if (!assets::is_cas_painted_video(reference)) decal.video = std::make_unique<assets::LocalCasVideo>(reference, width, height);
+                else if (auto painter = assets::cas_video_painter(reference)) decal.video = std::make_unique<assets::LocalCasVideo>(std::move(painter)); // ==== moving grip ====
+                else continue; // (its painter not registered in this run: the texture stays as uploaded)
+            }
             auto picture = decal.video->latest();
             if (!picture || picture == decal.uploaded) continue;
+            if (picture->width != width || picture->height != height || picture->rgba.size() != std::size_t(width) * height * 4) continue; // (a frame of another size)
             if (!decal.uploaded) std::clog << "CAS_GRAPHIC video playing " << reference << '\n';
             decal.uploaded = std::move(picture);
             bytes += decal.uploaded->rgba.size();

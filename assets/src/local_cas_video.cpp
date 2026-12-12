@@ -474,10 +474,11 @@ std::optional<CasMovieFrames> sample_local_cas_movie(std::string_view reference,
 
 struct LocalCasVideo::Impl {
     std::atomic<std::shared_ptr<const SkateTexture>> latest;
+    std::shared_ptr<const CasVideoPainter> painter; // ==== moving grip ==== (set before the worker starts)
     std::jthread worker;
 
-    Impl(std::string reference, std::uint32_t width, std::uint32_t height)
-        : worker([this, reference = std::move(reference), width, height](std::stop_token stop) {
+    Impl(std::string reference, std::uint32_t width, std::uint32_t height, std::shared_ptr<const CasVideoPainter> paint = {})
+        : painter(std::move(paint)), worker([this, reference = std::move(reference), width, height](std::stop_token stop) {
 #ifdef _WIN32
             try { play(reference, width, height, stop); }
             catch (const std::exception& e) { std::clog << "CAS_GRAPHIC video stopped: " << e.what() << '\n'; }
@@ -486,6 +487,11 @@ struct LocalCasVideo::Impl {
 
 #ifdef _WIN32
     using Clock = std::chrono::steady_clock;
+    // A frame becomes the latest; with a painter, the whole texture painted from it (on this worker: the renderer only copies it)
+    void store(std::shared_ptr<const SkateTexture> frame) {
+        if (frame && painter) frame = std::make_shared<const SkateTexture>(painter->paint(*frame));
+        latest.store(std::move(frame), std::memory_order_release);
+    }
     // ==== custom pictures online ==== another player's picture: its frames in turn, each for frame_ms (scaled when the decal is
     // another size than they are)
     void play_streamed(const StreamedCasGraphic& movie, std::uint32_t width, std::uint32_t height, std::stop_token stop) {
@@ -497,10 +503,10 @@ struct LocalCasVideo::Impl {
             if (!f || (f->width == width && f->height == height)) return f;
             return std::make_shared<const SkateTexture>(scale_cas_sheet(*f, width, height));
         };
-        if (movie.frames.size() == 1) { latest.store(frame(0), std::memory_order_release); wake.wait(lock, stop, [] { return false; }); return; }
+        if (movie.frames.size() == 1) { store(frame(0)); wake.wait(lock, stop, [] { return false; }); return; }
         auto due = Clock::now();
         for (std::size_t i = 0; !stop.stop_requested(); i = (i + 1) % movie.frames.size()) {
-            if (auto f = frame(i)) latest.store(std::move(f), std::memory_order_release);
+            if (auto f = frame(i)) store(std::move(f));
             due += std::chrono::milliseconds(std::clamp<std::uint32_t>(movie.frame_ms, 20, 1000));
             if (due < Clock::now()) due = Clock::now(); // (behind: no catching up)
             wake.wait_until(lock, stop, due, [] { return false; });
@@ -513,7 +519,7 @@ struct LocalCasVideo::Impl {
         std::mutex mutex;
         std::condition_variable_any wake;
         std::unique_lock lock(mutex);
-        const auto publish = [&] { latest.store(std::make_shared<const SkateTexture>(fit_rgba(gif.canvas().data(), gif.width(), gif.height(), std::size_t(gif.width()) * 4, width, height)), std::memory_order_release); };
+        const auto publish = [&] { store(std::make_shared<const SkateTexture>(fit_rgba(gif.canvas().data(), gif.width(), gif.height(), std::size_t(gif.width()) * 4, width, height))); };
         if (gif.frames() == 1) { if (gif.next()) publish(); wake.wait(lock, stop, [] { return false; }); return; }
         auto due = Clock::now();
         while (!stop.stop_requested()) {
@@ -560,7 +566,7 @@ struct LocalCasVideo::Impl {
             if (!image) break;
             wake.wait_until(lock, stop, due, [] { return false; });
             if (stop.stop_requested()) break;
-            latest.store(std::make_shared<const SkateTexture>(std::move(*image)), std::memory_order_release);
+            store(std::make_shared<const SkateTexture>(std::move(*image)));
             previous = due;
         }
     }
@@ -569,6 +575,8 @@ struct LocalCasVideo::Impl {
 
 LocalCasVideo::LocalCasVideo(std::string reference, std::uint32_t width, std::uint32_t height)
     : impl_(std::make_unique<Impl>(std::move(reference), width, height)) {}
+LocalCasVideo::LocalCasVideo(std::shared_ptr<const CasVideoPainter> painter)
+    : impl_(painter ? std::make_unique<Impl>(painter->source, painter->width, painter->height, painter) : std::make_unique<Impl>(std::string(), 0u, 0u)) {}
 LocalCasVideo::~LocalCasVideo() = default;
 std::shared_ptr<const SkateTexture> LocalCasVideo::latest() const { return impl_->latest.load(std::memory_order_acquire); }
 

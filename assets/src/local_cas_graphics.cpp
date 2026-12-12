@@ -100,6 +100,26 @@ void set_streamed_cas_graphic(std::string_view name, StreamedCasGraphic graphic)
     std::lock_guard lock(g_streamed_mutex);
     g_streamed[std::string(name)] = std::move(graphic);
 }
+// ==== moving grip ==== painted textures by name (local_cas_graphics.hpp); the last few kept, oldest dropped first
+namespace {
+std::mutex g_painter_mutex;
+std::vector<std::pair<std::string, std::shared_ptr<const CasVideoPainter>>> g_painters;
+constexpr std::size_t kPaintersKept = 6;
+}
+bool is_cas_painted_video(std::string_view name) { return name.starts_with(cas_painted_video_prefix); }
+bool plays_as_cas_video(std::string_view name) { return is_cas_painted_video(name) || is_local_cas_video(name); }
+void set_cas_video_painter(std::string name, std::shared_ptr<const CasVideoPainter> painter) {
+    if (!is_cas_painted_video(name) || !painter || !painter->paint) return;
+    std::lock_guard lock(g_painter_mutex);
+    std::erase_if(g_painters, [&](const auto& p) { return p.first == name; });
+    g_painters.emplace_back(std::move(name), std::move(painter));
+    if (g_painters.size() > kPaintersKept) g_painters.erase(g_painters.begin());
+}
+std::shared_ptr<const CasVideoPainter> cas_video_painter(std::string_view name) {
+    std::lock_guard lock(g_painter_mutex);
+    for (const auto& [n, p] : g_painters) if (n == name) return p;
+    return {};
+}
 std::optional<StreamedCasGraphic> streamed_cas_graphic(std::string_view reference) {
     const auto name = streamed_name(reference);
     if (name.empty()) return std::nullopt;
