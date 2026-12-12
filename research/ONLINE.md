@@ -2301,6 +2301,12 @@ User: "the random shi should also be online challenge map too" (after the Party 
   action puts "online:<a random matching place>" and its option in the map's request, and main.cpp plays it as that row's pick
   (closes the menu; joins, creates or moves). B closes the popup. The kinds / games switched off stay off for the process, apart
   from the Party Play popup's.
+- 2026-12-12 (user: "make it remeber the preferences i pick for randomise"): both popups' Off choices are kept between sessions in
+  local/select-random.txt ("party" / "online" TAB the kind or game, a line each; `random_choices` reads it before a popup's rows
+  are made, `save_random_choices` writes it at each change).
+- 2026-12-12 (user: "make it so all skate 2 challenges show up as session spots as they are what skate 3 would call session
+  spots"): a Spot Battle list's Skate 2 games (New San Van and the DLC worlds) are headed "<world> Session Spots" on both maps and
+  count as Session Spots in the popups. Listing only: their rules are Skate 2's own as before.
 - Checked (hidden runs, local 0.3.7 server, scratchpad pb\online_random_run.ps1: menu-input online_map, tab_next to Versus): Spot
   Battle popup "208 challenges" with Spot Battles / Session Spots / Skate 3 / Skate 2 / Skate 1 / Challenge Packs (Smokey's on);
   Session Spots off -> 94; Join Public Game picked f_1a_08_ots_ot12_outskirts_ol (Skate 2), "ONLINE map row ... option 0", the

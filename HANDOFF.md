@@ -17,8 +17,11 @@
   1's data, so slot 1+ took the -5 m Z fallback off the ledge and fell at every turn's sync (two hidden games on a local 0.3.7
   server built with the release key: B "sync point 1: local skater to ... spawn 1 (1272.51, -6.80, 567.56)", STATE 100 -> 200 x7).
   online_challenge.hpp resume_sync sends a Skate 1 battle's sync to its waiting locator (8 spawn points). research/ONLINE.md.
-- Not fixed: Fantasy Factory yellow pole (no such post found in DLC_Rob_Fantasy_Plaza's world, jam hull has collision: asked the
-  user where / when).
+- Select Random (both maps) remembers its Off choices between sessions: local/select-random.txt. A Spot Battle list's Skate 2
+  games are headed "<world> Session Spots" and count as Session Spots in the popups (listing only). research/ONLINE.md.
+- Not fixed: Fantasy Factory yellow pole (user: free skating). Not in DLC_Rob_Fantasy_Plaza's world (the yard of the user's shot
+  looked at from five angles), not restored from the user's profile (a copy: 0 props), no sign-up indicators there, Skate 2 set
+  props only in rounds, jam hull has collision.
 - Checked: build\game ALL_BUILD clean, ctest -E world_query_candidate 257/257 (online_places: per-world DLC lists); pb_book_tests
   delete checks; in the test folder (SKATE3_TEST_PB sessions / x / a on a copy of the user's PB file, restored after): "Delete all 3
   runs of The Ditch?", then 1 session left and its 3 demos\PBs demos deleted (screenshots looked at); a clean start with mods on.

@@ -1077,7 +1077,8 @@ public:
                      const auto kind=[spot](bool session){return std::string(!spot?"":session?"Session Spots":"Spot Battles");};
                      for(const auto& name:type.challenges)if(catalog_.find(name))
                          random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3"});
-                     if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(false),"Skate 2"});
+                     // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
+                     if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2"});
                      if(spot)for(const auto& p:online.skate1)random_places.push_back({p.name,kind(false),"Skate 1"});
                      for(const auto& p:online.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps"});
                      for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Challenge Packs"});}
@@ -1121,9 +1122,12 @@ public:
                             place(row);skate2_rows.push_back(std::move(row));
                         }
                         places_all+=skate2_rows.size();
-                        if(shown(2))part(category,std::string(kNewSanVan),std::move(skate2_rows));
+                        // ==== skate 2 session spots ==== (user 2026-12-12: "make it so all skate 2 challenges show up as session spots as they
+                        // are what skate 3 would call session spots") the Spot Battle list's Skate 2 games under "<world> Session Spots"
+                        const std::string s2_heading=type.id=="spot"?" Session Spots":"";
+                        if(shown(2))part(category,std::string(kNewSanVan)+s2_heading,std::move(skate2_rows));
                         std::stable_sort(dlc_parts.begin(),dlc_parts.end(),[&](const auto& a,const auto& b){return by_title(text(a.first),text(b.first));});
-                        if(shown(2))for(auto& [dlc_title,dlc_rows]:dlc_parts)part(category,dlc_title,std::move(dlc_rows));
+                        if(shown(2))for(auto& [dlc_title,dlc_rows]:dlc_parts)part(category,dlc_title+s2_heading,std::move(dlc_rows));
                     }
                     if(type.id=="spot"){ // ==== Skate 1 Spot Battles ==== San Van: Skate 1's own Spot Battles
                         std::vector<Item> skate1_rows;
