@@ -19,7 +19,7 @@
   online_challenge.hpp resume_sync sends a Skate 1 battle's sync to its waiting locator (8 spawn points). research/ONLINE.md.
 - Select Random (both maps) remembers its Off choices between sessions: local/select-random.txt. A Spot Battle list's Skate 2
   games are headed "<world> Session Spots" and count as Session Spots in the popups (listing only). research/ONLINE.md.
-- Not fixed: Fantasy Factory yellow pole (user: free skating). Not in DLC_Rob_Fantasy_Plaza's world (the yard of the user's shot
+- Skipped (user: "Skip it"): Fantasy Factory yellow pole (user: free skating). Not in DLC_Rob_Fantasy_Plaza's world (the yard of the user's shot
   looked at from five angles), not restored from the user's profile (a copy: 0 props), no sign-up indicators there, Skate 2 set
   props only in rounds, jam hull has collision.
 - Checked: build\game ALL_BUILD clean, ctest -E world_query_candidate 257/257 (online_places: per-world DLC lists); pb_book_tests
