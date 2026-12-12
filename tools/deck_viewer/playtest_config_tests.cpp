@@ -45,6 +45,14 @@ int main() {
         require(config.online_speed && *config.online_speed, "default file has online_speed = on");
         require(config.online_physics && *config.online_physics, "default file has online_physics = on"); // ==== online physics ====
         require(lf(read_bytes(fresh)).find("living_world") == std::string::npos, "default text has no living_world (removed 2026-12-11)");
+        // ==== replay editor online ==== on in the default file; off reads
+        require(config.online_replay_editor && *config.online_replay_editor, "default file has online_replay_editor = on");
+        {
+            const auto off = dir / "replay.ini";
+            write_bytes(off, "online_replay_editor = off\n");
+            const auto r = pc::load(off);
+            require(r.online_replay_editor && !*r.online_replay_editor, "online_replay_editor = off reads");
+        }
         // ==== performance mode ==== off in the default file; on read; a bad value ignored; a file without it gets it from
         // save_setting (main.cpp adds it once, so the launcher lists it), above the first section.
         require(config.performance_mode && !*config.performance_mode, "default file has performance_mode = off");

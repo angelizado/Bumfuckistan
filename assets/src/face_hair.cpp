@@ -16,7 +16,7 @@ constexpr std::size_t kTexels = std::size_t(kSide) * kSide;
 using Mask = std::vector<float>;
 std::size_t at(int x, int y) { return std::size_t(y) * kSide + std::size_t(x); }
 
-constexpr std::array<FaceHairStyle, 24> kStyles{{
+constexpr std::array<FaceHairStyle, 25> kStyles{{
     // new, cut from Skate 3's full beard / stubble (cut_style)
     {"new_chin_puff", "Chin Puff Goatee", FaceHairArt::skate3, "full beard"},
     {"new_chin_strip", "Chin Strip Goatee", FaceHairArt::skate3, "full beard"},
@@ -28,6 +28,7 @@ constexpr std::array<FaceHairStyle, 24> kStyles{{
     {"new_chin_strap", "Chin Strap", FaceHairArt::skate3, "full beard"},
     {"new_chops", "Mutton Chops", FaceHairArt::skate3, "full beard"},
     {"new_friendly_chops", "Friendly Chops", FaceHairArt::skate3, "full beard"},
+    {"new_pencil_goatee", "Pencil Stache Goatee", FaceHairArt::skate3, "full beard"},
     {"s2_stubble", "Skate 2 Stubble", FaceHairArt::skate2, "stubble"},
     {"s2_soul_patch", "Skate 2 Soul Patch", FaceHairArt::skate2, "soul patch"},
     {"s2_stache", "Skate 2 Stache", FaceHairArt::skate2, "stache"},
@@ -77,6 +78,16 @@ float cut_style(std::string_view id, int x, int y) {
     if (id == "new_chin_strap") return stroke(x, y, jaw);
     if (id == "new_chops") return 1.f - oval(x, y, 257, 290, 82, 110, 8);
     if (id == "new_friendly_chops") return 1.f - stroke(x, y, chin, 8);
+    // (user 2026-12-10, a reference photo: "make this beard") a thin moustache along the top lip, thinning and dipping at the corners and
+    // apart from the beard; a small soul patch under the lower lip; a short dense chin beard over the chin and a little under it
+    if (id == "new_pencil_goatee") {
+        static constexpr std::array<Dot, 7> lip{{{203, 270, 2.5f}, {216, 253, 5}, {236, 243, 6.5f}, {257, 241, 6}, {278, 243, 6.5f}, {298, 253, 5}, {311, 270, 2.5f}}};
+        // (the chin's front is rows ~295..335 of the map; below ~345 is under the chin; user 2026-12-11: the block was "way too square")
+        static constexpr std::array<Dot, 2> patch{{{257, 288, 5.5f}, {257, 299, 7}}}, under{{{240, 347, 13}, {274, 347, 13}}};
+        // the chin beard: a rounded band along the chin's lower curve, thickest in the middle, rising a little at the sides (not a block)
+        static constexpr std::array<Dot, 5> band{{{207, 311, 7}, {228, 325, 12}, {257, 332, 16}, {286, 325, 12}, {307, 311, 7}}};
+        return std::max({stroke(x, y, lip, 4.f), 1.2f * stroke(x, y, patch, 4.f), stroke(x, y, band, 8.f), stroke(x, y, under, 6.f)});
+    }
     return 0.f;
 }
 

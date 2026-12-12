@@ -469,6 +469,16 @@ class GraphicsOverhaul final : public Mod {
         bool lamp_editor = false;    // not saved: off at every start
         std::string fog = "light";   // "off", "light", "medium" or "heavy"
         double bloom = 5;            // the halo around lit lamps at night: 0 (off) .. 10, 5 = the default
+        // Fog's look (render/host_sky.hpp HostLighting::FogLook; user 2026-12-11: "make more fog settings for like darker fog"): density and
+        // brightness in percent of the fog's own, its start in metres, a tint (host_fog_tints, 0 = the fog's own colour). Fog Style sets
+        // them all (kFogStyles); each can be changed after (the style reads Custom). Default = the fog exactly as before.
+        double fog_density = 100, fog_start = 60, fog_brightness = 100;
+        int fog_tint = 0;
+        // Depth of Field (HostLighting::DepthOfField): off by default; focus 0 the skater, 1 a distance; strength 1..10 (x 0.15 of 1 % of
+        // the picture's height); sharp range in metres; near: things in front of the focus blur too.
+        bool dof = false, dof_near = false;
+        int dof_focus = 0;
+        double dof_distance = 10, dof_strength = 4, dof_range = 4;
         // Water (render/host_sky.hpp HostLighting::water): the overhaul's water at all (Water Shader; off: the game's own water),
         // the sea's own shader, the planar reflection's size (0 low .. 3 ultra) and the sea's parts; Water Quality sets them all
         // (kWaterPresets; its Off is Water Shader off, the parts kept), each can be changed after (the quality reads Custom).
@@ -516,6 +526,40 @@ class GraphicsOverhaul final : public Mod {
         };
         return row;
     }
+    struct FogStyle { const char* name; double density, start, brightness; int tint; };
+    static constexpr FogStyle kFogStyles[] = { // Fog Style: the fog look's values together (Custom when they match none)
+        {"Default", 100, 60, 100, 0},   // the fog as before
+        {"Dark", 125, 40, 40, 1},       // a dark grey veil
+        {"Night Mist", 150, 20, 30, 3}, // a low, dark blue mist close in
+        {"Smog", 150, 30, 70, 5},       // brown city haze
+        {"Thick", 250, 10, 90, 0},      // dense fog in the sky's colour
+    };
+    int fog_style() const {
+        for (int i = 0; i < static_cast<int>(std::size(kFogStyles)); ++i) {
+            const auto& f = kFogStyles[i];
+            if (cfg_.fog_density == f.density && cfg_.fog_start == f.start && cfg_.fog_brightness == f.brightness && cfg_.fog_tint == f.tint) return i;
+        }
+        return -1;
+    }
+    assets::HostSettingRow fog_style_row() {
+        assets::HostSettingRow row;
+        row.title = "Fog Style";
+        row.text = [this] { const int f = fog_style(); return std::string(f < 0 ? "Custom" : kFogStyles[f].name); };
+        row.number = [] { return 0; };
+        row.change = [this](int direction) {
+            const int n = static_cast<int>(std::size(kFogStyles)), f = fog_style();
+            const int next = f < 0 ? (direction > 0 ? 0 : n - 1) : ((f + direction) % n + n) % n;
+            const auto& s = kFogStyles[next];
+            cfg_.fog_density = s.density; cfg_.fog_start = s.start; cfg_.fog_brightness = s.brightness; cfg_.fog_tint = s.tint;
+            if (cfg_.fog == "off" && next != 0) cfg_.fog = "medium"; // a style shows nothing with the fog off
+            save();
+            apply();
+        };
+        return row;
+    }
+    static constexpr int kFogStarts[] = {0, 10, 20, 30, 40, 60, 80, 100, 150, 200};
+    static constexpr int kDofDistances[] = {2, 3, 5, 7, 10, 15, 20, 30, 50, 100};
+    static constexpr int kDofRanges[] = {0, 1, 2, 4, 8, 16, 32};
     static constexpr int kTemperatureStep = 500;
     static constexpr const char* kLampModes[] = {"auto", "on", "off"};
     static constexpr const char* kSeasons[] = {"original", "spring", "summer", "autumn", "winter"};
@@ -595,6 +639,9 @@ class GraphicsOverhaul final : public Mod {
         file.set("sun_temperature_kelvin", static_cast<double>(cfg_.sun_kelvin));
         file.set("lamp_temperature_kelvin", static_cast<double>(cfg_.lamp_kelvin));
         file.set("fog", cfg_.fog); file.set("bloom_level", cfg_.bloom);
+        // (optional in a preset, as water_shader: one saved before them loads with the fog's own look)
+        file.set("fog_density", cfg_.fog_density); file.set("fog_start", cfg_.fog_start); file.set("fog_brightness", cfg_.fog_brightness);
+        file.set("fog_tint", static_cast<double>(cfg_.fog_tint));
         file.set("subsurface_skin", cfg_.skin);
         file.set("neon_indicators", cfg_.neon);
         file.set("scene_refinements", cfg_.scene_refinements);
@@ -622,6 +669,10 @@ class GraphicsOverhaul final : public Mod {
         cfg_.lamp_kelvin = load_temperature(file.number("lamp_temperature_kelvin", 0));
         cfg_.fog = file.text("fog", "light");
         cfg_.bloom = number("bloom_level", 5);
+        cfg_.fog_density = std::clamp(number("fog_density", 100), 10.0, 500.0);
+        cfg_.fog_start = std::clamp(number("fog_start", 60), 0.0, 500.0);
+        cfg_.fog_brightness = std::clamp(number("fog_brightness", 100), 0.0, 200.0);
+        cfg_.fog_tint = std::clamp(static_cast<int>(std::lround(number("fog_tint", 0))), 0, render::host_fog_tint_count - 1);
         cfg_.skin = file.flag("subsurface_skin", true);
         cfg_.neon = file.flag("neon_indicators", true);
         cfg_.scene_refinements = file.flag("scene_refinements", true);
@@ -639,6 +690,9 @@ class GraphicsOverhaul final : public Mod {
     void save() {
         write_appearance(storage);
         storage.set("surface_detail", cfg_.detail); storage.set("ambient_occlusion", cfg_.occlusion); // not in presets
+        storage.set("dof", cfg_.dof); storage.set("dof_focus", static_cast<double>(cfg_.dof_focus)); // not in presets either
+        storage.set("dof_distance", cfg_.dof_distance); storage.set("dof_strength", cfg_.dof_strength);
+        storage.set("dof_range", cfg_.dof_range); storage.set("dof_near", cfg_.dof_near);
         storage.save();
     }
 
@@ -752,7 +806,7 @@ class GraphicsOverhaul final : public Mod {
         write_appearance(expected);
         if (preset.number("format", 0.0) != 1.0 ||
             !std::all_of(expected.values.begin(), expected.values.end(), [&](const auto& entry) {
-                return entry.first == "water_shader" || preset.find(entry.first, entry.second.front()) != nullptr;
+                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr;
             })) {
             preset_status_ = "Invalid preset";
             return;
@@ -808,6 +862,16 @@ class GraphicsOverhaul final : public Mod {
         g.water_crest_light = cfg_.water_crest;
         g.light_bloom = static_cast<float>(std::clamp(cfg_.bloom / 5.0, 0.0, 2.0));
         g.fog = index_of(kFogModes, cfg_.fog, g.fog);
+        g.fog_look.density = static_cast<float>(cfg_.fog_density / 100.0);
+        g.fog_look.start = static_cast<float>(cfg_.fog_start);
+        g.fog_look.brightness = static_cast<float>(cfg_.fog_brightness / 100.0);
+        g.fog_look.tint = cfg_.fog_tint;
+        g.dof.on = cfg_.dof;
+        g.dof.focus = cfg_.dof_focus;
+        g.dof.distance = static_cast<float>(cfg_.dof_distance);
+        g.dof.strength = static_cast<float>(cfg_.dof_strength * 0.15);
+        g.dof.range = static_cast<float>(cfg_.dof_range);
+        g.dof.in_front = cfg_.dof_near;
         g.weather_off = false; // ==== weather ==== the Weather mod draws (its own setting) while the overhaul is on
         const int mode = cfg_.lamp_editor ? 1 : index_of(kLampModes, cfg_.lamps, 0); // both editors light the lamps (painted bulbs too) // kLampModes order -> street_lamps 1 auto, 2 on, 0 off
         g.street_lamps = mode == 0 ? 1 : mode == 1 ? 2 : 0;
@@ -1849,6 +1913,12 @@ public:
         }
         cfg_.detail = storage.flag("surface_detail", true);
         cfg_.occlusion = storage.flag("ambient_occlusion", true);
+        cfg_.dof = storage.flag("dof", false);
+        cfg_.dof_focus = std::clamp(static_cast<int>(std::lround(storage.number("dof_focus", 0))), 0, 1);
+        cfg_.dof_distance = std::clamp(storage.number("dof_distance", 10), 1.0, 200.0);
+        cfg_.dof_strength = std::clamp(storage.number("dof_strength", 4), 1.0, 10.0);
+        cfg_.dof_range = std::clamp(storage.number("dof_range", 4), 0.0, 50.0);
+        cfg_.dof_near = storage.flag("dof_near", false);
         read_presets();
         render::set_automatic_sign_glow_enabled(true);
         apply();
@@ -1859,6 +1929,7 @@ public:
             submenu_row("Lighting & Shadows", "lighting"),
             submenu_row("Sky & Fog", "sky"),
             submenu_row("Water", "water"),
+            submenu_row("Depth of Field", "dof"),
             submenu_row("Enhancements", "enhancements"),
             submenu_row("Editing Tools", "tools"),
             submenu_row("Presets", "presets"),
@@ -1884,6 +1955,36 @@ public:
             slider_row("Sky Brightness", -8, 2, 1, [this] { return cfg_.brightness; }, // 0 (automatic) at 80 %: above it was blinding
                        [this](double n) { cfg_.brightness = n; save(); apply(); }),
             mode_row("Fog", &Settings::fog, kFogModes, {"Off", "Light", "Medium", "Heavy"}),
+            fog_style_row(),
+            slider_row("Fog Density", 25, 300, 25, [this] { return cfg_.fog_density; }, [this](double n) { cfg_.fog_density = n; save(); apply(); }),
+            selector_row("Fog Start", [] { std::vector<std::string> v; for (int m : kFogStarts) v.push_back(std::to_string(m) + " m"); return v; },
+                         [this] { int best = 0; for (int i = 0; i < static_cast<int>(std::size(kFogStarts)); ++i)
+                                      if (std::abs(kFogStarts[i] - cfg_.fog_start) < std::abs(kFogStarts[best] - cfg_.fog_start)) best = i;
+                                  return best + 1; },
+                         [this](int i) { cfg_.fog_start = kFogStarts[std::clamp(i - 1, 0, static_cast<int>(std::size(kFogStarts)) - 1)]; save(); apply(); }),
+            slider_row("Fog Brightness", 0, 200, 10, [this] { return cfg_.fog_brightness; }, [this](double n) { cfg_.fog_brightness = n; save(); apply(); }),
+            selector_row("Fog Colour", [] { std::vector<std::string> v; for (const auto& t : render::host_fog_tints) v.push_back(t.name); return v; },
+                         [this] { return cfg_.fog_tint + 1; },
+                         [this](int i) { cfg_.fog_tint = std::clamp(i - 1, 0, render::host_fog_tint_count - 1); save(); apply(); }),
+        }));
+        // Depth of Field (user 2026-12-11: "could u add dof settings"): off by default. Focus Skater follows the player (the replay camera
+        // too); Focus Distance is used with Focus Distance chosen.
+        screens.push_back(screen("dof", "Depth of Field", {
+            toggle("Depth of Field", &Settings::dof),
+            selector_row("Focus", [] { return std::vector<std::string>{"Skater", "Distance"}; }, [this] { return cfg_.dof_focus + 1; },
+                         [this](int i) { cfg_.dof_focus = std::clamp(i - 1, 0, 1); save(); apply(); }),
+            selector_row("Focus Distance", [] { std::vector<std::string> v; for (int m : kDofDistances) v.push_back(std::to_string(m) + " m"); return v; },
+                         [this] { int best = 0; for (int i = 0; i < static_cast<int>(std::size(kDofDistances)); ++i)
+                                      if (std::abs(kDofDistances[i] - cfg_.dof_distance) < std::abs(kDofDistances[best] - cfg_.dof_distance)) best = i;
+                                  return best + 1; },
+                         [this](int i) { cfg_.dof_distance = kDofDistances[std::clamp(i - 1, 0, static_cast<int>(std::size(kDofDistances)) - 1)]; save(); apply(); }),
+            slider_row("Blur Strength", 1, 10, 1, [this] { return cfg_.dof_strength; }, [this](double n) { cfg_.dof_strength = n; save(); apply(); }),
+            selector_row("Sharp Range", [] { std::vector<std::string> v; for (int m : kDofRanges) v.push_back(std::to_string(m) + " m"); return v; },
+                         [this] { int best = 0; for (int i = 0; i < static_cast<int>(std::size(kDofRanges)); ++i)
+                                      if (std::abs(kDofRanges[i] - cfg_.dof_range) < std::abs(kDofRanges[best] - cfg_.dof_range)) best = i;
+                                  return best + 1; },
+                         [this](int i) { cfg_.dof_range = kDofRanges[std::clamp(i - 1, 0, static_cast<int>(std::size(kDofRanges)) - 1)]; save(); apply(); }),
+            toggle("Blur In Front", &Settings::dof_near),
         }));
         // Water (the sea's shader, research/WATER.md 7c): it draws with Live Reflections on (the same switch as in Enhancements).
         // Water Shader off (Water Quality Off): the game's own water, whatever the rest of the page and Live Reflections say.
@@ -1934,7 +2035,7 @@ public:
         g.sun_temperature_kelvin = retail.sun_temperature_kelvin; g.lamp_temperature_kelvin = retail.lamp_temperature_kelvin;
         g.live_reflections = retail.live_reflections; g.subsurface_skin = retail.subsurface_skin; g.neon_indicators = retail.neon_indicators;
         g.surface_detail = retail.surface_detail; g.ambient_occlusion = retail.ambient_occlusion;
-        g.fog = retail.fog; g.light_bloom = retail.light_bloom;
+        g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof;
         g.weather_off = true; // ==== weather ==== the Weather mod draws nothing without the overhaul (none left drying or melting either)
         g.scene_refinements = retail.scene_refinements; g.foliage_season = retail.foliage_season;
         g.debug_camera = false;

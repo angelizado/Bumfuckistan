@@ -251,6 +251,7 @@ public:
     void update(double seconds);
     void render(std::vector<render::UiVertex>&, std::vector<render::UiBatch>&) const;
     bool active() const;               // any pause screen open (the game is paused)
+    std::string active_reason() const; // traces: what keeps active() true ("" when it is false)
     // The pause front end holds the game (pad and simulation): a state is pushed, or a screen is open and not just playing its
     // outro. HOST, after TU3's confirmations (sub_8261AFA0 unpauses, then pops the crossbar): once the front end is closed the
     // game runs and takes the pad while the screens' outros play over it (before, the game stayed paused until they ended).

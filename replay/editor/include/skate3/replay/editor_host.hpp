@@ -130,8 +130,6 @@ public:
     std::function<void(viewer::DebugViewer&, const Sample&, const render::FreeFlyCamera&)> extras;
 
     bool active() const { return screen && screen->is_open(); }
-    // ==== online ==== (HOST) the game leaves the editor at the next frame (Flow message 145, as its quit): an online round loading
-    void request_exit() { if (active()) exit_ = true; }
     bool studio_active() const { return active() && studio && studio->is_open(); }
     // HOST (the controller cam): the history tick of the frame the editor showed last (Recorder::stamp; 0 when never stamped).
     std::uint64_t shown_tick() const { return shown_tick_; }

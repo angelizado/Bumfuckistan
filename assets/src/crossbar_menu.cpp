@@ -711,10 +711,14 @@ const std::vector<std::string>& CrossbarMenuModel::online_rows(const CrossbarTab
 // is the host's (Make Session Private / Public). Sign out of EA Nation works in a session too (it asks first,
 // ID_ONLINE_GAME_SIGNOUT_MESSAGE: the player leaves the session).
 // ==== replay editor ==== (user, 2026-12-11: "it shouldn't exist anywhere else online but in a freeskate U can go on replay
-// editor") the Replay Editor row of TU3's ONLINE_FREESKATE Create tab works; no other online mode has it (main.cpp leaves the
-// editor when a round loads). Back during play stays refused online (TU3's pre-handler 0x825EB998, back_replay_refusal).
+// editor") the Replay Editor row of TU3's ONLINE_FREESKATE Create tab works with Mods > Other "Online Replay Editor" on; no
+// other online mode has it (main.cpp closes the editor when a round loads). Back during play follows the same rule
+// (pause_menu_host.hpp back_replay_refusal).
 bool CrossbarMenuModel::online_row_enabled(std::string_view name) const {
-    if (name == "ReplayEditor") return mode_->key == "ONLINE_FREESKATE";
+    // ==== replay editor online ==== (user, 2026-12-11) the Replay Editor in online free roam with Mods > Other "Online Replay
+    // Editor" on; never while a round loads or runs (user, 2026-11-30: not in a challenge), and only in ONLINE_FREESKATE (the
+    // CE user, 2026-12-11: "it shouldn't exist anywhere else online but in a freeskate").
+    if (name == "ReplayEditor") return mode_->key == "ONLINE_FREESKATE" && facts.online_replay_editor && !facts.online_round;
     if (name == "Contacts" || name == "XBLPartyInvite" || name == "ViewInvites" || name == "TrickGuide" ||
         name == "SkateProfileOffline") return false;
     if (name == "HostOptions") return facts.online_host;

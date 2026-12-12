@@ -39,7 +39,7 @@ inline assets::HostGraphics host_graphics_for(const studio::Graphics& g, assets:
         h.sun_temperature_kelvin = retail.sun_temperature_kelvin; h.lamp_temperature_kelvin = retail.lamp_temperature_kelvin;
         h.live_reflections = retail.live_reflections; h.subsurface_skin = retail.subsurface_skin; h.neon_indicators = retail.neon_indicators;
         h.surface_detail = retail.surface_detail; h.ambient_occlusion = retail.ambient_occlusion;
-        h.fog = retail.fog; h.light_bloom = retail.light_bloom;
+        h.fog = retail.fog; h.light_bloom = retail.light_bloom; h.fog_look = retail.fog_look; h.dof = retail.dof;
         h.scene_refinements = retail.scene_refinements; h.foliage_season = retail.foliage_season;
         h.weather = retail.weather; h.weather_intensity = retail.weather_intensity; h.weather_wetness = retail.weather_wetness; // ==== weather ==== (research/modding/WEATHER.md)
         h.weather_off = true;

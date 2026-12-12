@@ -179,6 +179,9 @@ const std::uint32_t park_char_mark_frag_spv[] =
 const std::uint32_t ambient_occlusion_frag_spv[] = // HOST: the Skater XL maps' screen-space ambient occlusion
 #include "ambient_occlusion.frag.spv.inc"
     ;
+const std::uint32_t depth_of_field_frag_spv[] = // HOST: the Graphics Overhaul's depth of field
+#include "depth_of_field.frag.spv.inc"
+    ;
 const std::uint32_t shadow_caster_vert_spv[] =
 #include "shadow_caster.vert.spv.inc"
     ;
@@ -372,6 +375,10 @@ struct ShadowUniform {
     float host_other_decks[DeckOcclusionParams::kMaxOtherDecks * 3][4];
     std::uint32_t host_other_deck_count[4];
     std::uint32_t host_weather_parts[4]; // SKATE3_WEATHER_PARTS (diagnostic): map.frag's parts left out
+    // HOST Graphics Overhaul fog look (render/host_sky.hpp HostLighting::FogLook): x density, y start (m), z brightness, w 1 = not the
+    // defaults (0: map.frag runs the fog exactly as before); tint: rgb a hue (display values), w 1 = tinted
+    float host_fog_look[4];
+    float host_fog_tint[4];
 };
 static_assert(sizeof(ShadowUniform) <= shadow_uniform_stride);
 // ==== weather ==== weather_fall.vert / weather_bolt.vert's block (renderer/shaders/weather.glsl, std140)
@@ -1713,6 +1720,18 @@ struct VulkanRenderer::Impl {
     VkPipelineLayout ao_layout = VK_NULL_HANDLE;
     VkPipeline ao_pipeline = VK_NULL_HANDLE, ao_multiply_pipeline = VK_NULL_HANDLE;
     std::uint32_t ao_frame_counter = 0;
+    // ==== depth of field ==== (HOST, the Graphics Overhaul's; depth_of_field.frag): two half-size RGBA16F targets (the picture, the blur
+    // amount in alpha); sets [0] (depth, colour_image) [1] (depth, dof_images[0]) [2] (depth, dof_images[1]); the half-size pipeline and
+    // the composite (alpha blended over colour_image). The depth as for the ambient occlusion.
+    std::array<VkImage, 2> dof_images{};
+    std::array<VkDeviceMemory, 2> dof_memory{};
+    std::array<VkImageView, 2> dof_views{};
+    Extent dof_half{};
+    VkDescriptorSetLayout dof_set_layout = VK_NULL_HANDLE;
+    VkDescriptorPool dof_pool = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, 3> dof_sets{};
+    VkPipelineLayout dof_layout = VK_NULL_HANDLE;
+    VkPipeline dof_pipeline = VK_NULL_HANDLE, dof_composite_pipeline = VK_NULL_HANDLE;
     VkPipeline park_char_mark_pipeline = VK_NULL_HANDLE; // with the map pipelines (map_layout)
     // ==== DMO ghost ==== `ghost` 0xEFCD14BE of the dynamicobject effect (DynamicPropRanges::ghost_first): pass 0 depth only, pass 1
     // the alpha blend (with the map pipelines, map_layout)
@@ -2475,6 +2494,7 @@ struct VulkanRenderer::Impl {
         for (std::size_t i = 0; i < park_post_images.size(); ++i) destroy_image(park_post_images[i], park_post_memory[i], park_post_views[i]);
         destroy_image(park_depth_image, park_depth_memory, park_depth_view);
         for (std::size_t i = 0; i < ao_images.size(); ++i) destroy_image(ao_images[i], ao_memory[i], ao_views[i]);
+        for (std::size_t i = 0; i < dof_images.size(); ++i) destroy_image(dof_images[i], dof_memory[i], dof_views[i]);
         park_prev_valid = false;
         render_size = {};
     }
@@ -2552,6 +2572,7 @@ struct VulkanRenderer::Impl {
             make_image(bloom_sizes[i],render_format,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT,bloom_images[i],bloom_memory[i],bloom_views[i]);}
         ensure_park_post_targets(want);
         ensure_ao_targets(want);
+        ensure_dof_targets(want);
         const VkImageView sources[6][2]={{colour_view,colour_view},{bloom_views[0],bloom_views[0]},
           {bloom_views[2],bloom_views[2]},{bloom_views[3],bloom_views[3]},{bloom_views[1],bloom_views[2]},{colour_view,bloom_views[0]}};
         for(std::size_t i=0;i<6;++i)for(std::uint32_t b=0;b<3;++b){const VkDescriptorImageInfo image{blur_sampler,b==2?colour_lut_textures.back().view:sources[i][b],VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -2912,6 +2933,7 @@ struct VulkanRenderer::Impl {
         create_bloom_pipeline();
         create_park_postfx();
         create_ambient_occlusion();
+        create_depth_of_field();
         create_shadow_resources();
         char* timing = nullptr;
         std::size_t timing_length = 0;
@@ -3092,7 +3114,7 @@ struct VulkanRenderer::Impl {
     }
 
     VkPipeline make_shadow_fullscreen(std::span<const std::uint32_t> fs, VkPipelineLayout pipeline_layout, VkFormat format,
-                                      bool additive = false, bool multiply = false, bool scale_up = false) {
+                                      bool additive = false, bool multiply = false, bool scale_up = false, bool alpha_blend = false) {
         const VkShaderModule v = module(shadow_quad_vert_spv), f = module(fs);
         VkPipelineShaderStageCreateInfo stages[2]{};
         stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, v, "main", nullptr};
@@ -3121,6 +3143,14 @@ struct VulkanRenderer::Impl {
             blend.blendEnable = VK_TRUE;
             blend.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
             blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+            blend.colorBlendOp = VK_BLEND_OP_ADD;
+            blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+            blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+            blend.alphaBlendOp = VK_BLEND_OP_ADD;
+        } else if (alpha_blend) { // HOST (depth of field): the shader's colour over the target by its alpha, the target's alpha kept
+            blend.blendEnable = VK_TRUE;
+            blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+            blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
             blend.colorBlendOp = VK_BLEND_OP_ADD;
             blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
             blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -5189,6 +5219,17 @@ struct VulkanRenderer::Impl {
                 u.host_water_planes[i + 1] = water_reflections[i].height;
             u.host_reflect[3] = l.live_reflections && l.water.shader ? 1.f : 0.f; // the planar water block (Water Shader off: retail water)
             u.host_atmos[0] = static_cast<float>(l.fog);
+            if (l.fog_look.custom()) {
+                u.host_fog_look[0] = l.fog_look.density; u.host_fog_look[1] = l.fog_look.start; u.host_fog_look[2] = l.fog_look.brightness;
+                u.host_fog_look[3] = 1.f;
+                if (l.fog_look.tint > 0 && l.fog_look.tint < host_fog_tint_count) {
+                    const auto& rgb = host_fog_tints[l.fog_look.tint].rgb;
+                    u.host_fog_tint[0] = rgb[0]; u.host_fog_tint[1] = rgb[1]; u.host_fog_tint[2] = rgb[2]; u.host_fog_tint[3] = 1.f;
+                } else std::fill(std::begin(u.host_fog_tint), std::end(u.host_fog_tint), 0.f);
+            } else {
+                std::fill(std::begin(u.host_fog_look), std::end(u.host_fog_look), 0.f);
+                std::fill(std::begin(u.host_fog_tint), std::end(u.host_fog_tint), 0.f);
+            }
             u.host_atmos[1] = l.skin_scatter;
             u.host_atmos[2] = l.light_bloom;
             u.host_atmos[3] = l.scene_refinements ? 1.f : 0.f;
@@ -6181,6 +6222,179 @@ struct VulkanRenderer::Impl {
                 vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
             }
         }
+    }
+    // ==== depth of field ==== (HOST; the Graphics Overhaul's Depth of Field page, depth_of_field.frag)
+    void create_depth_of_field() {
+        VkDescriptorSetLayoutBinding bindings[2]{};
+        for (std::uint32_t b = 0; b < 2; ++b) bindings[b] = {b, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+        VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        set_info.bindingCount = 2;
+        set_info.pBindings = bindings;
+        check(vkCreateDescriptorSetLayout(device, &set_info, nullptr, &dof_set_layout), "vkCreateDescriptorSetLayout(depth of field)");
+        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6};
+        VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pool_info.maxSets = 3;
+        pool_info.poolSizeCount = 1;
+        pool_info.pPoolSizes = &size;
+        check(vkCreateDescriptorPool(device, &pool_info, nullptr, &dof_pool), "vkCreateDescriptorPool(depth of field)");
+        const std::array<VkDescriptorSetLayout, 3> layouts{dof_set_layout, dof_set_layout, dof_set_layout};
+        VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        allocate.descriptorPool = dof_pool;
+        allocate.descriptorSetCount = 3;
+        allocate.pSetLayouts = layouts.data();
+        check(vkAllocateDescriptorSets(device, &allocate, dof_sets.data()), "vkAllocateDescriptorSets(depth of field)");
+        const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96};
+        VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layout_info.setLayoutCount = 1;
+        layout_info.pSetLayouts = &dof_set_layout;
+        layout_info.pushConstantRangeCount = 1;
+        layout_info.pPushConstantRanges = &push;
+        check(vkCreatePipelineLayout(device, &layout_info, nullptr, &dof_layout), "vkCreatePipelineLayout(depth of field)");
+        dof_pipeline = make_shadow_fullscreen(depth_of_field_frag_spv, dof_layout, VK_FORMAT_R16G16B16A16_SFLOAT);
+        dof_composite_pipeline = make_shadow_fullscreen(depth_of_field_frag_spv, dof_layout, render_format, false, false, false, true);
+    }
+    void destroy_depth_of_field() {
+        if (dof_pipeline) vkDestroyPipeline(device, dof_pipeline, nullptr);
+        if (dof_composite_pipeline) vkDestroyPipeline(device, dof_composite_pipeline, nullptr);
+        if (dof_layout) vkDestroyPipelineLayout(device, dof_layout, nullptr);
+        if (dof_pool) vkDestroyDescriptorPool(device, dof_pool, nullptr);
+        if (dof_set_layout) vkDestroyDescriptorSetLayout(device, dof_set_layout, nullptr);
+        dof_pipeline = dof_composite_pipeline = VK_NULL_HANDLE;
+        dof_layout = VK_NULL_HANDLE; dof_pool = VK_NULL_HANDLE; dof_set_layout = VK_NULL_HANDLE;
+    }
+    // After ensure_park_post_targets (park_depth_image) and the colour image's creation.
+    void ensure_dof_targets(Extent want) {
+        if (!dof_set_layout || !park_point_sampler || !blur_sampler) return;
+        dof_half = {std::max(1u, (want.width + 1) / 2), std::max(1u, (want.height + 1) / 2)};
+        for (std::size_t i = 0; i < dof_images.size(); ++i)
+            make_image(dof_half, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+                       dof_images[i], dof_memory[i], dof_views[i]);
+        const VkImageView depth = samples != VK_SAMPLE_COUNT_1_BIT ? park_depth_view : depth_view;
+        if (!depth || !colour_view) return;
+        const VkImageView sources[3] = {colour_view, dof_views[0], dof_views[1]};
+        for (std::size_t s = 0; s < dof_sets.size(); ++s) {
+            const VkDescriptorImageInfo infos[2] = {{park_point_sampler, depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
+                                                     {blur_sampler, sources[s], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+            for (std::uint32_t b = 0; b < 2; ++b) {
+                VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                write.dstSet = dof_sets[s];
+                write.dstBinding = b;
+                write.descriptorCount = 1;
+                write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                write.pImageInfo = &infos[b];
+                vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+            }
+        }
+    }
+    bool dof_on(const FrameParams& p, bool park_post) const {
+        return host_lighting().dof.on && host_lighting().dof.strength > 0.f && !park_post && !offscreen_swapped && p.map_view == MapView::lit &&
+               dof_pipeline && dof_composite_pipeline && dof_images[0] && dof_images[1] && (samples == VK_SAMPLE_COUNT_1_BIT || park_depth_image);
+    }
+    // After the scene pass and the ambient occlusion: depth_read_only = the ambient occlusion left the depth read-only (else it is in
+    // DEPTH_ATTACHMENT_OPTIMAL and goes back there after). colour_image is a colour attachment before and after.
+    void record_depth_of_field(VkCommandBuffer cb, const FrameParams& p, VkExtent2D internal, bool depth_read_only) {
+        const HostLighting::DepthOfField dof = host_lighting().dof;
+        const VkImage scene_depth = msaa_image ? park_depth_image : depth_image;
+        constexpr auto tests = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        constexpr auto fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, co = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        if (!depth_read_only)
+            image_barrier(cb, scene_depth, VK_IMAGE_ASPECT_DEPTH_BIT, tests | co, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                          VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+        image_barrier(cb, colour_image, VK_IMAGE_ASPECT_COLOR_BIT, co, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        // clip -> world round the camera: the inverse of the view-projection with the camera's translation folded in
+        double m[16], inv[16];
+        {
+            const auto& vp = p.view_projection;
+            const double c[3] = {p.camera_position.x, p.camera_position.y, p.camera_position.z};
+            for (int i = 0; i < 16; ++i) m[i] = vp[static_cast<std::size_t>(i)];
+            for (int row = 0; row < 4; ++row) m[12 + row] = m[row] * c[0] + m[4 + row] * c[1] + m[8 + row] * c[2] + m[12 + row];
+        }
+        if (!invert4(m, inv)) {
+            image_barrier(cb, colour_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                          co, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            if (!depth_read_only)
+                image_barrier(cb, scene_depth, VK_IMAGE_ASPECT_DEPTH_BIT, fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+                              tests, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+            return;
+        }
+        struct { float ivp[16]; float a[4]; float b[4]; } push{};
+        for (int i = 0; i < 16; ++i) push.ivp[i] = static_cast<float>(inv[i]);
+        float focus = dof.distance;
+        if (dof.focus == 0 && p.dof_focus[3] > 0.f) {
+            const float dx = p.dof_focus[0] - p.camera_position.x, dy = p.dof_focus[1] - p.camera_position.y, dz = p.dof_focus[2] - p.camera_position.z;
+            focus = std::max(0.5f, std::sqrt(dx * dx + dy * dy + dz * dz));
+        }
+        push.a[0] = focus;
+        push.a[1] = dof.range;
+        push.a[2] = std::max(1.f, dof.strength * 0.02f * static_cast<float>(internal.height)); // the largest radius (full-size pixels)
+        push.a[3] = dof.in_front ? 1.f : 0.f;
+        push.b[0] = static_cast<float>(internal.width);
+        push.b[1] = static_cast<float>(internal.height);
+        static bool said = false;
+        if (!said) { said = true; std::cout << "DEPTH_OF_FIELD drawn: focus " << focus << " m, range " << push.a[1] << " m, radius " << push.a[2] << " px, " << dof_half.width << "x" << dof_half.height << '\n'; }
+        const auto draw = [&](VkImageView target, Extent size, VkPipeline pipeline, std::size_t set, float stage, VkAttachmentLoadOp load) {
+            VkRenderingAttachmentInfo attachment{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            attachment.imageView = target;
+            attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            attachment.loadOp = load;
+            attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            info.renderArea = {{0, 0}, {size.width, size.height}};
+            info.layerCount = 1;
+            info.colorAttachmentCount = 1;
+            info.pColorAttachments = &attachment;
+            vkCmdBeginRendering(cb, &info);
+            const VkViewport viewport{0.f, 0.f, static_cast<float>(size.width), static_cast<float>(size.height), 0.f, 1.f};
+            const VkRect2D scissor{{0, 0}, {size.width, size.height}};
+            vkCmdSetViewport(cb, 0, 1, &viewport);
+            vkCmdSetScissor(cb, 0, 1, &scissor);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, dof_layout, 0, 1, &dof_sets[set], 0, nullptr);
+            push.b[2] = stage;
+            vkCmdPushConstants(cb, dof_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
+            vkCmdDraw(cb, 3, 1, 0, 0);
+            vkCmdEndRendering(cb);
+        };
+        const auto half = [&](std::size_t target, std::size_t set, float stage) {
+            image_barrier(cb, dof_images[target], VK_IMAGE_ASPECT_COLOR_BIT, fs, 0, VK_IMAGE_LAYOUT_UNDEFINED, co, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                          VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            draw(dof_views[target], dof_half, dof_pipeline, set, stage, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+            image_barrier(cb, dof_images[target], VK_IMAGE_ASPECT_COLOR_BIT, co, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                          fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        };
+        half(0, 0, 0.f); // the scene + blur amount -> [0]
+        half(1, 1, 1.f); // across: [0] -> [1]
+        half(0, 2, 2.f); // down: [1] -> [0]
+        image_barrier(cb, colour_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                      co, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        draw(colour_view, {internal.width, internal.height}, dof_composite_pipeline, 1, 3.f, VK_ATTACHMENT_LOAD_OP_LOAD);
+        if (!depth_read_only)
+            image_barrier(cb, scene_depth, VK_IMAGE_ASPECT_DEPTH_BIT, fs, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+                          tests, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+    }
+    static bool invert4(const double* m, double* out) { // column-major 4 x 4 (cofactors)
+        double inv[16];
+        inv[0] = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
+        inv[4] = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
+        inv[8] = m[4]*m[9]*m[15] - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] + m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
+        inv[12] = -m[4]*m[9]*m[14] + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
+        inv[1] = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] - m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
+        inv[5] = m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] + m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
+        inv[9] = -m[0]*m[9]*m[15] + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] - m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
+        inv[13] = m[0]*m[9]*m[14] - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] + m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
+        inv[2] = m[1]*m[6]*m[15] - m[1]*m[7]*m[14] - m[5]*m[2]*m[15] + m[5]*m[3]*m[14] + m[13]*m[2]*m[7] - m[13]*m[3]*m[6];
+        inv[6] = -m[0]*m[6]*m[15] + m[0]*m[7]*m[14] + m[4]*m[2]*m[15] - m[4]*m[3]*m[14] - m[12]*m[2]*m[7] + m[12]*m[3]*m[6];
+        inv[10] = m[0]*m[5]*m[15] - m[0]*m[7]*m[13] - m[4]*m[1]*m[15] + m[4]*m[3]*m[13] + m[12]*m[1]*m[7] - m[12]*m[3]*m[5];
+        inv[14] = -m[0]*m[5]*m[14] + m[0]*m[6]*m[13] + m[4]*m[1]*m[14] - m[4]*m[2]*m[13] - m[12]*m[1]*m[6] + m[12]*m[2]*m[5];
+        inv[3] = -m[1]*m[6]*m[11] + m[1]*m[7]*m[10] + m[5]*m[2]*m[11] - m[5]*m[3]*m[10] - m[9]*m[2]*m[7] + m[9]*m[3]*m[6];
+        inv[7] = m[0]*m[6]*m[11] - m[0]*m[7]*m[10] - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7] - m[8]*m[3]*m[6];
+        inv[11] = -m[0]*m[5]*m[11] + m[0]*m[7]*m[9] + m[4]*m[1]*m[11] - m[4]*m[3]*m[9] - m[8]*m[1]*m[7] + m[8]*m[3]*m[5];
+        inv[15] = m[0]*m[5]*m[10] - m[0]*m[6]*m[9] - m[4]*m[1]*m[10] + m[4]*m[2]*m[9] + m[8]*m[1]*m[6] - m[8]*m[2]*m[5];
+        const double det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+        if (!(std::abs(det) > 1e-30)) return false;
+        for (int i = 0; i < 16; ++i) out[i] = inv[i] / det;
+        return true;
     }
     bool ao_on(const FrameParams& p, bool park_post) const {
         return p.ambient_occlusion.intensity > 0.f && p.ambient_occlusion.radius > 0.f && !park_post && !offscreen_swapped && p.map_view == MapView::lit &&
@@ -10142,16 +10356,17 @@ struct VulkanRenderer::Impl {
         // single-sampled, resolved into park_depth_image when multisampled.
         const bool park_post = park_post_on(p);
         const bool ambient_occlusion = ao_on(p, park_post); // HOST: the Skater XL maps' AO reads the depth after the pass
+        const bool depth_of_field = dof_on(p, park_post);   // HOST: so does the Graphics Overhaul's depth of field
         // ==== weather ==== the wet ground reflects the previous frame's picture: this pass's picture and depth go into this slot's pair
         // after it (record_weather_history). Multisampled with nothing else wanting the resolved depth (the playtest's case): the
         // pass resolves its depth straight into the pair (no copy).
         const bool weather_sized = weather_prev_size.width == internal.width && weather_prev_size.height == internal.height;
-        const bool weather_direct = msaa_image && !park_post && !ambient_occlusion && weather_sized && weather_prev_depth[frame];
+        const bool weather_direct = msaa_image && !park_post && !ambient_occlusion && !depth_of_field && weather_sized && weather_prev_depth[frame];
         const bool weather_ssr = !offscreen && weather_now.watery() && weather_prev_colour[frame] && p.map_view == MapView::lit && !(weather_parts_off() & 8u) &&
                                  (!msaa_image || park_depth_image || weather_direct);
         weather_depth_direct = weather_ssr && weather_direct;
         if (!park_post) park_prev_valid = false; // the blur matrices restart from a still camera when set 286 resumes
-        if (park_post || ambient_occlusion || weather_ssr) {
+        if (park_post || ambient_occlusion || depth_of_field || weather_ssr) {
             if (!msaa_image) depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             else if (weather_depth_direct) {
                 // (the pair's depth was last read by the previous frame's fragments; its old contents are not kept)
@@ -10746,6 +10961,7 @@ struct VulkanRenderer::Impl {
         if (paint_bloom) record_paint_emission(cb,p,internal);
         checkpoint(16);
         if (ambient_occlusion) record_ambient_occlusion(cb, p, internal);
+        if (depth_of_field) record_depth_of_field(cb, p, internal, ambient_occlusion); // (SKATE3_GPU_PASSES 16-17 with the AO)
         // The stencil-128 silhouettes (HOST: a colour mark in blur_images[1], free until the FE blur; bloom does not touch it) of the
         // items in technique 0x14D5E4F4 `selectededges` (states 2 / 5) and 0x1202B885 (state 4), read by
         // postfx_edgedetectstencilPS (PostFX 0x827F7928, active effect 0x200 = RenderMan+0xDDF) and by the masked FE blur
@@ -11436,6 +11652,7 @@ struct VulkanRenderer::Impl {
             if (park_edge_pipeline) vkDestroyPipeline(device, park_edge_pipeline, nullptr);
             destroy_park_postfx();
             destroy_ambient_occlusion();
+            destroy_depth_of_field();
             if (fisheye_pipeline) vkDestroyPipeline(device, fisheye_pipeline, nullptr);
             if (replay_fx_pipeline) vkDestroyPipeline(device, replay_fx_pipeline, nullptr); // ==== replay studio ====
             if (replay_fx_layout) vkDestroyPipelineLayout(device, replay_fx_layout, nullptr);

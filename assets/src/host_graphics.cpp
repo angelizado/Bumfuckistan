@@ -409,6 +409,15 @@ void publish() {
     l.live_reflections = g.live_reflections;
     l.fog = std::clamp(g.fog, 0, 3);
     l.light_bloom = std::clamp(g.light_bloom, 0.f, 2.f);
+    l.fog_look.density = std::clamp(g.fog_look.density, 0.1f, 5.f);
+    l.fog_look.start = std::clamp(g.fog_look.start, 0.f, 500.f);
+    l.fog_look.brightness = std::clamp(g.fog_look.brightness, 0.f, 2.f);
+    l.fog_look.tint = std::clamp(g.fog_look.tint, 0, render::host_fog_tint_count - 1);
+    l.dof = g.dof;
+    l.dof.focus = std::clamp(g.dof.focus, 0, 1);
+    l.dof.distance = std::clamp(g.dof.distance, 0.5f, 500.f);
+    l.dof.strength = std::clamp(g.dof.strength, 0.f, 2.f);
+    l.dof.range = std::clamp(g.dof.range, 0.f, 100.f);
     l.skin_scatter = g.subsurface_skin ? 1.f : 0.f;
     l.surface_detail = g.surface_detail;
     l.ambient_occlusion = g.ambient_occlusion;

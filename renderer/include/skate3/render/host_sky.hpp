@@ -61,6 +61,29 @@ struct HostLighting {
     // host_light_halo), 0 off, 1 the default, up to 2.
     int fog = 0;
     float light_bloom = 0.f;
+    // Fog's look (the Graphics Overhaul's Sky & Fog page, 2026-12-11, user: "make more fog settings for like darker fog"): density x the
+    // fog's own (1 = as the Fog setting draws it), the distance it starts at (60 m = as it draws it), brightness x its colour (1 = its
+    // own: the sky's, or the plain grey without a custom sky) and a tint (0 none = its own colour; else the tint's colour at the fog's
+    // own brightness). All at their defaults = the fog exactly as before (map.frag skips the block: host_fog_look.w 0).
+    struct FogLook {
+        float density = 1.f, start = 60.f, brightness = 1.f;
+        int tint = 0; // host_fog_tints below
+        bool custom() const { return density != 1.f || start != 60.f || brightness != 1.f || tint != 0; }
+        bool operator==(const FogLook&) const = default;
+    } fog_look;
+    // Depth of field (the Graphics Overhaul's Depth of Field page; vk_renderer.cpp record_depth_of_field, depth_of_field.frag): what is
+    // nearer or farther than the focus goes soft, the blur growing with the distance from it up to `strength` x 1 % of the picture's
+    // height. focus 0: on the player's skater (the distance to him each frame; the replay camera too), 1: at `distance` metres from
+    // the camera. near: things in front of the focus blur too (off: only what is behind it). Off = no pass at all.
+    struct DepthOfField {
+        bool on = false;
+        int focus = 0;
+        float distance = 10.f; // m (focus 1)
+        float strength = 0.5f; // 0.1..1.5
+        float range = 4.f;     // m: how far from the focus things stay sharp
+        bool in_front = false;
+        bool operator==(const DepthOfField&) const = default;
+    } dof;
     // Subsurface Skin: the skater's skin (the character_skin / cac_face / cacstamp_skin programs) takes a cheap stand-in for
     // subsurface scattering on top of the game's own skin shading: light carried a little way round the terminator, red furthest,
     // and a red glow through thin edges lit from behind, from the sun and the street lamps (map.frag host_skin_scatter). 0 off,
@@ -105,6 +128,15 @@ struct HostLighting {
 };
 // ==== weather ==== the setting's kinds (HostLighting::weather.kind): what falls (snow, rain, a thunderstorm) or only the sky (cloudy,
 // sunny). HostWeatherFrame::kind is what falls: 0 for clear, cloudy and sunny.
+// The Fog Colour choices (HostLighting::FogLook::tint): 0 the fog's own colour, then each a hue in display values (its brightness is
+// replaced by the fog's own, so a tint changes the colour, Fog Brightness the darkness). HOST display choices.
+struct HostFogTint { const char* name; std::array<float, 3> rgb; };
+inline constexpr HostFogTint host_fog_tints[] = {
+    {"Sky", {0.f, 0.f, 0.f}},           {"Grey", {0.60f, 0.60f, 0.60f}},   {"Blue", {0.50f, 0.62f, 0.82f}},
+    {"Night Blue", {0.36f, 0.45f, 0.70f}}, {"Purple", {0.62f, 0.52f, 0.78f}}, {"Smog", {0.74f, 0.64f, 0.48f}},
+    {"Green", {0.52f, 0.68f, 0.54f}},   {"Red", {0.78f, 0.50f, 0.46f}},
+};
+inline constexpr int host_fog_tint_count = static_cast<int>(sizeof(host_fog_tints) / sizeof(host_fog_tints[0]));
 inline constexpr int weather_kind_clear = 0, weather_kind_snow = 1, weather_kind_rain = 2, weather_kind_storm = 3, weather_kind_cloudy = 4,
                      weather_kind_sunny = 5, weather_kind_after_rain = 6, weather_kinds = 7; // after rain: a clear sky, dried ground, puddles left
 // ==== weather ==== the weather this frame (render/weather.hpp WeatherSystem::update, main thread, once a frame; the renderer reads it).

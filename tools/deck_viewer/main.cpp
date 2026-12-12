@@ -3268,6 +3268,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::filesystem::path character_model="private/skater-skinned.s3skater";bool draw_character=true;
         unsigned actor_test_copies=0; // --actor-test N: diagnostic copies of the posed character (living world actor pool render check)
         static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
+        static bool online_replay_editor=true; // ==== replay editor online ==== config.ini online_replay_editor / Mods > Other (default on)
         std::size_t lw_policy_peds=40,lw_policy_ai=3; // --lw-peds N / --lw-ai N: pedestrian pool cap / ambient AI skaters (TU3 40 / 3)
         std::optional<Vec3> fixed_camera_at,fixed_camera_look;
         std::vector<std::array<float,2>> stream_path; float stream_speed=15.f,stream_height=25.f; // ==== world streaming ==== --stream-path test
@@ -3931,6 +3932,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.online_challenge)online_settings.challenge=*config.online_challenge;
                 if(config.skate_barrier_break)skate_barrier_break=*config.skate_barrier_break; // ==== barrier break ====
                 if(config.skate_out_of_bounds)skate_out_of_bounds=*config.skate_out_of_bounds; // ==== skate out of bounds ====
+                if(config.online_replay_editor)online_replay_editor=*config.online_replay_editor; // ==== replay editor online ====
                 if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str()); // ==== online ==== where online_facts::Skate2Tricks::find_db_big looks first
                 if(config.skate1_data&&!config.skate1_data->empty())_putenv_s("SKATE1_DATA",config.skate1_data->c_str()); // ==== skate 1 world ==== the Skate 1 disc image / data folder assets::find_skate1_data reads
                 if(config.dlc_challenges_all)dlc_challenges_all=*config.dlc_challenges_all; // ==== DLC link ====
@@ -4200,6 +4202,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.world_dmos)world_dmos::enabled=*s.world_dmos;
             if(s.skate_barrier_break)skate_barrier_break=*s.skate_barrier_break;
             if(s.skate_out_of_bounds)skate_out_of_bounds=*s.skate_out_of_bounds;
+            if(s.online_replay_editor)online_replay_editor=*s.online_replay_editor; // ==== replay editor online ====
             if(s.msaa)options.msaa_samples=static_cast<std::uint32_t>(*s.msaa);
             if(s.speed_wobble_strength)speed_wobble_strength=*s.speed_wobble_strength;
             if(s.speed_camera_shake)speed_camera_shake=*s.speed_camera_shake;
@@ -6653,6 +6656,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             other_rows.push_back(os::toggle_row("Skate Out of Bounds",[&]{return skate_out_of_bounds;},[&](bool on){
                 skate_out_of_bounds=on;g_session_config.skate_out_of_bounds=on;std::cout<<"OTHER skate out of bounds "<<other_on_off(on)<<'\n';
                 other_keep("skate_out_of_bounds",other_on_off(on),"Skate out of bounds (on / off): the out-of-bounds ground that teleports you back and the grass that makes you bail do nothing, so you can skate and walk on them. Not in an online game.");}));
+            // ==== replay editor online ==== (user, 2026-12-11: "online freeplay") the Replay Editor in online free roam, never in a round
+            other_rows.push_back(os::toggle_row("Online Replay Editor",[&]{return online_replay_editor;},[&](bool on){
+                online_replay_editor=on;g_session_config.online_replay_editor=on;std::cout<<"OTHER online replay editor "<<other_on_off(on)<<'\n';
+                other_keep("online_replay_editor",other_on_off(on),"Online Replay Editor (on / off): the Replay Editor (Back, or Create > Replay Editor) in an online free skate, never in an online challenge game or during a round. The others keep seeing your skater where it stood.");}));
             other_rows.push_back(os::choice_row("Brightness",
                 []{std::vector<std::string> out;for(const float ev:os::exposure_steps())out.push_back(os::exposure_label(ev));return out;},
                 [&]{return os::index_of(os::exposure_steps(),exposure_ev);},
@@ -18408,7 +18415,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         frame.add(*sp->second,st->second.ribbon,world_axes,centre,trail_style.colour_texture,trail_style.background_texture);
                     }
                     static std::size_t party_drawn=~std::size_t{0};if(frame.blocks.size()!=party_drawn){party_drawn=frame.blocks.size();std::cout<<indicator_tag<<" indicators drawn "<<frame.blocks.size()<<"\n";}
-                    std::vector<render::RibbonVertex> ribbon;std::vector<render::RibbonBatch> ribbon_batches;for(const auto& box:boxes)scoring_boxes::append(box,{cam.x,cam.y,cam.z},ribbon,ribbon_batches);
+                    std::vector<render::RibbonVertex> ribbon;std::vector<render::RibbonBatch> ribbon_batches;if(!boxes.empty()){const auto box_colour=scoring_boxes::hud_colour();for(const auto& box:boxes)scoring_boxes::append(box,{cam.x,cam.y,cam.z},ribbon,ribbon_batches,box_colour);} // HUD Colours, read each frame
                     frame.append_to(ribbon,ribbon_batches);
                     viewer.set_ribbon_splines(std::move(frame.blocks));viewer.set_world_ribbons(std::move(ribbon),std::move(ribbon_batches));
                 }
@@ -22674,6 +22681,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(menu){ // ==== online ==== in an online game the pause crossbar is TU3's online mode (pause_menu_host.hpp set_online_mode)
                 auto& online_for_menu=online_play::Session::instance();
                 const bool online_in=online_for_menu.enabled()&&online_for_menu.in_game();
+                menu->set_online_replay_editor(online_replay_editor); // ==== replay editor online ==== (Mods > Other)
                 menu->set_online_mode(online_in?(online_for_menu.challenge_game()?"ONLINE_CHALLENGE":"ONLINE_FREESKATE"):"",online_in&&online_for_menu.is_host(),online_in&&online_for_menu.round_busy(),online_for_menu.game_private(),online_in&&online_for_menu.can_leave_challenge());
                 menu->set_party_play_plus(party_play_plus_on(mod_launcher)); // ==== Better Party Play ====
                 if(!menu->party_round_count)menu->party_round_count=[](const std::string& c){const auto& m=party_play::one_up_round_counts();const auto it=m.find(c);return it==m.end()?0:it->second;};
@@ -23066,6 +23074,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // shows the EA Nation popup (pick the row again once signed in).
                 if(online_menu_state->picked&&!online_play::Session::instance().enabled())online_play::Session::instance().sign_in();
                 if(auto& online=online_play::Session::instance();online.enabled()){ // ==== online ==== (online_play.hpp)
+                    online.set_held_still(online.in_game()&&menu&&menu->replay_active()); // ==== replay editor online ==== the game is held under the editor
                     // The local skater, once a simulation tick: its root (the animation root), its pose on the wire's rig from
                     // this frame's palette, the deck as the board bone. Nothing goes out from a scene or without the rig.
                     if(online_rig.usable()&&!online_skin.fits(joints.size())){
@@ -24026,9 +24035,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"ONLINE_CHALLENGE round over\n";};
                     if(scene_picker){if(online.take_round_load()){if(online_host)online_round_over();std::cout<<"ONLINE a round is loading while the character-creator set is up: this game sits it out\n";online.round_loaded(false);}} // Edit Skater: not in the district
                     else if(const auto online_load=online.take_round_load()){ // the server's loading phase: the challenge's data (seconds, so the game says Busy)
+                        if(menu)menu->close_replay_editor(); // ==== replay editor online ==== a round: the editor leaves first (not during a round)
                         if(online_host)online_round_over();
-                        // ==== replay editor ==== (online free skate has the Replay Editor row) a round loading takes the player out of it
-                        if(menu&&menu->replay_active()){menu->replay_editor().request_exit();std::cout<<"ONLINE a round is loading: leaving the Replay Editor\n";}
                         online_results_until={}; // the next round: the last one's results screen goes
                         online.loading();
                         online_host=std::make_unique<online_challenge::Host>();

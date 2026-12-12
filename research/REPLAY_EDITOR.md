@@ -41,6 +41,16 @@ code/data), **I** INFERRED, **H** HOST (port-only), **M** MISSING. The base-XEX 
   it); the editor's exit closes it back to play. M: teleport / save-busy / online gates (no port state), the cue (record name not
   recovered). The editor starts with the buttons already down marked held (cInputPad records are global 0x82966F30: the press that
   opened it, Back or the hub's A, has no new edge in state 12).
+- Free Play and online (2026-12-11, branch `freeplay-replay`). Offline Free Play (Pause > Free Play > Go Skate) was never blocked:
+  the FreePlay crossbar has Create > Replay Editor, Back opens it, the quit returns to Free Play with no reload (checked by hidden runs).
+  (Test trap: `--menu-input spawn_picker` toggles the crossbar open and leaves it open through Go Skate, so `PauseFrontEnd::active()`
+  stays true: nothing records and Back is refused. Drive the real row instead: career pause, 5 x down = SoloFreeskate, select.)
+  Online the port refused it everywhere (user, 2026-11-30). HOST (user, 2026-12-11 "online freeplay"): Mods > Other "Online Replay
+  Editor" (config.ini `online_replay_editor`, default on) allows Back and the Create row in online free roam (lobby / free skate),
+  never while a round loads or runs (`facts.online_round` = `round_busy()`); a round that loads with the editor open closes it
+  (`PauseMenuHost::close_replay_editor`). The game is held under the editor and `Session::set_held_still` resends the last sample
+  (as from the character-creator set), so the others keep seeing the skater where it stood. M: TU3's allowed online case (MP
+  attribute 830C6118 == 22) was not identified. `--replay-trace` refusals now print `[fe <what is open>; N recorded]`.
 - R Exit: menu / quit popup Yes -> Flow message 145 -> state 12 popped, `TransitionToExit`; StateReplay leave 0x8271BE40 restores
   the hulls, `PauseMan::Pull(DEACTIVATESIM)` and **`DataSysMan::ResetSystem`** (the recording is cleared). Port: the pause stack
   closes (gameplay resumes where it was paused), the recording is cleared.
@@ -300,10 +310,12 @@ User: "Replay editor doesn't exiat in freeplay, it shouldn't exist anywhere else
   the rows of every crossbar opened, `CROSSBAR_ROWS`): Create > ReplayEditor is in Career, CareerPark, FreePlay, FreePlayPark,
   FreeSkateRestricted, #Party Play and **ONLINE_FREESKATE**; ONLINE_CHALLENGE has no Create tab. Offline Free Play had it already.
 - The port had the row off in every online mode (`CrossbarMenuModel::online_row_enabled`, since 2026-11-15), which also hid online free
-  skate's Create tab. Now ReplayEditor is on in ONLINE_FREESKATE only; the Back shortcut stays refused online (TU3's pre-handler
-  0x825EB998, `back_replay_refusal`). The online game goes on under it as under the pause menu.
-- A round loading while the editor is open (a free skate that becomes a challenge): main.cpp asks the editor to leave
-  (`EditorHost::request_exit`, Flow message 145 at the next frame; "ONLINE a round is loading: leaving the Replay Editor").
+  skate's Create tab. GitHub main built the same thing the same day (c951cd1e, the "Free Play and online" bullet in section 2); merged
+  2026-12-12 as one rule: the row and Back work in ONLINE_FREESKATE only, with Mods > Other "Online Replay Editor" on and no round loading
+  or running (`online_row_enabled`, `back_replay_refusal`). The game is held under the editor and `Session::set_held_still` resends the
+  last sample.
+- A round loading while the editor is open (a free skate that becomes a challenge): main.cpp closes it first
+  (`PauseMenuHost::close_replay_editor`, "REPLAY_EDITOR closed by the game"). CE's own `EditorHost::request_exit` went in the merge.
 - Checked (local 0.3.7 server, one client, `--online-join`): ONLINE_FREESKATE's rows `[multiplayer] OnlineChallengeMap HostOptions
   PlayerList MyCareerTeam QuitSession [create] ReplayEditor [learn] TrickGuide(off) OnScreenHelp [options] ...`; pause, right, A:
   `FE push ReplayEditor`, the session on to a clean shutdown. Not run: the round-loading exit (no free skate session starts a round on

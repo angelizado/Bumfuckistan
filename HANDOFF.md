@@ -1,3 +1,13 @@
+DRIFTY'S GITHUB MAIN MERGED INTO CE MAIN (2026-12-12, CE main session; user: "make sure it pulldown driiftys work", "as long as it
+  has all branch work in main to rebuild playtest"). GitHub main 1fa80df5..ea347967 (tag v.0.2.3): Pencil Stache Goatee, Online Replay
+  Editor (Mods > Other), Graphics Overhaul Depth of Field page + fog look settings, Scoring Boxes take the HUD colour.
+- Conflicts: HANDOFF (both kept); playtest_config (online_replay_editor kept, living_world / classic_* stay read-and-ignored);
+  pause_menu_host Back (PB input guard kept, Drifty's refusal trace kept).
+- The online Replay Editor was built twice (CE main 5ef26fda, GitHub c951cd1e). Kept: GitHub's toggle, Back, held-still resend and
+  close_replay_editor on a round load; CE's ONLINE_FREESKATE-only rule (crossbar row and Back: the CE user, "it shouldn't exist anywhere
+  else online but in a freeskate") and the SKATE3_CROSSBAR_ROWS test aid. Dropped: CE's EditorHost::request_exit (the duplicate exit).
+  research/REPLAY_EDITOR.md section 8.
+
 PARTY PLAY SELECT RANDOM; FIRST PERSON BHOP ONLINE AS A T-POSE (2026-12-11, branch `party-random` from CE main 509d4138, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "on spot battle and all other gamemodes have a "select random" have it pop up with a
   selection menu where it lets you select like session spot or spot battle, game thing like skate 1/2/3/custom", then "make the bhop mod
@@ -246,6 +256,67 @@ ONLINE PHYSICS: TU3'S NETWORK-GAME PHYSICS IN ONLINE GAMES AND PARTY PLAY, A TOG
   Party Play Spot Battle at The Kink: ONLINE_PHYSICS on as the party starts, a 2861-tick demo verifies bit for bit, on and off.
 - Not tried: arms / head through the loose board on screen, bails into stairs, two players (online, or a 2+ player party).
 - State: MERGED into CE main. Not pushed; playtest not rebuilt (the CE main session rebuilds it).
+
+SCORING BOXES TAKE THE HUD COLOUR (2026-12-11, branch `hud-scoring-boxes` from GitHub main 2f2d3ac5, worktree
+  .claude/worktrees/hud-scoring-boxes; asked through the CE main session, user: "can u make it so the scoring boxes change colour with
+  the hud"). Details: research/PARTY_PLAY.md 31 "The HUD's colour".
+- Better Party Play's Scoring Boxes outline = HUD Colours' glow colour, else its text colour; Retail / mod off = the old cyan. Read
+  every frame (live); Party Play and online use the same draw. Outline only, alpha as before.
+- Checks: build/game Release; ctest -E world_query_candidate 256/256; hidden Party Play runs at The Kink with Red, Lime and Retail
+  (red / lime / cyan outlines). Not run: an online round (same code line), changing the colour mid-round by pad.
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - HUD Scoring Boxes`, build 121105 (no launcher.exe; config, profile,
+  input_configs and weather copied from F:\downloads\New folder (9)\gamedata).
+- State: merged into CE main and pushed 2026-12-11 (user: "just push").
+
+GRAPHICS OVERHAUL: DEPTH OF FIELD AND MORE FOG SETTINGS (2026-12-11, branch `gfx-dof-fog` from CE main 0b56db24, worktree
+  .CLAUDE WORKSPACES/skate3-ce-gfx2; asked through the CE main session, user: "could u add dof settings and make more fog settings for
+  like darker fog"). Details and costs: research/modding/ATMOSPHERE.md "Fog look and Depth of Field".
+- Sky & Fog: Fog Style (Default / Dark / Night Mist / Smog / Thick, Custom), Fog Density, Fog Start, Fog Brightness, Fog Colour; saved in
+  presets (optional keys). Default = the fog exactly as before (0 px different from main in 4 scenes).
+- New Depth of Field page (main page after Water): Off by default; Focus Skater (follows the player, replay camera too) or Distance,
+  Blur Strength, Sharp Range, Blur In Front. Half-size separable pass after the AO: +0.15..0.21 ms at 1440p on the 3070. Fog styles cost
+  nothing measurable.
+- Checks: build/game Release clean; ctest -E world_query_candidate 257/257 (mods_check: the new rows, Dark style, DOF on / off; the
+  overhaul's section list gained Depth of Field); hidden GPU runs and screenshots (scratchpad). Not checked: a real play session with
+  DOF in a replay, MSAA on with DOF (resolve path shared with the AO).
+- State: merged into CE main and pushed 2026-12-11 (GitHub main 8f527506, after the user said "Push it"). Test folder `.TESTING BUILDS\Skate 3 Community
+  Edition - DOF Fog` (build 120904).
+
+REPLAY EDITOR IN FREE PLAY AND ONLINE FREE ROAM (2026-12-11, branch `freeplay-replay` from CE main 1fa80df5, worktree
+  .claude/worktrees/freeplay-replay; asked through the CE main session, user: "online freeplay"). Details: research/REPLAY_EDITOR.md
+  section 1 "Free Play and online".
+- Offline Free Play: already worked (row + Back, play / scrub / edit, quit back to Free Play with no reload, recording restarts).
+- Online: Mods > Other "Online Replay Editor" (config.ini online_replay_editor, default on): Back and Create > Replay Editor in the
+  lobby / free skate, never during a round (loading or running); a round loading closes the editor; while it is open the session
+  resends the last sample (online_play.hpp set_held_still) so the others keep seeing the skater.
+- Checks: build/game Release clean, ctest -E world_query_candidate 257/257 (playtest_config with the new key); hidden offline Free
+  Play run (row, RB, RT, A, quit, Back, quit, pause); two hidden clients on a local 0.3.7 skate2-server (throwaway key in the
+  scratchpad, not the release key): A opened / left the editor twice in ONLINE_FREESKATE, B traced TestA every 2 s with no gap,
+  no kick. Not checked: a round loading while the editor is open, the toggle Off in game, a real pad, the official server.
+- State: merged into CE main 2026-12-11 and pushed (GitHub main). Test folder `.TESTING BUILDS\Skate 3 Community Edition - Online
+  Replay Editor` (build 761204, playtest preset from the branch; the user's config / profile / input_configs / weather copied).
+- Seen on the way: a hidden run of a PACKAGED exe (this folder and the older Lamp Fix folder alike) records 0 replay frames, so Back
+  is refused there; the dev exe (retail University.skate) records. Real play in the user's builds records (their log: 7320 frames).
+
+PENCIL STACHE GOATEE: A NEW FACIAL HAIR STYLE FROM THE USER'S REFERENCE PHOTO (2026-12-11, branch `pencil-goatee` from CE main 1fa80df5,
+  worktree .claude/worktrees/pencil-goatee; user: "make this beard" with a photo, then "stash needs to be a little thicker" and "the bottom
+  chin looks wrong way too square"). Details: research/CREATE_A_SKATER.md "Eyebrow colour and more facial hair" (Pencil Stache Goatee).
+- Now: face_hair.cpp kStyles has a 25th style, `new_pencil_goatee` "Pencil Stache Goatee" (after Friendly Chops), cut from Skate 3's full
+  beard like the other new ones (cut_style): a pencil moustache along the top lip thinning and dipping at the corners, a small soul patch
+  under the lower lip with a gap, and a rounded band along the chin's lower curve (thickest in the middle, rising at the sides) with a
+  little under the chin. Cheeks, jaw sides, neck clean. Takes the Facial Hair colour row like the other styles. The reference photo is in
+  private/reference/ (gitignored, never committed).
+- No thumbnail: the Facial Hair row is a text selector (option 67, "< Style >"); no facial hair style has a picture, so none was made.
+- Map rows learned in game: the chin's front is rows ~295..335 of the head map, below ~345 is under the chin (a block at 324..366 only
+  showed as a strip).
+- Checked: ctest -E world_query_candidate 256/256; skate3_foreign_cosmetics_tests with the game data PASSED (the style covers 5131 texels
+  on a light and a dark man; SKATE3_FACE_HAIR_SHEET looked at). Hidden Edit Skater runs (set private/cas/CreateSkater.skate from the
+  playtest source, --scene-picker --cas, Body Mods > Facial Hair > 18 x right): the row reads "Pencil Stache Goatee", the face close up
+  matches the photo; Face Mods > Chin Length moved: the beard stays on the chin.
+- Seen, not this change: a square patch of different shading right of the nose on every new style (also on Chin Strip / Van Dyke).
+- Not checked: online with two games (a FaceHair_new_pencil_goatee tint line, like the other styles), a real pad.
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Pencil Goatee`, build 121101 (no launcher.exe; config, profile,
+  input_configs and weather copied from the user's). State: MERGED into main (8ca3c5b3) and pushed.
 
 SMOKEY'S CHALLENGES ONLINE: THE PACKS' SESSION SPOTS ARE ONLINE GAMES BETWEEN CE PLAYERS WITH THE SAME PACK (2026-12-10, branch
   `smokey-online` from CE main 2aea8528 + e9f9cb8c, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "the smokey challenges,

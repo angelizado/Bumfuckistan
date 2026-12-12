@@ -1627,7 +1627,9 @@ public:
         // keep seeing it where it stood, as the Rust port's skater idles in the lobby under its editor: the last sample
         // again, standing still, a run of three ticks every twentieth of a second. HOST: the pose is the last one sent,
         // not an idle animation.
-        if (in_game_ && in_scene_ && still_frame_ && recipe_once_ && now - still_sent_ >= 0.05) {
+        // ==== replay editor online ==== (user, 2026-12-11: the Replay Editor in online free roam) the same while the game is
+        // held under the editor (set_held_still): the skater stays where it stood for the others, not a Busy-only blink-out.
+        if (in_game_ && (in_scene_ || held_still_) && still_frame_ && recipe_once_ && now - still_sent_ >= 0.05) {
             still_sent_ = now;
             for (std::uint32_t k = 0; k < net::INTERVAL; ++k) {
                 net::NetFrame frame = *still_frame_;
@@ -1665,6 +1667,12 @@ public:
     // This game's audio record of the tick (online/audio_record.hpp): every frame carries the latest one, and the other
     // games play this skater's board from it.
     void set_local_audio(const net::SkaterAudioRecord& record) { local_audio_ = record; }
+    // ==== replay editor online ==== the game is held under the Replay Editor (no ticks, so no frames of its own): update()
+    // sends the last sample again, as from the character-creator set.
+    void set_held_still(bool held) {
+        if (held != held_still_) std::cout << "ONLINE held still " << (held ? "on (Replay Editor: the last sample again)" : "off") << '\n';
+        held_still_ = held;
+    }
     void set_local_camera(const Mat4& camera, float fov_degrees) {
         const Quat q = quat_of(camera);
         local_camera_ = {camera[12], camera[13], camera[14], q.x, q.y, q.z, q.w, fov_degrees};
@@ -2986,6 +2994,7 @@ private:
     double recipe_sent_at_ = -10.0;
     bool recipe_once_ = false;    // this game has had a recipe from here (a changed one may go without a frame)
     bool in_scene_ = false;       // the last configure() was for the character-creator set
+    bool held_still_ = false;     // ==== replay editor online ==== the game is held under the editor: the last sample again, as from the set
     std::optional<net::NetFrame> still_frame_; // the last sample sent: repeated from the set
     double still_sent_ = 0.0;
     std::vector<std::string> messages_;

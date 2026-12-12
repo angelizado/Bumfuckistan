@@ -760,7 +760,7 @@ int main() {
         pump();
         check(!modding::realistic_request().on && !modding::realistic_control().running(),
               "the Realistic Mod switched off from the check again: stock asked, the window sees it off");
-        enum class GraphicsSection { lighting, sky, water, enhancements, tools, presets };
+        enum class GraphicsSection { lighting, sky, water, dof, enhancements, tools, presets };
         auto open_graphics_section = [&](GraphicsSection section) {
             open_mod("Graphics Overhaul");
             for (int k = 0; k < kOwnRows + static_cast<int>(section); ++k) press(assets::FeInput::down);
@@ -828,6 +828,34 @@ int main() {
         check(assets::host_graphics().fog == 2 && has(u"Medium"), "Right on Fog picks Medium");
         press(assets::FeInput::left);
         check(!has(u"Weather") && !has(u"Weather Intensity"), "Sky & Fog has no weather rows (the weather is its own mod)");
+        // Fog Style / Density / Start / Brightness / Colour (user 2026-12-11: "make more fog settings for like darker fog"): the
+        // defaults leave the retail-overhaul fog untouched; Dark darkens and tints it
+        check(has(u"Fog Style") && has(u"Default") && has(u"Fog Density") && has(u"Fog Start") && has(u"Fog Brightness") && has(u"Fog Colour") &&
+                  !render::host_lighting().fog_look.custom() && graphics_panel_fits(),
+              "Sky & Fog lists the fog look rows, Default (the fog as before) within the viewport");
+        press(assets::FeInput::down); // Fog Style
+        press(assets::FeInput::right);
+        {
+            const auto dark = render::host_lighting().fog_look;
+            check(has(u"Dark") && dark.custom() && dark.brightness < 0.5f && dark.density > 1.f && dark.tint == 1 && dark.start < 60.f,
+                  "Right on Fog Style picks Dark: denser, darker, grey, nearer");
+        }
+        press(assets::FeInput::left);
+        check(!render::host_lighting().fog_look.custom() && has(u"Default"), "Left goes back to the Default fog");
+
+        // Depth of Field (user 2026-12-11: "could u add dof settings"): off by default; its page turns it on in the renderer
+        check(!render::host_lighting().dof.on, "Depth of Field starts off");
+        open_graphics_section(GraphicsSection::dof);
+        print_shown("in Depth of Field");
+        check(has(u"Depth of Field") && has(u"Focus") && has(u"Skater") && has(u"Focus Distance") && has(u"Blur Strength") &&
+                  has(u"Sharp Range") && has(u"Blur In Front") && graphics_panel_fits(),
+              "Depth of Field lists its focus and blur rows within the viewport");
+        // (the cursor starts on Depth of Field)
+        press(assets::FeInput::right);
+        check(render::host_lighting().dof.on && render::host_lighting().dof.focus == 0 && render::host_lighting().dof.strength > 0.f,
+              "Right on Depth of Field turns it on, focused on the skater");
+        press(assets::FeInput::left);
+        check(!render::host_lighting().dof.on, "Left turns Depth of Field off again");
 
         // ==== weather ==== (research/modding/WEATHER.md) the Weather mod's page: Weather (Clear by default), Weather Intensity, Random
         // Weather (Off) and Random Every (5 Minutes)

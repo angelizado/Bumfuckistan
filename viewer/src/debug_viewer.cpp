@@ -4160,6 +4160,7 @@ struct DebugViewer::Impl {
         params.shadows.enabled = false;
         params.host_skater_bounds = {};
         params.host_studio_target = {};
+        params.dof_focus = {};
         params.deck_occlusion.enabled = false;
         if (rigid_board) {
             std::array<Mat4, 7> poses;
@@ -4311,6 +4312,23 @@ struct DebugViewer::Impl {
                         params.host_studio_target = {0.5f * (lo[0] + hi[0]), 0.5f * (lo[1] + hi[1]), 0.5f * (lo[2] + hi[2]), radius};
                 }
                 if (retail_shadows) apply_retail_shadows(poses[6]);
+                // ==== depth of field ==== (Graphics Overhaul, Focus Skater) the player's middle each frame: his posed character's box,
+                // else the board (vk_renderer.cpp record_depth_of_field focuses at its distance from the camera)
+                params.dof_focus = {};
+                if (const auto look = render::host_lighting(); look.dof.on && look.dof.focus == 0) {
+                    const std::size_t end = std::min(player_vertex_end, posed_board.size());
+                    std::array<float, 3> lo{INFINITY, INFINITY, INFINITY}, hi{-INFINITY, -INFINITY, -INFINITY};
+                    if (character && params.board_stream_includes_actor)
+                        for (std::size_t i = std::min(board_vertex_count, end); i < end; ++i)
+                            for (std::size_t c = 0; c < 3; ++c) {
+                                lo[c] = std::min(lo[c], posed_board[i].position[c]);
+                                hi[c] = std::max(hi[c], posed_board[i].position[c]);
+                            }
+                    if (std::isfinite(lo[0]) && std::isfinite(hi[0]))
+                        params.dof_focus = {0.5f * (lo[0] + hi[0]), 0.5f * (lo[1] + hi[1]), 0.5f * (lo[2] + hi[2]), 1.f};
+                    else
+                        params.dof_focus = {poses[6][12], poses[6][13] + 0.8f, poses[6][14], 1.f};
+                }
             }
         }
 

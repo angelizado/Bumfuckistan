@@ -153,6 +153,10 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     uvec4 host_weather_parts; // x SKATE3_WEATHER_PARTS (diagnostic, each part's cost): 32 no sky-cover lookups (open), 64 no wet
                               // ground, 128 no overcast relight, 1024 no cloud fallback, 2048 no ripples / bump, 4096 no puddle
                               // field, 8192 no march through the snow's layer (vk_renderer.cpp weather_parts_off)
+    // HOST Graphics Overhaul fog look (render/host_sky.hpp HostLighting::FogLook): x density, y start (m), z brightness, w 1 = changed
+    // (0: the fog exactly as before); host_fog_tint rgb a hue (display values), w 1 = tinted
+    vec4 host_fog_look;
+    vec4 host_fog_tint;
 } s3_frame;
 
 // ==== skate 2 world ==== Skate 2's per-vertex fog (the Rust port's compute_fog_factor, environment_shading.rs): f = clamp(distance x
@@ -950,7 +954,23 @@ vec3 host_tone_in(vec3 c) {
 // HOST mod Atmosphere (render/host_sky.hpp). HOST display choices throughout, not retail data.
 // Fog: a haze with the distance from the camera (from 60 m; Light / Medium / Heavy reach 63 % of their most at 400 / 200 / 100 m
 // more, at most 60 / 75 / 88 %). Use the sky's broad directional tint so the world fades into the horizon smoothly.
+vec3 host_fog_colour_base(vec3 view);
+// The fog's colour with the Graphics Overhaul's Fog Colour (a hue at the fog's own brightness) and Fog Brightness (x) when they are set.
 vec3 host_fog_colour_own(vec3 view) {
+    const vec3 own = host_fog_colour_base(view);
+    if (s3_frame.host_fog_look.w <= 0.0) return own;
+    vec3 c = own;
+    if (s3_frame.host_fog_tint.w > 0.0) {
+        const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+        c = s3_frame.host_fog_tint.rgb * (dot(own, luma) / max(dot(s3_frame.host_fog_tint.rgb, luma), 1e-4));
+    }
+    return clamp(c * s3_frame.host_fog_look.z, 0.0, 1.0);
+}
+// How much the fog's most (its veil far off) is with Fog Density d: 1 - (1 - most)^d (d 1: most itself).
+float host_fog_most(float most) {
+    return s3_frame.host_fog_look.w > 0.0 ? 1.0 - pow(1.0 - most, s3_frame.host_fog_look.x) : most;
+}
+vec3 host_fog_colour_base(vec3 view) {
     if (s3_frame.host_sky.x == 0.0) return vec3(0.62, 0.66, 0.72);
     // A sharp sample at a fixed panorama latitude stretches cloud and horizon details into vertical bands.
     // Use the already filtered sky irradiance. Tilt toward the sky to reduce ground bounce in the haze.
@@ -983,6 +1003,16 @@ float host_fog_amount_own(vec3 view) {
     if (mode <= 0) return 0.0;
     const float reach = mode == 1 ? 400.0 : mode == 2 ? 200.0 : 100.0;
     const float most = mode == 1 ? 0.6 : mode == 2 ? 0.75 : 0.88;
+    if (s3_frame.host_fog_look.w > 0.0) { // the Graphics Overhaul's Fog Density / Fog Start (the block below with them)
+        const float density = s3_frame.host_fog_look.x;
+        float depth = max(distance - s3_frame.host_fog_look.y, 0.0) / reach * density;
+        if (host_scene_refinements()) {
+            const float low_angle = 1.0 - smoothstep(0.03, 0.32, abs(view.y) / max(distance, 1.0));
+            const float dusk = 1.0 - abs(2.0 * host_night() - 1.0);
+            depth += max(distance - min(28.0, s3_frame.host_fog_look.y), 0.0) / 420.0 * low_angle * (0.30 + 0.65 * dusk) * density;
+        }
+        return host_fog_most(most) * (1.0 - exp(-depth));
+    }
     float optical_depth = max(distance - 60.0, 0.0) / reach;
     if (host_scene_refinements()) {
         // Favor low sight lines. Nearby obstacles stay outside the haze.
@@ -3164,10 +3194,12 @@ void main() {
             // and the sky meet without a line.
             const float elevation = view.y / max(length(view), 1e-3);
             const int mode = int(s3_frame.host_atmos.x);
-            float most = mode <= 0 ? 0.0 : mode == 1 ? 0.6 : mode == 2 ? 0.75 : 0.88;
+            float most = mode <= 0 ? 0.0 : host_fog_most(mode == 1 ? 0.6 : mode == 2 ? 0.75 : 0.88);
             // ==== weather ==== its haze is thicker, and reaches higher up the sky
             const float weather_most = host_weather_hazy() ? s3_frame.host_weather_haze.y : 0.0;
-            const float band = 1.0 - smoothstep(-0.02, 0.1 + 0.15 * weather_most, elevation);
+            // the Graphics Overhaul's denser fog (Fog Density over 1) climbs higher too, so tall fogged buildings meet a hazy sky
+            const float denser = s3_frame.host_fog_look.w > 0.0 ? clamp(0.12 * (s3_frame.host_fog_look.x - 1.0), 0.0, 0.3) : 0.0;
+            const float band = 1.0 - smoothstep(-0.02, 0.1 + 0.15 * weather_most + denser, elevation);
             colour = mix(colour, host_fog_colour(view), (1.0 - (1.0 - most) * (1.0 - weather_most)) * band);
         }
     }

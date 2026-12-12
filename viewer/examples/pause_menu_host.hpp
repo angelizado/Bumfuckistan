@@ -1858,8 +1858,15 @@ public:
         if(freeskate_options&&freeskate_options->is_open())return "free skate options screen";            // G9
         // TU3's pre-handler refuses it in an online session (MP type 22) and the port's online crossbar has the Replay Editor row off
         // (crossbar_menu.cpp online_row_enabled: the game goes on under the pause menu there); HOST (user, 2026-11-30: "player can open
-        // replay editor while in a challenge"): Back is refused in an online game, in its lobby, free skate and rounds alike.
-        if(!crossbar_model->mode().variants.empty())return "online game (the Replay Editor row is off there too)";
+        // replay editor while in a challenge"): Back is refused in an online round. HOST (user, 2026-12-11, "online freeplay"): with
+        // Mods > Other "Online Replay Editor" on (default) it opens in online free roam (lobby / free skate), as the row does; the
+        // game is held under it and the session sends the last sample again (online_play.hpp set_held_still). M: what TU3's MP
+        // attribute 830C6118 value 22 (the online case it allows) is was not recovered. HOST (CE user, 2026-12-11: "it shouldn't exist
+        // anywhere else online but in a freeskate"): ONLINE_FREESKATE only, as the crossbar row (an online challenge game's lobby has none).
+        if(!crossbar_model->mode().variants.empty()){
+            if(!crossbar_model->facts.online_replay_editor)return "online game (Mods > Other: Online Replay Editor is off)";
+            if(crossbar_model->mode().key!="ONLINE_FREESKATE")return "online challenge game (the Replay Editor is in online free skate only)";
+            if(crossbar_model->facts.online_round)return "online round (loading or running)";}
         if(entry_model.view==assets::MissionEntryModel::View::confirmation)return "challenge poster";      // G9 (ChallengeInfo state)
         if(end_challenge_active())return "end of challenge screen";                                        // G9 (FrontEndState_EndChallengeOptions)
         // INFERRED: the LB quick menu (hud2/hudphonelist) is the HUD-popup state 825EC0E8 sends input to alone (Back never reaches
@@ -2081,6 +2088,21 @@ public:
     void set_online_map_ready(std::function<bool()> ready){pause_fe->online_map_ready=std::move(ready);}
     // The Challenge Map screen is about to open (true: by the Online Challenge Map row): the host fills its listings.
     void set_map_opening(std::function<void(bool online)> opening){pause_fe->map_opening=std::move(opening);}
+    // ==== replay editor online ==== Mods > Other "Online Replay Editor" (config.ini online_replay_editor): the online Create >
+    // Replay Editor row and Back in online free roam. The rows change only while no FE state is up (as set_online_mode).
+    void set_online_replay_editor(bool on){
+        if(crossbar_model->facts.online_replay_editor==on||(pause_fe->active()&&!pause_fe->closed()))return;
+        crossbar_model->facts.online_replay_editor=on;
+        if(!crossbar_model->mode().variants.empty()){const std::string mode=crossbar_model->mode().key;crossbar_model->set_mode(mode);} // the rows changed
+    }
+    // ==== replay editor online ==== a round is loading: the editor leaves as its quit popup's Yes does (the pause stack closes,
+    // the recording is cleared) and the game goes on into the round. False: it was not open.
+    bool close_replay_editor(){
+        if(!replay_active())return false;
+        pause_fe->toggle();
+        std::cout<<"REPLAY_EDITOR closed by the game (an online round is loading)\n";
+        return true;
+    }
     void set_online_mode(std::string_view mode,bool host,bool round,bool is_private=false,bool can_leave=false){ // can_leave: the Leave Challenge row
         if(pause_fe->active()&&!pause_fe->closed())return;
         crossbar_model->facts.online_private=is_private;
@@ -2343,7 +2365,7 @@ public:
             pause_fe->toggle();} // the replay editor reads Start itself (help) // Edit Skater: Start is not a pause // the park editor's quick menu / popups: Start is ignored (825CFEE8, the popup list)
         if(!replay_active())replay_editor_.closed();
         if(!tu3_editor&&!pb_input&&pressed(XINPUT_GAMEPAD_BACK)){ // ==== replay editor ==== Back during play (research/REPLAY_EDITOR.md "Back")
-            if(const char* refused=back_replay_refusal(buttons)){if(replay_trace_)std::cout<<"BACK_REPLAY refused: "<<refused<<'\n';}
+            if(const char* refused=back_replay_refusal(buttons)){if(replay_trace_)std::cout<<"BACK_REPLAY refused: "<<refused<<" [fe "<<pause_fe->active_reason()<<"; "<<replay_editor_.recorder.size()<<" recorded]\n";}
             else if(pause_fe->open_screen_alone("ReplayEditor")){ // Flow message 144 -> StateReplay -> FE state 12, no Start hub under it
                 queue_fe_sound(0x394015B6u); // fe editor_select (key 394015B6'8783BE9E)
                 std::cout<<"BACK_REPLAY open (Flow message 144, FE state 12 alone; FE sound editor_select; "

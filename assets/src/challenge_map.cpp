@@ -612,6 +612,14 @@ bool PauseFrontEnd::active() const {
     return state_ != State::closed || crossbar_.is_open() || (map_ && map_->is_open());
 }
 
+std::string PauseFrontEnd::active_reason() const {
+    for (const auto& [row, screen] : screens_) if (screen && screen->is_open()) return "screen " + row;
+    if (state_ != State::closed) return "state " + std::to_string(static_cast<int>(state_));
+    if (crossbar_.is_open()) return crossbar_.closing() ? "crossbar (outro)" : "crossbar";
+    if (map_ && map_->is_open()) return "challenge map";
+    return {};
+}
+
 bool PauseFrontEnd::holds_input() const {
     if (state_ != State::closed) return true;
     for (const auto& [row, screen] : screens_) if (screen && screen->is_open() && !screen->closing()) return true;

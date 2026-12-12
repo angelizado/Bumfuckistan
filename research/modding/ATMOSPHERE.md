@@ -76,3 +76,43 @@ below the camera's horizon (smoothstep(-0.035, -0.2, elevation)), with the retai
   Graphics Overhaul 1.9.0: a Light Bloom slider 0..10 (5 = 1, the earlier look), stored as `bloom_level`.
 - The seams still showed blue: what shows through most cracks is not the sky dome but the scene's clear colour, a flat sky-blue
   placeholder (0.45, 0.6, 0.78) in debug_viewer.cpp. With a map it is now (0.035, 0.035, 0.04), the void colour.
+
+## Fog look and Depth of Field (2026-12-11, branch `gfx-dof-fog`; user: "could u add dof settings and make more fog settings for like darker fog")
+
+All HOST display choices. Measured on an RTX 3070 at 2560 x 1440, University spawn, the user's overhaul settings (Heavy fog, custom sky,
+no AA), hidden runs, `SKATE3_GPU_PASSES` medians over 1500 frames.
+
+### Fog look (Sky & Fog page, after Fog)
+
+- Rows: Fog Style (Default, Dark, Night Mist, Smog, Thick; "Custom" once a row below is changed by hand; picking a style with Fog Off
+  turns Fog to Medium), Fog Density 25..300 % (step 25), Fog Start 0..200 m, Fog Brightness 0..200 %, Fog Colour (Sky = the fog's own
+  colour, Grey, Blue, Night Blue, Purple, Smog, Green, Red: `render::host_fog_tints`). Styles (density %, start m, brightness %, colour):
+  Default 100 / 60 / 100 / Sky, Dark 125 / 40 / 40 / Grey, Night Mist 150 / 20 / 30 / Night Blue, Smog 150 / 30 / 70 / Smog,
+  Thick 250 / 10 / 90 / Sky.
+- Saved in storage.txt and in presets (`fog_density`, `fog_start`, `fog_brightness`, `fog_tint`; optional in a preset, so older presets
+  load with Default).
+- Engine: `HostLighting::fog_look` (density, start, brightness, tint; `custom()` = not the defaults) -> `ShadowUniform::host_fog_look`
+  (w 1 = custom) and `host_fog_tint` (w 1 = tinted). map.frag: with w 0 every fog function runs the old code (the defaults are
+  pixel-identical to main: University day / night, DownTown day, overhaul off, all 0 px different). With w 1: optical depth
+  x density from the start distance (the low-angle refinement too), the far veil 1 - (1 - most)^density, the colour = the tint at the
+  fog colour's own luminance x brightness; the sky's horizon band climbs 0.12 x (density - 1) higher (at most 0.3) so tall fogged
+  buildings meet a hazier sky.
+- Cost: none measurable. Default 4.63 / 4.63 ms, Dark 4.61, Night Mist 4.64, Thick 4.67 ms (run noise is about +-0.05 ms).
+  The new uniform and branch: main 4.54 / 4.59 vs this build 4.59 / 4.65 ms with everything at the defaults (about +0.05 ms, near noise).
+
+### Depth of Field (its own page on the overhaul's main page, after Water)
+
+- Rows: Depth of Field (Off by default), Focus (Skater / Distance), Focus Distance 2..100 m, Blur Strength 1..10 (default 4), Sharp Range
+  0..32 m (default 4), Blur In Front (Off: only what is behind the focus blurs). Saved in storage.txt (`dof`, `dof_focus`, `dof_distance`,
+  `dof_strength`, `dof_range`, `dof_near`), not in presets.
+- Focus Skater: debug_viewer.cpp sets `FrameParams::dof_focus` each frame to the middle of the player's posed character box (else the
+  board + 0.8 m); the renderer focuses at its distance from the camera, so the replay camera and free cameras keep the skater sharp.
+- Pass (vk_renderer.cpp `record_depth_of_field`, depth_of_field.frag), after the scene and the ambient occlusion, before the edge pass and
+  bloom: half size RGBA16F (the scene + how blurred from the depth, 4 depths a texel), a horizontal then a vertical gather of 10 taps a side
+  over the texel's own radius, each sample weighted by whether its own blur reaches (a sharp skater is not smeared over the background),
+  then full size alpha-blended over the scene where the blur is over half a pixel. Blur = (|distance - focus| - range) / (focus / 2 + 2 m),
+  clamped 0..1; the largest radius = strength x 0.15 x 2 % of the picture's height (strength 4: 17 px at 1440p). Reads the depth
+  as the ambient occlusion does (needs single-sampled or the scene pass's depth resolve; with MSAA and nothing else resolving it, the pass
+  turns the resolve on). Off: no pass, no images used.
+- Cost: +0.15..0.21 ms (base 4.63 -> Strength 2 4.81, 4 4.83, 7 4.84, 10 4.85; Focus Distance 4.78; Blur In Front 4.79), about 4 %.
+  Strength costs nothing extra (the same taps, wider apart).

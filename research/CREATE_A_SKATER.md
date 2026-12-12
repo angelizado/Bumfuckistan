@@ -882,6 +882,9 @@ facial hair words (clean shaven, stubble, soul patch, stache, handle bar, goatee
   Everything is read from the player's own games at run time; nothing is converted or shipped.
 - **Styles**: 10 new ones cut from Skate 3's own beard with outlines (7 goatees, a chin strap, two chops), 7 from Skate 2, 7 from Skate 1.
   A game's seven are listed only when that game is set up. Men on the Skate 3 body only; worn on the clean shaven head.
+- **Pencil Stache Goatee** (2026-12-11, user: "make this beard" with a reference photo): an 11th cut style, `new_pencil_goatee`: a pencil
+  moustache thinning and dipping at the corners, a small soul patch with a gap, a rounded band along the chin's lower curve and a little
+  under it. Head map rows (seen in game): the chin's front is ~295..335, below ~345 is under the chin. No thumbnail (the row is text).
 - **Brows**: with a colour picked, the painted brows are taken out (men: Skate 3's browless heads; women have none, so the six styles are
   compared and each column filled from the skin around it) and the same brow style is drawn again in the colour.
 - **Drawing**: through i_decal of TU3's face program cac_face_defaultPS (RECOVERED, listing 12 / 20 / 22 / 23: mix(diffuse^2 x skin colour,

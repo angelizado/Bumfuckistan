@@ -196,6 +196,9 @@ struct FrameParams {
     ShadowParams shadows;
     // World-space centre and radius of the posed skater for street-lamp shadow fitting.
     std::array<float, 4> host_skater_bounds{};
+    // ==== depth of field ==== (Graphics Overhaul, Focus Skater) the player's middle (world), w 1 = known; else the focus is the
+    // Focus Distance setting's
+    std::array<float, 4> dof_focus{};
     // ==== Edit Skater light ==== the posed skater's centre and radius in Edit Skater (the "cas" render location), which the
     // spotlight over him aims at (vk_renderer.cpp with_studio_light); w = 0 elsewhere.
     std::array<float, 4> host_studio_target{};

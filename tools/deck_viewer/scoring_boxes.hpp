@@ -4,6 +4,7 @@
 // `indicator` program (depth tested, no depth write) with the white texture. Display only.
 #pragma once
 #include "skate3/assets/park_world_data.hpp"
+#include "skate3/assets/apt_renderer.hpp"
 #include "skate3/render/ui.hpp"
 
 #include <algorithm>
@@ -15,9 +16,19 @@
 namespace scoring_boxes {
 using V3 = std::array<float, 3>;
 inline constexpr std::uint32_t kWhite = 0xFFFFFFFFu; // ribbon.frag reads images[texture + 1]; image 0 is the 1x1 white
+// The outline's colour: HUD Colours' glow swatch (what recolours the HUD's blue panels and frames), else its text swatch, else the
+// boxes' own cyan (HUD Colours at Retail or off: as before). User 2026-12-11: "make it so the scoring boxes change colour with the hud".
+inline constexpr V3 kRetailCyan{0.1f, 0.75f, 1.f};
+inline V3 hud_colour() {
+    const auto palette = skate3::assets::apt_hud_palette();
+    const std::int64_t rgb = palette.glow >= 0 ? palette.glow : palette.text;
+    if (rgb < 0) return kRetailCyan;
+    return {static_cast<float>(rgb >> 16 & 0xFF) / 255.f, static_cast<float>(rgb >> 8 & 0xFF) / 255.f, static_cast<float>(rgb & 0xFF) / 255.f};
+}
+
 
 inline void append(const skate3::assets::ArenaTriggerVolume& box, const V3& eye, std::vector<skate3::render::RibbonVertex>& out,
-                   std::vector<skate3::render::RibbonBatch>& batches) {
+                   std::vector<skate3::render::RibbonBatch>& batches, const V3& colour = kRetailCyan) {
     // a box wider than a world (a challenge pack's "area": "anywhere", challenge_packs.hpp kAnywhere) has no outline to show
     if (std::max({box.half_extent[0], box.half_extent[1], box.half_extent[2]}) > 5000.f) return;
     const std::uint32_t first = static_cast<std::uint32_t>(out.size());
@@ -37,7 +48,7 @@ inline void append(const skate3::assets::ArenaTriggerVolume& box, const V3& eye,
         for (const V3* p : {&a, &b, &c, &a, &c, &d}) {
             skate3::render::RibbonVertex v;
             for (std::size_t k = 0; k < 3; ++k) v.position[k] = (*p)[k];
-            v.colour[0] = 0.1f; v.colour[1] = 0.75f; v.colour[2] = 1.f; v.colour[3] = alpha;
+            v.colour[0] = colour[0]; v.colour[1] = colour[1]; v.colour[2] = colour[2]; v.colour[3] = alpha;
             v.texture = kWhite;
             out.push_back(v);
         }

@@ -199,6 +199,7 @@ struct Config {
     std::optional<std::string> online_challenge;   // a challenge to play online (1up_univ_02 ...); empty = online free skate
     std::optional<bool> skate_barrier_break;       // ==== barrier break ==== Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt
     std::optional<bool> skate_out_of_bounds;       // ==== skate out of bounds ==== out-of-bounds (teleport) and grass (bail) surfaces do nothing
+    std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
@@ -417,6 +418,10 @@ inline const char* default_text =
     "# do nothing, so you can skate and walk on them. Water still makes you bail. Never in an online game.\n"
     "skate_out_of_bounds = off\n"
     "\n"
+    "# Online Replay Editor (on / off): the Replay Editor (Back, or Create > Replay Editor) in an online free skate, never in an\n"
+    "# online challenge game or during a round. The others keep seeing your skater where it stood.\n"
+    "online_replay_editor = on\n"
+    "\n"
     "# Controllers. Xbox pads work as always. PlayStation pads (DualShock 4, DualSense, DualShock 3 with the DsHidMini\n"
     "# driver) work too, with RPCS3's default layout. To use your RPCS3 controller settings, copy what is inside RPCS3's\n"
     "# config\\input_configs folder into gamedata\\input_configs, or press F8 in the game to set them up (the game picks\n"
@@ -630,6 +635,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "skate_out_of_bounds") { // ==== skate out of bounds ====
             config.skate_out_of_bounds = parse_bool(value);
             if (!config.skate_out_of_bounds) std::cout << "CONFIG line " << number << ": skate_out_of_bounds needs on or off, got \"" << value << "\"\n";
+        } else if (key == "online_replay_editor") { // ==== replay editor online ====
+            config.online_replay_editor = parse_bool(value);
+            if (!config.online_replay_editor) std::cout << "CONFIG line " << number << ": online_replay_editor needs on or off, got \"" << value << "\"\n";
         } else if (key == "living_world" || key == "classic_pedestrians" || key == "classic_traffic") { // (older files) read and ignored:
             // the living world and the Skate 1 & 2 peds and traffic were removed 2026-12-11 (remove_retired_keys takes them out of the file)
         } else if (key == "dlc_challenges_all") { // ==== DLC link ====
