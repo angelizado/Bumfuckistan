@@ -9113,6 +9113,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool respawn_pose_reset_pending=false;           // ==== respawn ==== ResetSkeleton on the next graph pose (the paused return at startup; teleports reset in their own tick)
         std::uint32_t wipeout_teleports=0;
         bool wipeout_wiping_out=false;                   // IsWipeout 82DB9100 after this tick's post-physics checks
+        // HOST (dark landings, 2026-12-12; offboard_controller.hpp PostInput::dark_runout): the last tick the board was dark side up
+        // (AnimOut IsDark, Processed2484 bit 21) and whether this BipedGround run-out began within 3 ticks of it
+        std::uint64_t dark_seen_tick=0;bool dark_seen=false,biped_dark_runout=false;
         bool correction_pending=false;                   // Skeleton16388, left pending by the on-board state updates
         struct WipeoutView{ // this tick's reckoning / air observations, for the post-physics checks
             rf::V4 reckoning_up{},ground_normal_1216{},plane_point_496{};rf::Frame reckoning_ground=rf::kIdentity,animation_board=rf::kIdentity;
@@ -10182,6 +10185,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 break;
 #if defined(SKATE3_HAS_SKATER_DRIVES)
             case PS::BipedGround: case PS::OffBoardPushing: // ==== offboard ==== Enter 82D30808 (biped_ground.rs enter)
+                // HOST (dark landings): a run-out from a board dark side up within the last 3 ticks (PostInput::dark_runout)
+                biped_dark_runout=requested==PS::BipedGround&&dark_seen&&lab.ticks()<=dark_seen_tick+3;
+                if(biped_dark_runout)std::cout<<"DARK_LANDING tick "<<lab.ticks()<<": run-out from a dark board (dark at tick "<<dark_seen_tick<<"): its turn does not make it a wipeout\n";
                 if(offboard&&lab.skater()&&out){auto c=offboard_context(&out->parts);obo::enter_ground(*offboard,c);
                     // ==== retail object moving ==== Pushing::Enter 82D44300..44364: the board drop (held -> let go, 448 = 2;
                     // returning -> hidden, 448 = 3). The skeleton request 4 it precedes selects only the collision policy.
@@ -10194,6 +10200,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<" | COM 15872 "<<offboard->com_lift.com_frame[3][0]<<','<<offboard->com_lift.com_frame[3][1]<<','<<offboard->com_lift.com_frame[3][2]
                              <<" v608 "<<offboard_p.velocity_608[0]<<','<<offboard_p.velocity_608[1]<<','<<offboard_p.velocity_608[2]
                              <<" 2484&4000 "<<((offboard_p.flags_2484&0x4000u)!=0u)<<" angle "<<offboard_p.attributes.biped_start_angle_2936<<" duration "<<offboard_p.attributes.animation_time_2896
+                             <<" turn left "<<offboard->ground.angle_172<<" (over 1.5708 = a run-out becomes a wipeout, request 31)" // (dark landings, 2026-12-12)
                              <<" | skeleton group "<<lab.skater()->assembly_group<<", board group "<<lab.collision_group()<<'\n';}
                 break;
             case PS::BipedAir: // ==== offboard ==== Enter 82D2E5C0 (biped_air.rs enter)
@@ -13379,6 +13386,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const obo::ob::ground_lifecycle::CollisionInput collision{frame,offboard->root_velocity,o.feedback.flags.group_8,o.feedback.maximum_group_8_force};
                         obo::ob::ground_lifecycle::PostInput pi{collision,wipeout_p.flags_2484,wipeout_p.com_velocity_608,o.collision_extra_errors[0],
                                                                 o.collision_extra_errors[1],offboard->contact.kind_164};
+                        pi.dark_runout=biped_dark_runout; // HOST: a dark landing's run-out stays a stumble (PostInput::dark_runout)
                         obo::ob::ground_lifecycle::post_physics(offboard->ground,o.requests,offboard->collision_settings,pi);
                     }
                     break;
@@ -13416,6 +13424,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<" pose error "<<frame.maximum_pose_error<<" closing "<<rf::length(frame.closing_velocity)<<" contacts "<<int(o.board_ground.part_contact_count)<<'\n';
                 }
                 const auto ri=wipeout_p.request_input();
+                if((ri.flags_2484&0x0020'0000u)!=0u){dark_seen_tick=lab.ticks();dark_seen=true;} // (dark landings: IsDark this tick)
                 wipeout_wiping_out=wpo::wo::requests_wipeout(o.requests,ri);
                 publication.state_59=(wipeout_p.flags_2468&0x0004'0000u)!=0u;
                 publication.state_65=wipeout_wiping_out;
@@ -13425,7 +13434,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     for(std::size_t r=0;r<o.requests.reasons.size();++r)if(o.requests.reasons[r]&&!before[r])std::cout<<' '<<r<<(o.requests.values[r]!=0.f?"="+std::to_string(o.requests.values[r]):"");
                     std::cout<<" | IsWipeout "<<wipeout_wiping_out<<" IsRunout "<<publication.state_78<<" | landing angle "<<frame.landing_angle<<" into "
                              <<-rf::dot3(frame.board_contact_normal,frame.deck_velocity)<<" pose error "<<frame.maximum_pose_error<<" regions max "
-                             <<*std::max_element(frame.regions_force.begin(),frame.regions_force.end())<<'\n';
+                             <<*std::max_element(frame.regions_force.begin(),frame.regions_force.end())
+                             // (dark landings, 2026-12-12: what decides run-out vs wipeout, 82DB9188: the trigger count, 2468 bit 5, the body
+                             // flip bit 2476:26, |animation up.y| > 0.81)
+                             <<" | count "<<o.requests.count<<" 2468b5 "<<((ri.flags_2468>>5)&1u)<<" flip "<<((ri.flags_2476>>26)&1u)<<" up.y "<<ri.animation_up_y<<'\n';
                 }
                 if(state==PS::WipeoutGround){ // Fill 82D3EEE8 (state 300)
                     const auto w=wpo::fill(o,actor);

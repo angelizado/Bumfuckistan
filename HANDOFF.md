@@ -1,3 +1,19 @@
+A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (A RUN-OUT) AS RETAIL DOES (2026-12-12, branch
+  `dark-landing` from CE main c1030a48, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "if you dont flip out a darkcatch
+  before landing alot of the time it just bails you even at low speed, it should like make you stumble normally").
+- Found (hidden runs, University Easy, script: push, kickflip flick, B held from 2 ticks after the flick = Kickflip.DarkCatchHalf ->
+  InAirDark -> OnGroundDark): the landing is a run-out (request 2 alone, IsRunout 1, SS_RUNOUT_GROUND). Its BipedStartAngle is
+  always 1.625 rad, so BipedGround Enter's turn (angle_172) is 1.63 rad for a STRAIGHT dark landing, past the pi/2 of the
+  BipedGround post check (82D32AA0: request 31 -> WipeoutGround): it survives only on the first tick's 0.9 decay; a landing turned
+  the other way (a 360: 2.97) became a full ragdoll wipeout the next tick. No TU3 recording of a dark landing exists to check.
+- Now (HOST): a run-out entered within 3 ticks of the board being dark (AnimOut IsDark, Processed2484 bit 21) is not made a
+  wipeout by that turn (nor the backward-motion request 32 after it); airborne, steep ground and the body over still are
+  (offboard_controller.hpp PostInput::dark_runout, main.cpp dark_seen_tick / biped_dark_runout, log line DARK_LANDING). The
+  WIPEOUT log line also prints the run-out inputs (count, 2468 bit 5, flip bit, up.y); OFFBOARD enter prints "turn left".
+- Checked: straight / 90 / 180 / 360 / slow 180 dark landings: all run out and stand (the 360 was a ragdoll before);
+  offboard_controller_vs_rust + wipeout ctests pass. Not checked: flick-out landings (not touched), by hand.
+- State: committed on the branch, not merged.
+
 THE GAME FAST-FORWARDED WHEN A SLOW PC'S FRAME RATE ROSE: THE TICK LOOP OWED THE TIME PAST ITS 8 TICKS A FRAME; NOW DROPPED
   (2026-12-12, branch `game-clock` from CE main c0f0a72a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, with a tester's
   clip at 8-20 fps then 165: "the game sped up as his fps went up"). Details: research/ONLINE_SPEED.md "no backlog".
