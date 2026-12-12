@@ -68,7 +68,7 @@ The build prints the build id (`online: release 0.3.4, build 6342bfb2`); the ser
   (key = `attrib_hash64(name)`, the `challenges` collection key). CHECKED 2026-11-15 against the bank
   (`skate3_challenge_lab db.big --challenges`, type 22): all sixteen exist with those keys. The parks' and DLC maps'
   free skates (`freeskate_park_*`, `freeskate_dlc_*`; `freeskate_sksc_hub` too until 2026-12-07, "Skate School and San Van free skates") are not joined: the Rust port offers
-  district worlds only.
+  district worlds only. (Since 2026-12-12 the DLC ones are Community Edition places: "Skate 3 DLC free skates" below.)
 - Sends the local skater once a simulation tick (runs of three, 20 samples a second); `Busy` every 250 ms while no
   tick runs (pause, menus); the recipe (look) is this game's skater as a Skate 2 character with this port's own look inside
   ("Our skater in a Skate 2 game" below; a pro still goes in the port's format, which a Skate 2 game answers with its default
@@ -2300,6 +2300,33 @@ User: "the random shi should also be online challenge map too" (after the Party 
   the popup's one action Move to Challenge; each pick moved the session (New San Van, cc_s3c_big_ass_wall at AGPark, Rob Fantasy
   Plaza). Hall of Meat in a session: 41 places, Skate 3 / Skate 2.
 - NOT RUN: a real pad, a second player following the moved session, custom maps' rows (no custom map in the test config).
+
+## Skate 3 DLC free skates (2026-12-12, branch dlc-free-skate)
+
+User: "freeskate locations for skate 3 dlc location dont show up in online freeskate". HOST list, RETAIL data: the bank's type 22
+collections `freeskate_dlc_*` / `freeskate_afterdark_*` (skate3_challenge_lab db.big --challenges [--dlc <pack>]): db.big has
+freeskate_dlc_maloof (dist_maloofmoneycup) and freeskate_dlc_blackbox (dist_blackboxpark); the packs add maloof_nyc (Maloof pack),
+artgallery + zenplaza_full / _empty (play), afterdark_sanitarium (player1p), backlotpark / _empty and dtpark_night / _empty
+(creator), dannyway + dwmc (dway_park). `freeskate_park_*` (the skate.Park worlds) and the test ones are left out.
+
+- main.cpp reads them where it lists the online challenges (online_db: db.big + the packs), keeps the ones whose world this install
+  has a map of (WorldDirectory; here 12, not freeskate_dlc_dannyway), and sets `online_play::set_skate3_dlc_free_skates`: a district
+  per world map (a park's Full and Empty places share one map), keys of this port's own (Community Edition only, as Skate School),
+  `world_of` finds the world for travel, `free_skate_title` the world's English title (one still an ID, Maloof Money Cup's
+  ID_WORLD_MALOOFMONEYCUP, becomes the stream's words).
+- Travel enters the place's own world (`MapTravelRequest::world` = the world record, `--world`): Zen Plaza - Empty loads
+  skatepark/ZenPlaza_Empty.park, Full its full park (Session::heading_place: the game joined, the host's move or the pick).
+  NOT handled: switching Full <-> Empty while already on that map (same map stem: no reload, the loaded variant stays).
+- Play area: online_bounds_load reads data/boundary/<place>.xml from miscload.big, else from the DLC packs (freeskate_dlc_dwmc,
+  maloof_nyc, artgallery, afterdark_sanitarium are only in their packs; miscload.big has freeskate_dlc_blackbox; Maloof Money Cup, Zen
+  Plaza, Back Lot, Downtown Night Park have none: no play area, as the data).
+- The Online Challenge Map's Freeskate tab: a "Skate 3 DLC" list after Skate School, rows by title (Game filter: Skate 3). The
+  Sessions tab names the world ("Zen Plaza - Empty (Skate 3 DLC)").
+- Checked: ctest online_places (a DLC place's district, own key, world, title; the list's rows sorted); two hidden clients on the
+  local server (scratchpad dlc_free_duo.ps1): both start in University and pick freeskate_dlc_dwmc on the map (SKATE3_TEST_TELEPORT
+  online:free:...@0): A travels to DLC_DW_MegaCompund, makes game 1 (type 8), arrives at (66.69, 9.14, -11.01); B finds it, travels,
+  joins in slot 1 1.2 m along; play area of 8 points from dway_park's pack. freeskate_dlc_zenplaza_empty: both travel "as
+  dist_zenplazapark_empty" (ZenPlaza_Empty.park, 0 pieces), arrive side by side, no play area.
 
 ## Challenge packs online (2026-12-10, branch smokey-online)
 

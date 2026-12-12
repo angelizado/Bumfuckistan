@@ -4358,6 +4358,34 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     }
                 }
             }catch(const std::exception& online_e){std::cout<<"ONLINE no Skate 2 script games: "<<online_e.what()<<'\n';}
+            // ==== skate 3 dlc free skates ==== (user 2026-12-12: "freeskate locations for skate 3 dlc location dont show up in online
+            // freeskate") TU3's online free skate places in its DLC worlds: the bank's type 22 collections freeskate_dlc_* /
+            // freeskate_afterdark_* (db.big has Maloof Money Cup's and Black Box's, the packs' vaults the rest), each on its world's map
+            // (WorldDirectory, as a Locations row travels), when this install has that map. Keys of this port's own (online_play.hpp).
+            // Set before the custom maps' block below, whose refresh_locations makes this map's places known to the session.
+            {std::vector<online_play::Skate3DlcFreeSkate> online_dlc_free3;std::string online_dlc_missing;
+                const auto online_w3=viewer::host::WorldDirectory::from_game_data(options.game_big_dir->parent_path(),{options.map.has_parent_path()?options.map.parent_path():std::filesystem::path(".")});
+                for(const auto& c:online_db.challenges()){
+                    if(c.type!=22||!(c.name.starts_with("freeskate_dlc_")||c.name.starts_with("freeskate_afterdark_")))continue;
+                    if(std::any_of(online_dlc_free3.begin(),online_dlc_free3.end(),[&](const auto& online_p){return online_p.name==c.name;}))continue; // (db.big's and a pack's copy)
+                    const auto* online_w=online_w3.find(c.world);
+                    if(!online_w||!viewer::map_available(online_w3.map(c.world),options.game_big_dir)){online_dlc_missing+=" "+c.name;continue;}
+                    const std::string online_world=online_w->stream.empty()?online_w->world:online_w->stream;
+                    std::string online_stem=viewer::host::WorldDirectory::map_stem(online_world);
+                    // the title: the world's (English); one the string tables do not have (Maloof Money Cup's ID_WORLD_MALOOFMONEYCUP) is the
+                    // stream's words ("MaloofMoneyCup" -> "Maloof Money Cup")
+                    std::string online_title=online_w->title;
+                    if(online_title.empty()||online_title.starts_with("ID_")){online_title.clear();
+                        for(const char online_ch:viewer::host::WorldDirectory::map_stem(online_world)){
+                            if(online_ch=='_'){if(!online_title.empty()&&online_title.back()!=' ')online_title+=' ';continue;}
+                            if(std::isupper(static_cast<unsigned char>(online_ch))&&!online_title.empty()&&online_title.back()!=' ')online_title+=' ';
+                            online_title+=online_ch;}}
+                    for(char& online_ch:online_stem)online_ch=static_cast<char>(std::tolower(static_cast<unsigned char>(online_ch)));
+                    online_dlc_free3.push_back({c.name,online_stem,online_world,online_title,online_w->world});}
+                std::cout<<"ONLINE "<<online_dlc_free3.size()<<" Skate 3 DLC free skate place(s):";
+                for(const auto& online_p:online_dlc_free3)std::cout<<' '<<online_p.name<<" ["<<online_p.stem<<", "<<online_p.title<<']';
+                std::cout<<(online_dlc_missing.empty()?std::string():"; left out (no map of their world here):"+online_dlc_missing)<<'\n';
+                online_play::set_skate3_dlc_free_skates(std::move(online_dlc_free3));}
             // ==== custom maps ==== the Party Play / online boxes of every custom map that has been loaded once (its last export; the
             // map loaded now has just been exported): games of this port's own key, so only players with the same map meet in them
             // (custom_party_play.hpp, research/CUSTOM_MAPS.md "Party Play and online"). The key holds the map's gameplay hash
@@ -7163,6 +7191,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto online_bytes=online_misc.read(*online_be);
                     if(auto online_poly=skate3::viewer::online_boundary::parse(std::string_view(reinterpret_cast<const char*>(online_bytes.data()),online_bytes.size())))
                         online_bounds.polygons.push_back(std::move(*online_poly));}
+                // ==== skate 3 dlc free skates ==== a DLC world's place: its play area is in its pack (freeskate_dlc_maloof_nyc.xml in the
+                // Maloof pack, freeskate_dlc_dwmc.xml in Danny Way's ...), not in miscload.big
+                else for(const auto& online_pack:assets::find_dlc_bigs())try{
+                    const skate3::assets::BigArchive online_dlc(online_pack);
+                    if(const auto* online_dlc_be=online_dlc.find("data/boundary/"+place+".xml")){
+                        const auto online_bytes=online_dlc.read(*online_dlc_be);
+                        if(auto online_poly=skate3::viewer::online_boundary::parse(std::string_view(reinterpret_cast<const char*>(online_bytes.data()),online_bytes.size())))
+                            online_bounds.polygons.push_back(std::move(*online_poly));
+                        break;}
+                }catch(const std::exception&){} // (a pack that cannot be read has no play area to give)
             }catch(const std::exception& online_e){std::cout<<"ONLINE_BOUNDARY "<<place<<": "<<online_e.what()<<'\n';}
             if(!place.empty())std::cout<<"ONLINE_BOUNDARY "<<place<<": "<<(online_bounds.empty()?std::string("no play area"):
                 "play area of "+std::to_string(online_bounds.polygons.front().size())+" points, x "+[&]{float a=1e9f,b=-1e9f,c=1e9f,d=-1e9f;
@@ -22765,6 +22803,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(online_l==online_d.whole)online_data.whole.push_back({std::string(online_l),online_play::world_of(online_d.map_stem),online_play::free_skate_title(online_l)}); // ==== whole-map free skates ====
                             else if(online_l.starts_with(online_play::skate1_free_prefix))online_data.skate1_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== Skate 1 free skates ==== a Freeskate Locations row of their own
                             else if(online_l.starts_with(online_play::custom_free_prefix))online_data.custom_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== custom map free skates ====
+                            else if(const auto* online_d3=online_play::skate3_dlc_free_skate(online_l)) // ==== skate 3 dlc free skates ==== the Skate 3 DLC list
+                                online_data.skate3_dlc_free.push_back({std::string(online_l),online_d3->title});
                             else online_data.free_skate.push_back({std::string(online_l),online_play::world_of(online_d.map_stem)});});
                         // ==== skate 2 world ==== New San Van: San Vanelona's free skate locations and Skate 2's own challenges this build
                         // plays online (skate2_online_places.hpp; titles from Skate 2's own string tables, the localizer's last fallback)
@@ -22795,7 +22835,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             const bool online_custom_map=online_play::world_of(online_g.map).empty();
                             const auto* online_pw=online_play::pack_world(online_g.map); // ==== custom challenges online ==== a DLC park's
                             const auto* online_s2dlc=assets::find_skate2_dlc_world(online_g.map); // ==== skate 2 dlc ====
-                            const std::string online_district=online_pw?menu->localize_utf8(online_pw->title):online_s2dlc?online_s2dlc->title+" (Skate 2)"
+                            const auto* online_s3dlc=online_play::skate3_dlc_world(online_g.map); // ==== skate 3 dlc free skates ====
+                            const std::string online_district=online_s3dlc?online_s3dlc->title+" (Skate 3 DLC)":online_pw?menu->localize_utf8(online_pw->title):online_s2dlc?online_s2dlc->title+" (Skate 2)"
                                 :online_custom_map?online_g.map+" (custom map)":online_skate1_map?std::string("San Van (Skate 1)"):online_g.map=="sanvanelona"?std::string("New San Van (Skate 2)"):online_g.map=="skateschool"?std::string("Skate School")
                                 :menu->localize_utf8(online_g.map=="university"?"ID_DISTRICT_UNIVERSITY":online_g.map=="downtown"?"ID_DISTRICT_DOWNTOWN":"ID_DISTRICT_INDUSTRY");
                             std::string online_names; // who is in it
@@ -23974,9 +24015,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
                             if(!viewer::map_available(online_map,options.game_big_dir)){std::cout<<"ONLINE no map for "<<online_world<<": staying here\n";online_notices.push_back("That district's map is not installed");online.quit();}
                             else{
-                                std::cout<<"ONLINE travelling to "<<online_world<<" ("<<online_map.string()<<")\n";
+                                // ==== skate 3 dlc free skates ==== a DLC place's world variant (a park's Full or Empty: one map, two worlds)
+                                const auto* online_dlc_to=online_play::skate3_dlc_free_skate(online.heading_place());
+                                std::cout<<"ONLINE travelling to "<<online_world<<" ("<<online_map.string()<<")"<<(online_dlc_to?" as "+online_dlc_to->variant:std::string())<<'\n';
                                 carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
-                                MapTravelRequest online_travel{};online_travel.map=online_map;next_map=online_travel;carried_loader=std::move(menu);break;
+                                MapTravelRequest online_travel{};online_travel.map=online_map;if(online_dlc_to)online_travel.world=online_dlc_to->variant;
+                                next_map=online_travel;carried_loader=std::move(menu);break;
                             }
                         }
                     }

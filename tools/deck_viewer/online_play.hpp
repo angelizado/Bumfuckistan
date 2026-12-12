@@ -697,6 +697,54 @@ inline void set_skate2_dlc_free_skates(std::vector<Skate2DlcFreeSkates> worlds) 
         skate2_dlc_districts().push_back(district);
     }
 }
+// ==== skate 3 dlc free skates ==== (user 2026-12-12: "freeskate locations for skate 3 dlc location dont show up in online freeskate")
+// TU3's own online free skate places in its DLC worlds: the type 22 collections `freeskate_dlc_*` / `freeskate_afterdark_*` of db.big and
+// the DLC packs' vaults (Maloof Money Cup, Black Box, Danny Way's parks, the Sanitarium, Art Gallery, Zen Plaza, Back Lot ...), each in
+// its own world. main.cpp sets the ones whose world this install has a map of. A district of the world each, keys of this port's own
+// (the Skate 2 port offers the three districts only): only Community Edition players meet in them.
+struct Skate3DlcFreeSkate {
+    std::string name;  // the collection (freeskate_dlc_maloof)
+    std::string stem;  // the world's map stem in lower case (maloofmoneycup)
+    std::string world; // the world's stream as WorldDirectory finds it (DIST_MaloofMoneyCup): travel
+    std::string title; // the world's English title (Maloof Money Cup)
+    // the world record (dist_zenplazapark_empty): the variant the map is entered as (--world). A park's Full and Empty places are two
+    // worlds of one stream, so one map stem: travel says which.
+    std::string variant;
+};
+inline std::vector<Skate3DlcFreeSkate>& skate3_dlc_free_list() {
+    static std::vector<Skate3DlcFreeSkate> list;
+    return list;
+}
+inline std::vector<District>& skate3_dlc_districts() {
+    static std::vector<District> list;
+    return list;
+}
+inline void set_skate3_dlc_free_skates(std::vector<Skate3DlcFreeSkate> places) {
+    skate3_dlc_districts().clear();
+    skate3_dlc_free_list() = std::move(places);
+    for (const auto& place : skate3_dlc_free_list()) {
+        auto at = std::find_if(skate3_dlc_districts().begin(), skate3_dlc_districts().end(), [&](const District& d) { return d.map_stem == place.stem; });
+        if (at == skate3_dlc_districts().end()) {
+            District district{};
+            district.map_stem = place.stem;
+            district.own_key = true;
+            skate3_dlc_districts().push_back(district);
+            at = std::prev(skate3_dlc_districts().end());
+        }
+        for (auto& slot : at->locations)
+            if (slot.empty()) { slot = place.name; break; }
+    }
+}
+inline const Skate3DlcFreeSkate* skate3_dlc_free_skate(std::string_view name) {
+    for (const auto& place : skate3_dlc_free_list())
+        if (place.name == name) return &place;
+    return nullptr;
+}
+inline const Skate3DlcFreeSkate* skate3_dlc_world(std::string_view map_stem) { // the first place of the world on that map
+    for (const auto& place : skate3_dlc_free_list())
+        if (place.stem == map_stem) return &place;
+    return nullptr;
+}
 // visit(district, name) for every free skate location this install has.
 template <class Visit>
 void each_location(Visit&& visit) {
@@ -708,6 +756,7 @@ void each_location(Visit&& visit) {
     };
     for (const District& district : districts) one(district);
     for (const District& district : skate2_dlc_districts()) one(district); // ==== skate 2 dlc ====
+    for (const District& district : skate3_dlc_districts()) one(district); // ==== skate 3 dlc free skates ====
     for (const District& district : custom_free_districts()) visit(district, district.locations[0]); // ==== custom map free skates ====
 }
 // ==== whole-map free skates ==== the district a whole-map place covers; nullptr when the name is not one
@@ -731,6 +780,7 @@ inline std::string free_skate_title(std::string_view name) {
     if (name == "freeskate_sksc_hub") return "Skate School";
     if (const auto* place = skate1_free_skate(name)) return place->title;
     if (const auto* place = custom_free_skate(name)) return place->title; // ==== custom map free skates ==== the map's title
+    if (const auto* place = skate3_dlc_free_skate(name)) return place->title; // ==== skate 3 dlc free skates ==== the world's title
     if (name == "whole_university") return "All of University"; // ==== whole-map free skates ====
     if (name == "whole_downtown") return "All of Downtown";
     if (name == "whole_industrial") return "All of Industrial";
@@ -766,6 +816,7 @@ inline std::string world_of(std::string_view map_stem) {
     if (map_stem == "sanvanelona") return std::string(skate3::assets::kSkate2WorldStem);
     if (map_stem == "sanvanelonaskate1") return std::string(skate3::assets::kSkate1WorldStem);
     if (const auto* dlc = skate3::assets::find_skate2_dlc_world(map_stem)) return dlc->stream; // ==== skate 2 dlc ====
+    if (const auto* place = skate3_dlc_world(map_stem)) return place->world; // ==== skate 3 dlc free skates ====
     if (const auto* pack = pack_world(map_stem)) return pack->world; // ==== custom challenges ====
     return {};
 }
@@ -1511,6 +1562,22 @@ public:
             return stem.empty() ? map_ : stem;
         }
         return map_;
+    }
+    // ==== skate 3 dlc free skates ==== the place this game is heading to: the game being joined, the host's move, the player's pick,
+    // else the game's own place. Travel enters that place's world variant (a park's Full or Empty, online_play Skate3DlcFreeSkate).
+    std::string heading_place() const {
+        if (pending_join_) return pending_join_->name;
+        if (moving_) {
+            if (const ChallengeInfo* challenge = challenge_anywhere(moving_->first, moving_->second)) return challenge->name;
+            std::string found;
+            if (hash_)
+                each_location([&](const District& district, std::string_view name) {
+                    if (found.empty() && free_skate_key(district, name, hash_) == moving_->second) found = std::string(name);
+                });
+            if (!found.empty()) return found;
+        }
+        if (wish_.kind != Wish::Kind::None && !wish_.name.empty()) return wish_.name;
+        return game_place();
     }
     // Once: the map the game went to (the host moved it to another district, or the game joined is in one). The caller
     // travels there; the game is kept (configure) and the skater put at its place once that map is up.

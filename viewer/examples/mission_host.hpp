@@ -804,6 +804,10 @@ public:
         // "online:free:<name>" under Freeskate Locations' Custom Maps
         struct CustomFree{std::string name,title;};
         std::vector<CustomFree> custom_free;
+        // ==== skate 3 dlc free skates ==== TU3's own free skate places in its DLC worlds (online_play.hpp Skate3DlcFreeSkate): `title` the
+        // world's ("Zen Plaza - Empty": a park's variants say which). Rows "online:free:<name>" in a Skate 3 DLC list.
+        struct DlcFree{std::string name,title;};
+        std::vector<DlcFree> skate3_dlc_free;
         // ==== whole-map free skates ==== the places that are all of a map (online_play.hpp District::whole): `world` the district's
         // (DIST_*), San Vanelona's or San Van's world; rows "online:free:<name>", first in their district's list
         struct Whole{std::string name,world,title;};
@@ -907,7 +911,7 @@ public:
             {const auto pack_in=[&](int game){return std::any_of(online.packs.begin(),online.packs.end(),[&](const auto& p){return p.game==game;});}; // ==== custom challenges online ====
              const bool skate1=!online.skate1.empty()||!online.skate1_free.empty()||pack_in(1);
              const bool skate2=(online.skate2_available&&!online.skate2.empty())||pack_in(2);
-             const bool skate3=!online.free_skate.empty()||std::any_of(online.types.begin(),online.types.end(),[](const auto& t){return !t.challenges.empty();})||pack_in(3);
+             const bool skate3=!online.free_skate.empty()||!online.skate3_dlc_free.empty()||std::any_of(online.types.begin(),online.types.end(),[](const auto& t){return !t.challenges.empty();})||pack_in(3);
              const bool custom=!online.custom.empty()||!online.custom_free.empty();
              for(const auto& [game,has]:std::array<std::pair<int,bool>,4>{{{1,skate1},{2,skate2},{3,skate3},{4,custom}}})if(has)online_filter_games_.push_back(game);}
             const int filter=std::find(online_filter_games_.begin(),online_filter_games_.end(),online_game_filter)!=online_filter_games_.end()?online_game_filter:0;
@@ -956,6 +960,17 @@ public:
                     if(m&&m->start)row.map_offset=map_offset(m->district,(*m->start)[12],(*m->start)[14]);
                     row.map_icon="teleport";place(row);
                     listing.items.push_back(std::move(row));
+                }
+                if(shown(3)&&!online.skate3_dlc_free.empty()){ // ==== skate 3 dlc free skates ==== the DLC worlds' places, a list after Skate School
+                    Item district;district.text=text("Skate 3 DLC");district.helper=text("The DLC parks: free skate with Community Edition players who have the pack");
+                    for(const auto& p:online.skate3_dlc_free){
+                        Item row;row.mission_id="online:free:"+p.name;row.text=text(p.title);
+                        row.description=text(p.title+" (Skate 3 DLC). An online free skate: only Community Edition players who have the pack can join.");
+                        row.map_icon="teleport";place(row);
+                        district.children.push_back(std::move(row));
+                    }
+                    std::stable_sort(district.children.begin(),district.children.end(),[&](const Item& a,const Item& b){return by_title(a.text,b.text);});
+                    listing.items.push_back(std::move(district));
                 }
                 if(online.skate2_available&&shown(2)){ // ==== skate 2 world ==== New San Van's free skates: a Freeskate Locations row of their own
                     std::vector<const OnlineMap::Skate2Place*> places;

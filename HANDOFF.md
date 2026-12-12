@@ -1,3 +1,24 @@
+SKATE 3 DLC FREE SKATES ONLINE: THE DLC WORLDS' FREE SKATE PLACES ARE ON THE ONLINE CHALLENGE MAP (2026-12-12, branch `dlc-free-skate`
+  from CE main 0f1f605a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "freeskate locations for skate 3 dlc location dont
+  show up in online freeskate"). Details: research/ONLINE.md "Skate 3 DLC free skates".
+- Cause: the online free skate places were a fixed list (the three districts, Skate School, San Vanelona, San Van) plus Skate 2's DLC
+  worlds and custom maps; TU3's own DLC places (type 22 `freeskate_dlc_*` / `freeskate_afterdark_*` in db.big and the packs' vaults)
+  were never listed, and their play areas are in the packs, not miscload.big.
+- Now: main.cpp reads them from the challenge bank (db.big + packs) and keeps those whose world map is installed (12 here: Maloof Money
+  Cup, Maloof 2010 NYC, Black Box Park, The Art Gallery, Zen Plaza Full / Empty, After Dark, Back Lot Park Full / Empty, Downtown Night
+  Park Full / Empty, Danny Way's Hawaiian Dream; not freeskate_dlc_dannyway: no map of its world); online_play.hpp
+  set_skate3_dlc_free_skates (a district per map, own keys: Community Edition only), world_of / free_skate_title know them; travel
+  enters the place's world variant (Session::heading_place -> MapTravelRequest::world); online_bounds_load falls back to the packs'
+  data/boundary; the Freeskate tab has a "Skate 3 DLC" list (mission_host.hpp OnlineMap::skate3_dlc_free); the Sessions tab names
+  the world.
+- Checked: ctest -E world_query_candidate 257/257 (online_places: DLC places' districts / keys / world / title, the list's rows); two hidden
+  clients on the local server (scratchpad dlc_free_duo.ps1, both from University via the map's row): freeskate_dlc_dwmc (travel,
+  game 1 type 8, slots 0 / 1, play area of 8 points from the dway_park pack) and freeskate_dlc_zenplaza_empty (both "as
+  dist_zenplazapark_empty", ZenPlaza_Empty.park, no play area).
+- Not done: Full <-> Empty switch while already on that park's map (no reload: the loaded variant stays); `freeskate_park_*`
+  (skate.Park worlds) not offered; rows not looked at on screen.
+- State: NOT merged (waiting for the user's word). Not pushed.
+
 GRIPTAPE GIFS / VIDEOS PLAY (A PAINTED VIDEO: EACH FRAME PAINTED OVER THE DECK'S MAP); THE DECK'S BOTTOM GRAPHIC ALREADY PLAYED
   (2026-12-12, branch `moving-grip` from CE main 4654ab47, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the clothing gifs like
   tshirts move, however on your board both the bottom at the griptape still dont move when its a gif/video"). Details:
