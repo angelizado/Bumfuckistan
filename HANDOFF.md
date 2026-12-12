@@ -1,3 +1,18 @@
+CHAT INVISIBLE WITH THE SKATE 2 HUD (HUD STYLE): SKATE 2'S EVENT LOG MOVIE NEVER KEPT ITS LINES; NOW INITIALISED AS SKATE 2'S FRONT END DOES
+  (2026-12-12, branch `classic-hud-chat` from CE main a0fc2820, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "when person switches
+  there hud to skate 1/2 ui on they cant see chat"). Details: research/modding/HUD_STYLE.md "Skate 2" (event log / chat).
+- Cause (MEASURED, local 0.3.7 server, hidden online free skate, the game's chat test): with HUD Style Skate 2 the event log's five
+  labels stayed empty (only the movie's faint backing showed); Skate 3 and Skate 1 (which keeps Skate 3's event log) showed the line.
+  Skate 2's hud_online_eventlog2 constructor (InitAction 0x1ea4) does not call Initialise (Skate 3's does): Skate 2's ScreenManager
+  does it after OnLoaded, the port never did, so Refresh had no mLogEntries.
+- Now: HudEventLogScreen calls Initialise, then Refresh, when the controller has no mLogEntries after construction (Skate 3's movie
+  unchanged). Test aid: HudEventLogScreen::describe() (each line's text / shown); the online chat test line prints it.
+- Checked: ctest -E world_query_candidate 257/257; mods_builtin with SKATE2_DATA + SKATE1_DATA: a chat line shown with each game's HUD
+  (new checks); hidden online chat test with Skate 2's HUD: "[TestChat]: hello from the chat test" drawn in Skate 2's style (screenshot).
+- Not checked: by hand; other players' lines / join notices with Skate 2's HUD (same lines, same path).
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-12; CE main bba02f31 merged into the branch first: ctest
+  -E world_query_candidate on the merge). Not pushed; playtest not rebuilt.
+
 SELECT RANDOM ON THE ONLINE CHALLENGE MAP (2026-12-12, branch `online-random` from CE main a0fc2820, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "the random shi should also be online challenge map too"). research/ONLINE.md
   "Select Random on the Online Challenge Map".
