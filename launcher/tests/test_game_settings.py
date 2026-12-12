@@ -88,6 +88,18 @@ def test_game_tab_and_developer_tab_split_the_file(qtbot, tmp_path: Path) -> Non
     assert written.find("", "online_speed").value == "on" and written.find("dev", "input_delay_ms").value == "40"
 
 
+def test_config_only_keys_have_no_switch(qtbot, tmp_path: Path) -> None:
+    """road_camera is a config.ini-only setting (user, 2026-12-12): the file keeps it, Settings > Game shows no row for it."""
+    from gui.game_settings_panel import GameSettingsPanel
+    path = tmp_path / "config.ini"
+    path.write_text(CONFIG.replace("exposure_ev = -1\n", "exposure_ev = -1\n# Road camera (on / off): the real game's road camera.\n"
+                                   "road_camera = off\n"), encoding="utf-8")
+    assert GameSettings(path).load().find("", "road_camera").value == "off"
+    game = GameSettingsPanel()
+    qtbot.addWidget(game); game.set_file(path)
+    assert _keys(game) == {"max_fps", "online_speed", "exposure_ev", "button_prompts"}
+
+
 def test_names_and_lines_do_not_repeat_themselves() -> None:
     from backend.game_settings import Setting
     from gui.game_settings_panel import _title_and_text

@@ -3269,6 +3269,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         unsigned actor_test_copies=0; // --actor-test N: diagnostic copies of the posed character (living world actor pool render check)
         static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
         static bool online_replay_editor=true; // ==== replay editor online ==== config.ini online_replay_editor / Mods > Other (default on)
+        static bool road_camera=false; // ==== road camera ==== config.ini road_camera only (default off): TU3's Low graph Road states on a road
         std::size_t lw_policy_peds=40,lw_policy_ai=3; // --lw-peds N / --lw-ai N: pedestrian pool cap / ambient AI skaters (TU3 40 / 3)
         std::optional<Vec3> fixed_camera_at,fixed_camera_look;
         std::vector<std::array<float,2>> stream_path; float stream_speed=15.f,stream_height=25.f; // ==== world streaming ==== --stream-path test
@@ -3933,6 +3934,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.skate_barrier_break)skate_barrier_break=*config.skate_barrier_break; // ==== barrier break ====
                 if(config.skate_out_of_bounds)skate_out_of_bounds=*config.skate_out_of_bounds; // ==== skate out of bounds ====
                 if(config.online_replay_editor)online_replay_editor=*config.online_replay_editor; // ==== replay editor online ====
+                road_camera=config.road_camera.value_or(false); // ==== road camera ==== an older file without the key: off
                 if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str()); // ==== online ==== where online_facts::Skate2Tricks::find_db_big looks first
                 if(config.skate1_data&&!config.skate1_data->empty())_putenv_s("SKATE1_DATA",config.skate1_data->c_str()); // ==== skate 1 world ==== the Skate 1 disc image / data folder assets::find_skate1_data reads
                 if(config.dlc_challenges_all)dlc_challenges_all=*config.dlc_challenges_all; // ==== DLC link ====
@@ -4246,6 +4248,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if (options.screenshot && !options.frames) options.frames = 240;
         std::cout<<"V10_BOUNCE_POP "<<(v10_bounce_pop?"on (1.0 KnownAir dismount, F5 toggles)":"off (TU3, F5 toggles)")<<'\n'; // ==== v10 bounce pop ====
         if(skate_out_of_bounds)std::cout<<"SKATE_OUT_OF_BOUNDS on (out-of-bounds and grass surfaces do nothing; not in an online game)\n"; // ==== skate out of bounds ====
+        std::cout<<"ROAD_CAMERA "<<(road_camera?"on (TU3's Road camera states on a road)":"off (config.ini road_camera = on brings it back)")<<'\n'; // ==== road camera ====
         if(skate_barrier_break)std::cout<<"SKATE_BARRIER_BREAK on (Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt)\n"; // ==== barrier break ====
         { // ==== exposure ==== the keys' value of this launch, else --exposure-ev, else config.ini, else 0 (the retail image)
             const char* source=g_session_exposure_ev?"keys this launch":exposure_ev_arg?"--exposure-ev":exposure_config.empty()?"default":"config.ini";
@@ -15183,6 +15186,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const bool grounded=air==Air::ground;
             s.mirrored_stance=camera_mirrored;s.riding_fakie=camera_fakie;s.preparing_to_jump=graph_anticipation&&grounded;s.pushing=(graph_pushing||push>.1f)&&grounded;s.pushable_speed=std::fabs(along)<6.f;
             s.on_road=camera_road&&camera_road->contains(s.deck_position[0],s.deck_position[2]); // ==== speed camera ==== SkaterIsOnRoad (82DF68FC); position INFERRED (the subject's)
+            s.on_road=s.on_road&&road_camera; // ==== road camera ==== off (the default): no Road states, the Ground ones as off a road (config.ini road_camera)
             s.in_ground_physics=air!=Air::air;s.steering={steer,steer,steer,0.f};
             s.trajectory_valid=air==Air::air;
             if(s.trajectory_valid){ // flat-floor ballistic prediction from the takeoff point (HOST; the game publishes the KnownAir trajectory)

@@ -15,6 +15,21 @@ SELECT RANDOM ON THE ONLINE CHALLENGE MAP (2026-12-12, branch `online-random` fr
 - State: MERGED into CE main on the user's word ("Merge it", 2026-12-12): ctest -E world_query_candidate 257/257 on bfa34fd7 (CE main
   a0fc2820 was the base: nothing to merge in). Not pushed.
 
+ROAD CAMERA OFF BY DEFAULT, config.ini road_camera ONLY (2026-12-12, branch `road-cam-option` from CE main a0fc2820, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-road-cam; user: "can we remove road cam like when your going really fast down a road and it like
+  tilts the camera and shi turn it off by default and expose it as a option only in the config ini").
+- What it is: TU3's Low camera graph OnBoard "Road" state (SkaterIsOnRoad, the RAIN road triangles): bl_road blends bl_chase into
+  bl_road_fast from 8 to 15 m/s, the low side-on road_fast shot (1.46 m) whose lean leaves road_fast_left / _right roll the view -7 / +7
+  deg. Not the speed wobble or the speed shake. research/CAMERA.md "Road camera".
+- Off (the default, and an old config.ini without the key): main.cpp camera_tick's on_road is false, so roads get the Ground states
+  like anywhere else. `road_camera = on` brings TU3's road camera back. playtest_config.hpp key (default_text after fov_percent, load,
+  test); no Mods > Other / Video Settings row; the launcher's Settings > Game makes a switch of every key, so game_settings_panel.py
+  HIDDEN_KEYS has road_camera (launcher test test_config_only_keys_have_no_switch). Camera only: the sim and demos are unchanged.
+- Hidden check (DownTown's steepest RAIN road, 3 pushes then lean left / right at 15-17 m/s, --camera-trace 1; notes folder
+  ce-road-cam\rc_run.ps1): no key / off = 0 of 480 ticks on Road, max |roll| 0.14 deg; on = 418 Road ticks, roll -4.63 / +2.94 deg,
+  camera lines identical to CE main a0fc2820's; deck path identical in all three. Still pair: notes folder ce-road-cam-on-off-tick333.jpg.
+- State: on the branch, NOT merged (the CE main session merges on the user's word). Not pushed.
+
 DRIFTY'S GITHUB MAIN MERGED INTO CE MAIN (2026-12-12, CE main session; user: "make sure it pulldown driiftys work", "as long as it
   has all branch work in main to rebuild playtest"). GitHub main 1fa80df5..ea347967 (tag v.0.2.3): Pencil Stache Goatee, Online Replay
   Editor (Mods > Other), Graphics Overhaul Depth of Field page + fog look settings, Scoring Boxes take the HUD colour.

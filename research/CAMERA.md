@@ -141,6 +141,19 @@ Industrial 1154, University 605 segments; the other maps have no RAIN data, so n
 `describe()` prints `blend=` (the top shot's filtered value). Not ported: FXBlurShot / FXSubjectOpacity (computed in the rig
 state, no renderer hook), the DeathRace and Grinding graph states.
 
+CE: off by default, config.ini `road_camera = on` brings it back (2026-12-12; user: "can we remove road cam like when your going
+really fast down a road and it like tilts the camera ... turn it off by default and expose it as a option only in the config ini").
+The "tilt" is the Road state: past 8 m/s on a road `bl_road` blends into `bl_road_fast`, whose lean leaves `road_fast_left` /
+`road_fast_right` carry FramingRoll -7 / +7 deg (`road_fast` itself 0, framing yaw 17.85, the low side-on 1.46 m shot). Off a road
+the same speed is `bl_chase` (`bl_chase_flat` blends to its fast end only from 10 to 20 m/s, lean leaves at +-0.8). Not the speed
+wobble and not the speed shake. Off = main.cpp camera_tick sets `on_road` false, so `choose()` takes the Ground states on roads as
+anywhere else; nothing else reads it (camera only, the sim and demos are unchanged). playtest_config.hpp `road_camera`
+(unset = off; the launcher's game_settings_panel.py HIDDEN_KEYS keeps it off Settings > Game). Hidden check (DownTown's steepest
+RAIN road, spawn 99.8,38.2,15.2 yaw 87.6, three pushes then lean left / right at 15-17 m/s, `--camera-trace 1`): before (CE main
+a0fc2820) 418 of 480 ticks Road.RoadStraight, |roll| up to 4.6 deg while leaning. After: no key / `off` = 0 Road ticks (Ground.Forwards,
+bl_chase 1.85-2.1 m, elevation 6-8 deg), max |roll| 0.14 deg; `on` = the camera lines of a0fc2820 exactly; the deck path is the same
+in all three runs.
+
 ## Inferred / host-provided
 Host values (deck viewer): board-under-skater = deck, head/feet from the hips, damped COM = COM, flat-floor ballistic trajectory
 (launch/landing/apex) for the air conditions, steering = host steer, stance via `--camera-goofy`, camera at 60 Hz interpolated with the body phase.

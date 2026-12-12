@@ -53,6 +53,19 @@ int main() {
             const auto r = pc::load(off);
             require(r.online_replay_editor && !*r.online_replay_editor, "online_replay_editor = off reads");
         }
+        // ==== road camera ==== off in the default file; on reads; a bad value is ignored; an older file without the key leaves it
+        // unset (main.cpp: off)
+        require(config.road_camera && !*config.road_camera, "default file has road_camera = off");
+        require(lf(read_bytes(fresh)).find("\nroad_camera = off\n") != std::string::npos, "default text has road_camera = off");
+        {
+            const auto file = dir / "road.ini";
+            write_bytes(file, "road_camera = on\n");
+            require(pc::load(file).road_camera.value_or(false), "road_camera = on reads");
+            write_bytes(file, "road_camera = tilt\n");
+            require(!pc::load(file).road_camera, "a bad road_camera is ignored");
+            write_bytes(file, "max_fps = 60\nfov_percent = 100\n[mods]\ngraphics_overhaul = on\n");
+            require(!pc::load(file).road_camera, "an older file without road_camera leaves it unset (off)");
+        }
         // ==== performance mode ==== off in the default file; on read; a bad value ignored; a file without it gets it from
         // save_setting (main.cpp adds it once, so the launcher lists it), above the first section.
         require(config.performance_mode && !*config.performance_mode, "default file has performance_mode = off");
