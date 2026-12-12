@@ -8,7 +8,9 @@ PARTY PLAY SELECT RANDOM; FIRST PERSON BHOP ONLINE AS A T-POSE (2026-12-11, bran
   Battles / Session Spots) and the games that list has (Skate 3, Skate 2, Skate 1, Custom Maps, Challenge Packs; the last one on stays on),
   and how many challenges they leave. Pick Random = A on a random matching row (the setup page opens; its B comes back to that row); B
   closes the popup. Choices kept for the process. Hidden run (scratchpad pb\party_random_run.ps1, screen=PartyPlay): 218 Spot Battles,
-  Session Spots off -> 194, a Skate 1 spot picked, the setup page on it. Not run: B on the popup, the other types' popups, a real pad.
+  Session Spots off -> 194, a Skate 1 spot picked, the setup page on it; B closes the popup; Hall of Meat's popup (Skate 3 / Skate 2,
+  40) picked hom_dwtn_01 and B on the setup page came back to its row. The popup's title is "Select Random" (the type's name in it ran
+  past its edge). Not run: a real pad, a custom map's / a pack's rows (none in the test config).
 - Bhop online: plugins may take the player in an online free skate (main.cpp `allowed`: not in an online challenge's round). While one
   has him, the frames sent are online_play::tpose_wire (RIG_TPOSE with the upper arms and forearms turned level and out) at the plugin's
   focus facing its view, board speed 0, the board at scale 0; to_puppet marks such a board hidden and main.cpp draws neither it nor its
@@ -16,7 +18,8 @@ PARTY PLAY SELECT RANDOM; FIRST PERSON BHOP ONLINE AS A T-POSE (2026-12-11, bran
   new signature). Test online_play_pose (level arms, arms out, board hidden). Two hidden games on the local 0.3.7 server (scratchpad
   pb\bhop_online_run.ps1, --online-join / --online-pick, --fixed-camera on the watcher): T-posing, no board, at the spot; with the
   plugin's test bot hopping the watcher draws him moving 5.4 m/s, hips bobbing. A game older than this draws the board under him.
-- State: see the merge line below.
+- State: MERGED into CE main on the user's word ("merge that shi and tell main", 2026-12-11; "keep going" 2026-12-12): ctest
+  -E world_query_candidate 257/257 on ec2b9835 (CE main 509d4138 was the base: nothing to merge in), then the popup title. Not pushed.
 
 FOLIAGE: THE EARLY ALPHA TEST AND THE ALPHA-TESTED DEPTH PRE-PASS (TREES, BUSHES, FENCES)
   (2026-12-11, branch `perf-pass` (level with CE main 8d7db05c before this), worktree ..\.CLAUDE WORKSPACES\skate3-ce-skate1-perf;

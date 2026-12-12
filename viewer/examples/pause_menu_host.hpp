@@ -1720,7 +1720,7 @@ public:
         std::erase_if(registry.screens,[](const assets::HostSettingsScreen& s){return s.key()=="core:party/random";});
         assets::HostSettingsScreen screen;
         screen.owner="core:party";screen.id="random";screen.listed=false; // key "core:party/random"
-        screen.title="Random "+localize_utf8(assets::PartyPlaySetupScreen::event_id(party_random_event_));
+        screen.title="Select Random"; // (the type's name in it ran past the popup's edge: "Random Hall Of Meat Battle")
         assets::HostSettingRow pick;pick.title="Pick Random";pick.activate=[this]{party_random_pick();};
         screen.rows.push_back(std::move(pick));
         const auto [kinds,games]=party_random_choices();
