@@ -25,8 +25,9 @@
 - Checked: build\game ALL_BUILD clean, ctest -E world_query_candidate 257/257 (online_places: per-world DLC lists); pb_book_tests
   delete checks; in the test folder (SKATE3_TEST_PB sessions / x / a on a copy of the user's PB file, restored after): "Delete all 3
   runs of The Ditch?", then 1 session left and its 3 demos\PBs demos deleted (screenshots looked at); a clean start with mods on.
-- State: committed on the branch, NOT merged, not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes`
-  (build 176067: + Are You Nuts, Select Random memory, Skate 2 Session Spots; the user's game data, updates off; clean start checked).
+- State: MERGED into CE main f4d7b249 on the user's word ("looks good merge", 2026-12-12, after testing the test folder). Not pushed;
+  playtest not rebuilt. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes` (build 176067: + Are You Nuts,
+  Select Random memory, Skate 2 Session Spots; the user's game data, updates off; clean start checked).
 
 CHAIN AND EARBUD WIRES WENT BUBBLY WHEN WIGGLED: A ROPE'S TUBE POINTS EACH HELD BEHIND THEIR OWN DRIVER PLANE; ROPES NOW MOVE BY
   CROSS-SECTION (2026-12-12, branch `rope-cloth` from CE main 0f1f605a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-input-delay; user:
