@@ -99,3 +99,14 @@ change our 3% to wispp 2.5% why you doing the other shi bro".
 - **The end of a run (2026-12-07):** a challenge timer counts ticks, so Online Speed shortened a Spot Battle's two seconds after
   the run timer to 1.95 s. While that timer of the local player's own run counts, the clock is 60 Hz (research/PARTY_PLAY.md
   section 28, which also has the retail check: timers are tick-bound in TU3, 62 ticks a second measured in online footage).
+
+## CE: no backlog after slow frames (2026-12-12, branch game-clock)
+
+User, with a tester's clip (an online free skate at 8-20 fps on a 686x360 window, then 165 fps): "the game sped up as his fps
+went up". The main loop runs at most 8 ticks a frame and a frame counts at most 0.25 s, but it kept the time past those 8 ticks
+in its accumulator: a run of slow frames built a backlog that the ticks paid back 8 a frame once the frame rate rose, so the game
+(and his skater, for the other players) ran several times too fast until it was paid. main.cpp now drops that time after the tick
+loops (live, real-time script, demo playback, TAS), keeping at most one tick: under ~7.5 fps the game still runs slower than real
+time, it never runs faster. A rate-limited log line `GAME_CLOCK behind real time: N s dropped` (at most every 10 s) shows it in a
+tester's last_run.log. Checked: SKATE3_TEST_LAG=180 (about 5 fps) drops ~3.3 s every 10 s, which before stayed owed (13 s after
+40 s, all fast-forwarded on recovery).
