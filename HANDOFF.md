@@ -16,8 +16,11 @@ USER'S LIST 2026-12-12: DELETE PBS, GRIP GIF HELD STILL WHILE MOVED, LOOSER BOAR
 - Not fixed: Fantasy Factory yellow pole (no such post found in DLC_Rob_Fantasy_Plaza's world, jam hull has collision: asked the
   user where / when); Are You Nuts falling (Party Play 2 players, 4 turns, from the spot and from across the map: no fall; asked
   whether it was online).
-- Checked: build\game ALL_BUILD clean, ctest -E world_query_candidate 257/257 (online_places: per-world DLC lists).
-- State: committed on the branch, NOT merged, not pushed. Test folder: see the session's report.
+- Checked: build\game ALL_BUILD clean, ctest -E world_query_candidate 257/257 (online_places: per-world DLC lists); pb_book_tests
+  delete checks; in the test folder (SKATE3_TEST_PB sessions / x / a on a copy of the user's PB file, restored after): "Delete all 3
+  runs of The Ditch?", then 1 session left and its 3 demos\PBs demos deleted (screenshots looked at); a clean start with mods on.
+- State: committed on the branch, NOT merged, not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes`
+  (build 321146, the user's game data, updates off).
 
 CHAIN AND EARBUD WIRES WENT BUBBLY WHEN WIGGLED: A ROPE'S TUBE POINTS EACH HELD BEHIND THEIR OWN DRIVER PLANE; ROPES NOW MOVE BY
   CROSS-SECTION (2026-12-12, branch `rope-cloth` from CE main 0f1f605a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-input-delay; user:
