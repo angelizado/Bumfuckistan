@@ -86,6 +86,30 @@ int main(int argc, char** argv) {
     check(moved, "and points at the new name");
     check(!c.rename_demo(dir / "other.s3demo", renamed), "a demo no run has is not");
 
+    {   // ==== delete ==== (user 2026-12-12: "allow a user to delete pbs in the menu")
+        const auto runs_before = c.runs().size();
+        const auto race_runs = c.ranked(race.key);
+        check(race_runs.size() == 2, "the race has two runs");
+        const auto gone = race_runs.front();
+        c.remove_run(gone);
+        check(c.ranked(race.key).size() == 1 && c.runs().size() == runs_before, "a deleted run leaves the ranking; the indices stay");
+        check(c.remove_run(gone).empty() && c.ranked(race.key).size() == 1, "deleting it again does nothing");
+        c.link_demo(gone, dir / "late.s3demo");
+        check(c.run(gone).demo.empty(), "a demo written later does not link to a deleted run");
+        check(c.demo_used(path_text(dir / "r1.s3demo")), "a run's demo is in use");
+        const auto demos = c.remove_session(up.key);
+        check(demos.size() == 2 && c.ranked(up.key).empty(), "a session's runs deleted, their demos returned");
+        check(!c.demo_used(path_text(dir / "r1.s3demo")), "a deleted run's demo is no longer in use");
+        check(c.ranked("").empty(), "deleted runs belong to no session");
+        bool up_listed = false;
+        for (const auto& m : c.summaries()) up_listed = up_listed || m.session->key == up.key;
+        check(!up_listed, "a session with no runs is not listed");
+        check(c.save(), "saved after deleting");
+        Book e(file);
+        check(e.load() && e.runs().size() == runs_before - 3 && !e.session(up.key) && e.ranked(race.key).size() == 1,
+              "deleted runs and an emptied session are not written");
+    }
+
     std::filesystem::remove_all(dir, ec);
     if (failures) { std::cout << failures << " failure(s)\n"; return 1; }
     std::cout << "pb_book: all checks passed\n";
