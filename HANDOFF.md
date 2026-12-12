@@ -6,7 +6,8 @@ THE GAME FAST-FORWARDED WHEN A SLOW PC'S FRAME RATE ROSE: THE TICK LOOP OWED THE
 - Now: after the tick loops the accumulator keeps at most one tick; "GAME_CLOCK behind real time: N s dropped" in the log (at
   most every 10 s). Under ~7.5 fps the game still runs slower than real time; never faster.
 - Checked: SKATE3_TEST_LAG=180 (~5 fps): ~3.3 s dropped every 10 s (owed before). Not run online; ctest not rerun (main.cpp only).
-- State: committed on the branch, not merged.
+- State: MERGED into CE main d780a9f5 on the user's word ("Merge it", 2026-12-12). Not pushed; playtest not rebuilt. In the test
+  folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes` (build 800645).
 
 USER'S LIST 2026-12-12: DELETE PBS, GRIP GIF HELD STILL WHILE MOVED, LOOSER BOARD GRAPHIC LIMITS, SKATE 2 DLC ON THE CHALLENGE MAP,
   SKATE 3 DLC LISTED PER WORLD ONLINE, SKATE 2 FREE SKATING AFTER YOUR RUN, A SHORT LOADING SCREEN WHEN LEAVING ONLINE (branch
