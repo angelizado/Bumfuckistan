@@ -1,3 +1,13 @@
+THE GAME FAST-FORWARDED WHEN A SLOW PC'S FRAME RATE ROSE: THE TICK LOOP OWED THE TIME PAST ITS 8 TICKS A FRAME; NOW DROPPED
+  (2026-12-12, branch `game-clock` from CE main c0f0a72a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, with a tester's
+  clip at 8-20 fps then 165: "the game sped up as his fps went up"). Details: research/ONLINE_SPEED.md "no backlog".
+- Cause: main.cpp's tick loops stop at 8 ticks a frame but kept the rest in the accumulator; slow frames built seconds of backlog,
+  paid back 8 ticks a frame once the frame rate rose (several times real speed, also for the other players watching him).
+- Now: after the tick loops the accumulator keeps at most one tick; "GAME_CLOCK behind real time: N s dropped" in the log (at
+  most every 10 s). Under ~7.5 fps the game still runs slower than real time; never faster.
+- Checked: SKATE3_TEST_LAG=180 (~5 fps): ~3.3 s dropped every 10 s (owed before). Not run online; ctest not rerun (main.cpp only).
+- State: committed on the branch, not merged.
+
 USER'S LIST 2026-12-12: DELETE PBS, GRIP GIF HELD STILL WHILE MOVED, LOOSER BOARD GRAPHIC LIMITS, SKATE 2 DLC ON THE CHALLENGE MAP,
   SKATE 3 DLC LISTED PER WORLD ONLINE, SKATE 2 FREE SKATING AFTER YOUR RUN, A SHORT LOADING SCREEN WHEN LEAVING ONLINE (branch
   `ce-bugs-dec12` from CE main 60cfc48a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip). Shared notes: ce-bugs-dec12.md.
