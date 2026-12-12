@@ -12,7 +12,8 @@ SELECT RANDOM ON THE ONLINE CHALLENGE MAP (2026-12-12, branch `online-random` fr
   host and travelled to New San Van; B closes the popup. With --online-join (host of the free skate): Move to Challenge, each pick moved
   the session (New San Van, AGPark pack park, Rob Fantasy Plaza). Party Play popup re-run after the shared builder: 218 -> 194, setup
   page. Not run: a real pad, a second player following the move, custom maps' rows (none in the test config).
-- State: committed on online-random, not merged (needs the user's word).
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-12): ctest -E world_query_candidate 257/257 on bfa34fd7 (CE main
+  a0fc2820 was the base: nothing to merge in). Not pushed.
 
 DRIFTY'S GITHUB MAIN MERGED INTO CE MAIN (2026-12-12, CE main session; user: "make sure it pulldown driiftys work", "as long as it
   has all branch work in main to rebuild playtest"). GitHub main 1fa80df5..ea347967 (tag v.0.2.3): Pencil Stache Goatee, Online Replay
