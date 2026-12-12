@@ -2357,6 +2357,7 @@ bool attach_custom_cosmetic_cloth(CasPartGeometry& g, std::uint64_t key, float s
     constexpr float kFixed = 0.035f;
     auto e = std::make_shared<ropa::EffectData>();
     e->key = key;
+    e->rope = rope; // ==== props ==== no driver half-space, cross-sections moved together (ropa::EffectData::rope)
     e->rest = rest;
     e->rest_prev_w.assign(rest.size(), 1.f);
     std::vector<float> range(rest.size());

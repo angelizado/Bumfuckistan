@@ -12,6 +12,7 @@
 #include "skate3/assets/custom_cosmetics.hpp"
 #include "skate3/assets/foreign_cosmetics.hpp"
 #include "skate3/assets/profile_save.hpp"
+#include "skate3/assets/ropa.hpp"
 #include "skate3/assets/skater_model.hpp"
 #include "skate3/io/long_path.hpp"
 
@@ -284,6 +285,70 @@ int main(int argc, char** argv) {
             check(attach_custom_cosmetic_cloth(cloth_g, 0xCE5F000000000102ull, 0.03f, false), "the same as cloth attaches");
             std::set<std::int16_t> welded(cloth_g.coord_index.begin(), cloth_g.coord_index.end());
             check(welded.size() < 9, "cloth welds the points within 2 mm (a thin wire's round would be one point)");
+        }
+        { // ==== props ==== (user 2026-12-12: "why do the chains go like bubbly ... same with the headphones, its when i wiggle it") a
+          // 2 mm wire (rings of 8 points every 1 cm, 16 cm long) shaken 3 cm side to side at 3 Hz: as a rope every ring stays round
+          // while the wire swings; with TU3's driver rule (a particle never behind its driver's plane) the rings blew up into blobs
+            CasPartGeometry g;
+            auto& vs = g.model.vertices;
+            constexpr int kRings = 17, kRound = 8;
+            constexpr float kRadius = 0.001f, kPi = 3.14159265f;
+            for (int r = 0; r < kRings; ++r)
+                for (int k = 0; k < kRound; ++k) {
+                    SkateVertex v{};
+                    const float a = 2.f * kPi * static_cast<float>(k) / kRound;
+                    v.position[0] = kRadius * std::cos(a), v.position[1] = 1.f - 0.01f * static_cast<float>(r), v.position[2] = kRadius * std::sin(a);
+                    vs.push_back(v);
+                }
+            for (int r = 0; r + 1 < kRings; ++r)
+                for (int k = 0; k < kRound; ++k) {
+                    const auto a = static_cast<std::uint32_t>(r * kRound + k), b = static_cast<std::uint32_t>(r * kRound + (k + 1) % kRound);
+                    g.model.indices.insert(g.model.indices.end(), {a, b, a + kRound, b, b + kRound, a + kRound});
+                }
+            const std::uint64_t key = 0xCE5F000000000103ull;
+            check(attach_custom_cosmetic_cloth(g, key, 0.02f, true), "a wire's rope cloth attaches");
+            const auto rope = ropa::Store::process().effect(key);
+            check(rope && rope->rope && rope->particles() == vs.size(), "a rope's effect is marked a rope, a particle per point");
+            if (rope) {
+                auto blob = std::make_shared<ropa::EffectData>(*rope);
+                blob->rope = false;
+                const auto shake = [&](const std::shared_ptr<const ropa::EffectData>& data, float& swing) {
+                    ropa::Effect e(data);
+                    ropa::Tuning tuning{};
+                    ropa::Clock clock{};
+                    std::vector<ropa::Driver> d(vs.size());
+                    float worst = 0.f;
+                    swing = 0.f;
+                    for (int step = 0; step < 120; ++step) {
+                        const float x = 0.03f * std::sin(2.f * kPi * 3.f * static_cast<float>(step) / 60.f);
+                        for (std::size_t i = 0; i < vs.size(); ++i) {
+                            const auto p = static_cast<std::size_t>(g.coord_index[i]);
+                            d[p].pos = {vs[i].position[0] + x, vs[i].position[1], vs[i].position[2], 1.f};
+                            d[p].normal = {vs[i].position[0] / kRadius, 0.f, vs[i].position[2] / kRadius, 0.f};
+                        }
+                        if (step == 0) e.snap_to(d);
+                        e.update(1.f / 60.f, d, 0.f, 0.f, tuning, clock);
+                        for (int r = 0; r < kRings; ++r) {
+                            std::array<float, 3> mid{};
+                            for (int k = 0; k < kRound; ++k)
+                                for (std::size_t c = 0; c < 3; ++c)
+                                    mid[c] += e.particles()[static_cast<std::size_t>(g.coord_index[static_cast<std::size_t>(r * kRound + k)])].pos[c] / kRound;
+                            for (int k = 0; k < kRound; ++k) {
+                                const auto& q = e.particles()[static_cast<std::size_t>(g.coord_index[static_cast<std::size_t>(r * kRound + k)])].pos;
+                                const float dist = std::sqrt((q[0] - mid[0]) * (q[0] - mid[0]) + (q[1] - mid[1]) * (q[1] - mid[1]) + (q[2] - mid[2]) * (q[2] - mid[2]));
+                                worst = std::max(worst, std::fabs(dist - kRadius));
+                            }
+                            if (r == kRings - 1) swing = std::max(swing, std::fabs(mid[0] - x));
+                        }
+                    }
+                    return worst;
+                };
+                float rope_swing = 0.f, blob_swing = 0.f;
+                const float round_rope = shake(rope, rope_swing), round_blob = shake(blob, blob_swing);
+                check(round_blob > 0.003f, "TU3's driver rule on a thin wire: its rings blow up (" + std::to_string(round_blob * 1000) + " mm off round)");
+                check(round_rope < 0.0003f, "a rope's rings stay round while it is shaken (" + std::to_string(round_rope * 1000) + " mm off round)");
+                check(rope_swing > 0.003f, "a rope still swings behind the body (" + std::to_string(rope_swing * 1000) + " mm at its end)");
+            }
         }
         write_text(pack / "info.json", R"({"id":"test_pack","name":"Test","version":"1.0.0","type":"cosmetics_texture","cosmetic_data":[
             {"image_file":"deck.png","model":"skateboard","name":"Test Deck","cosmetic_category":"skateboard"},

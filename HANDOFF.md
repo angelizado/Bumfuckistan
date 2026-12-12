@@ -1,3 +1,19 @@
+CHAIN AND EARBUD WIRES WENT BUBBLY WHEN WIGGLED: A ROPE'S TUBE POINTS EACH HELD BEHIND THEIR OWN DRIVER PLANE; ROPES NOW MOVE BY
+  CROSS-SECTION (2026-12-12, branch `rope-cloth` from CE main 0f1f605a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-input-delay; user:
+  "why do the chains go like bubbly when same with the headphones, its when i wiggle it"). Details: research/CLOTH_HAIR.md "Ropes".
+- Items: CE Props' wallet chain and wired earbuds ("rope": true, attach_custom_cosmetic_cloth: every point of the thin tube its own
+  particle). TU3's driver solve pushes a particle out of the half-space behind its driver's plane; on a tube that plane faces out from
+  the wire's own axis, so a swing held the trailing side while the leading side moved and the tube swelled. MEASURED (custom_cosmetics
+  test, a 2 mm wire of 17 rings x 8 shaken 3 cm at 3 Hz): rings 16.5 mm off round.
+- Now: ropa::EffectData::rope (set for ropes): no half-space push; after the solve Effect::smooth_rope gives each free particle its
+  driver plus the offsets of the points around it (averaged per 5 mm cube, kRopeCell, read back trilinearly at the rest place): 0.14 mm
+  off round, the end still swings 24 mm. TU3's own effects unchanged. Cloth sidecar S3ROPA04 (host effects carry flags); an S3ROPA03
+  is no longer current, so a cached skater with pack cloth rebuilds once. Dev switch SKATE3_ROPA_NO_ROPE=1 = the old rule.
+- Checked: custom_cosmetics + ropa_tests (S3ROPA04 round trip with the rope flag, S3ROPA03 not current); the user tested the test folder
+  `.TESTING BUILDS\Skate 3 Community Edition - Rope Cloth` (build 360184, their game data): "ye looks good with the rope shi".
+- Not changed: ce_props.sce (the fix is the game's; Distributable mods' copy is the current pack).
+- State: MERGED into CE main on the user's word ("merge whatever you did", 2026-12-12). Not pushed; playtest not rebuilt.
+
 GRIPTAPE GIFS / VIDEOS PLAY (A PAINTED VIDEO: EACH FRAME PAINTED OVER THE DECK'S MAP); THE DECK'S BOTTOM GRAPHIC ALREADY PLAYED
   (2026-12-12, branch `moving-grip` from CE main 4654ab47, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the clothing gifs like
   tshirts move, however on your board both the bottom at the griptape still dont move when its a gif/video"). Details:

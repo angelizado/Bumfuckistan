@@ -63,13 +63,14 @@ void tether() {
     check(!e.update(0.f, std::span(&d, 1), 0.f, 0.f, t, clock), "a zero step does not simulate");
 }
 
-// ==== Custom Cosmetics cloth ==== (HOST) an effect the host builds for a pack mesh rides along in the sidecar ("S3ROPA03") and goes
-// back into the process store when a later run loads the cached skater.
+// ==== Custom Cosmetics cloth ==== (HOST) an effect the host builds for a pack mesh rides along in the sidecar ("S3ROPA04", with its
+// rope flag) and goes back into the process store when a later run loads the cached skater; an S3ROPA03 (no flag) is not current.
 void host_cloth() {
     const std::uint64_t key = ropa::host_cloth_key_tag | 0x123456789ABCull;
     check(ropa::is_host_cloth_key(key) && !ropa::is_host_cloth_key(0x2c7f38170008020bull), "host cloth keys are marked 0xCE5F");
     auto e = std::make_shared<ropa::EffectData>();
     e->key = key;
+    e->rope = true;
     e->rest = {{0.f, 1.f, 0.f, 1.f}, {0.f, 0.9f, 0.f, 1.f}};
     e->rest_prev_w = {-1.f, 1.f};
     e->driver.resize(1);
@@ -91,17 +92,24 @@ void host_cloth() {
     ropa::save_cloth_sidecar(model, bundle);
     std::vector<std::uint8_t> head(8);
     { skate3::io::ifstream s(ropa::cloth_sidecar_path(bundle), std::ios::binary); s.read(reinterpret_cast<char*>(head.data()), 8); }
-    check(std::string(head.begin(), head.end()) == "S3ROPA03" && ropa::cloth_sidecar_current(bundle), "a host-cloth skater writes S3ROPA03");
+    check(std::string(head.begin(), head.end()) == "S3ROPA04" && ropa::cloth_sidecar_current(bundle), "a host-cloth skater writes S3ROPA04");
     auto other = std::make_shared<ropa::EffectData>(*e); // the store forgets it (a new run): another effect under the key
     other->rest.resize(1), other->rest_prev_w.resize(1);
     ropa::Store::process().put(other);
     const auto parts = ropa::load_cloth_sidecar(bundle, model);
     const auto back = ropa::Store::process().effect(key);
     check(parts && parts->size() == 1 && (*parts)[0].key == key && (*parts)[0].particle == std::vector<std::uint16_t>{0, 1, 1},
-          "S3ROPA03: the cloth parts read back");
+          "S3ROPA04: the cloth parts read back");
     check(back && back->rest.size() == 2 && back->rest[1][1] == 0.9f && back->rest_prev_w[0] == -1.f && back->driver.size() == 1 &&
-              back->driver[0].hi[1] == 0.04f && back->distance.size() == 1 && back->distance[0].b[0] == 1,
-          "S3ROPA03: its host-built effect goes back into the store");
+              back->driver[0].hi[1] == 0.04f && back->distance.size() == 1 && back->distance[0].b[0] == 1 &&
+              back->rope,
+          "S3ROPA04: its host-built effect goes back into the store, a rope still");
+    { // a sidecar of an older build (S3ROPA03: its rope cloth built without the flag) is not current, so the skater rebuilds
+        skate3::io::fstream s(ropa::cloth_sidecar_path(bundle), std::ios::binary | std::ios::in | std::ios::out);
+        s.seekp(0);
+        s.write("S3ROPA03", 8);
+    }
+    check(!ropa::cloth_sidecar_current(bundle) && !ropa::load_cloth_sidecar(bundle, model), "an S3ROPA03 sidecar is not current");
     fs::remove_all(dir, ec);
 }
 
