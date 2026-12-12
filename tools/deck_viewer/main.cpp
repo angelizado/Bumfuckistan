@@ -20104,7 +20104,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             else if(viewer.presented_frames()>=online_chat_test_frame+60){menu->chat_input(assets::FeInput::select);online_chat_test_step=2;online_chat_test_frame=viewer.presented_frames();}
                         }else if(online_chat_test_step==2&&viewer.presented_frames()==online_chat_test_frame+90){
                             if(!online_chat_shots.empty())viewer.request_screenshot(std::filesystem::path(online_chat_shots)/"chat_view.png");
-                            std::cout<<"ONLINE chat test done: "<<(menu->hud_eventlog_screen()?menu->hud_eventlog_screen()->lines():0)<<" line(s) in the event log\n";online_chat_test_step=3;}
+                            std::cout<<"ONLINE chat test done: "<<(menu->hud_eventlog_screen()?menu->hud_eventlog_screen()->lines():0)<<" line(s) in the event log:"<<(menu->hud_eventlog_screen()?menu->hud_eventlog_screen()->describe():std::string(" (no event log movie)"))<<'\n';online_chat_test_step=3;}
                     }
                     if(online_chat_open_now&&online_chat.enabled()&&online_chat.chat_enabled()&&!menu->active()&&!menu->freeskate_open()&&!menu->typing()&&!debug_cam&&!scene_picker)
                         if(menu->open_chat())std::cout<<"ONLINE chat prompt open\n";

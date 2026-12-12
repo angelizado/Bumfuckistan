@@ -1,3 +1,17 @@
+CHAT INVISIBLE WITH THE SKATE 2 HUD (HUD STYLE): SKATE 2'S EVENT LOG MOVIE NEVER KEPT ITS LINES; NOW INITIALISED AS SKATE 2'S FRONT END DOES
+  (2026-12-12, branch `classic-hud-chat` from CE main a0fc2820, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "when person switches
+  there hud to skate 1/2 ui on they cant see chat"). Details: research/modding/HUD_STYLE.md "Skate 2" (event log / chat).
+- Cause (MEASURED, local 0.3.7 server, hidden online free skate, the game's chat test): with HUD Style Skate 2 the event log's five
+  labels stayed empty (only the movie's faint backing showed); Skate 3 and Skate 1 (which keeps Skate 3's event log) showed the line.
+  Skate 2's hud_online_eventlog2 constructor (InitAction 0x1ea4) does not call Initialise (Skate 3's does): Skate 2's ScreenManager
+  does it after OnLoaded, the port never did, so Refresh had no mLogEntries.
+- Now: HudEventLogScreen calls Initialise, then Refresh, when the controller has no mLogEntries after construction (Skate 3's movie
+  unchanged). Test aid: HudEventLogScreen::describe() (each line's text / shown); the online chat test line prints it.
+- Checked: ctest -E world_query_candidate 257/257; mods_builtin with SKATE2_DATA + SKATE1_DATA: a chat line shown with each game's HUD
+  (new checks); hidden online chat test with Skate 2's HUD: "[TestChat]: hello from the chat test" drawn in Skate 2's style (screenshot).
+- Not checked: by hand; other players' lines / join notices with Skate 2's HUD (same lines, same path).
+- State: committed on the branch, NOT merged; playtest not rebuilt.
+
 DRIFTY'S GITHUB MAIN MERGED INTO CE MAIN (2026-12-12, CE main session; user: "make sure it pulldown driiftys work", "as long as it
   has all branch work in main to rebuild playtest"). GitHub main 1fa80df5..ea347967 (tag v.0.2.3): Pencil Stache Goatee, Online Replay
   Editor (Mods > Other), Graphics Overhaul Depth of Field page + fog look settings, Scoring Boxes take the HUD colour.

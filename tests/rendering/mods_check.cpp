@@ -1371,9 +1371,24 @@ int main() {
                 hud->publish({});
                 return !v.empty();
             };
+            // the online event log (chat) with a line added: its first line holds the text and is shown (user 2026-12-12: "when person
+            // switches there hud to skate 1/2 ui on they cant see chat": Skate 2's movie never kept its lines)
+            const auto chat_shows = [&] {
+                auto* log = host->hud_eventlog_screen();
+                if (!log) return false;
+                log->clear();
+                log->add("#[Tester]: hello chat");
+                for (int i = 0; i < 40; ++i) log->update(1. / 60.);
+                const auto state = log->describe();
+                log->clear();
+                log->update(1. / 60.);
+                std::cout << "    event log:" << state << '\n';
+                return state.find("line0=shown '[Tester]: hello chat'") != std::string::npos;
+            };
             using G = assets::HudGame;
-            check(host->hud_game() == G::skate3 && source().ends_with("hud2/trickdisplay2.apt") && !source().starts_with("[Skate") && draws(),
-                  "HUD Style starts on Skate 3's HUD");
+            check(host->hud_game() == G::skate3 && source().ends_with("hud2/trickdisplay2.apt") && !source().starts_with("[Skate") && draws() &&
+                      chat_shows(),
+                  "HUD Style starts on Skate 3's HUD (its chat line shown)");
             open_mod("HUD Style");
             print_shown("in HUD Style");
             check(has(u"HUD") && has(u"Skate 3") && has(u"The pause menu and the other menus stay Skate 3's"),
@@ -1384,16 +1399,17 @@ int main() {
             check(style_storage().find("game\ts:skate2") != std::string::npos && has(u"Skate 2"), "Right: Skate 2, saved");
             if (assets::hud_game_available(G::skate2))
                 check(host->hud_game() == G::skate2 && source().starts_with("[Skate 2] ") && source().ends_with("hud2/trickdisplay2.apt") && draws() &&
-                          host->hud_central_screen() && host->hud_leaderboard_screen() && host->hud_countdown_screen(),
-                      "Skate 2's HUD: its trickdisplay2 runs and draws, the other HUD screens are there");
+                          host->hud_central_screen() && host->hud_leaderboard_screen() && host->hud_countdown_screen() && chat_shows(),
+                      "Skate 2's HUD: its trickdisplay2 runs and draws, the other HUD screens are there, its chat line is shown");
             else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
             press(assets::FeInput::right);
             tick();
             check(style_storage().find("game\ts:skate1") != std::string::npos && has(u"Skate 1"), "Right: Skate 1, saved");
             if (assets::hud_game_available(G::skate1))
                 check(host->hud_game() == G::skate1 && source().starts_with("[Skate 1] ") && source().ends_with("hudComponents/trickdisplay.apt") &&
-                          host->trick_display_screen()->skate1() && draws() && host->hud_timer_screen() && host->hud_timer_screen()->skate1(),
-                      "Skate 1's HUD: its trick display (hudComponents/trickdisplay) runs and draws, its timer is Skate 1's timerhud");
+                          host->trick_display_screen()->skate1() && draws() && host->hud_timer_screen() && host->hud_timer_screen()->skate1() &&
+                          chat_shows(),
+                      "Skate 1's HUD: its trick display (hudComponents/trickdisplay) runs and draws, its timer is Skate 1's timerhud, chat shown");
             else std::cout << "    (no SKATE1_DATA: the Skate 1 checks are skipped)\n";
             press(assets::FeInput::right);
             tick();

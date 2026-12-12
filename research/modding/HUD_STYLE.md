@@ -47,6 +47,15 @@ Leaderboard_GetSetupDataBlock; the eLeaderBoardHUD numbers are the same names, t
 FELanguage.GetLocalizedFormatString; both leaderboard classes answer them. Skate 2's dpo asks for Leaderboard_GetNumPlayers (its high
 / low place) and Game.GetActiveChallengeIconName ("nochallenge"). The other screens (hudcentral, hudtimer, hudcountdown, hudabd,
 hudthrowmes, homscoring, voting, event log, spotfound, killedit) ask for natives the classes already answer.
+- Event log / chat (2026-12-12; user: "when person switches there hud to skate 1/2 ui on they cant see chat"): Skate 2's
+  `hud2/hud_online_eventlog2` constructor (InitAction 0x1ea4) only runs RegisterScreen (ScreenManager.OnLoaded), sets
+  OnlineEventHooks.Update and runs Refresh: its Initialise (keeping mcEventLine0..4 in mLogEntries, mScreen._visible = true) is
+  left to Skate 2's ScreenManager. Skate 3's constructor calls Initialise itself. The port never called it for Skate 2's movie,
+  so Refresh found no lines: the five labels kept their authored empty text and every chat line / notice was blank (only the
+  movie's faint backing showed). HudEventLogScreen now calls Initialise, then Refresh, when the controller has no mLogEntries
+  after its constructor. Skate 1's HUD keeps Skate 3's event log (no Skate 1 movie for it), so it was never affected.
+  `HudEventLogScreen::describe()` (test aid) gives each line's text / shown state; the online chat test
+  (SKATE3_ONLINE_TEST_CHAT) prints it.
 Seen in hidden runs: free skate (ring, x1.5, SWITCH / FAKIE, score panel and LINE), Party Play 1-Up (the leaderboard with its
 S.K.A.T.E. letter strips, the throw-down score box, the red turn timer, 3-2-1, centre messages) and S.K.A.T.E. (its column, timer,
 leaderboard, "Time Expired").
@@ -78,7 +87,7 @@ Skate 1's TrickDisplayCmdTranslator ("Tricks") answered from the published state
 ## Checks
 
 - `mods_builtin` (tests/rendering/mods_check.cpp, HUD Style block): the page, Right through Skate 2 / Skate 1 / Skate 3, storage,
-  the trick display's movie and drawing for each game, off / on. Skate 2's data is found up the tree; Skate 1's needs SKATE1_DATA
+  the trick display's movie and drawing for each game, a chat line in the event log for each game (2026-12-12), off / on. Skate 2's data is found up the tree; Skate 1's needs SKATE1_DATA
   (else those checks are skipped).
 - Hidden runs (notes ce-new-mods\hs_shot.ps1; scratchpad hudstyle\run_pp.ps1): free skate tricks and Party Play 1-Up / S.K.A.T.E.
   with each game's HUD. `SKATE3_HUD_STYLE_TRACE=1` prints a foreign trick display's calls and natives; any native a Skate 2 / 1

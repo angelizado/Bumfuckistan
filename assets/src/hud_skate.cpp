@@ -67,6 +67,14 @@ HudEventLogScreen::HudEventLogScreen(std::shared_ptr<const AptMovieContext> movi
     // the controller is the root's `onlineEventLog` (onlineEventLog = new hud_online_eventlog2(this)); OnLoaded's second argument here
     if (const auto controller = player_->variable(player_->root(), "onlineEventLog"); !controller.is_undefined()) screen_ = controller;
     if (screen_.is_undefined()) throw std::runtime_error("Original hud_online_eventlog2 controller missing");
+    // ==== HUD Style ==== (user 2026-12-12: "when person switches there hud to skate 1/2 ui on they cant see chat") Skate 2's movie
+    // leaves Initialise to its ScreenManager after OnLoaded: its constructor only registers, sets the hooks and runs Refresh, which
+    // then has no lines (mLogEntries) and sets no text. Skate 3's constructor calls Initialise itself. A controller without its
+    // lines gets Initialise here (the five lines kept, the screen shown), then Refresh, as Skate 2's front end does.
+    if (screen_.object && screen_.object->props.find("mLogEntries") == screen_.object->props.end()) {
+        player_->call_method(screen_, "Initialise", {});
+        refresh();
+    }
 }
 HudEventLogScreen::~HudEventLogScreen() = default;
 void HudEventLogScreen::refresh() {
@@ -111,6 +119,22 @@ AptValue HudEventLogScreen::global(std::string_view name) {
     if (name == "EventLog") return AptValue::path("_global.EventLog");
     if (name == "Screen_EdgeOffset") return AptValue::of(apt_hud_edge_offset());
     return {};
+}
+std::string HudEventLogScreen::describe() {
+    std::string out;
+    for (std::size_t i = 0; i < kLines; ++i) {
+        out += " line" + std::to_string(i) + "=";
+        auto* label = player_->root().find("mcEventLog.mcEventLine" + std::to_string(i) + ".mcEventLine.labelEventLine");
+        if (!label) { out += "(none)"; continue; }
+        std::string text;
+        for (const char16_t c : label->text()) text += c < 0x80 ? static_cast<char>(c) : '?';
+        out += (label->visible() ? "shown '" : "hidden '") + text + "'";
+    }
+    if (!missing_.empty()) {
+        out += " | not answered:";
+        for (const auto& m : missing_) out += " " + m;
+    }
+    return out;
 }
 AptValue HudEventLogScreen::invoke(const AptValue& object, std::string_view method, std::span<const AptValue> args) {
     if (object.text == "_global.ScreenManager" && method == "OnLoaded") { if (args.size() > 1) screen_ = args[1]; return {}; }
