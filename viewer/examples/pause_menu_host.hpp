@@ -1715,32 +1715,36 @@ public:
             if((!kind.empty()&&party_random_off_.contains(kind))||party_random_off_.contains(party_random_game(list[i])))continue;
             out.push_back(i);}
         return out;}
-    void register_party_random_screen(){
+    // ==== Select Random ==== a Select Random popup's host screen "<owner>/random": its action rows (A acts), an On / Off row for each
+    // kind and each game of a group of two or more (`off` holds those off; the last one on stays on), and how many challenges they
+    // leave (`count`). The Party Play map's and the Online Challenge Map's popups.
+    static void register_random_screen(const std::string& owner,std::vector<std::pair<std::string,std::function<void()>>> actions,
+                                       const std::vector<std::vector<std::string>>& groups,std::set<std::string>& off,std::function<std::size_t()> count){
         auto& registry=assets::host_settings();
-        std::erase_if(registry.screens,[](const assets::HostSettingsScreen& s){return s.key()=="core:party/random";});
+        std::erase_if(registry.screens,[&](const assets::HostSettingsScreen& s){return s.key()==owner+"/random";});
         assets::HostSettingsScreen screen;
-        screen.owner="core:party";screen.id="random";screen.listed=false; // key "core:party/random"
+        screen.owner=owner;screen.id="random";screen.listed=false;
         screen.title="Select Random"; // (the type's name in it ran past the popup's edge: "Random Hall Of Meat Battle")
-        assets::HostSettingRow pick;pick.title="Pick Random";pick.activate=[this]{party_random_pick();};
-        screen.rows.push_back(std::move(pick));
-        const auto [kinds,games]=party_random_choices();
-        const auto toggles=[&](const std::vector<std::string>& group){
-            if(group.size()<2)return; // one kind / game: nothing to choose
+        for(auto& [title,act]:actions){assets::HostSettingRow row;row.title=title;row.activate=std::move(act);screen.rows.push_back(std::move(row));}
+        for(const auto& group:groups){
+            if(group.size()<2)continue; // one kind / game: nothing to choose
             for(const auto& name:group){
                 assets::HostSettingRow row;row.title=name;row.select_toggles=true;
-                row.text=[this,name]{return std::string(party_random_off_.contains(name)?"Off":"On");};
-                row.change=[this,name,group](int){
-                    if(party_random_off_.erase(name))return; // was off: on again
-                    const auto on=std::count_if(group.begin(),group.end(),[&](const std::string& g){return !party_random_off_.contains(g);});
-                    if(on>1)party_random_off_.insert(name);}; // the last one on stays on
-                screen.rows.push_back(std::move(row));}};
-        toggles(kinds);toggles(games);
-        assets::HostSettingRow count;count.label=true;
-        count.title_now=[this]{const auto n=party_random_matches().size();return n==1?std::string("1 challenge to pick from"):std::to_string(n)+" challenges to pick from";};
-        count.title=count.title_now();
-        screen.rows.push_back(std::move(count));
+                row.text=[&off,name]{return std::string(off.contains(name)?"Off":"On");};
+                row.change=[&off,name,group](int){
+                    if(off.erase(name))return; // was off: on again
+                    const auto on=std::count_if(group.begin(),group.end(),[&](const std::string& g){return !off.contains(g);});
+                    if(on>1)off.insert(name);}; // the last one on stays on
+                screen.rows.push_back(std::move(row));}}
+        assets::HostSettingRow left;left.label=true;
+        left.title_now=[count=std::move(count)]{const auto n=count();return n==1?std::string("1 challenge to pick from"):std::to_string(n)+" challenges to pick from";};
+        left.title=left.title_now();
+        screen.rows.push_back(std::move(left));
         registry.screens.push_back(std::move(screen));
         ++registry.revision;}
+    void register_party_random_screen(){
+        const auto [kinds,games]=party_random_choices();
+        register_random_screen("core:party",{{"Pick Random",[this]{party_random_pick();}}},{kinds,games},party_random_off_,[this]{return party_random_matches().size();});}
     // Pick Random: one of the matches, as A on its row (the front end then closes the popup and opens the setup page: party_pick)
     void party_random_pick(){
         const auto matches=party_random_matches();
@@ -1749,6 +1753,43 @@ public:
         const auto i=matches[std::uniform_int_distribution<std::size_t>(0,matches.size()-1)(rng)];
         challenge_map_model.teleport_request="party:"+std::to_string(party_random_event_)+":"+std::to_string(i);
         std::cout<<"PARTY_RANDOM picked "<<party_setup_->locations()[static_cast<std::size_t>(party_random_event_)][i].challenge<<" (1 of "<<matches.size()<<")\n";}
+    // ==== Select Random ==== (user 2026-12-12: "the random shi should also be online challenge map too") the Online Challenge Map's
+    // Select Random row ("online:random:<type>", MissionHost::populate_online_map) opens the same popup over that map
+    // (core:online/random): the choices its rows' details panel offers as its action rows (out of a session Join Public Game /
+    // Create Private Game, the session's host Move to Challenge), then the kinds and games of the type's places in every game. An
+    // action takes one of the places they leave at random, as that choice on its row would ("online:<name>" and the choice's
+    // option: the game closes the menu and plays it); B closes the popup. Its kinds / games stay off for the process, apart from
+    // the Party Play popup's. `places`: MissionHost::online_random_places; `actions`: (localization key, option).
+    struct RandomPlace{std::string name,kind,game;};
+    bool open_online_random(const std::string& type,std::vector<RandomPlace> places,const std::vector<std::pair<std::string,int>>& actions){
+        if(!options_||places.empty()||actions.empty())return false;
+        online_random_places_=std::move(places);
+        std::vector<std::string> kinds,games;
+        const auto has=[this](std::string RandomPlace::*field,std::string_view value){
+            return std::any_of(online_random_places_.begin(),online_random_places_.end(),[&](const RandomPlace& p){return p.*field==value;});};
+        for(const char* k:{"Spot Battles","Session Spots"})if(has(&RandomPlace::kind,k))kinds.push_back(k);
+        for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})if(has(&RandomPlace::game,g))games.push_back(g);
+        std::vector<std::pair<std::string,std::function<void()>>> rows;
+        for(const auto& [key,option]:actions)rows.push_back({localize_utf8(key),[this,option]{online_random_pick(option);}});
+        register_random_screen("core:online",std::move(rows),{kinds,games},online_random_off_,[this]{return online_random_matches().size();});
+        options_->open_on="core:online/random";
+        if(!pause_fe->push_map_popup("GameSettings")){options_->open_on.clear();std::cout<<"ONLINE_RANDOM the popup could not be opened\n";return false;}
+        std::cout<<"ONLINE_RANDOM popup for "<<type<<" ("<<online_random_matches().size()<<" of "<<online_random_places_.size()<<" to pick from)\n";
+        return true;}
+    std::vector<std::size_t> online_random_matches()const{
+        std::vector<std::size_t> out;
+        for(std::size_t i=0;i<online_random_places_.size();++i){
+            const auto& p=online_random_places_[i];
+            if((!p.kind.empty()&&online_random_off_.contains(p.kind))||online_random_off_.contains(p.game))continue;
+            out.push_back(i);}
+        return out;}
+    void online_random_pick(int option){
+        const auto matches=online_random_matches();
+        if(matches.empty()){std::cout<<"ONLINE_RANDOM nothing to pick from\n";return;}
+        static std::mt19937 rng{std::random_device{}()};
+        const auto& p=online_random_places_[matches[std::uniform_int_distribution<std::size_t>(0,matches.size()-1)(rng)]];
+        challenge_map_model.teleport_request="online:"+p.name;challenge_map_model.option_request=option;challenge_map_model.signup_request=false;
+        std::cout<<"ONLINE_RANDOM picked "<<p.name<<" ("<<p.game<<(p.kind.empty()?std::string():", "+p.kind)<<", option "<<option<<", 1 of "<<matches.size()<<")\n";}
     // A localization key as UTF-8 (the base strings, then the DLC packs'); the key itself when nothing has it.
     std::string localize_utf8(std::string_view key)const{const auto t=crossbar_model->localize(key);return t.empty()?std::string(key):assets::fe_utf8(t);}
     // ==== Party Play ==== a pro's natural stance: the regular flag (Hash A43E91B7F8380244) of his characters_marquee leaf, the
@@ -5226,6 +5267,7 @@ private:
     std::string party_map_row_;                                 // ==== Party Play setup ==== the last pick's row
     int party_game_filter_=0;std::vector<int> party_filter_games_{0}; // ==== game filter ==== the Party Play map's Game row (fill_party_map)
     int party_random_event_=-1;std::set<std::string> party_random_off_; // ==== Party Play random ==== the popup's type and the kinds / games switched off
+    std::vector<RandomPlace> online_random_places_;std::set<std::string> online_random_off_; // ==== Select Random ==== the Online Challenge Map's popup
     std::unique_ptr<assets::CommonBrowserScreen> my_parks_;
     std::array<assets::AptTextureBinding,8> park_thumb_bindings_{}; // My Parks thumbnails (memcard_texture)
     std::array<std::uint32_t,8> park_thumb_ids_{};

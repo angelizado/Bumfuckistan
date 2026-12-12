@@ -823,6 +823,15 @@ public:
     static constexpr std::array<std::string_view,5> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps"};
     int online_game_filter=0;
     mutable std::vector<int> online_filter_games_{0};
+    // ==== Select Random ==== (user 2026-12-12: "the random shi should also be online challenge map too") each Versus type's places,
+    // every game's whatever the Game filter lists (populate_online_map, by type id): the Select Random popup's choices
+    // (PauseMenuHost::open_online_random). `name` the row's place ("online:<name>"), `kind` a Spot Battle list's "Spot Battles" /
+    // "Session Spots" (empty in the other types), `game` "Skate 3" / "Skate 2" / "Skate 1" / "Custom Maps" / "Challenge Packs"
+    // (the Party Play popup's names).
+    struct OnlineRandomPlace{std::string name,kind,game;};
+    mutable std::map<std::string,std::vector<OnlineRandomPlace>,std::less<>> online_random_places_;
+    std::vector<OnlineRandomPlace> online_random_places(std::string_view type)const{
+        const auto found=online_random_places_.find(type);return found==online_random_places_.end()?std::vector<OnlineRandomPlace>{}:found->second;}
     void next_online_game_filter(){
         const auto& games=online_filter_games_;
         const auto at=std::find(games.begin(),games.end(),online_game_filter);
@@ -1025,9 +1034,22 @@ public:
                 };
                 for(const auto& type:online.types){
                     Item category;category.text=text(type.label);category.helper=text(type.helper);category.listed=0;
-                    if(!online.in_session||filtering){
+                    // ==== Select Random ==== the type's places in every game (the popup's choices: online_random_places_), and its
+                    // row after Quick Match: out of a session, or the session's host's (Move to Challenge; the others do not move it)
+                    auto& random_places=online_random_places_[type.id];random_places.clear();
+                    {const bool spot=type.id=="spot";
+                     const auto kind=[spot](bool session){return std::string(!spot?"":session?"Session Spots":"Spot Battles");};
+                     for(const auto& name:type.challenges)if(catalog_.find(name))
+                         random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3"});
+                     if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(false),"Skate 2"});
+                     if(spot)for(const auto& p:online.skate1)random_places.push_back({p.name,kind(false),"Skate 1"});
+                     for(const auto& p:online.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps"});
+                     for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Challenge Packs"});}
+                    const bool random_row=!random_places.empty()&&(!online.in_session||online.host);
+                    if(!online.in_session||random_row||filtering){
                         category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
                         if(!online.in_session)category.children.push_back(command("quick:"+type.id,"ID_MAP_COMMAND_QUICKMATCH","ID_MAPCOMMAND_HELPER_VERSUS_TYPE_QUICK"));
+                        if(random_row)category.children.push_back(command("random:"+type.id,"Select Random","A random challenge of this type, from the kinds and games you choose."));
                         if(filtering)category.children.push_back(filter_row()); // ==== game filter ====
                     }
                     const std::size_t places_from=category.children.size();
