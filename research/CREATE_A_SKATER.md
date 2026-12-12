@@ -1104,3 +1104,19 @@ base set drawing meanwhile. It happens once per cache, not per switch: no MAP_VA
 - By hand; an MP4 on the grip (same player as a shirt's MP4).
 - Online, another player's moving grip.
 - The test GIF was 256 px. A long, large GIF costs ~2 ms of painting a frame on the video's worker.
+
+**Held still while it moves (2026-12-12; user: "moving a gif drops fps significatly when the user interacts with a gif on the editor
+freeze it for a set amount of time like a cooldown"):**
+- Cause: the rule above made every Adjust Graphic step on a moving grip (kGripAdjustTicks = 2 ticks) a whole board rebuild plus a new
+  painter / player. The deck bottom's own graphic is not affected: its placement is live in the shader (set_placement changed(false)).
+- Now: CreateSkaterScreen::adjust_grip_graphic sets `FeState::grip_still` while the sticks move a moving grip picture, and analog()
+  counts kGripStillTicks (36, 0.6 s) after they let go (A / B / Y on the screen ends it at once). The host copies it onto the request
+  (`Request::grip_still`, never in the profile text); `plays_grip()` is then false, so grip_map paints the still (its cache key says
+  which) and retinted() repaints it in place. One rebuild where play stops and one where it starts again.
+
+## Board graphic limits (HOST, 2026-12-12; user: "scale ranges on board graphics the boundaries limit movement too much")
+
+- adjust_stamp, zone 3 (the deck, not the Unlimited path): the fit test uses the stamp's border box shrunk to a quarter about its
+  centre, so a graphic hangs off the deck's area by up to 3/8 of its size and grows to four times the size that fitted (TU3's rule:
+  the whole border box inside the region's StampUVConstraint rectangle). The smallest size is placement[1] 40 (was 15), with a
+  floor of 0.05 on the inverse scale. Shirts, hats and tattoos keep TU3's rule.

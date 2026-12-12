@@ -3952,7 +3952,8 @@ void CreateSkaterScreen::commit_hsv() {
 // ==== hex colours ==== (HOST) every 2 ticks since a recolour is drawn in place (CasLiveSkater::retinted, no rebuild); it was
 // every 12 while each colour rebuilt the skater.
 constexpr int kColourCommitTicks = 2, kBrowCommitTicks = 12, // ==== face hair ==== the brows' colour rebuilds the head's maps
-              kGripCommitTicks = 4, kGripAdjustTicks = 2; // ==== griptape ==== a grip colour paints the deck's map again (CasLiveSkater::grip_map)
+              kGripCommitTicks = 4, kGripAdjustTicks = 2, // ==== griptape ==== a grip colour paints the deck's map again (CasLiveSkater::grip_map)
+              kGripStillTicks = 36; // ==== moving grip ==== 0.6 s still after the sticks let a moving grip picture go (FeState::grip_still)
 constexpr int commit_ticks(int slot) { return slot == brow_colour_slot || slot == beard_colour_slot ? kBrowCommitTicks : slot == grip_colour_slot ? kGripCommitTicks : kColourCommitTicks; }
 bool CreateSkaterScreen::colour_sliders(float left_x, float dpad_x) {
     const int menu = top();
@@ -4707,6 +4708,9 @@ void CreateSkaterScreen::adjust_grip_graphic(float turn, float size, float along
     if (!moving && grip_ticks_ == 0) return;
     if (!grip_edit_) grip_edit_ = parse_grip_graphic(s_.record.colours[grip_graphic_slot]);
     if (!grip_edit_) return;
+    // ==== moving grip ==== a GIF / video stays still while it moves (each step would otherwise rebuild the board and start its player
+    // again: the user's fps drop) and plays again kGripStillTicks after the sticks let go (analog)
+    if (moving && is_local_cas_video(grip_edit_->local_png)) { s_.fe.grip_still = true; grip_still_ticks_ = kGripStillTicks; }
     auto& p = grip_edit_->placement;
     p = checked_grip_placement({p[0] + turn, p[1] * std::exp(size), p[2] + along, p[3] + across});
     if (moving && ++grip_ticks_ < kGripAdjustTicks) return;
@@ -4877,6 +4881,15 @@ void CreateSkaterScreen::adjust_stamp(int zone, int axis, float delta) { // sub_
                 if (b[0] != 0.f || b[1] != 0.f || b[2] != 0.f || b[3] != 0.f) border = b;
                 break;
             }
+    // ==== board graphics ==== (HOST, user 2026-12-12: "scale ranges on board graphics the boundaries limit movement too much") on the deck
+    // only the middle quarter of the graphic (its border box shrunk to a quarter about its centre) has to stay inside the deck's area: it
+    // hangs off an edge by up to 3/8 of its size and grows to four times the size that fitted. It can also be made smaller (kBoardSmallest).
+    const bool board = zone == 3;
+    if (board) {
+        const float cu = (border[2] + border[3]) * .5f, cv = (border[0] + border[1]) * .5f;
+        border = {cv + (border[0] - cv) * .25f, cv + (border[1] - cv) * .25f, cu + (border[2] - cu) * .25f, cu + (border[3] - cu) * .25f};
+    }
+    const float smallest = board ? 40.f : 15.f; // (the placement's scale is inverse: larger is smaller)
     const float v_gain = cas_stamp_v_gain(custom);
     // Map chart UV to stamp UV using the same vertical gain as the material.
     // the fit test 0x82C2EBD8 takes the border corners back into the chart: x in [f4, f5], y in [f3, f2]
@@ -4897,8 +4910,9 @@ void CreateSkaterScreen::adjust_stamp(int zone, int axis, float delta) { // sub_
     };
     auto p = r.placements[static_cast<std::size_t>(zone)];
     if (axis >= 0 && axis <= 3) p[static_cast<std::size_t>(axis)] += delta;
-    if (custom) p[1] = std::clamp(p[1], .001f, 15.f);
-    else if (axis == 1 && p[1] > 15.f) p[1] = 15.f;
+    if (custom) p[1] = std::clamp(p[1], .001f, smallest);
+    else if (axis == 1 && p[1] > smallest) p[1] = smallest;
+    if (board && p[1] < .05f) p[1] = .05f; // (the shrunk box no longer bounds the size from above)
     if (!fits(p)) { // push the translation back inside by the overshoot + 0.001 (X, then Y), then grow Scale x1.001 until it fits
         std::array<float, 4> x{}, y{};
         corners(p, x, y);
@@ -5005,7 +5019,10 @@ bool CreateSkaterScreen::on_input(FeInput in) { // ReceiveInput 0x825FC7E8
         grip_edit_.reset();
         grip_ticks_ = 0;
         if (g && in == FeInput::legend) g->placement = GripGraphic::start;
+        const bool held = std::exchange(s_.fe.grip_still, false); // ==== moving grip ==== plays again at once
+        grip_still_ticks_ = 0;
         if (g) place_grip_graphic(*g);
+        if (held) changed();
         if (in == FeInput::select) pop_to(m_griptape);
         else if (in == FeInput::back) back();
         return false;
@@ -5064,6 +5081,13 @@ void CreateSkaterScreen::analog(float left_x, float dpad_x, float left_trigger, 
     const float rate = body ? field_float(s_.attrib, *body, "Hash_165367CDE7FF6727", .1f) : .1f;
     if (left_trigger >= .02f) s_.rotation += left_trigger * rate;
     if (right_trigger >= .02f) s_.rotation -= right_trigger * rate;
+    // ==== moving grip ==== the cooldown after the sticks let a moving grip picture go (adjust_grip_graphic sets it again while they
+    // move it, after this); also counted down off the Adjust screen, so leaving it any way lets the picture play
+    if (s_.fe.grip_still && --grip_still_ticks_ <= 0) {
+        s_.fe.grip_still = false;
+        grip_still_ticks_ = 0;
+        changed();
+    }
     if (mouse_sliders()) return; // ==== hex colours ==== (HOST) the mouse on a Colour slider's bar
     if (colour_sliders(left_x, dpad_x)) return; // ==== hex colours ==== (HOST) the Colour sliders
     if (s_.swapping()) return;

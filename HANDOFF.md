@@ -1,3 +1,33 @@
+﻿USER'S LIST 2026-12-12: DELETE PBS, GRIP GIF HELD STILL WHILE MOVED, LOOSER BOARD GRAPHIC LIMITS, SKATE 2 DLC ON THE CHALLENGE MAP,
+  SKATE 3 DLC LISTED PER WORLD ONLINE, SKATE 2 FREE SKATING AFTER YOUR RUN, A SHORT LOADING SCREEN WHEN LEAVING ONLINE (branch
+  `ce-bugs-dec12` from CE main 60cfc48a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip). Shared notes: ce-bugs-dec12.md.
+- PBs: X / Delete on the PB page asks, then deletes the run (runs view) or every run of the session (sessions view); an auto-saved
+  demos\PBs demo nothing else uses goes too. pb_book.hpp remove_run / remove_session (key cleared, indices stable), pb_overlay.hpp
+  Action::remove. research/modding/PB_LEADERBOARD.md.
+- Grip GIF fps: each Adjust Graphic step on a moving grip rebuilt the board and started a new player (moving-grip's rule). Now held
+  still while the sticks move it and 0.6 s after (FeState::grip_still -> Request::grip_still -> in-place repaint). Board graphics:
+  the deck's fit test uses the border box shrunk to a quarter (hangs off 3/8, grows 4x), smallest 40. research/CREATE_A_SKATER.md.
+- Challenge Map: each Skate 2 DLC world an entry after New San Van (free skate + challenge spots; "36 teleports in 5 entries", tab
+  screenshot looked at). Online Challenge Map: no "Skate 3 DLC" list, each DLC world a list of its own (title / order from the
+  Challenge Map). research/SKATE2_WORLD.md 7, research/ONLINE.md.
+- Online: a Skate 2 round's skater pinned again after its run skates freely and the round hears it stand (finished_free, standing
+  facts); leaving a session shows 0.5 s of the loading screen's black + wheel (user: NOT for the changelog). research/ONLINE.md.
+  Neither run in a two-game online round.
+- Are You Nuts (user: online): the Spot Battle graph's sync point names the attempt locator, which has ONE spawn point in Skate
+  1's data, so slot 1+ took the -5 m Z fallback off the ledge and fell at every turn's sync (two hidden games on a local 0.3.7
+  server built with the release key: B "sync point 1: local skater to ... spawn 1 (1272.51, -6.80, 567.56)", STATE 100 -> 200 x7).
+  online_challenge.hpp resume_sync sends a Skate 1 battle's sync to its waiting locator (8 spawn points). research/ONLINE.md.
+- Select Random (both maps) remembers its Off choices between sessions: local/select-random.txt. A Spot Battle list's Skate 2
+  games are headed "<world> Session Spots" and count as Session Spots in the popups (listing only). research/ONLINE.md.
+- Skipped (user: "Skip it"): Fantasy Factory yellow pole (user: free skating). Not in DLC_Rob_Fantasy_Plaza's world (the yard of the user's shot
+  looked at from five angles), not restored from the user's profile (a copy: 0 props), no sign-up indicators there, Skate 2 set
+  props only in rounds, jam hull has collision.
+- Checked: build\game ALL_BUILD clean, ctest -E world_query_candidate 257/257 (online_places: per-world DLC lists); pb_book_tests
+  delete checks; in the test folder (SKATE3_TEST_PB sessions / x / a on a copy of the user's PB file, restored after): "Delete all 3
+  runs of The Ditch?", then 1 session left and its 3 demos\PBs demos deleted (screenshots looked at); a clean start with mods on.
+- State: committed on the branch, NOT merged, not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes`
+  (build 176067: + Are You Nuts, Select Random memory, Skate 2 Session Spots; the user's game data, updates off; clean start checked).
+
 CHAIN AND EARBUD WIRES WENT BUBBLY WHEN WIGGLED: A ROPE'S TUBE POINTS EACH HELD BEHIND THEIR OWN DRIVER PLANE; ROPES NOW MOVE BY
   CROSS-SECTION (2026-12-12, branch `rope-cloth` from CE main 0f1f605a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-input-delay; user:
   "why do the chains go like bubbly when same with the headphones, its when i wiggle it"). Details: research/CLOTH_HAIR.md "Ropes".

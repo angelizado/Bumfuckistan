@@ -1589,8 +1589,11 @@ public:
                 }
                 part(category,std::string(type.heading),std::move(rows));
                 part(category,"ID_PATH_NAME_SESSION_SPOT_BATTLE",std::move(session_rows));
-                part(category,"New San Van",std::move(skate2_rows)); // the online map's parts: the worlds' names (user 2026-11-29)
-                for(auto& [title,dlc]:dlc_rows)part(category,"#"+title,std::move(dlc)); // ==== skate 2 dlc ====
+                // ==== skate 2 session spots ==== (user 2026-12-12: "make it so all skate 2 challenges show up as session spots as they are what
+                // skate 3 would call session spots") a Spot Battle list's Skate 2 games under "<world> Session Spots"
+                const std::string s2_heading=type.event==0?" Session Spots":"";
+                part(category,"New San Van"+s2_heading,std::move(skate2_rows)); // the online map's parts: the worlds' names (user 2026-11-29)
+                for(auto& [title,dlc]:dlc_rows)part(category,"#"+title+s2_heading,std::move(dlc)); // ==== skate 2 dlc ====
                 part(category,"San Van",std::move(skate1_rows));
                 for(auto& [map,boxes]:custom_rows){part(category,"#"+map,std::move(boxes.first));part(category,"#"+map+" Session Spots",std::move(boxes.second));}
                 for(auto& [group,group_rows]:pack_rows)part(category,"#"+group,std::move(group_rows)); // ==== custom challenges ====
@@ -1686,15 +1689,16 @@ public:
     // row for each kind (a Spot Battle list's Spot Battles / Session Spots) and each game (Skate 3, Skate 2, Skate 1, Custom Maps,
     // Challenge Packs) that type's list has, and how many challenges they leave. Pick Random takes one of those at random as A on its
     // row would (party_map_row_, so B on the setup page comes back to that row); B closes the popup. The last kind / game left on
-    // stays on. The choices stay for the process and are the same for every type (a game switched off is off in every list).
+    // stays on. The choices are kept between sessions (random_choices) and are the same for every type (a game switched off is off in every list).
     static std::string party_random_game(const assets::PartyPlaySetupScreen::Location& at){
         if(at.challenge.starts_with("cc_"))return "Challenge Packs"; // ==== custom challenges ====
         if(at.world.starts_with("custom:"))return "Custom Maps";
         if(at.world=="SanVanelona"||assets::find_skate2_dlc_world(at.world)!=nullptr)return "Skate 2";
         if(at.world=="SanVanelonaSkate1")return "Skate 1";
         return "Skate 3";}
-    static std::string party_random_kind(int event,const assets::PartyPlaySetupScreen::Location& at){
-        return event!=0?std::string():at.session_spot?"Session Spots":"Spot Battles";} // only a Spot Battle list has two kinds
+    static std::string party_random_kind(int event,const assets::PartyPlaySetupScreen::Location& at){ // only a Spot Battle list has two kinds
+        // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
+        return event!=0?std::string():at.session_spot||party_random_game(at)=="Skate 2"?"Session Spots":"Spot Battles";}
     // the type's kinds and games, in the popup's order (only those its list has)
     std::pair<std::vector<std::string>,std::vector<std::string>> party_random_choices()const{
         std::vector<std::string> kinds,games;
@@ -1718,8 +1722,26 @@ public:
     // ==== Select Random ==== a Select Random popup's host screen "<owner>/random": its action rows (A acts), an On / Off row for each
     // kind and each game of a group of two or more (`off` holds those off; the last one on stays on), and how many challenges they
     // leave (`count`). The Party Play map's and the Online Challenge Map's popups.
+    // ==== Select Random ==== (user 2026-12-12: "make it remeber the preferences i pick for randomise") the kinds / games switched off
+    // in the two popups, kept between sessions: local/select-random.txt, a "<party|online><TAB><kind or game>" line for each. Read
+    // once (before a popup's rows are made), written at each change.
+    static std::filesystem::path random_storage_path(){return std::filesystem::path("local")/"select-random.txt";}
+    void random_choices(){
+        if(std::exchange(random_choices_read_,true))return;
+        skate3::io::ifstream f(random_storage_path());
+        for(std::string line;std::getline(f,line);){
+            if(!line.empty()&&line.back()=='\r')line.pop_back();
+            const auto tab=line.find('\t');if(tab==std::string::npos)continue;
+            const auto which=line.substr(0,tab);const auto name=line.substr(tab+1);
+            if(which=="party")party_random_off_.insert(name);else if(which=="online")online_random_off_.insert(name);}}
+    void save_random_choices()const{
+        std::error_code ec;skate3::io::create_directories(random_storage_path().parent_path(),ec);
+        skate3::io::ofstream f(random_storage_path());
+        for(const auto& n:party_random_off_)f<<"party\t"<<n<<'\n';
+        for(const auto& n:online_random_off_)f<<"online\t"<<n<<'\n';}
     static void register_random_screen(const std::string& owner,std::vector<std::pair<std::string,std::function<void()>>> actions,
-                                       const std::vector<std::vector<std::string>>& groups,std::set<std::string>& off,std::function<std::size_t()> count){
+                                       const std::vector<std::vector<std::string>>& groups,std::set<std::string>& off,std::function<std::size_t()> count,
+                                       std::function<void()> changed={}){
         auto& registry=assets::host_settings();
         std::erase_if(registry.screens,[&](const assets::HostSettingsScreen& s){return s.key()==owner+"/random";});
         assets::HostSettingsScreen screen;
@@ -1731,10 +1753,10 @@ public:
             for(const auto& name:group){
                 assets::HostSettingRow row;row.title=name;row.select_toggles=true;
                 row.text=[&off,name]{return std::string(off.contains(name)?"Off":"On");};
-                row.change=[&off,name,group](int){
-                    if(off.erase(name))return; // was off: on again
+                row.change=[&off,name,group,changed](int){
+                    if(off.erase(name)){if(changed)changed();return;} // was off: on again
                     const auto on=std::count_if(group.begin(),group.end(),[&](const std::string& g){return !off.contains(g);});
-                    if(on>1)off.insert(name);}; // the last one on stays on
+                    if(on>1){off.insert(name);if(changed)changed();}}; // the last one on stays on
                 screen.rows.push_back(std::move(row));}}
         assets::HostSettingRow left;left.label=true;
         left.title_now=[count=std::move(count)]{const auto n=count();return n==1?std::string("1 challenge to pick from"):std::to_string(n)+" challenges to pick from";};
@@ -1743,8 +1765,10 @@ public:
         registry.screens.push_back(std::move(screen));
         ++registry.revision;}
     void register_party_random_screen(){
+        random_choices();
         const auto [kinds,games]=party_random_choices();
-        register_random_screen("core:party",{{"Pick Random",[this]{party_random_pick();}}},{kinds,games},party_random_off_,[this]{return party_random_matches().size();});}
+        register_random_screen("core:party",{{"Pick Random",[this]{party_random_pick();}}},{kinds,games},party_random_off_,[this]{return party_random_matches().size();},
+                               [this]{save_random_choices();});}
     // Pick Random: one of the matches, as A on its row (the front end then closes the popup and opens the setup page: party_pick)
     void party_random_pick(){
         const auto matches=party_random_matches();
@@ -1758,11 +1782,12 @@ public:
     // (core:online/random): the choices its rows' details panel offers as its action rows (out of a session Join Public Game /
     // Create Private Game, the session's host Move to Challenge), then the kinds and games of the type's places in every game. An
     // action takes one of the places they leave at random, as that choice on its row would ("online:<name>" and the choice's
-    // option: the game closes the menu and plays it); B closes the popup. Its kinds / games stay off for the process, apart from
-    // the Party Play popup's. `places`: MissionHost::online_random_places; `actions`: (localization key, option).
+    // option: the game closes the menu and plays it); B closes the popup. Its kinds / games stay off between sessions (random_choices),
+    // apart from the Party Play popup's. `places`: MissionHost::online_random_places; `actions`: (localization key, option).
     struct RandomPlace{std::string name,kind,game;};
     bool open_online_random(const std::string& type,std::vector<RandomPlace> places,const std::vector<std::pair<std::string,int>>& actions){
         if(!options_||places.empty()||actions.empty())return false;
+        random_choices();
         online_random_places_=std::move(places);
         std::vector<std::string> kinds,games;
         const auto has=[this](std::string RandomPlace::*field,std::string_view value){
@@ -1771,7 +1796,8 @@ public:
         for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})if(has(&RandomPlace::game,g))games.push_back(g);
         std::vector<std::pair<std::string,std::function<void()>>> rows;
         for(const auto& [key,option]:actions)rows.push_back({localize_utf8(key),[this,option]{online_random_pick(option);}});
-        register_random_screen("core:online",std::move(rows),{kinds,games},online_random_off_,[this]{return online_random_matches().size();});
+        register_random_screen("core:online",std::move(rows),{kinds,games},online_random_off_,[this]{return online_random_matches().size();},
+                               [this]{save_random_choices();});
         options_->open_on="core:online/random";
         if(!pause_fe->push_map_popup("GameSettings")){options_->open_on.clear();std::cout<<"ONLINE_RANDOM the popup could not be opened\n";return false;}
         std::cout<<"ONLINE_RANDOM popup for "<<type<<" ("<<online_random_matches().size()<<" of "<<online_random_places_.size()<<" to pick from)\n";
@@ -1819,6 +1845,10 @@ public:
     // challenge effect fade, under the HUD (the retail capture keeps the event banner up over a black world); `screen` = the FE
     // loading fader, over the HUD and (INFERRED) under the ready / end screens.
     void set_party_fade(float world,float screen){party_fade_={std::clamp(world,0.f,1.f),std::clamp(screen,0.f,1.f)};}
+    // ==== online ==== (user 2026-12-12, not for the changelog) a short loading screen's look (black, the loading wheel) for `seconds` over
+    // the game and its HUD: leaving an online session (the cut to free skate under it)
+    void fake_loading(double seconds){fake_loading_left_=std::max(fake_loading_left_,seconds);}
+    bool fake_loading_on() const{return fake_loading_left_>0.0;}
     std::array<float,2> party_fade()const{return party_fade_;} // ==== demo files v2 ==== the HUD a demo keeps (demo_hud.hpp)
     // ==== Party Play ==== an NIS plays this frame: the in-game HUD is off (its event banner, challenge/spotfound, stays)
     void set_party_nis(bool on){party_nis_=on;}
@@ -2373,6 +2403,7 @@ public:
             if(pressed(XINPUT_GAMEPAD_A))pb_.input(PbOverlay::Action::accept);
             if(pressed(XINPUT_GAMEPAD_B))pb_.input(PbOverlay::Action::back);
             if(pressed(XINPUT_GAMEPAD_Y))pb_.input(PbOverlay::Action::switch_view);
+            if(pressed(XINPUT_GAMEPAD_X))pb_.input(PbOverlay::Action::remove);
             if(pressed(XINPUT_GAMEPAD_START))pb_.close();
             for(const auto d:directions){if(d==FeInput::up)pb_.input(PbOverlay::Action::up);else if(d==FeInput::down)pb_.input(PbOverlay::Action::down);}
             previous_buttons=buttons;
@@ -2640,6 +2671,10 @@ public:
         if(loading_outro&&loading_screen){
             if(compact_loading_){if(viewer.character_pose_ready())loading_outro=false;else{loading_screen->update(dt);loading_screen->render_black_transition(pause_vertices,pause_batches);}}
             else{loading_screen->update(dt);loading_screen->render(pause_vertices,pause_batches);if(loading_screen->outro_complete())loading_outro=false;}
+        }
+        else if(fake_loading_left_>0.0){ // ==== online ==== leaving a session (fake_loading): the load's black and wheel for a moment
+            fake_loading_left_-=std::min(dt,.1); // (the first frame's dt carries the leave itself)
+            if(loading_screen){loading_screen->update(dt);loading_screen->render_black_transition(pause_vertices,pause_batches);}else party_black(1.f);
         }
         render_save_indicator();save_icon_shot_frame(viewer);
         if(screen_fade_>0.f&&movie_slot_){ // ==== cutscenes ==== the black fade over the HUD and the menus
@@ -5268,6 +5303,7 @@ private:
     int party_game_filter_=0;std::vector<int> party_filter_games_{0}; // ==== game filter ==== the Party Play map's Game row (fill_party_map)
     int party_random_event_=-1;std::set<std::string> party_random_off_; // ==== Party Play random ==== the popup's type and the kinds / games switched off
     std::vector<RandomPlace> online_random_places_;std::set<std::string> online_random_off_; // ==== Select Random ==== the Online Challenge Map's popup
+    bool random_choices_read_=false; // ==== Select Random ==== the saved choices read into the two sets (random_choices)
     std::unique_ptr<assets::CommonBrowserScreen> my_parks_;
     std::array<assets::AptTextureBinding,8> park_thumb_bindings_{}; // My Parks thumbnails (memcard_texture)
     std::array<std::uint32_t,8> park_thumb_ids_{};
@@ -5813,6 +5849,7 @@ private:
     }
     std::chrono::steady_clock::time_point loading_clock=std::chrono::steady_clock::now();
     bool loading_outro=false,compact_loading_=false;
+    double fake_loading_left_=0.0; // ==== online ==== fake_loading's seconds left
     unsigned loading_frames=0;double loading_max_gap=0;
     WORD previous_buttons=0;
     std::shared_ptr<const assets::AttribDatabase> sound_db; // shared_attrib_database (research/PERFORMANCE.md)

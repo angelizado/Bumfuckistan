@@ -335,3 +335,9 @@ Rust port (crates/skate2-core/src/dlc/dlc.rs, challenge/attrib_db.rs, session/se
 - NOT RUN: a whole online DLC round with two players, against a Rust port player with the pack, by hand. NOT DONE: each DLC world's
   own sky / lighting (the city's are used), Maloof's real start (its locators are only in the global locator .rx2), jams and best
   tricks (net types this port does not play online).
+- 2026-12-12 (user: "skate 2 dlcs dont show up in the normal challenge map"): the Challenge Map's Locations tab lists each DLC world
+  as an entry of its own after New San Van (main.cpp, where New San Van's entry is made): its free skate spots, then its challenges'
+  spots (skate2_places::catalog, one row a location, titled by the place: "Fantasy Jam", "Roof Diving" ...), else the world's start
+  (freeskate_online_*); row ids fe:skate2_dlc_*, sections "Free Skate" / "Challenges" (HOST). Checked: "SKATE2_DLC 36 teleports in 5
+  Locations entries"; screenshot of the tab (Oliver Elementary (9), The Parkade (8), Rob Dyrdek's Fantasy Plaza's list). Skate 2's
+  challenges themselves are still not in the Active / Completed tabs (those list Skate 3 missions only).

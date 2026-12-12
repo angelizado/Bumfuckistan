@@ -1495,6 +1495,14 @@ ml_online.txt = the `online` map listing).
   host, arrival at fp_u1_ownspot18_ObserverLocator1, "runs on the retail Spot Battle: 3 rounds, 14 seconds a turn", initial ->
   wait_for_players -> nis_flythrough -> countdown -> challenge_running -> end_turn -> countdown. Not tried: two players in a
   San Van game, a real pad.
+- 2026-12-12 (user: "are you nuts challenge - player 1 falls through the ground when its transitioning to there round", online):
+  RUN two hidden games on a local 0.3.7 server built with the release key (scratchpad tools nuts_duo.ps1, build_server.ps1; the
+  server in %TEMP%\s2srv037build, outside every repo): the Spot Battle graph's sync point (OnlineChallengeRoundSyncPoint) names
+  TurnBasedAttemptSpawnPoint, fp_u1_ownspot08_challengelocator, which has ONE spawn point in Skate 1's data. Slot 0 went to it;
+  slot 1 took GetSpawnLocation's fallback, 5 m along -Z: (1272.51, -6.80, 567.56), off the spot's ledge (the ground ray missed,
+  the locator's y kept) and fell (STATE 100 -> 200) until the turn's teleport; at every turn's sync. The game in slot 1 had the
+  first turn ("Player 1"). Now `Host::resume_sync` sends a Skate 1 battle's sync to its waiting locator (eight spawn points)
+  when the sync names the attempt locator (`skate1_waiting_`); the turn's AI.RepositionAI then moves the turn player as before.
 - Test gotcha: the online block of the frame loop runs inside the skinning block (`lab.skater()` with a character), so a hidden
   run without a skater ("ONLINE 0 puppet slots ... no skinned character") never acts on a picked row or `--online-challenge`:
   pass `--physical-skater --character <a .s3skater>` (e.g. skate 3 cpp's private\cas\marquee\ai_skater_03.s3skater).
@@ -2293,6 +2301,12 @@ User: "the random shi should also be online challenge map too" (after the Party 
   action puts "online:<a random matching place>" and its option in the map's request, and main.cpp plays it as that row's pick
   (closes the menu; joins, creates or moves). B closes the popup. The kinds / games switched off stay off for the process, apart
   from the Party Play popup's.
+- 2026-12-12 (user: "make it remeber the preferences i pick for randomise"): both popups' Off choices are kept between sessions in
+  local/select-random.txt ("party" / "online" TAB the kind or game, a line each; `random_choices` reads it before a popup's rows
+  are made, `save_random_choices` writes it at each change).
+- 2026-12-12 (user: "make it so all skate 2 challenges show up as session spots as they are what skate 3 would call session
+  spots"): a Spot Battle list's Skate 2 games (New San Van and the DLC worlds) are headed "<world> Session Spots" on both maps and
+  count as Session Spots in the popups. Listing only: their rules are Skate 2's own as before.
 - Checked (hidden runs, local 0.3.7 server, scratchpad pb\online_random_run.ps1: menu-input online_map, tab_next to Versus): Spot
   Battle popup "208 challenges" with Spot Battles / Session Spots / Skate 3 / Skate 2 / Skate 1 / Challenge Packs (Smokey's on);
   Session Spots off -> 94; Join Public Game picked f_1a_08_ots_ot12_outskirts_ol (Skate 2), "ONLINE map row ... option 0", the
@@ -2300,6 +2314,18 @@ User: "the random shi should also be online challenge map too" (after the Party 
   the popup's one action Move to Challenge; each pick moved the session (New San Van, cc_s3c_big_ass_wall at AGPark, Rob Fantasy
   Plaza). Hall of Meat in a session: 41 places, Skate 3 / Skate 2.
 - NOT RUN: a real pad, a second player following the moved session, custom maps' rows (no custom map in the test config).
+
+## Skate 2 games: skating after your run, leaving a session (2026-12-12, branch ce-bugs-dec12)
+
+- User: "make so still be able to control player in skate 2 finished, still dont count points tho". A Skate 2 graph pins the local
+  skater (AI.PinAI) when its run is over; main.cpp held a pinned skater (force brake, neutral pad). HOST now: online_challenge::Host
+  `finished_free()` is true for a Skate 2 round's local skater pinned again after it was unpinned in that round (not in a
+  turn-based game: its next turn moves the skater). main.cpp does not hold it, and local_frame sends `net::standing_frame` of the
+  first frame since the pin every tick, so every game's script hears it stand where it finished: no trick, bail or trigger of the
+  free skating reaches the round. Ends when it is unpinned (a new run) or the round moves it (teleport_player_skate2: its facts must
+  report the teleport). NOT checked online (no two-game round run).
+- User (not for the changelog): leaving an online session shows half a second of a loading screen (the load's black and wheel,
+  PauseMenuHost::fake_loading) over the cut to free skate, at the Quit Session consumer.
 
 ## Skate 3 DLC free skates (2026-12-12, branch dlc-free-skate)
 
@@ -2322,6 +2348,10 @@ artgallery + zenplaza_full / _empty (play), afterdark_sanitarium (player1p), bac
   Plaza, Back Lot, Downtown Night Park have none: no play area, as the data).
 - The Online Challenge Map's Freeskate tab: a "Skate 3 DLC" list after Skate School, rows by title (Game filter: Skate 3). The
   Sessions tab names the world ("Zen Plaza - Empty (Skate 3 DLC)").
+- 2026-12-12 (user: "remove the skate 3 DLC from there own category make it list in online challenge maps like it does in normal
+  challenge map"): no "Skate 3 DLC" list any more; each DLC world is a list of its own after Skate School, titled and ordered as the
+  Challenge Map's Locations tab lists it (catalog_.map_districts, found by the place's world record, else its stream; a world it
+  does not list comes after, by the place's title). OnlineMap::DlcFree carries `world` / `variant`.
 - Checked: ctest online_places (a DLC place's district, own key, world, title; the list's rows sorted); two hidden clients on the
   local server (scratchpad dlc_free_duo.ps1): both start in University and pick freeskate_dlc_dwmc on the map (SKATE3_TEST_TELEPORT
   online:free:...@0): A travels to DLC_DW_MegaCompund, makes game 1 (type 8), arrives at (66.69, 9.14, -11.01); B finds it, travels,
