@@ -39,6 +39,14 @@
 //                        pedestrians, traffic and AI skaters were removed 2026-12-11 (user: "remove skate 3s living world too
 //                        and remove the option in other too"). Before: on / off, User 2026-11-17 "the living world thing be a
 //                        toggle in the config". The same for classic_pedestrians / classic_traffic (the Skate 1 & 2 maps').
+//   road_camera = off    ==== road camera ==== on: TU3's Low camera graph "Road" states (SkaterIsOnRoad 82DF5EF0: bl_road /
+//                        bl_road_turning, which blend into bl_road_fast's low side-on road_fast from 15 m/s and its lean leaves
+//                        road_fast_left / road_fast_right, FramingRoll -7 / +7 deg; research/CAMERA.md "Road camera"); off: on a
+//                        road the camera takes the Ground states as it does anywhere else (main.cpp camera_tick's on_road). Off by
+//                        default and when unset. config.ini only: no Mods > Other / Video Settings row, and the launcher hides it
+//                        (game_settings_panel.py HIDDEN_KEYS). User, 2026-12-12: "can we remove road cam like when your going
+//                        really fast down a road and it like tilts the camera ... turn it off by default and expose it as a
+//                        option only in the config ini".
 //   discord_status = on  ==== discord ==== off: no Discord status (discord_presence.hpp: "Playing Skate 3", the icon, and in a
 //                        playtest the build number and the playtest Discord button). Unset = on.
 //   [mods] (==== mods ==== the Community Edition mods built into the game, skate3/modding/mod_manager.hpp)
@@ -200,6 +208,7 @@ struct Config {
     std::optional<bool> skate_barrier_break;       // ==== barrier break ==== Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt
     std::optional<bool> skate_out_of_bounds;       // ==== skate out of bounds ==== out-of-bounds (teleport) and grass (bail) surfaces do nothing
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
+    std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
@@ -287,6 +296,10 @@ inline const char* default_text =
     "# Field of view (percent of the game's camera, 70 to 130): 100 = the real game's view, higher = wider. Also in Game\n"
     "# Settings > Video Settings.\n"
     "fov_percent = 100\n"
+    "\n"
+    "# Road camera (on / off): the real game's road camera. Going fast down a road, the camera drops low and to one side\n"
+    "# and tilts as you lean. Off = the same camera on roads as everywhere else.\n"
+    "road_camera = off\n"
     "\n"
     "# Resolution the game draws at: native (the window's size) or WIDTHxHEIGHT, e.g. 1920x1080; the picture is scaled to the\n"
     "# window. Also in Game Settings > Video Settings.\n"
@@ -638,6 +651,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "online_replay_editor") { // ==== replay editor online ====
             config.online_replay_editor = parse_bool(value);
             if (!config.online_replay_editor) std::cout << "CONFIG line " << number << ": online_replay_editor needs on or off, got \"" << value << "\"\n";
+        } else if (key == "road_camera") { // ==== road camera ====
+            config.road_camera = parse_bool(value);
+            if (!config.road_camera) std::cout << "CONFIG line " << number << ": road_camera needs on or off, got \"" << value << "\"\n";
         } else if (key == "living_world" || key == "classic_pedestrians" || key == "classic_traffic") { // (older files) read and ignored:
             // the living world and the Skate 1 & 2 peds and traffic were removed 2026-12-11 (remove_retired_keys takes them out of the file)
         } else if (key == "dlc_challenges_all") { // ==== DLC link ====

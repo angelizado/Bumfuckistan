@@ -41,7 +41,8 @@ DEV_KEYS_ADDED = [("gpu_limit_on", "on", ("GPU limit (on / off): on = the game u
 
 
 # Keys of older builds' config.ini that have no switch any more: every game goes online when the player picks something online.
-HIDDEN_KEYS = {"online"}
+# road_camera is a config.ini-only setting (user, 2026-12-12: "expose it as a option only in the config ini"): no switch here.
+HIDDEN_KEYS = {"online", "road_camera"}
 
 # Names for keys whose comment does not start with one ("Frame-rate cap (frames per second). 0 = ..."): else the key as words.
 TITLES = {"max_fps": "Frame-rate cap", "fps_counter": "FPS counter", "exposure_ev": "Brightness", "ps3_files": "PS3 game files",
