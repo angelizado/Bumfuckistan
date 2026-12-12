@@ -156,6 +156,22 @@ renderer: the cloth step rewrites the posed positions before the upload.
   largest cloth offset from the skinned mesh. `--build-skater PROFILE OUT [BIG_DIR]` builds a Create-A-Skater skater (bundle,
   banks and sidecar) from a flat profile without touching the saved skater.
 
+### Ropes (HOST, pack props: a chain, an earbud wire; 2026-12-12)
+
+A pack item with `"rope": true` (Custom Cosmetics, `attach_custom_cosmetic_cloth`) makes every point of its thin tube a particle
+(0.2 mm weld only), tethered to its own driver, linked by the mesh's edges and the 4 mm joins between pieces. TU3's driver solve
+pushes a particle out of the half-space behind its driver's plane (the skin): on a tube that plane faces away from the wire's own
+axis, so when the wire swings the trailing side's points stay at their drivers while the leading side moves, and the tube swells
+into blobs (user: "why do the chains go like bubbly ... its when i wiggle it"). MEASURED in `custom_cosmetics` (a 2 mm wire, 17 rings
+of 8 points 1 cm apart, shaken 3 cm at 3 Hz): rings 16.5 mm off round.
+
+`EffectData::rope` (set only by that builder; TU3's effects never have it): the half-space push is skipped, and after the solve
+`Effect::smooth_rope` gives each free particle its driver plus the mean offset (particle - driver) of the points around it, averaged
+per `kRopeCell` (5 mm) cube and read back trilinearly at the particle's rest place (empty cubes left out). One cross-section's points
+get the same offset: 0.14 mm off round in the same test, the wire's end still swings 24 mm. The cloth sidecar is `S3ROPA04` (each host
+effect carries its flags); an older `S3ROPA03` is not current, so a cached skater with pack cloth rebuilds once. Dev switch
+`SKATE3_ROPA_NO_ROPE=1`: ropes take the old rule (A/B).
+
 HOST float policy: TU3's `vrefp`/`vrsqrtefp` + Newton steps and `XMVectorSin` are computed with IEEE division, `std::sqrt` and
 `std::sin`; the short4 write-back quantisation (2^-14 m) is not reproduced; positions stay in world space.
 

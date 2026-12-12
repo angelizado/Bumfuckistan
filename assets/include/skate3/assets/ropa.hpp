@@ -47,6 +47,12 @@ struct EffectData {
     std::vector<Octet> driver;              // constraint set 1 (ident 2): driver i tethers particle i (LoadDrivers 0x82819568)
     std::uint32_t pairs_past_allocation = 0;       // pairs TU3's packing put past the octets it initialised (see ropa.cpp Packer)
     std::uint32_t empty_lanes_past_allocation = 0; // empty lanes it carried off the end of its octets (TU3: undefined; no-op here)
+    // ==== props ==== (HOST, a pack's "rope": a chain or a wire, attach_custom_cosmetic_cloth) every point of a thin tube is its own
+    // particle, so TU3's driver rule (a particle never behind its driver's plane) let the side a swing leaves stay while the other
+    // side moved, and the wire swelled into blobs (user 2026-12-12: "why do the chains go like bubbly ... same with the headphones,
+    // its when i wiggle it"). A rope skips that rule and its points move by the smoothed offset of the points around them
+    // (Effect::solve), so a cross-section moves as one. TU3's own effects never set it.
+    bool rope = false;
     std::size_t particles() const { return rest.size(); }
 };
 // Throws std::runtime_error("ROPA: ...") for anything that is not a well formed ROPA2FILE_0.5.
@@ -97,8 +103,16 @@ public:
 private:
     void integrate(float dt, Clock&);
     void solve(std::span<const Driver> drivers);
+    void smooth_rope(std::span<const Driver> drivers);
     std::shared_ptr<const EffectData> data_;
     std::vector<Particle> particles_;
+    // ==== props ==== a rope's smoothing (EffectData::rope): the rest positions binned in kRopeCell cubes; each particle's own cube
+    // and the eight cube centres around it with their trilinear weights (-1: an empty cube)
+    std::vector<std::uint32_t> rope_cell_;                 // per particle: its cube
+    std::vector<std::array<std::int32_t, 8>> rope_corner_; // per particle: the cubes whose centres surround it
+    std::vector<std::array<float, 8>> rope_weight_;
+    std::uint32_t rope_cells_ = 0;
+    bool rope_ = false; // EffectData::rope unless SKATE3_ROPA_NO_ROPE is set
     std::array<float, 30> dt_history_{};      // +0 (1/60 each at construction)
     std::uint32_t dt_index_ = 0;              // +120
     float previous_dt_ = 1.f / 60.f;          // +128
@@ -118,6 +132,8 @@ private:
 // ==== Custom Cosmetics cloth ==== (HOST, user 2026-11-29: "it also needs the wiggle physics the shirts have") an effect the host
 // builds for a pack's own mesh (no r2b exists for it), under a key marked 0xCE5F: put() registers it; the cloth sidecar carries it.
 constexpr std::uint64_t host_cloth_key_tag = 0xCE5Full << 48;
+// ==== props ==== the cube a rope's offsets are averaged over (the earbud wire is ~2 mm thick, its rings ~1 cm apart; a chain link ~1 cm)
+inline constexpr float kRopeCell = 0.005f;
 constexpr bool is_host_cloth_key(std::uint64_t key) { return (key >> 48) == 0xCE5Fu; }
 class Store {
 public:
@@ -173,7 +189,7 @@ Clock& process_clock(); // flt_830CFD68 for the viewer's skaters
 // <bundle folder>/<bundle stem>.ropa ("S3ROPA02"): the bundle's SkaterModel::cloth, written by the run-time builders (Create-A-Skater,
 // marquee) right after the .s3skater they cache, with the bundle's byte size and a hash of its vertices: private/ is shared with
 // builds that rewrite the bundle without it, so a sidecar that does not match its bundle is ignored. The r2b data itself is always
-// read from miscload.big. "S3ROPA03" (a skater wearing a pack mesh with "cloth"): the same, then the host-built effects its parts
+// read from miscload.big. "S3ROPA04" (a skater wearing a pack mesh with "cloth"): the same, then the host-built effects its parts
 // name (is_host_cloth_key), which load_cloth_sidecar puts into Store::process().
 std::filesystem::path cloth_sidecar_path(const std::filesystem::path& bundle);
 std::uint64_t vertex_fingerprint(const SkaterModel&); // FNV-1a 64 over the vertex array
