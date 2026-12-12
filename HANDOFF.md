@@ -26,7 +26,7 @@
   delete checks; in the test folder (SKATE3_TEST_PB sessions / x / a on a copy of the user's PB file, restored after): "Delete all 3
   runs of The Ditch?", then 1 session left and its 3 demos\PBs demos deleted (screenshots looked at); a clean start with mods on.
 - State: committed on the branch, NOT merged, not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes`
-  (build 420478 with the Are You Nuts fix, the user's game data, updates off; clean start checked).
+  (build 176067: + Are You Nuts, Select Random memory, Skate 2 Session Spots; the user's game data, updates off; clean start checked).
 
 CHAIN AND EARBUD WIRES WENT BUBBLY WHEN WIGGLED: A ROPE'S TUBE POINTS EACH HELD BEHIND THEIR OWN DRIVER PLANE; ROPES NOW MOVE BY
   CROSS-SECTION (2026-12-12, branch `rope-cloth` from CE main 0f1f605a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-input-delay; user:
