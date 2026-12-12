@@ -339,9 +339,11 @@ struct CeListKit {
 // ---- the overlay
 class PbOverlay {
 public:
-    enum class Action { up, down, accept, back, switch_view };
+    enum class Action { up, down, accept, back, switch_view, remove };
     struct Links {
         std::function<std::string()> session; // the session being played now ("" = none)
+        // ==== delete ==== the demos of runs just deleted (the book is saved): the host deletes an auto-saved PB demo nothing uses now
+        std::function<void(const std::vector<std::string>& demos)> demos_removed;
         // A run's demo to watch. "" = done (the editor opens on it, or the game loads it); "?text" = ask first (A again with `confirmed`
         // plays it); "!text" = a message (it cannot be played here).
         std::function<std::string(const std::filesystem::path&, bool confirmed)> view_demo;
@@ -359,6 +361,7 @@ public:
         if (key.empty() && links.session) key = links.session();
         open_ = true;
         question_.clear();
+        asking_delete_ = false;
         message_.clear();
         if (!key.empty()) show_runs(key, false);
         else show_sessions();
@@ -368,6 +371,7 @@ public:
     void open_sessions() {
         open_ = true;
         question_.clear();
+        asking_delete_ = false;
         message_.clear();
         show_sessions();
         if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON");
@@ -377,6 +381,7 @@ public:
         if (!open_) return;
         open_ = false;
         question_.clear();
+        asking_delete_ = false;
         layout_ = {};
         if (links.sound) links.sound("FE_SOUND_CORE_B_BUTTON");
         log("closed");
@@ -385,12 +390,14 @@ public:
 
     void input(Action a) {
         if (!open_) return;
-        if (!question_.empty()) { // the question: A plays it, B leaves it
+        if (!question_.empty()) { // the question: A plays it (or deletes), B leaves it
             if (a == Action::accept) {
-                const auto file = question_file_;
                 question_.clear();
+                if (asking_delete_) { asking_delete_ = false; remove_now(); return; }
+                const auto file = question_file_;
                 play(file, true);
             } else if (a == Action::back) {
+                asking_delete_ = false;
                 question_.clear();
                 if (links.sound) links.sound("FE_SOUND_CORE_B_BUTTON");
             }
@@ -433,6 +440,26 @@ public:
             }
             close();
             return;
+        case Action::remove: // ==== delete ==== (user 2026-12-12: "allow a user to delete pbs in the menu") asked first: A deletes, B keeps
+            if (count == 0) return;
+            if (sessions_view_) {
+                const auto& m = summaries_[static_cast<std::size_t>(selected_)];
+                remove_key_ = m.session->key;
+                remove_run_.reset();
+                const std::string title = m.session->title.empty() ? m.session->key : m.session->title;
+                question_ = "Delete all " + std::to_string(m.count) + (m.count == 1 ? " run" : " runs") + " of " + title + "? Its PB demos are deleted too.";
+            } else {
+                const auto run = ranked_[static_cast<std::size_t>(selected_)];
+                const auto* session = pb::book().session(key_);
+                remove_key_.clear();
+                remove_run_ = run;
+                question_ = std::string(selected_ == 0 ? "Delete your PB (" : "Delete this run (") +
+                            pb::score_text(session ? session->kind : pb::Kind::points, pb::book().run(run)) + ")? Its PB demo is deleted too.";
+            }
+            asking_delete_ = true;
+            if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON");
+            log("asking: " + question_);
+            return;
         case Action::switch_view:
             if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON");
             if (sessions_view_) {
@@ -470,6 +497,7 @@ public:
                     if (what == "A") input(Action::accept);
                     else if (what == "B") input(Action::back);
                     else if (what == "Y") input(Action::switch_view);
+                    else if (what == "X") input(Action::remove);
                     else if (what == "up") { --scroll_; scroll_by_mouse_ = true; }
                     else if (what == "down") { ++scroll_; scroll_by_mouse_ = true; }
                     return;
@@ -616,6 +644,7 @@ public:
         if (count > 0) {
             if (sessions_view_) hints.push_back({"A", "Open"});
             else if (!pb::book().run(ranked_[static_cast<std::size_t>(selected_)]).demo.empty()) hints.push_back({"A", "Watch Run"});
+            hints.push_back({"X", "Delete"}); // ==== delete ====
         }
         hints.push_back({"Y", sessions_view_ ? "This Session" : "All Sessions"});
         hints.push_back({"B", !sessions_view_ && from_sessions_ ? "Back" : "Close"});
@@ -683,6 +712,25 @@ private:
         if (answer.front() == '?') { question_ = answer.substr(1); question_file_ = file; if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON"); return; }
         say(answer.front() == '!' ? answer.substr(1) : answer);
     }
+    // ==== delete ==== the run / the session's runs out of the book, the book saved, their demos to the host; the list as it is now
+    void remove_now() {
+        auto& book = pb::book();
+        std::vector<std::string> demos;
+        if (remove_run_) {
+            if (auto d = book.remove_run(*remove_run_); !d.empty()) demos.push_back(std::move(d));
+        } else demos = book.remove_session(remove_key_);
+        const bool saved = book.save();
+        log(std::string("deleted ") + (remove_run_ ? "run " + std::to_string(*remove_run_) : "session " + remove_key_) + (saved ? "" : " (the file was not written)"));
+        if (links.demos_removed && !demos.empty()) links.demos_removed(demos);
+        remove_run_.reset();
+        remove_key_.clear();
+        if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON");
+        say(saved ? "Deleted" : "Deleted, but the PB file could not be written");
+        refresh();
+        if (!sessions_view_ && ranked_.empty() && from_sessions_) { // the session's last run gone: back to the sessions
+            show_sessions();
+        }
+    }
     void show_runs(const std::string& key, bool from_sessions) {
         sessions_view_ = false;
         from_sessions_ = from_sessions;
@@ -746,7 +794,7 @@ private:
                 return disc * aspect;
             }
         const CeListKit::Rgba c = letter == "B" ? CeListKit::Rgba{.72f, .12f, .08f, 1.f} : letter == "Y" ? CeListKit::Rgba{.85f, .65f, .05f, 1.f}
-                                                                                                         : CeListKit::Rgba{.38f, .62f, .12f, 1.f};
+                                  : letter == "X" ? CeListKit::Rgba{.1f, .36f, .8f, 1.f} : CeListKit::Rgba{.38f, .62f, .12f, 1.f};
         k.round_box(bx, by, bx + disc, by + disc, disc * .5f, c);
         const float size = disc * .6f;
         k.text(letter, bx + disc * .5f - .5f * k.advance(letter, size), by + .14f * disc, size, {1.f, 1.f, 1.f, 1.f}, false);
@@ -813,6 +861,10 @@ private:
     bool scroll_by_mouse_ = false;
     std::string question_;
     std::filesystem::path question_file_;
+    // ==== delete ==== the question asks to delete: a run (remove_run_) or every run of a session (remove_key_)
+    bool asking_delete_ = false;
+    std::optional<std::size_t> remove_run_;
+    std::string remove_key_;
     std::string message_;
     double message_until_ = 0.0, clock_ = 0.0;
     std::optional<std::array<float, 2>> mouse_at_;

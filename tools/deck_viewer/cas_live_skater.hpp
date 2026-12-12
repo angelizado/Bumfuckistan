@@ -68,6 +68,9 @@ public:
         std::uint64_t character = 0;
         assets::FaceHairLook face; // ==== face hair ==== (HOST) the head's brow colour and facial hair style (tint lines FaceBrow / FaceHair_<style>)
         assets::GripLook grip; // ==== griptape ==== (HOST) tint lines GripColour / GripGraphic_<material>, the stamp_png line GripGraphic
+        // ==== moving grip ==== Edit Skater's CasSession::FeState::grip_still (set by the host after parse, never in the profile text): a
+        // moving grip picture painted still while the sticks move it, so each step is an in-place repaint (retinted) and no new player
+        bool grip_still = false;
         bool male = true;
         std::uint64_t revision = 0; // CasSession::revision it was made from (the host's shown_revision once displayed)
         std::string key; // everything but the morphs: equal keys = same parts, materials, tints and stamps
@@ -230,9 +233,10 @@ public:
             const bool whole = tint && r.whole.contains(p.slot);
             // ==== moving grip ==== a grip with a moving picture plays from its painted map's own name (grip_map), which only a rebuild
             // gives the shown map (an in-place image patch is a still over it): a change to such a grip, or to the deck's colour under it,
-            // rebuilds
-            if (p.slot == "SkateBoard" && (moving_grip(r.grip) || moving_grip(shown_request_->grip)) &&
-                (!(r.grip == shown_request_->grip) || tint != tint_of(*shown_request_, p.slot)))
+            // rebuilds; so does starting or stopping play. One held still (grip_still, while Adjust Graphic moves it) repaints in place.
+            if (const bool plays = plays_grip(r), played = plays_grip(*shown_request_);
+                p.slot == "SkateBoard" && (plays || played) &&
+                (plays != played || !(r.grip == shown_request_->grip) || tint != tint_of(*shown_request_, p.slot)))
                 return std::nullopt;
             if (p.slot == "SkateBoard" && !r.grip.empty()) { // ==== griptape ==== the painted map carries the grip's and the deck's colours
                 if (r.grip == shown_request_->grip && tint == tint_of(*shown_request_, p.slot)) continue;
@@ -270,6 +274,7 @@ public:
         shown_request_->tints = r.tints;
         shown_request_->whole = r.whole;
         shown_request_->grip = r.grip;
+        shown_request_->grip_still = r.grip_still;
         shown_request_->key = shown_key_ = r.key;
         return out;
     }
@@ -733,6 +738,8 @@ private:
         if (tint) for (const float v : (*tint)[0]) key << ' ' << v;
         if (r.grip.colour) for (const float v : *r.grip.colour) key << " c" << v;
         if (r.grip.graphic) key << ' ' << assets::grip_graphic_text(*r.grip.graphic) << ' ' << r.grip.file_revision;
+        const bool plays = plays_grip(r);
+        if (plays) key << " plays"; // ==== moving grip ==== (the still of a held one is another map)
         std::lock_guard lock(grip_mutex_);
         if (grip_map_ && grip_key_ == key.str()) return {map->kind, grip_map_};
         const auto w = assets::grip_map_side(map->texture.width), h = assets::grip_map_side(map->texture.height);
@@ -759,7 +766,7 @@ private:
         // moving picture's grip: the map is registered as a painted video (local_cas_graphics.hpp) under a name made from the look (the
         // same in every run, so the saved skater's maps find it again once the skater is built), each frame of the picture painted over
         // the deck's map as this still is
-        if (moving_grip(r.grip) && grip_picture_w_ && grip_picture_h_) {
+        if (plays && grip_picture_w_ && grip_picture_h_) {
             std::ostringstream stable; // (key above without the material's address)
             stable << p.material << ' ' << map->kind << ' ' << map->texture.width << 'x' << map->texture.height;
             if (tint) for (const float v : (*tint)[0]) stable << ' ' << v;
@@ -787,6 +794,7 @@ private:
     static bool moving_grip(const assets::GripLook& g) { // ==== moving grip ==== a picture of the player's (or another player's) that moves
         return g.graphic && !g.graphic->local_png.empty() && assets::is_local_cas_video(g.graphic->local_png);
     }
+    static bool plays_grip(const Request& r) { return moving_grip(r.grip) && !r.grip_still; } // ==== moving grip ==== (not held still)
     std::mutex grip_mutex_;
     assets::GripTexels grip_texels_;
     std::uint32_t grip_picture_w_ = 0, grip_picture_h_ = 0; // ==== moving grip ==== the picture's size as loaded (its frames are played at it)

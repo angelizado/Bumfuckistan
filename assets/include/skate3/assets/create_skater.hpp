@@ -413,7 +413,11 @@ struct CasSession {
         std::vector<std::string> local_graphics;  // the Custom Logos list's local PNG references
         std::vector<std::uint64_t> characters;   // ==== full characters ==== (HOST) Body Mods > Characters: 0 (None) then each character
         bool unlimited_logo_scaling = false;
-        int tattoo_category = 0;                 // the Tattoo Categories row (cac_tattoo_category_order index)
+        // ==== moving grip ==== (HOST, user 2026-12-12: "moving a gif drops fps significatly ... freeze it for a set amount of time like a
+        // cooldown") a moving grip picture is shown still while the sticks move it and until kGripStillTicks after (the host's request
+        // reads it: CasLiveSkater::Request::grip_still)
+        bool grip_still = false;
+        int tattoo_category = 0;                // the Tattoo Categories row (cac_tattoo_category_order index)
         int tattoo_lower = 0;                    // +6064: 0 upper, 1 lower tattoo flow
         int tattoo_location = 0;                 // ==== tattoos ==== (HOST) the location picked for the next tattoo (the zone's own one keeps its)
         int stamp_zone = -1;                     // +6104 the selected cac_stamp_zone, as its zone slot (0 shirt .. 4 hat)
@@ -600,6 +604,7 @@ private:
     void leave_griptape();
     std::optional<GripGraphic> grip_edit_; // while the sticks move it (put in the record every kGripAdjustTicks)
     int grip_ticks_ = 0;
+    int grip_still_ticks_ = 0; // ==== moving grip ==== FE ticks left before a still-held moving grip plays again (FeState::grip_still)
     float grip_rotation_ = 0.f; // the skater's turn before the griptape menu turned them round
     void select_tattoo(int index);                    // ==== tattoos ==== (HOST) A in a tattoo list: on / off, several at once
     void local_graphics_changed();

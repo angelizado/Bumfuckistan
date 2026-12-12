@@ -193,6 +193,7 @@ public:
             if (!out) return false;
             out << "pb-leaderboard 1\n";
             for (const auto& [key, s] : sessions_) {
+                if (std::none_of(runs_.begin(), runs_.end(), [&](const Run& r) { return r.key == key; })) continue; // (all its runs deleted)
                 out << "S\t" << field(s.key) << '\t' << field(s.title) << '\t' << field(s.type) << '\t' << field(s.map) << '\t'
                     << field(s.mode) << '\t' << kind_name(s.kind) << '\n';
                 for (const auto& r : runs_) {
@@ -232,7 +233,7 @@ public:
 
     // `from` / `to`: the run's first and end history ticks, as the demo numbers them (the scene's history: a demo keeps it from tick 0)
     void link_demo(std::size_t run, const std::filesystem::path& demo, std::int64_t from = -1, std::int64_t to = -1) {
-        if (run >= runs_.size()) return;
+        if (run >= runs_.size() || runs_[run].key.empty()) return; // (a deleted run)
         runs_[run].demo = path_text(demo);
         runs_[run].demo_from = from;
         runs_[run].demo_to = to;
@@ -243,6 +244,30 @@ public:
         for (auto& r : runs_)
             if (!r.demo.empty() && text_path(r.demo) == from) { r.demo = path_text(to); any = true; }
         return any;
+    }
+
+    // ==== delete ==== (user 2026-12-12: "allow a user to delete pbs in the menu") a run taken out of the book. Its index stays (main.cpp
+    // holds run indices: a demo still being written links by one): the run belongs to no session any more, so the rankings, the summaries
+    // and the file leave it out (a session left with no run is not written). Returns the demo it had (empty: none) for the caller to
+    // delete when nothing else uses it (demo_used).
+    std::string remove_run(std::size_t run) {
+        if (run >= runs_.size() || runs_[run].key.empty()) return {};
+        auto demo = std::move(runs_[run].demo);
+        runs_[run] = Run{};
+        return demo;
+    }
+    // Every run of the session; returns their demos.
+    std::vector<std::string> remove_session(std::string_view key) {
+        std::vector<std::string> demos;
+        if (key.empty()) return demos;
+        for (std::size_t i = 0; i < runs_.size(); ++i)
+            if (runs_[i].key == key)
+                if (auto d = remove_run(i); !d.empty()) demos.push_back(std::move(d));
+        return demos;
+    }
+    // A run still in the book has this demo.
+    bool demo_used(std::string_view demo) const {
+        return std::any_of(runs_.begin(), runs_.end(), [&](const Run& r) { return !r.key.empty() && r.demo == demo; });
     }
 
     const Session* session(std::string_view key) const {
@@ -256,7 +281,7 @@ public:
     std::vector<std::size_t> ranked(std::string_view key) const {
         std::vector<std::size_t> out;
         for (std::size_t i = 0; i < runs_.size(); ++i)
-            if (runs_[i].key == key) out.push_back(i);
+            if (!runs_[i].key.empty() && runs_[i].key == key) out.push_back(i); // (an empty key: a deleted run)
         const auto* s = session(key);
         const Kind kind = s ? s->kind : Kind::points;
         std::stable_sort(out.begin(), out.end(), [&](std::size_t a, std::size_t b) { return better(kind, runs_[a], runs_[b]); });

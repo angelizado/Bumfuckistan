@@ -5680,6 +5680,39 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::cout<<"SKATE2_WORLD "<<skate2_count<<" teleports in "<<skate2_groups<<" sections of the Locations entry \"New San Van\" (Skate 2 fe_location_group)\n";
                 if([]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_LIST_LOCATIONS")==0&&e;std::free(e);return on;}())for(const auto& l:(skate2_districts.empty()?d:skate2_districts.back()).locations) // HOST diagnostic: each row's id and place
                     std::cout<<"LOCATION "<<l.id<<' '<<l.transform[12]<<','<<l.transform[13]<<','<<l.transform[14]<<'\n';
+                // ==== skate 2 dlc ==== (user 2026-12-12: "skate 2 dlcs dont show up in the normal challenge map") each Skate 2 DLC world
+                // this install has (Community Center, School, Parkade, Rob Dyrdek's Fantasy Plaza, Maloof Money Cup) an entry of its own
+                // after New San Van: its free skate spots, then its challenges' spots (Skate 2's online places there, skate2_online_places.hpp,
+                // one row a location, titled by the place), else the world's start. HOST: the entries, the section labels. A row teleports in
+                // that world and travels there from another (WorldDirectory's DLC rows).
+                try{
+                    const auto& places=skate2_places::catalog(online_skate2_db).places;
+                    std::size_t dlc_rows=0,dlc_worlds=0;
+                    for(const auto& w:skate3::assets::skate2_dlc_worlds()){
+                        skate3::missions::MapDistrict dd;dd.world=w.stream;dd.title=w.title;
+                        std::vector<std::string> seen;
+                        for(const bool free_skates:{true,false})
+                            for(const auto& p:places){
+                                if(p.world!=w.stream||(p.net_type==8)!=free_skates)continue;
+                                std::string where=p.location;for(auto& c:where)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                                if(where.empty()||std::find(seen.begin(),seen.end(),where)!=seen.end())continue;
+                                seen.push_back(where);
+                                skate3::missions::MapLocation ml;ml.id="fe:skate2_dlc_"+p.name;ml.title=p.title_id.empty()?p.name:p.title_id;ml.locator=p.location;ml.transform=p.transform;
+                                ml.section=free_skates?"Free Skate":"Challenges";
+                                dd.locations.push_back(std::move(ml));}
+                        if(dd.locations.empty()){ // no place of its own: the world's start
+                            try{skate3::assets::WorldArchive archive(skate3::assets::WorldStreamLocation{w.pack,w.stream});
+                                const auto own=skate3::assets::read_skate2_locations(archive);
+                                const auto start=std::find_if(own.begin(),own.end(),[](const auto& l){std::string n=l.name;for(auto& c:n)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return n.starts_with("freeskate_online");});
+                                if(const auto* l=start!=own.end()?&*start:own.empty()?nullptr:&own.front()){ // (skate2_dlc_world_start's choice)
+                                    skate3::missions::MapLocation ml;ml.id="fe:skate2_dlc_"+w.stream;ml.title=w.title;ml.locator=l->name;ml.transform=l->transform;
+                                    dd.locations.push_back(std::move(ml));}}
+                            catch(const std::exception&){}}
+                        if(dd.locations.empty())continue;
+                        dlc_rows+=dd.locations.size();++dlc_worlds;
+                        skate2_districts.push_back(std::move(dd));}
+                    std::cout<<"SKATE2_DLC "<<dlc_rows<<" teleports in "<<dlc_worlds<<" Locations entries (one a DLC world)\n";
+                }catch(const std::exception& e){std::cout<<"SKATE2_DLC Locations entries unavailable: "<<e.what()<<'\n';}
             }
             for(const auto& d:skate2_districts)mission_host->add_map_district(d);
         }catch(const std::exception& e){std::cout<<"SKATE2_WORLD teleports unavailable: "<<e.what()<<'\n';}
@@ -15115,7 +15148,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // sim keeps running with a neutral pad, the party host's NIS player runs on its tick).
             // A pinned player stands with a foot down: TU3's ForceBrake action intent (graph_skater.hpp set_force_brake).
             // ==== online ==== the same for the local skater pinned by an online round's script
-            const bool online_pinned=(online_host&&online_host->running()&&online_host->pinned())||online_free_pinned; // ==== online ==== also while spectating in free skate
+            // ==== Skate 2 finished ==== not a Skate 2 skater whose run is over (online_challenge.hpp finished_free: the round hears it stand)
+            const bool online_pinned=(online_host&&online_host->running()&&online_host->pinned()&&!online_host->finished_free())||online_free_pinned; // ==== online ==== also while spectating in free skate
             // ==== demo files v2: round events ==== the hold this tick runs with: the round's (a recording notes it), or the file's
             const bool round_hold=demo_round_playing()?demo_round_play.hold:(party&&party->running()&&party->held())||online_pinned;
             demo_round_tick_hold=round_hold;
@@ -18140,6 +18174,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             g_demo_load_request=file;demo_load_requested=true;
                             std::cout<<"PB_LEADERBOARD demo re-run: "<<file.string()<<std::endl;
                             return {};};
+                        // ==== delete ==== (user 2026-12-12) the deleted runs' demos: one Auto Save PB Demos wrote (in demos\PBs) goes with
+                        // its run when no other run has it; a demo saved by hand (F10) stays in Load Demo's list
+                        menu->pb_overlay().links.demos_removed=[&](const std::vector<std::string>& demos){
+                            const auto pbs_folder=std::filesystem::absolute(demos_folder()/"PBs");
+                            for(const auto& d:demos){
+                                if(d.empty()||viewer::pb::book().demo_used(d))continue;
+                                const auto file=std::filesystem::absolute(viewer::pb::text_path(d));
+                                std::error_code ec;
+                                if(file.parent_path().lexically_normal()!=pbs_folder.lexically_normal()){std::cout<<"PB_LEADERBOARD kept demo "<<file.string()<<" (not an auto-saved PB demo)\n";continue;}
+                                std::erase_if(g_pb_scene_demos,[&](const PbSceneDemo& s){return s.file==viewer::pb::text_path(d);});
+                                skate3::io::remove(file,ec);
+                                std::cout<<"PB_LEADERBOARD deleted demo "<<file.string()<<(ec?" (failed: "+ec.message()+")":std::string())<<'\n';}};
                         if(auto& control=skate3::modding::pb_leaderboard_control();control.open_requested){control.open_requested=false;if(pb_on)menu->pb_open();}
                         const bool pb_can_open=pb_on&&!menu->active()&&!menu->freeskate_open()&&!menu->typing()&&!online_chat_keys&&!tas_screen.is_open()&&!realistic_screen.typing()
                             &&assets::lamp_editor_panel().title.empty()&&!assets::hud_editor_view().open&&!debug_cam&&!scene_picker&&!(demo_file&&!demo_done)&&!demo_render&&!menu->replay_active();
@@ -18159,7 +18205,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 const auto& cmd=pb_test[pb_test_next++].second;auto& o=menu->pb_overlay();
                                 if(cmd=="open")menu->pb_open();else if(cmd=="sessions")menu->pb_open_sessions();else if(cmd=="close")menu->pb_close();
                                 else if(cmd=="up")o.input(A::up);else if(cmd=="down")o.input(A::down);else if(cmd=="a")o.input(A::accept);
-                                else if(cmd=="b")o.input(A::back);else if(cmd=="y")o.input(A::switch_view);
+                                else if(cmd=="b")o.input(A::back);else if(cmd=="y")o.input(A::switch_view);else if(cmd=="x")o.input(A::remove);
                                 else if(cmd.starts_with("shot="))viewer.request_screenshot(std::filesystem::path(cmd.substr(5)));
                                 std::cout<<"PB_TEST frame "<<viewer.presented_frames()<<' '<<cmd<<": "<<(o.is_open()?o.describe():std::string("closed"))<<'\n';}
                         }
@@ -20193,6 +20239,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // Esc = B, Up / Down = the D-pad (as buttons: a Keyboard pad that has the same keys gives the same press, not two)
                     if(viewer.key_down(VK_RETURN))menu_buttons|=XINPUT_GAMEPAD_A;
                     if(viewer.key_down(VK_ESCAPE))menu_buttons|=XINPUT_GAMEPAD_B;
+                    if(viewer.key_down(VK_DELETE))menu_buttons|=XINPUT_GAMEPAD_X; // (Delete = X: delete the run / the session's runs)
                     if(viewer.key_down(VK_UP))menu_buttons|=XINPUT_GAMEPAD_DPAD_UP;
                     if(viewer.key_down(VK_DOWN))menu_buttons|=XINPUT_GAMEPAD_DPAD_DOWN;}
                 if(menu_test_pad.frames>0&&--menu_test_pad.frames==0)std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad released\n";
@@ -21153,6 +21200,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         static bool cas_live_male=true;
                         if(cas_live_initial||cas.revision!=cas_shown_revision){
                             auto request=viewer::host::CasLiveSkater::parse(cas.profile_text());
+                            // ==== moving grip ==== a moving grip picture held still while Adjust Graphic moves it (no new player per step)
+                            if(cas.fe.grip_still){request.grip_still=true;request.key+="grip_still\n";}
                             if(!cas_live_initial&&request.male!=cas_live_male&&menu->cas_open()){
                                 // the other gender: the set's animation (cac_edit_<gender>) and posture loops are per gender, so the set
                                 // reloads with the new skater (Edit Skater resumes its menus over it)
@@ -22804,7 +22853,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             else if(online_l.starts_with(online_play::skate1_free_prefix))online_data.skate1_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== Skate 1 free skates ==== a Freeskate Locations row of their own
                             else if(online_l.starts_with(online_play::custom_free_prefix))online_data.custom_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== custom map free skates ====
                             else if(const auto* online_d3=online_play::skate3_dlc_free_skate(online_l)) // ==== skate 3 dlc free skates ==== the Skate 3 DLC list
-                                online_data.skate3_dlc_free.push_back({std::string(online_l),online_d3->title});
+                                online_data.skate3_dlc_free.push_back({std::string(online_l),online_d3->title,online_d3->world,online_d3->variant});
                             else online_data.free_skate.push_back({std::string(online_l),online_play::world_of(online_d.map_stem)});});
                         // ==== skate 2 world ==== New San Van: San Vanelona's free skate locations and Skate 2's own challenges this build
                         // plays online (skate2_online_places.hpp; titles from Skate 2's own string tables, the localizer's last fallback)
@@ -23944,7 +23993,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 online_notices.push_back("Watching "+online_act->name+": B to stop");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
                         }
                         if(std::exchange(online_menu_state->kick,false)){if(online.kick(online_menu_state->kick_id))online_notices.push_back(online_menu_state->kick_name+" was kicked");}
-                        if(std::exchange(online_menu_state->quit,false)){online.quit();online_notices.push_back("You left the online session");}
+                        // (user 2026-12-12: "when you leave a online session, have like 1/2 second fake loading screen ... will make online feel
+                        // better") a half second of the loading screen's black and wheel over the cut (PauseMenuHost::fake_loading)
+                        if(std::exchange(online_menu_state->quit,false)){menu->fake_loading(.5);online.quit();online_notices.push_back("You left the online session");}
                         // A row of the Online Challenge Map (mission_host.hpp populate_online_map). Out of a session: Join Public
                         // Game (option 0) or Create Private Game (1) at the spot or free skate location, Solo Freeskate Here, Quick
                         // Match (the fullest listed game with room), a session of the Sessions tab. In one: the host's Move to

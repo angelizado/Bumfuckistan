@@ -1,3 +1,24 @@
+USER'S LIST 2026-12-12: DELETE PBS, GRIP GIF HELD STILL WHILE MOVED, LOOSER BOARD GRAPHIC LIMITS, SKATE 2 DLC ON THE CHALLENGE MAP,
+  SKATE 3 DLC LISTED PER WORLD ONLINE, SKATE 2 FREE SKATING AFTER YOUR RUN, A SHORT LOADING SCREEN WHEN LEAVING ONLINE (branch
+  `ce-bugs-dec12` from CE main 60cfc48a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip). Shared notes: ce-bugs-dec12.md.
+- PBs: X / Delete on the PB page asks, then deletes the run (runs view) or every run of the session (sessions view); an auto-saved
+  demos\PBs demo nothing else uses goes too. pb_book.hpp remove_run / remove_session (key cleared, indices stable), pb_overlay.hpp
+  Action::remove. research/modding/PB_LEADERBOARD.md.
+- Grip GIF fps: each Adjust Graphic step on a moving grip rebuilt the board and started a new player (moving-grip's rule). Now held
+  still while the sticks move it and 0.6 s after (FeState::grip_still -> Request::grip_still -> in-place repaint). Board graphics:
+  the deck's fit test uses the border box shrunk to a quarter (hangs off 3/8, grows 4x), smallest 40. research/CREATE_A_SKATER.md.
+- Challenge Map: each Skate 2 DLC world an entry after New San Van (free skate + challenge spots; "36 teleports in 5 entries", tab
+  screenshot looked at). Online Challenge Map: no "Skate 3 DLC" list, each DLC world a list of its own (title / order from the
+  Challenge Map). research/SKATE2_WORLD.md 7, research/ONLINE.md.
+- Online: a Skate 2 round's skater pinned again after its run skates freely and the round hears it stand (finished_free, standing
+  facts); leaving a session shows 0.5 s of the loading screen's black + wheel (user: NOT for the changelog). research/ONLINE.md.
+  Neither run in a two-game online round.
+- Not fixed: Fantasy Factory yellow pole (no such post found in DLC_Rob_Fantasy_Plaza's world, jam hull has collision: asked the
+  user where / when); Are You Nuts falling (Party Play 2 players, 4 turns, from the spot and from across the map: no fall; asked
+  whether it was online).
+- Checked: build\game ALL_BUILD clean, ctest -E world_query_candidate 257/257 (online_places: per-world DLC lists).
+- State: committed on the branch, NOT merged, not pushed. Test folder: see the session's report.
+
 CHAIN AND EARBUD WIRES WENT BUBBLY WHEN WIGGLED: A ROPE'S TUBE POINTS EACH HELD BEHIND THEIR OWN DRIVER PLANE; ROPES NOW MOVE BY
   CROSS-SECTION (2026-12-12, branch `rope-cloth` from CE main 0f1f605a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-input-delay; user:
   "why do the chains go like bubbly when same with the headphones, its when i wiggle it"). Details: research/CLOTH_HAIR.md "Ropes".

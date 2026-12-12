@@ -104,6 +104,13 @@ User, 2026-12-11: "a compare against ghost would be sick".
   Keyboard: Tab toggles it (main.cpp, not over a menu, typing, an editor, the debug camera, a demo or the Replay Editor), Enter / Esc /
   Up / Down become A / B / D-pad in the menu's buttons (a Keyboard pad with the same keys gives one press, not two). Mouse: rows and the
   button hints (pb_mouse, from the Mods list's mouse). The exposure arrows are off while it is open.
+- Delete (2026-12-12; user: "allow a user to delete pbs in the menu"): X (keyboard Delete, the hint's click) asks first (the overlay's
+  own question: A yes, B no). In the runs view it deletes the highlighted run (the PB too), in the sessions view every run of the
+  highlighted session. `Book::remove_run` / `remove_session` take a run out by clearing its key (indices stay valid: main.cpp holds
+  run indices for demos still being written, and link_demo skips a deleted run); ranked / summaries / save leave it out, and a session
+  left with no run is not written. `Links::demos_removed` gives the host the runs' demos: one in demos\PBs (Auto Save PB Demos)
+  that no other run has is deleted (and dropped from g_pb_scene_demos); a demo saved by hand stays in Load Demo's list. Test hook:
+  SKATE3_TEST_PB command `x`.
 
 ## Entry points
 

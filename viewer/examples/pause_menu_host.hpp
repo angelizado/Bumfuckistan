@@ -1819,6 +1819,10 @@ public:
     // challenge effect fade, under the HUD (the retail capture keeps the event banner up over a black world); `screen` = the FE
     // loading fader, over the HUD and (INFERRED) under the ready / end screens.
     void set_party_fade(float world,float screen){party_fade_={std::clamp(world,0.f,1.f),std::clamp(screen,0.f,1.f)};}
+    // ==== online ==== (user 2026-12-12, not for the changelog) a short loading screen's look (black, the loading wheel) for `seconds` over
+    // the game and its HUD: leaving an online session (the cut to free skate under it)
+    void fake_loading(double seconds){fake_loading_left_=std::max(fake_loading_left_,seconds);}
+    bool fake_loading_on() const{return fake_loading_left_>0.0;}
     std::array<float,2> party_fade()const{return party_fade_;} // ==== demo files v2 ==== the HUD a demo keeps (demo_hud.hpp)
     // ==== Party Play ==== an NIS plays this frame: the in-game HUD is off (its event banner, challenge/spotfound, stays)
     void set_party_nis(bool on){party_nis_=on;}
@@ -2373,6 +2377,7 @@ public:
             if(pressed(XINPUT_GAMEPAD_A))pb_.input(PbOverlay::Action::accept);
             if(pressed(XINPUT_GAMEPAD_B))pb_.input(PbOverlay::Action::back);
             if(pressed(XINPUT_GAMEPAD_Y))pb_.input(PbOverlay::Action::switch_view);
+            if(pressed(XINPUT_GAMEPAD_X))pb_.input(PbOverlay::Action::remove);
             if(pressed(XINPUT_GAMEPAD_START))pb_.close();
             for(const auto d:directions){if(d==FeInput::up)pb_.input(PbOverlay::Action::up);else if(d==FeInput::down)pb_.input(PbOverlay::Action::down);}
             previous_buttons=buttons;
@@ -2640,6 +2645,10 @@ public:
         if(loading_outro&&loading_screen){
             if(compact_loading_){if(viewer.character_pose_ready())loading_outro=false;else{loading_screen->update(dt);loading_screen->render_black_transition(pause_vertices,pause_batches);}}
             else{loading_screen->update(dt);loading_screen->render(pause_vertices,pause_batches);if(loading_screen->outro_complete())loading_outro=false;}
+        }
+        else if(fake_loading_left_>0.0){ // ==== online ==== leaving a session (fake_loading): the load's black and wheel for a moment
+            fake_loading_left_-=std::min(dt,.1); // (the first frame's dt carries the leave itself)
+            if(loading_screen){loading_screen->update(dt);loading_screen->render_black_transition(pause_vertices,pause_batches);}else party_black(1.f);
         }
         render_save_indicator();save_icon_shot_frame(viewer);
         if(screen_fade_>0.f&&movie_slot_){ // ==== cutscenes ==== the black fade over the HUD and the menus
@@ -5813,6 +5822,7 @@ private:
     }
     std::chrono::steady_clock::time_point loading_clock=std::chrono::steady_clock::now();
     bool loading_outro=false,compact_loading_=false;
+    double fake_loading_left_=0.0; // ==== online ==== fake_loading's seconds left
     unsigned loading_frames=0;double loading_max_gap=0;
     WORD previous_buttons=0;
     std::shared_ptr<const assets::AttribDatabase> sound_db; // shared_attrib_database (research/PERFORMANCE.md)
