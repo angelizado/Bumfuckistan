@@ -21413,6 +21413,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::cout<<"ONLINE map game filter: "<<viewer::host::MissionHost::kOnlineGames[static_cast<std::size_t>(std::clamp(mission_host->online_game_filter,0,4))]
                              <<" (tab "<<online_ftab<<(online_fsub?", inside row "+std::to_string(online_ftop):std::string())<<")\n";
                 }
+                else if(mission_host&&menu->mission_map_model().teleport_request.starts_with("online:random:")){ // ==== Select Random ==== a Versus
+                    // type's Select Random row: the popup over the map (PauseMenuHost::open_online_random) with its rows' details choices
+                    // (out of a session Join Public Game 0 / Create Private Game 1, the host's Move to Challenge); its pick comes back here
+                    // as that row's "online:<name>" and option
+                    auto& online_rm=menu->mission_map_model();
+                    const std::string online_rtype=std::exchange(online_rm.teleport_request,{}).substr(14);
+                    online_rm.signup_request=false;online_rm.option_request=0;
+                    auto& online_rs=online_play::Session::instance();
+                    std::vector<std::pair<std::string,int>> online_ractions;
+                    if(!online_rs.in_game())online_ractions={{"ID_UNRANKED_GAME_TYPE_JOIN",0},{"ID_UNRANKED_GAME_TYPE_CREATE",1}};
+                    else if(online_rs.is_host())online_ractions={{"ID_ONLINE_MOVE_TO_CHALLENGE",0}};
+                    std::vector<viewer::host::PauseMenuHost::RandomPlace> online_rplaces;
+                    for(const auto& online_rp:mission_host->online_random_places(online_rtype))online_rplaces.push_back({online_rp.name,online_rp.kind,online_rp.game});
+                    if(!menu->open_online_random(online_rtype,std::move(online_rplaces),online_ractions))std::cout<<"ONLINE_RANDOM no popup for "<<online_rtype<<'\n';
+                }
                 else if(menu->mission_map_model().teleport_request.starts_with("online:")){ // ==== online ==== a row of the Online Challenge Map: the session plays it
                     online_menu_state->picked=std::exchange(menu->mission_map_model().teleport_request,{}).substr(7);
                     online_menu_state->option=std::exchange(menu->mission_map_model().option_request,0);

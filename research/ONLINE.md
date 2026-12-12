@@ -2274,6 +2274,33 @@ freeskate for it that is the entire map". HOST throughout (retail has none of it
   Maps 5. ctest online_places_tests checks the custom places' keys, map, title and removal. ctest -E world_query_candidate 255/255.
 - NOT RUN: a second player joining a custom map's free skate (two games), travelling to it from another map, by hand on a pad.
 
+## Select Random on the Online Challenge Map (2026-12-12, branch online-random)
+
+User: "the random shi should also be online challenge map too" (after the Party Play map's Select Random). HOST (retail has none).
+
+- **The row.** Each Versus type's Versus Options: Quick Match, **Select Random**, the Game row ("online:random:<type id>",
+  mission_host.hpp `populate_online_map`). Out of a session, or in one for its host (a place's details offer the others nothing:
+  TU3 lets only the host move the session). In a session the Versus Options header shows for the host now (Select Random alone
+  when there is no Game row).
+- **The places.** `MissionHost::online_random_places_` (by type id, filled with the map): every game's places of the type whatever
+  the Game filter lists, each with its kind (a Spot Battle list's "Spot Battles" / "Session Spots": TU3's CumulativeScoring
+  ones, a custom map's or a pack's session flag; empty in the other types) and its game ("Skate 3", "Skate 2" with its DLC worlds,
+  "Skate 1", "Custom Maps", "Challenge Packs").
+- **The popup** (pause_menu_host.hpp `open_online_random`, host screen core:online/random over the map by
+  `PauseFrontEnd::push_map_popup`, the Party Play popup's own builder `register_random_screen`): the row details' choices as
+  action rows (Join Public Game 0 / Create Private Game 1 out of a session, Move to Challenge for the host; the retail strings),
+  an On / Off row for each kind and game when there are two or more (the last one on stays on), "N challenges to pick from". An
+  action puts "online:<a random matching place>" and its option in the map's request, and main.cpp plays it as that row's pick
+  (closes the menu; joins, creates or moves). B closes the popup. The kinds / games switched off stay off for the process, apart
+  from the Party Play popup's.
+- Checked (hidden runs, local 0.3.7 server, scratchpad pb\online_random_run.ps1: menu-input online_map, tab_next to Versus): Spot
+  Battle popup "208 challenges" with Spot Battles / Session Spots / Skate 3 / Skate 2 / Skate 1 / Challenge Packs (Smokey's on);
+  Session Spots off -> 94; Join Public Game picked f_1a_08_ots_ot12_outskirts_ol (Skate 2), "ONLINE map row ... option 0", the
+  game travelled to New San Van and joined game 1 as its host. B closed the popup. Hosting the district free skate (--online-join):
+  the popup's one action Move to Challenge; each pick moved the session (New San Van, cc_s3c_big_ass_wall at AGPark, Rob Fantasy
+  Plaza). Hall of Meat in a session: 41 places, Skate 3 / Skate 2.
+- NOT RUN: a real pad, a second player following the moved session, custom maps' rows (no custom map in the test config).
+
 ## Challenge packs online (2026-12-10, branch smokey-online)
 
 User: "the smokey challenges, make em work online". Every installed challenge pack's games (Smokey's Challenges: 97 Session Spots)

@@ -10,7 +10,25 @@ CHAT INVISIBLE WITH THE SKATE 2 HUD (HUD STYLE): SKATE 2'S EVENT LOG MOVIE NEVER
 - Checked: ctest -E world_query_candidate 257/257; mods_builtin with SKATE2_DATA + SKATE1_DATA: a chat line shown with each game's HUD
   (new checks); hidden online chat test with Skate 2's HUD: "[TestChat]: hello from the chat test" drawn in Skate 2's style (screenshot).
 - Not checked: by hand; other players' lines / join notices with Skate 2's HUD (same lines, same path).
-- State: committed on the branch, NOT merged; playtest not rebuilt.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-12; CE main bba02f31 merged into the branch first: ctest
+  -E world_query_candidate on the merge). Not pushed; playtest not rebuilt.
+
+SELECT RANDOM ON THE ONLINE CHALLENGE MAP (2026-12-12, branch `online-random` from CE main a0fc2820, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "the random shi should also be online challenge map too"). research/ONLINE.md
+  "Select Random on the Online Challenge Map".
+- Each Versus type's list opens with Select Random after Quick Match ("online:random:<type>", mission_host.hpp populate_online_map;
+  out of a session, or the session's host's; not the other players'). A opens the Party Play popup's twin over the map (core:online/
+  random, PauseMenuHost::open_online_random; both popups now built by register_random_screen): the row details' choices as action rows
+  (Join Public Game / Create Private Game out of a session, Move to Challenge for the host), the kinds / games On / Off rows of the type's
+  places in every game (MissionHost::online_random_places_, whatever the Game filter lists), the count. An action = that choice on a
+  random matching row ("online:<name>" + option: main.cpp plays it as the row's pick). Choices kept apart from Party Play's.
+- Hidden runs, local 0.3.7 server (scratchpad pb\online_random_run.ps1, menu-input online_map / tab_next): Spot Battle popup 208 (Skate
+  3 / 2 / 1 / Challenge Packs), Session Spots off -> 94 (Smokey's 97 + TU3's 17), Join Public Game picked a Skate 2 spot, joined it as
+  host and travelled to New San Van; B closes the popup. With --online-join (host of the free skate): Move to Challenge, each pick moved
+  the session (New San Van, AGPark pack park, Rob Fantasy Plaza). Party Play popup re-run after the shared builder: 218 -> 194, setup
+  page. Not run: a real pad, a second player following the move, custom maps' rows (none in the test config).
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-12): ctest -E world_query_candidate 257/257 on bfa34fd7 (CE main
+  a0fc2820 was the base: nothing to merge in). Not pushed.
 
 DRIFTY'S GITHUB MAIN MERGED INTO CE MAIN (2026-12-12, CE main session; user: "make sure it pulldown driiftys work", "as long as it
   has all branch work in main to rebuild playtest"). GitHub main 1fa80df5..ea347967 (tag v.0.2.3): Pencil Stache Goatee, Online Replay
