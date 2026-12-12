@@ -228,6 +228,12 @@ public:
         for (const auto& p : r.parts) {
             const auto tint = tint_of(r, p.slot);
             const bool whole = tint && r.whole.contains(p.slot);
+            // ==== moving grip ==== a grip with a moving picture plays from its painted map's own name (grip_map), which only a rebuild
+            // gives the shown map (an in-place image patch is a still over it): a change to such a grip, or to the deck's colour under it,
+            // rebuilds
+            if (p.slot == "SkateBoard" && (moving_grip(r.grip) || moving_grip(shown_request_->grip)) &&
+                (!(r.grip == shown_request_->grip) || tint != tint_of(*shown_request_, p.slot)))
+                return std::nullopt;
             if (p.slot == "SkateBoard" && !r.grip.empty()) { // ==== griptape ==== the painted map carries the grip's and the deck's colours
                 if (r.grip == shown_request_->grip && tint == tint_of(*shown_request_, p.slot)) continue;
                 try {
@@ -700,7 +706,11 @@ private:
         if (p.slot == "SkateBoard" && !r.grip.empty()) // ==== griptape ==== the deck's colour is in the painted map (the bank's tint word stays off)
             if (const auto [kind, image] = grip_map(r, p, g); image) {
                 for (std::size_t i = first; i < maps.size(); ++i)
-                    if (maps[i].kind == kind && maps[i].material == "Retail_" + p.slot) { const auto name = maps[i].texture.name; maps[i].texture = *image; maps[i].texture.name = name; }
+                    if (maps[i].kind == kind && maps[i].material == "Retail_" + p.slot) {
+                        const auto name = maps[i].texture.name;
+                        maps[i].texture = *image;
+                        if (!assets::is_cas_painted_video(image->name)) maps[i].texture.name = name; // ==== moving grip ==== its painter's name stays
+                    }
                 if (albedo && albedo->width) { const auto name = albedo->name; *albedo = *image; albedo->name = name; }
                 return;
             }
@@ -733,19 +743,53 @@ private:
             if (name != grip_picture_name_) { // (kept while a slider moves the colour under it)
                 grip_picture_name_ = name;
                 grip_picture_.clear();
-                if (own) { if (const auto png = assets::load_local_cas_graphic(r.grip.graphic->local_png)) grip_picture_ = assets::grip_picture(*png); }
+                grip_picture_w_ = grip_picture_h_ = 0;
+                if (own) if (const auto png = assets::load_local_cas_graphic(r.grip.graphic->local_png)) {
+                    grip_picture_ = assets::grip_picture(*png);
+                    grip_picture_w_ = png->width, grip_picture_h_ = png->height;
+                }
                 else if (const auto sm = cdb()->materials.find(r.grip.graphic->material); sm != cdb()->materials.end())
                     for (const auto& [channel, id] : sm->second.textures) if (channel == "decal") { grip_picture_ = assets::grip_picture(texture(id, "stamp")); break; }
                 std::cout << "CAS_GRIP graphic " << name << (grip_picture_.empty() ? " unavailable\n" : " loaded\n");
             }
         }
-        grip_map_ = std::make_shared<const assets::SkateTexture>(assets::paint_griptape(map->texture, grip_texels_, r.grip,
-            grip_picture_, tint ? std::optional((*tint)[0]) : std::nullopt));
+        const auto deck_tint = tint ? std::optional((*tint)[0]) : std::nullopt;
+        auto painted = assets::paint_griptape(map->texture, grip_texels_, r.grip, grip_picture_, deck_tint);
+        // ==== moving grip ==== (user 2026-12-12: "on your board both the bottom at the griptape still dont move when its a gif/video") a
+        // moving picture's grip: the map is registered as a painted video (local_cas_graphics.hpp) under a name made from the look (the
+        // same in every run, so the saved skater's maps find it again once the skater is built), each frame of the picture painted over
+        // the deck's map as this still is
+        if (moving_grip(r.grip) && grip_picture_w_ && grip_picture_h_) {
+            std::ostringstream stable; // (key above without the material's address)
+            stable << p.material << ' ' << map->kind << ' ' << map->texture.width << 'x' << map->texture.height;
+            if (tint) for (const float v : (*tint)[0]) stable << ' ' << v;
+            if (r.grip.colour) for (const float v : *r.grip.colour) stable << " c" << v;
+            stable << ' ' << assets::grip_graphic_text(*r.grip.graphic) << ' ' << r.grip.file_revision;
+            std::uint64_t hash = 14695981039346656037ull; // FNV-1a
+            for (const unsigned char c : stable.str()) hash = (hash ^ c) * 1099511628211ull;
+            char hex[17];
+            std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(hash));
+            auto painter = std::make_shared<assets::CasVideoPainter>();
+            painter->source = r.grip.graphic->local_png;
+            painter->width = grip_picture_w_;
+            painter->height = grip_picture_h_;
+            painter->paint = [base = map->texture, texels = grip_texels_, look = r.grip, deck_tint](const assets::SkateTexture& frame) {
+                return assets::paint_griptape(base, texels, look, assets::grip_picture(frame), deck_tint);
+            };
+            painted.name = std::string(assets::cas_painted_video_prefix) + "grip-" + hex;
+            assets::set_cas_video_painter(painted.name, std::move(painter));
+            std::cout << "CAS_GRIP moving picture " << r.grip.graphic->local_png << " plays on the grip as " << painted.name << '\n';
+        }
+        grip_map_ = std::make_shared<const assets::SkateTexture>(std::move(painted));
         grip_key_ = key.str();
         return {map->kind, grip_map_};
     }
+    static bool moving_grip(const assets::GripLook& g) { // ==== moving grip ==== a picture of the player's (or another player's) that moves
+        return g.graphic && !g.graphic->local_png.empty() && assets::is_local_cas_video(g.graphic->local_png);
+    }
     std::mutex grip_mutex_;
     assets::GripTexels grip_texels_;
+    std::uint32_t grip_picture_w_ = 0, grip_picture_h_ = 0; // ==== moving grip ==== the picture's size as loaded (its frames are played at it)
     std::string grip_key_, grip_picture_name_;
     std::vector<assets::SkateTexture> grip_picture_;
     std::shared_ptr<const assets::SkateTexture> grip_map_;

@@ -195,7 +195,7 @@ std::vector<MaterialMap> load_material_maps(const std::filesystem::path& path) {
         m.kind = r.scalar<std::uint32_t>();
         m.texture.name = m.material + (m.kind == 1 || m.kind == 13 ? "_normal" : m.kind == 2 ? "_specular" : m.kind == 12 ? "_base"
                                        : m.kind == 14 ? "_orm" : m.kind == 15 ? "_emissive" : "_params");
-        if (m.kind == 9 && is_local_cas_video(reference)) m.texture.name = std::move(reference);
+        if ((m.kind == 9 && is_local_cas_video(reference)) || is_cas_painted_video(reference)) m.texture.name = std::move(reference); // ==== moving grip ====
         m.texture.width = r.scalar<std::uint32_t>();
         m.texture.height = r.scalar<std::uint32_t>();
         const auto bytes = r.scalar<std::uint32_t>();

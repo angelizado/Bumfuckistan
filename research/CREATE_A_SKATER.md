@@ -1069,3 +1069,38 @@ texture cache.
 **Also seen (not the switch):** the shader-variant compile on entering the set. A cold pipeline cache (a new build, or the dev
 worktrees' shared `local/cache` overwritten by another build) compiled masks 0x380139 / 0x380171 for ~50 s on 4 workers, the
 base set drawing meanwhile. It happens once per cache, not per switch: no MAP_VARIANT line follows any switch.
+
+## Moving pictures on the griptape (HOST, 2026-12-12; user: "the clothing gifs like tshirts move, however on your board both the bottom at the griptape still dont move when its a gif/video")
+
+**Found (hidden runs, Customizable Board, a 4-frame test GIF in Custom Logos):**
+- The deck's bottom graphic (Add Team Logo on the Customizable Board) already played. It is a stamp like a shirt's (i_decal, kind 9,
+  named by the picture), and the renderer plays it (animated_decals: "CAS_GRAPHIC video playing"). Seen in Edit Skater (the deck
+  changing colour between screenshots), after Finish and on a fresh start in the world.
+- The griptape's picture did not play: grip_map paints it over the deck's map once (paint_griptape, a moving picture's first
+  frame). The map is not the picture, so nothing could play it.
+
+**Now:**
+- `local_cas_graphics.hpp` adds painted videos: `CasVideoPainter` (source picture, its frame size, paint = the whole texture for one
+  frame), registered by name (`cas-painted:` + key; the last 6 kept).
+- `LocalCasVideo(painter)` plays the source and paints each frame on its own worker; painting a deck map takes ~2 ms
+  (griptape_tests).
+- The renderer plays a texture with a painted name as it plays a picture, and skips a frame of another size.
+- `CasLiveSkater::grip_map` registers a painter when the grip's picture moves. The name is an FNV-1a hash of the look (material,
+  map size, tints, the grip text and the picture's revision), so it is the same in every run.
+- `apply_tint` keeps that name on the deck's map.
+- A change to a moving grip, or to the deck's colour under it, rebuilds instead of patching in place (an image patch is a still
+  over the slot).
+- The material maps keep a painted map's name (S3MATX02, any kind), so the saved skater's grip plays wherever the skater is built
+  in that run: the world after Finish, and a fresh start (the saved skater is rebuilt at start).
+- Other players' grip GIFs ("net-png:") take the same path.
+
+**Checked:**
+- Hidden runs: the grip in Edit Skater (4 screenshots, 4 frames, shaded by the tape's grain).
+- "video playing cas-painted:grip-a87ef9930eb8f2cb" after Finish and on a fresh start (the same name).
+- griptape_tests: registry, name kept by the maps, painted frames from a streamed source.
+- ctest 257/257.
+
+**Not checked:**
+- By hand; an MP4 on the grip (same player as a shirt's MP4).
+- Online, another player's moving grip.
+- The test GIF was 256 px. A long, large GIF costs ~2 ms of painting a frame on the video's worker.

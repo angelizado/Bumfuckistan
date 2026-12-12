@@ -4,6 +4,7 @@
 #include "skate3/assets/skate_map.hpp"
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -58,11 +59,30 @@ std::optional<std::uint32_t> local_cas_movie_ms(std::string_view reference);
 struct CasMovieFrames { std::vector<SkateTexture> frames; std::uint32_t frame_ms = 0; };
 std::optional<CasMovieFrames> sample_local_cas_movie(std::string_view reference, std::uint32_t side, std::uint32_t frame_ms, std::uint32_t max_frames);
 
+// ==== moving grip ==== (HOST; user 2026-12-12: "the clothing gifs like tshirts move, however on your board both the bottom at the
+// griptape still dont move when its a gif/video") A texture painted from a moving picture's frames: the griptape's picture is painted
+// over the deck's map (paint_griptape), so the map itself is not the picture and cannot be played as one. Its builder registers a
+// painter under the map's texture name (cas_painted_video_prefix + a key); the renderer plays a texture of that name as it plays a
+// moving picture (LocalCasVideo with the painter: each frame of the source painted into the whole map on the video's worker).
+// Material maps keep the name (save_material_maps), so the saved skater's grip plays wherever the skater is built in that run.
+inline constexpr std::string_view cas_painted_video_prefix = "cas-painted:";
+struct CasVideoPainter {
+    std::string source;                  // the moving picture ("local-png:<file>" / "net-png:<name>")
+    std::uint32_t width = 0, height = 0; // its frames' size as it is played (the picture as load_local_cas_graphic fits it)
+    std::function<SkateTexture(const SkateTexture& frame)> paint; // the whole texture for one frame (the texture's own size)
+};
+bool is_cas_painted_video(std::string_view name); // the name's prefix only (registered or not)
+bool plays_as_cas_video(std::string_view name);   // is_local_cas_video or is_cas_painted_video: the renderer plays it
+// The last few painters are kept (each holds its base map); a renderer that met the name keeps its own reference.
+void set_cas_video_painter(std::string name, std::shared_ptr<const CasVideoPainter>);
+std::shared_ptr<const CasVideoPainter> cas_video_painter(std::string_view name);
+
 // Windows video decoding runs on a worker. Only the latest frame is kept. (An MP4 by Media Foundation, a GIF by WIC.)
 std::optional<SkateTexture> local_cas_video_poster(const std::filesystem::path&, std::uint32_t width, std::uint32_t height);
 class LocalCasVideo {
 public:
     LocalCasVideo(std::string reference, std::uint32_t width, std::uint32_t height);
+    explicit LocalCasVideo(std::shared_ptr<const CasVideoPainter>); // ==== moving grip ==== the painter's source, each frame painted
     ~LocalCasVideo();
     LocalCasVideo(const LocalCasVideo&) = delete;
     LocalCasVideo& operator=(const LocalCasVideo&) = delete;
