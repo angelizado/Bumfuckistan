@@ -1495,6 +1495,14 @@ ml_online.txt = the `online` map listing).
   host, arrival at fp_u1_ownspot18_ObserverLocator1, "runs on the retail Spot Battle: 3 rounds, 14 seconds a turn", initial ->
   wait_for_players -> nis_flythrough -> countdown -> challenge_running -> end_turn -> countdown. Not tried: two players in a
   San Van game, a real pad.
+- 2026-12-12 (user: "are you nuts challenge - player 1 falls through the ground when its transitioning to there round", online):
+  RUN two hidden games on a local 0.3.7 server built with the release key (scratchpad tools nuts_duo.ps1, build_server.ps1; the
+  server in %TEMP%\s2srv037build, outside every repo): the Spot Battle graph's sync point (OnlineChallengeRoundSyncPoint) names
+  TurnBasedAttemptSpawnPoint, fp_u1_ownspot08_challengelocator, which has ONE spawn point in Skate 1's data. Slot 0 went to it;
+  slot 1 took GetSpawnLocation's fallback, 5 m along -Z: (1272.51, -6.80, 567.56), off the spot's ledge (the ground ray missed,
+  the locator's y kept) and fell (STATE 100 -> 200) until the turn's teleport; at every turn's sync. The game in slot 1 had the
+  first turn ("Player 1"). Now `Host::resume_sync` sends a Skate 1 battle's sync to its waiting locator (eight spawn points)
+  when the sync names the attempt locator (`skate1_waiting_`); the turn's AI.RepositionAI then moves the turn player as before.
 - Test gotcha: the online block of the frame loop runs inside the skinning block (`lab.skater()` with a character), so a hidden
   run without a skater ("ONLINE 0 puppet slots ... no skinned character") never acts on a picked row or `--online-challenge`:
   pass `--physical-skater --character <a .s3skater>` (e.g. skate 3 cpp's private\cas\marquee\ai_skater_03.s3skater).
