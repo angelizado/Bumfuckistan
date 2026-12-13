@@ -13,7 +13,7 @@ F10 "SAVE YOUR LAST RUN" SAVED THE WRONG ROUND OF A SOLO PARTY PLAY: A ROUND GOI
   (both shxsta ones); fix build 546689 verifies shxsta bit for bit; live hidden solo Megapark Party Play (no input, a copy of the
   test folder): rounds 374..4275 / 4826..8727 / 9278.. (65 s each, ended at the buzzer), F10 32.5 s into round 3 saved 4826..8727.
   Full ctest not run (main.cpp + one header). Not checked live: LB + Up, a line going at the buzzer (unit tests only).
-- State: NOT merged (user's word needed), not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - F10 Last Run`
+- State: MERGED into CE main 7c5c9978 on the user's word ("merge that shi", 2026-12-13). Not pushed; playtest not rebuilt. Test folder `.TESTING BUILDS\Skate 3 Community Edition - F10 Last Run`
   (build 546689, the user's game data copied in, updates off).
 
 THE GAME FAST-FORWARDED WHEN A SLOW PC'S FRAME RATE ROSE: THE TICK LOOP OWED THE TIME PAST ITS 8 TICKS A FRAME; NOW DROPPED
