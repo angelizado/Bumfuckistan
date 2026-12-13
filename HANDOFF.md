@@ -1,3 +1,21 @@
+DLC: DANNY WAY'S HAWAIIAN DREAM DID NOT LOAD FOR SOME PLAYERS (FRAGMENTED PACKAGES); THE STFS READER'S LEVEL-2 HASH TABLES
+  (2026-12-13, branch `dec13-fixes`; user: "danny ways hawiann dream just isnt showing up for some people at all, like it says
+  linked 9 dlcs but then doesnt actually load them", with Drifty's last_run.log from playtest 645622).
+- The log: all 9 packages mounted, but dway_park_00000000.big's last files read as garbage ("DLC strings ... APT language: wrong
+  chunk id", every challenge_local_data .vlt "VLT: invalid chunk length at 0"): 51 worlds, 1440 CAS models (53 / 1443 here).
+- Cause: assets/src/game_volume.cpp next_block took the level-1 hash table as the top in every package over 0x70E4 blocks (the
+  top is a level-2 table there), so every link from block 0x70E4 on read another entry. A contiguous file never walks the links
+  (the user's own packages: every file contiguous), a fragmented one does (his copy of Hawaiian Dream, 29,797 blocks).
+  Measured on the user's packages (scratch stfs_chain.py): wrong links from block 28,900 on: Hawaiian Dream 376, After Dark
+  13,633, San Van Party Pack 25,840; the level-2 walk: 0 in every file.
+- Fix: the level-2 table's entry picks the level-1 table and its copy, that one's entry the level-0 table's copy; copies only
+  for two-block tables. Also "Time is Money"'s CON layout (separation bit set, two table copies): its live top table is copy 1
+  (copy 0 has no links), now picked by the first entry's in-use bit (Volume::top_copy). Test hook SKATE3_STFS_FOLLOW_CHAINS=1 reads
+  every package file through its chain.
+- Checked: game_volume ctest (real ISO + 9 DLC vs SETUP's extraction) passes; with SKATE3_STFS_FOLLOW_CHAINS=1 all 9 packages
+  match byte for byte (only the synthetic contiguous-file case fails then, by design); the test folder started with the hook: 9
+  packs, 1443 models, 53 worlds, 0 VLT errors. Not checked: Drifty's own package file. skate 3 cpp has the same reader (not changed).
+
 WATER SHADER OFF: SAN VANELONA'S SEA DREW WHITE IN PLACES (2026-12-13, branch `dec13-fixes`; user: "turning the water shader off
   completely sometimes make the water just go white", "The sea").
 - Cause: two of the Skate 2 world's ocean_defaultPS materials (42776, 42777, the open sea) have no lightmap texture, so
