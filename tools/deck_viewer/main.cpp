@@ -16115,7 +16115,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // you click f10 after its your round make it save the full last run instead of saving the flashback length"): F10 saves this
         // player's last run of the challenge, not the last two minutes (replay/challenge_run.hpp: what a run is, how long it is kept).
         replay::demo::ChallengeRun challenge_run;
-        bool run_timer_seen=false; // the challenge timer counted during this free stretch: its running out ends the run (the "Spot Owned!" tail is not play)
         const auto run_timer_counting=[&]()->bool{ // as the timer HUD's own test (shown while its group's TimerHUD is visible, and a time left)
             const auto counting=[](auto& host)->bool{
                 auto& c=host.context();bool shown=false;
@@ -16125,7 +16124,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(online_host&&online_host->running())return counting(*online_host);
             return false;};
         const auto history_begin=[&]{
-            challenge_run=replay::demo::ChallengeRun{};run_timer_seen=false;
+            challenge_run=replay::demo::ChallengeRun{};
             hud_tape_rec=demo_hud::Recorder{}; // ==== the HUD a demo keeps ==== a new run starts with nothing shown
             static constexpr std::array<const char*,3> modes{"easy","normal","hardcore"};
             replay::demo::Header h;
@@ -16423,9 +16422,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 int actor=-1;
                 if(party&&party->running())actor=party->shown()>=0&&!party->pinned()?party->shown():-2;
                 else if(online_host&&online_host->running())actor=online_host->view_player()==online_host->local()&&!online_host->pinned()?0:-2;
-                if(actor>=0){ // a free skater whose round timer has run out is past the run (it ends at the timer, not at the pin a moment later)
-                    if(run_timer_counting())run_timer_seen=true;else if(run_timer_seen)actor=-2;
-                }else run_timer_seen=false; // pinned again: the next free stretch is a new round
+                // a free skater whose round timer has run out is past the run once the line going at the buzzer has landed (user, 2026-12-13:
+                // shxsta's 80,688 banked two seconds after the buzzer), not at the pin a moment later
+                actor=challenge_run.after_timer(actor,run_timer_counting(),score_feed.loaded()&&score_feed.telemetry().in_sequence);
                 const int before=challenge_run.actor();challenge_run.tick(history.ticks()-1,actor);
                 if(challenge_run.actor()!=before)std::cout<<"DEMO challenge run: tick "<<history.ticks()-1<<" actor "<<before<<" -> "<<actor<<'\n';}
             history_watch();
@@ -18903,8 +18902,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             // turn each, no per-run state to keep) restart from their setup, as the pause menu's Restart Challenge without the popup
                             const std::string was=party->runtime().state();
                             if(auto* cd=menu->hud_countdown_screen())cd->hide();party_countdown_shown=-1;party_countdown_hide=0;
-                            if(tw::retry_turn(party->runtime(),pctx)){party->begin_fast_reset();std::cout<<'['<<viewer.presented_frames()<<"] PARTY_PLAY round reset: the 1-Up run again from "<<was<<" (Better Party Play)\n";}
+                            if(tw::retry_turn(party->runtime(),pctx)){party->begin_fast_reset();challenge_run.restart();std::cout<<'['<<viewer.presented_frames()<<"] PARTY_PLAY round reset: the 1-Up run again from "<<was<<" (Better Party Play)\n";}
                             else if(!tw::is_1up(pctx)&&tw::can_restart(party->runtime(),pctx)){pctx.results.dialog.clear();party->reset_round_plan();tw::restart(party->runtime());party->begin_fast_reset();
+                                challenge_run.restart(); // ==== demo files v2 ==== F10: the attempt going on is no run (user, 2026-12-13: shxsta)
                                 std::cout<<'['<<viewer.presented_frames()<<"] PARTY_PLAY round reset: the event again from "<<was<<" (Better Party Play)\n";}
                             else std::cout<<'['<<viewer.presented_frames()<<"] PARTY_PLAY round reset not available in "<<was<<'\n';
                         }
@@ -18915,7 +18915,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // Restart Challenge's Yes: RestartMainChallenge(mgr, 0) 0x82BD2008 tells the activity's listeners; the graph's
                     // global/restartchallenge (turn_based_uniform: DisablePauseMenuAndBackpack, then restarted -> setup) runs the whole
                     // challenge again with the same players (R mechanism, I: the message is that handler's).
-                    if(party_pause_row=="restart"){party_pause_row.clear();demo_party_note("party_restart_challenge","");std::cout<<"PARTY_PLAY restart challenge (pause row)"<<std::endl;party->reset_round_plan();party->post("restartchallenge");}
+                    if(party_pause_row=="restart"){party_pause_row.clear();demo_party_note("party_restart_challenge","");std::cout<<"PARTY_PLAY restart challenge (pause row)"<<std::endl;party->reset_round_plan();party->post("restartchallenge");challenge_run.restart();}
                     // ==== Better Party Play ==== End Challenge's Yes: the Infinite Rounds battle ends after the turn in play (PartyPlayHost::end_challenge)
                     if(party_pause_row=="end"){party_pause_row.clear();demo_party_note("party_end_challenge","");std::cout<<"PARTY_PLAY end challenge (pause row)"<<std::endl;party->end_challenge();}
                     menu->set_party_end_row(party->endless_in_play());

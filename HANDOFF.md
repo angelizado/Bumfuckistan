@@ -1,3 +1,19 @@
+F10 "SAVE YOUR LAST RUN" SAVED THE WRONG ROUND OF A SOLO PARTY PLAY: A ROUND GOING ON BEAT THE ONE THAT ENDED, LB + UP ATTEMPTS
+  JOINED INTO ONE RUN, THE RUN STOPPED AT THE BUZZER (2026-12-13, branch `f10-last-run` from CE main c1030a48, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-f10-last-run; user: shxsta.s3demo "bugged out"). Details: research/DEMO_FILES.md "F10 saved the wrong round".
+- The demo is sound (the user's Validate and a hidden -demo-verify: all 184297 ticks); its clip is the round after the 80,688 one
+  (F10 38 s into it). A port of ChallengeRun fed with the file's notes reproduces that range and shows F10 in the 19 s before would
+  have saved 29.5 minutes (each LB + Up's 0.6 s pin under the 5 s respawn rejoin); the run also ended at the buzzer, before the line
+  going at the buzzer banked the 80,688.
+- Now: F10's last run = the last one that ENDED (a round going on only while none has); LB + Up / Restart Challenge drop the attempt
+  going on (ChallengeRun::restart, unless its time ran out); after the timer the run lasts while a line is going (after_timer,
+  score_feed in_sequence) and a timed-out run is never rejoined. docs/DEMOS.md F10 paragraph.
+- The user's run: `Native build\Fixed demos\shxsta - Megapark 80,688 run.s3demo` (clip 177461..181636), VERIFIED on 645622, ends on 80,688.
+- Checked: challenge_run_tests (build\playtest, ctest -R) passes; the same test on main's header + the old timer rule: 10 checks fail
+  (both shxsta ones); fix build 546689 verifies shxsta bit for bit. Full ctest not run (main.cpp + one header).
+- State: NOT merged (user's word needed), not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - F10 Last Run`
+  (build 546689, the user's game data copied in, updates off).
+
 THE GAME FAST-FORWARDED WHEN A SLOW PC'S FRAME RATE ROSE: THE TICK LOOP OWED THE TIME PAST ITS 8 TICKS A FRAME; NOW DROPPED
   (2026-12-12, branch `game-clock` from CE main c0f0a72a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, with a tester's
   clip at 8-20 fps then 165: "the game sped up as his fps went up"). Details: research/ONLINE_SPEED.md "no backlog".

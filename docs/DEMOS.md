@@ -18,11 +18,12 @@ the top right corner. Press **F9** again to save it: "Demo saved" and its length
 Press **F10** at any time to save the last two minutes (the replay buffer: it always runs): "Saved the last 2 min 0 s".
 
 In a challenge, Party Play or online, **F10 saves your last run instead**: the whole of it, from the moment your skater is free
-(after the intro scene, the round prompt and the 3-2-1) to where the round ended (its timer ran out, or the spot was owned, or the
-skater is held again; to now while it goes on), however long: "Saved your last run" (no length: it is a run, not a stretch of time), file `...-run.s3demo`. Press it during your
-round, or after it, while the others play or the results show. In Party Play, where the next player's turn begins the moment a
-round ends, a turn less than ten seconds old does not count as "the last" yet: F10 still means the round that just ended. The run
-is kept while the challenge goes on and for 20 seconds after it ends; with no run to save, F10 is the last two minutes as before.
+(after the intro scene, the round prompt and the 3-2-1) to where the round ended (its timer ran out and the line you were in at the
+buzzer landed, or the spot was owned, or the skater is held again), however long: "Saved your last run" (no length: it is a run, not a stretch of time), file `...-run.s3demo`. The last run
+is the last one that ENDED: press F10 after your round, while the others play, the results show or the next round goes on, and you
+get the round that ended (a round going on is saved, to now, only while none has ended yet). A round you start again (Better Party
+Play's LB + Up, Restart Challenge) is not a run. The run is kept while the challenge goes on and for 20 seconds after it ends; with
+no run to save, F10 is the last two minutes as before.
 A round of more than five minutes keeps its last five minutes of picture (all of its inputs are kept).
 
 **Rename Demo** (2026-12-09): half a second after the saved notice, a "Rename Demo" box comes up over the game (the game's text
