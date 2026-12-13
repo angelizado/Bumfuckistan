@@ -1,3 +1,19 @@
+LOAD DEMO OF ANOTHER MAP: A TRAVEL THERE AND ITS RECORDED FRAMES, NOT A FULL RELOAD AND A RE-RUN (2026-12-13, branch `load-demo-travel` from
+  CE main 9290dace, worktree ..\.CLAUDE WORKSPACES\skate3-ce-load-demo; user: Load Demo "restarts the whole game ... just teleport the player
+  to the map then load the demo"). Details: research/DEMO_FILES.md "Load Demo of another map", docs/DEMOS.md.
+- Was: a demo of another map ended the run, re-entered run_viewer with --demo-play (no window / menu carried), re-ran the whole map run
+  before the clip unseen, then the editor; leaving it loaded the player's game again. Now (track in the file): "Go there and watch it?",
+  a plain map travel (custom map: park travel; header start_world), the player's own skater; on arrival the editor opens on the track
+  (g_demo_open_on_arrival, PauseMenuHost::loading_fade). Leaving the editor: skating on that map. No track: re-run as before. PB watch too.
+- demo_recorded_map shared by demo_launch and the travel (same rules). Test hook SKATE3_TEST_LOAD_DEMO_YES=1.
+- Checked (build\playtest, /m:8 BelowNormal, clean): hidden dev-style run University -> Load Demo SanVanelona-20261206-102827 -> TRAVEL
+  kind=travel -> editor on its 1710 recorded frames in San Vanelona (picture) -> left. -demo-verify, main's exe (skate3-ce-tas build,
+  682ccae5 code) vs this one, same result each: Friend boneless line (13 marker returns) VERIFIED 5076 both; SanVanelona-20261206-102827
+  differs at 1439 both (hash 2715a9bc6dcd2d28; build 525332 file); Zerm broken differs at 0 both (its skater not built in the dev run).
+  ctest not run (main.cpp + one header line). Not checked: a custom map's demo, the PB list's watch, a real pad.
+- State: 3a129ec4 + this entry on load-demo-travel. NOT merged, not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Load Demo
+  Travel` (build 511323, the user's game data, updates off); its exe -demo-verify Friend boneless line: VERIFIED 5076.
+
 TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF THE WHOLE TAKE, CONTROLLER CAM, CTRL+SHIFT+X, AND THE BAR
   LOST OVER PARTY PLAY'S MENUS (2026-12-13, branch `tas-more` from CE main b0ef91b2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-tas; user's
   list + their file University-TAS-20261213-025131.s3tas, 1up_univ_04 solo). Details: research/TAS.md "2026-12-13", docs/TAS.md.
