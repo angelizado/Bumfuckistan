@@ -13,8 +13,8 @@ POP RECORDER FOR OTHER PLAYERS: THE TU3 TRACE MOD RECORDS THE PAD AS THE GAME RE
   2026-11-22 matches that recording tick for tick to line tick 404, then within 1.6 cm (same states); camera 1.7-2.0 m behind the
   deck looking at it, shots bl_chase / bl_manual / low_ollie / bl_air in step; pad chords marked, game saw no BACK / D-pad.
   The last DLL (beeps silenced in unattended runs) was not run in the game again (one-line change).
-- Package: `Native build\Skate 3 pop recorder (friend package)` (+ Skate3-pop-recorder.zip). Not committed (AGENTS: commit on the
-  user's word).
+- Package: `Native build\Skate 3 pop recorder (friend package)` (+ Skate3-pop-recorder.zip).
+- State: committed on the branch (37fe1038), not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Marker Return` (build 932763, the user's gamedata copied in, updates off).
 - Phase 2 (2026-12-13), the friend's first recording (old Nov 22 mod; skate 3 cpp\research\private\tu3\pop-recordings-20261212):
   13 tries of one line from an off-board session marker (return, LT drop, run, X jump, Y speed-glitch mount, boneless, pop).
   FOUND: CE's Go To Marker return reached Teleporting 702 one tick early (TU3: 14 ticks after LB + D-pad up, 13 of 13; CE 13),
