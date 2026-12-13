@@ -12,6 +12,8 @@ SKATE 2 DLC: SCHOOL AND PARKADE SPOT BATTLES HAD NO SCORING BOUNDARIES (2026-12-
   message box's only text. vk_renderer.cpp now throws a plain message there (driver from NVIDIA / AMD / Intel, close overlays, no
   Remote Desktop / VM, no pre-Vulkan cards). Checked: a hidden run with VK_DRIVER_FILES pointing nowhere printed it (VkResult -9).
   ALL_BUILD + ctest -E world_query_candidate 258/258.
+- State: MERGED into CE main 9e6e2c8d on the user's word after testing ("it works merge it all into main then rebuild playtest",
+  2026-12-13). Not pushed.
 
 WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP (2026-12-13, branch `cloth-jump` from CE
   main c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 744847, through the main session: "see is still white on
