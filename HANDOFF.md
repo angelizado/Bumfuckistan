@@ -1,3 +1,16 @@
+STRETCHED LIMBS (OPEN, seen once): A LOG LINE FOR THE NEXT TIME (2026-12-13, branch `dec13-fixes`; user, with a picture of the left
+  hand drawn as long spikes during a boneless: "this keeps happening idk what causes it, it happened in here" (demo "Friend boneless
+  line (real game input)"), "its not just fingers can happen with legs and everything", "ive only seen this happen once, but it moved
+  the player so i think its game side not render").
+- Looked: the demo's recorded track (all 5076 ticks, 2499 frames) and every demo in My version\gamedata\demos: no skater joint
+  past 4 m from the hips and no scaled joint outside .3 .. 2 (the shoulder helpers shrink to ~.45 normally): the tick poses were
+  whole. A hidden re-run of the demo (test folder) never stretched; it differs from the recording from tick 1264 (after a
+  No-Comply takeoff at 1228). The render thread joins before the skater is skinned (no overlap). Retail finger blends cannot reach
+  it (weights decode to 0..1). Not found.
+- Added: viewer/src/debug_viewer.cpp SKIN_STRETCH: when the drawn skater spans over 4 m (skinned, and after the ROPA cloth) and when
+  it comes back, with the farthest vertex's material: which stage did it (skinning vs cloth) and the frame. Ask for last_run.log
+  when it happens again.
+
 SKATE 2 CHALLENGES: POINTS STOP AT THE END OF THE RUN TIMER (2026-12-13, branch `dec13-fixes` = `grip-dec13` + this; user: "some
   skate 2 map challenges get the extra 2 seconds, just make skate 2 challenges cut the points off at the end of the timer").
 - Why some had it: Party Play's Skate 2 games run TU3's Spot Battle graph (2 s EndRunTimerID window after the run timer, in which a

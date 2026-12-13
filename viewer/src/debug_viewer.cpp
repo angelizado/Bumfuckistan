@@ -4240,7 +4240,35 @@ struct DebugViewer::Impl {
                 if (character) {
                     const std::span body(posed_board.data() + board_size, body_size);
                     if (body_posed) {
+                        // (diagnostic, user 2026-12-13: "this keeps happening ... can happen with legs and everything": a limb drawn as long
+                        // spikes) the posed skater's size before and after the cloth; logged when it goes past 4 m and when it comes back
+                        const auto measure = [&](const std::array<float, 3>* centre, std::size_t* far_vertex) {
+                            constexpr float big = (std::numeric_limits<float>::max)();
+                            std::array<float, 3> lo{big, big, big}, hi{-big, -big, -big};
+                            float widest = -1.f;
+                            for (std::size_t i = 0; i < body.size(); ++i) {
+                                const auto& p = body[i].position;
+                                for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
+                                if (centre) {
+                                    const float dx = p[0] - (*centre)[0], dy = p[1] - (*centre)[1], dz = p[2] - (*centre)[2], d = dx * dx + dy * dy + dz * dz;
+                                    if (!(d <= widest)) { widest = d; *far_vertex = i; }
+                                }
+                            }
+                            return std::pair{std::array<float, 3>{(lo[0] + hi[0]) * .5f, (lo[1] + hi[1]) * .5f, (lo[2] + hi[2]) * .5f},
+                                             std::hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])};
+                        };
+                        const auto [centre, skinned] = measure(nullptr, nullptr);
                         apply_character_cloth(body);
+                        std::size_t far_vertex = 0;
+                        const float clothed = measure(&centre, &far_vertex).second;
+                        static bool stretched = false;
+                        if (const bool over = !(skinned <= 4.f && clothed <= 4.f); over != stretched) {
+                            stretched = over;
+                            const auto& v = body[far_vertex];
+                            std::cout << "SKIN_STRETCH frame " << presented << (over ? ": STRETCHED" : ": back to normal") << ", the skater spans " << skinned
+                                      << " m skinned, " << clothed << " m after the cloth; farthest vertex " << far_vertex << " material " << v.material << " at ("
+                                      << v.position[0] << ' ' << v.position[1] << ' ' << v.position[2] << "), centre (" << centre[0] << ' ' << centre[1] << ' ' << centre[2] << ")\n";
+                        }
                     } else std::copy(character->vertices.begin(), character->vertices.end(), body.begin());
                     params.board_stream_includes_actor = body_posed;
                     params.show_skater = false;
