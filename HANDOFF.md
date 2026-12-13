@@ -2,7 +2,9 @@ DEC13-FIXES MERGED: the six entries below (DLC level-2 tables, Water Shader off 
   dark landing) are all in CE main 328026a6.
 - State: MERGED into CE main 328026a6 (the whole dec13-fixes branch, with CE main 873c2eeb merged into it first: build OK,
   ctest -E world_query_candidate 258/258) on the user's word ("merge this into main first then tell main session to push and
-  rebuild playtest", 2026-12-13). Not pushed yet; the playtest rebuild is the CE main session's.
+  rebuild playtest", 2026-12-13). PUSHED: GitHub main ea347967..1bc7ae2d (93 commits, fast-forward; main-checkout ctest
+  259/259; push checks clean), so every "Not pushed" line below is history. Playtest 744847 rebuilt in place from 1bc7ae2d
+  (.sig verified, smoke clean); Discord notes build-dist\discord-744847.md, changes since 645622 (v.0.2.5).
 
 DLC: DANNY WAY'S HAWAIIAN DREAM DID NOT LOAD FOR SOME PLAYERS (FRAGMENTED PACKAGES); THE STFS READER'S LEVEL-2 HASH TABLES
   (2026-12-13, branch `dec13-fixes`; user: "danny ways hawiann dream just isnt showing up for some people at all, like it says
