@@ -1,3 +1,9 @@
+DEC13-FIXES MERGED: the six entries below (DLC level-2 tables, Water Shader off sea, stretched limbs log, Skate 2 timer cut, grip,
+  dark landing) are all in CE main 328026a6.
+- State: MERGED into CE main 328026a6 (the whole dec13-fixes branch, with CE main 873c2eeb merged into it first: build OK,
+  ctest -E world_query_candidate 258/258) on the user's word ("merge this into main first then tell main session to push and
+  rebuild playtest", 2026-12-13). Not pushed yet; the playtest rebuild is the CE main session's.
+
 DLC: DANNY WAY'S HAWAIIAN DREAM DID NOT LOAD FOR SOME PLAYERS (FRAGMENTED PACKAGES); THE STFS READER'S LEVEL-2 HASH TABLES
   (2026-12-13, branch `dec13-fixes`; user: "danny ways hawiann dream just isnt showing up for some people at all, like it says
   linked 9 dlcs but then doesnt actually load them", with Drifty's last_run.log from playtest 645622).
@@ -77,7 +83,7 @@ GRIP: A GIF GRIP PLAYS FROM THE GAME'S START; UNLIMITED FREES A CUSTOM LOGO ON T
   With Unlimited on (Custom Logos' Y) a custom logo's grip placement takes .001 .. 1000 and its middle within 1000 half deck widths
   (griptape.cpp checked_grip_placement(p, unlimited)); records are read with the wide limits so it stays. griptape test updated.
   Not checked by hand in Edit Skater.
-- State: committed on the branch (it holds dark-landing too), not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition -
+- State: MERGED into CE main 328026a6 (see the top). Test folder `.TESTING BUILDS\Skate 3 Community Edition -
   Dec 12 Fixes` (build 409192).
 
 A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (A RUN-OUT) AS RETAIL DOES (2026-12-12, branch
@@ -94,7 +100,7 @@ A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (A R
   WIPEOUT log line also prints the run-out inputs (count, 2468 bit 5, flip bit, up.y); OFFBOARD enter prints "turn left".
 - Checked: straight / 90 / 180 / 360 / slow 180 dark landings: all run out and stand (the 360 was a ragdoll before);
   offboard_controller_vs_rust + wipeout ctests pass. Not checked: flick-out landings (not touched), by hand.
-- State: committed on the branch, not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes` (build 718232).
+- State: MERGED into CE main 328026a6 (see the top). Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes` (build 718232).
 
 LOAD DEMO OF ANOTHER MAP: A TRAVEL THERE AND ITS RECORDED FRAMES, NOT A FULL RELOAD AND A RE-RUN (2026-12-13, branch `load-demo-travel` from
   CE main 9290dace, worktree ..\.CLAUDE WORKSPACES\skate3-ce-load-demo; user: Load Demo "restarts the whole game ... just teleport the player
