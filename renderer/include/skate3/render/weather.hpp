@@ -6,7 +6,7 @@
 // game's.
 //  - WeatherSystem::update (main thread, once a frame): how much falls (ramps on a change), the snow lying and the wet ground (build up
 //    slower, go slower), the overcast and a sunny day's light, and the clouds' look moving to the new weather's; the lightning (a
-//    thunderstorm only): strikes at random, each a few return strokes, its flash on
+//    thunderstorm only): strikes at random-looking times of the clock on screen (clock(), so replays show them), each a few return strokes, its flash on
 //    the scene and the clouds, the bolt drawn while it is lit; and the thunder each strike makes, due distance / 343 m/s later.
 //    It publishes render::HostWeatherFrame for the renderer and returns the thunder due this frame for the sound.
 //  - weather_bolt: the bolt's shape (a jagged channel with branches, the same for one seed) as line segments.
@@ -60,7 +60,7 @@ public:
             frame_ = HostWeatherFrame{};
             wet_ = 0.f;
             puddles_ = 0.f;
-            strikes_.clear();
+            forced_strike_.reset();
             drops_.clear();
             spray_.fill(0.f);
             foot_ = {};
@@ -122,23 +122,23 @@ public:
         steps(step); // (the drops' clock, frame().time, is the game's: the tick on screen, main.cpp set_host_weather_time)
         find_ground();
         splash(step, intensity);
-        // ---- lightning
-        const bool storm = frame_.kind == 3 && frame_.amount > 0.5f;
-        if (storm || forced_) {
-            next_strike_ -= step;
-            if (forced_ || next_strike_ <= 0.f) {
-                strike(camera, intensity);
-                const float mean = 22.f - 15.f * intensity; // seconds between strikes on average: 21 light .. 7 heavy
-                next_strike_ = std::max(2.5f, -std::log(std::max(uniform(), 1e-4f)) * mean);
-            }
-        } else next_strike_ = std::min(next_strike_, 4.f + 6.f * uniform()); // the first strike soon after the storm comes
+        // ---- lightning (user, 2026-12-13: "the random like thunderbolts in the sky dont show up in replays"): the strikes are the
+        // clock's (clock(): the tick on screen), not the frames'. Each of its strike_slot-second slots holds one strike or none, and
+        // when, where, how bright, its strokes, its bolt and its thunder all come from the slot's number, so a replay (or the editor
+        // paused on a flash) shows the same lightning at the same tick with nothing saved. Thunder sounds only while the clock runs
+        // on (live or a replay playing), not paused, scrubbed or rewound.
+        float moved = clock_ - last_clock_;
+        if (moved < -600.f) moved += 1200.f; // (the clock wrapped at 20 minutes)
+        last_clock_ = clock_;
+        const bool running = moved > 0.f && moved <= 0.5f;
         flash_now_ = 0.f;
         frame_.bolt = false;
-        for (auto& s : strikes_) {
-            s.age += step;
+        const auto show = [&](const Strike& s) {
+            const float age = clock_ - s.at;
+            if (age < 0.f) return;
             float light = 0.f;
             for (const auto& stroke : s.strokes) { // each return stroke: a sharp rise, a 0.07..0.12 s fall, a faint afterglow
-                const float t = s.age - stroke.at;
+                const float t = age - stroke.at;
                 if (t < 0.f) continue;
                 light += stroke.strength * (t < 0.012f ? t / 0.012f : std::exp(-(t - 0.012f) / stroke.decay));
             }
@@ -154,15 +154,35 @@ public:
                 frame_.bolt_seed = s.seed;
                 frame_.bolt_light = std::min(1.f, light);
             }
-            if (!s.thunder_played && s.age >= s.thunder_at) {
-                s.thunder_played = true;
-                due.push_back(s.thunder);
-            }
+            const float heard = s.at + s.thunder_at;
+            if (running && clock_ - moved < heard && heard <= clock_) due.push_back(s.thunder);
+        };
+        if (frame_.kind == 3 && frame_.amount > 0.5f) { // a thunderstorm
+            const float chance = strike_slot / (22.f - 15.f * intensity); // a strike every 21 s on average when light .. 7 s heavy
+            const long now = static_cast<long>(std::floor(clock_ / strike_slot));
+            const long back = static_cast<long>(std::ceil((6000.f / weather_speed_of_sound + 1.f) / strike_slot)); // the farthest one's thunder
+            for (long k = now - back; k <= now; ++k)
+                if (const auto s = slot_strike(k, chance, camera, intensity)) show(*s);
         }
-        std::erase_if(strikes_, [](const Strike& s) { return s.thunder_played && s.age > s.thunder_at + 1.f && s.age > 2.f; });
+        if (forced_) { // a test's strike (--weather-strike): now on the clock, its numbers from the system's seed
+            Mix r{rng_()};
+            forced_strike_ = make_strike(r, forced_->first, forced_->second, camera, intensity);
+            forced_strike_->at = clock_;
+            forced_.reset();
+        }
+        if (forced_strike_) {
+            show(*forced_strike_);
+            const float age = clock_ - forced_strike_->at;
+            if (age < 0.f || age > std::max(2.f, forced_strike_->thunder_at + 1.f)) forced_strike_.reset();
+        }
         frame_.flash = std::min(flash_now_, 1.6f);
         return due;
     }
+
+    // The clock on screen (s: main.cpp's set_host_weather_time, the tick on screen / 60 wrapped at 20 minutes), before update: the
+    // lightning's.
+    void clock(float seconds) { clock_ = seconds; }
+    static constexpr float strike_slot = 3.f; // s (1200 / strike_slot slots in the clock's 20 minutes)
 
     // What the renderer draws.
     HostWeatherFrame frame() const {
@@ -195,16 +215,26 @@ public:
 private:
     struct Stroke { float at, strength, decay; };
     struct Strike {
-        float age = 0.f;
+        float at = 0.f; // on the clock (s; before 0 for a slot before the clock wrapped)
         std::vector<Stroke> strokes;
         float brightness = 0.f;
         std::array<float, 3> direction{}, foot{};
         float top = 0.f;
         std::uint32_t seed = 0;
         bool visible = true;
-        float thunder_at = 0.f;
-        bool thunder_played = false;
+        float thunder_at = 0.f; // after `at`
         WeatherThunder thunder;
+    };
+    // splitmix64: a strike's numbers from one number (its slot's), the same every time
+    struct Mix {
+        std::uint64_t state;
+        std::uint64_t next() {
+            std::uint64_t z = (state += 0x9E3779B97F4A7C15ull);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+            return z ^ (z >> 31);
+        }
+        float uniform() { return static_cast<float>(next() >> 40) / 16777216.f; }
     };
     static float approach(float value, float target, float rate) {
         return value < target ? std::min(target, value + rate) : std::max(target, value - rate);
@@ -361,32 +391,36 @@ private:
         }
     }
 
-    void strike(const std::array<float, 3>& camera, float intensity) {
+    // The strike in the clock's slot k, if it has one (k any whole number: the clock wraps at 20 minutes, so k is taken mod its slots).
+    // Where it is follows the camera (a bolt km away barely moves in the second it shows).
+    static std::optional<Strike> slot_strike(long k, float chance, const std::array<float, 3>& camera, float intensity) {
+        const long slots = static_cast<long>(1200.f / strike_slot);
+        Mix r{static_cast<std::uint64_t>((k % slots + slots) % slots)};
+        if (r.uniform() >= chance) return std::nullopt;
+        const float at = static_cast<float>(k) * strike_slot + r.uniform(); // (at least 2 s after the slot before's)
+        // mostly far (0.8..6 km); one in ten close (250..800 m)
+        const float distance = r.uniform() < 0.1f ? 250.f + 550.f * r.uniform() : 800.f + 5200.f * std::pow(r.uniform(), 1.4f);
+        const float azimuth = 6.2831853f * r.uniform();
+        auto s = make_strike(r, distance, azimuth, camera, intensity);
+        s.at = at;
+        return s;
+    }
+    static Strike make_strike(Mix& r, float distance, float azimuth, const std::array<float, 3>& camera, float intensity) {
         Strike s;
-        float distance, azimuth;
-        if (forced_) {
-            distance = forced_->first;
-            azimuth = forced_->second;
-            forced_.reset();
-        } else {
-            // mostly far (0.8..6 km); one in ten close (250..800 m)
-            distance = uniform() < 0.1f ? 250.f + 550.f * uniform() : 800.f + 5200.f * std::pow(uniform(), 1.4f);
-            azimuth = 6.2831853f * uniform();
-        }
         s.direction = {std::sin(azimuth), 0.f, std::cos(azimuth)};
         s.foot = {camera[0] + s.direction[0] * distance, camera[1] - 30.f, camera[2] + s.direction[2] * distance};
-        s.top = 600.f + 500.f * uniform(); // the cloud base over the foot
+        s.top = 600.f + 500.f * r.uniform(); // the cloud base over the foot
         // the direction to the flash, a little up (the cloud lights over the bolt)
         const float up = std::atan2(0.6f * s.top, distance);
         s.direction = {std::sin(azimuth) * std::cos(up), std::sin(up), std::cos(azimuth) * std::cos(up)};
-        s.seed = static_cast<std::uint32_t>(rng_());
+        s.seed = static_cast<std::uint32_t>(r.next());
         // a third of the strikes stay in the cloud (sheet lightning: the clouds light up, no bolt shows); near ones always show
-        s.visible = distance < 1500.f || uniform() > 0.33f;
-        const int strokes = 1 + static_cast<int>(uniform() * 3.99f);
+        s.visible = distance < 1500.f || r.uniform() > 0.33f;
+        const int strokes = 1 + static_cast<int>(r.uniform() * 3.99f);
         float at = 0.f;
         for (int i = 0; i < strokes; ++i) {
-            s.strokes.push_back({at, i == 0 ? 1.f : 0.45f + 0.5f * uniform(), 0.07f + 0.05f * uniform()});
-            at += 0.05f + 0.13f * uniform();
+            s.strokes.push_back({at, i == 0 ? 1.f : 0.45f + 0.5f * r.uniform(), 0.07f + 0.05f * r.uniform()});
+            at += 0.05f + 0.13f * r.uniform();
         }
         // the light on the scene: strong when near, a glow when far (at 1 km about half a near strike's)
         s.brightness = (0.5f + 0.3f * intensity) * std::clamp(2.2f / (1.f + std::pow(distance / 900.f, 1.3f)), 0.08f, 1.4f);
@@ -395,19 +429,19 @@ private:
         s.thunder.direction = {std::sin(azimuth), 0.f, std::cos(azimuth)};
         s.thunder.loudness = std::clamp(1.25f / (1.f + distance / 900.f), 0.08f, 1.f);
         s.thunder.nearby = distance < 1500.f;
-        s.thunder.pick = static_cast<std::uint32_t>(rng_());
-        strikes_.push_back(std::move(s));
+        s.thunder.pick = static_cast<std::uint32_t>(r.next());
+        return s;
     }
 
     std::mt19937 rng_;
     HostWeatherFrame frame_;
     float wet_ = 0.f;
     float puddles_ = 0.f; // After Rain's puddles (its Wetness, ramped)
-    float next_strike_ = 5.f;
+    float clock_ = 0.f, last_clock_ = 0.f; // the clock on screen (clock()) this frame and the last
     float flash_now_ = 0.f;
     bool settle_ = true;
     std::optional<std::pair<float, float>> forced_;
-    std::vector<Strike> strikes_;
+    std::optional<Strike> forced_strike_;
     std::vector<Drop> drops_;
     std::array<float, 4> spray_{}; // each wheel's drops owed (fractions carried from frame to frame)
 

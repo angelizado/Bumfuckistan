@@ -1,3 +1,14 @@
+LIGHTNING IN REPLAYS: THE STRIKES FOLLOW THE TICK ON SCREEN TOO (2026-12-13, branch `weather-tick` fast-forwarded to CE main
+  c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "the random like thunderbolts in the sky dont show up in
+  replays"). Details: research/modding/WEATHER.md "The clock is the tick on screen".
+- The strikes came from the weather's own random numbers on the frame's seconds, so a replay never showed them. Now
+  WeatherSystem::clock (main.cpp: the same weather_time the shaders get) picks them: each 3 s slot of the clock holds a strike or
+  none, and everything about it comes from the slot's number (splitmix64), so the same tick shows the same flash and bolt live and
+  in the editor, paused or scrubbed. Thunder plays only while the clock runs forward (not paused / scrubbed / rewound).
+- Checked: ctest weather_system (new: a replay played back to front gives the same flash / bolt at every tick, paused on a bolt it
+  stays lit, no thunder backwards, the 20-minute wrap). No hidden run (the user was playing). Not checked by eye in the editor.
+- State: on branch `weather-tick`, NOT merged.
+
 NO OBJECT DROPPER IN PARTY PLAY (2026-12-13, branch `pp-no-dropper` from CE main 1bc7ae2d, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip;
   user: "object dropper shouldnt be allowed in party play, idk why its on").
 - Online games already had none (main.cpp, 2026-11-17): the quick menu's Object Dropper row hidden, LB + B refused, an open one

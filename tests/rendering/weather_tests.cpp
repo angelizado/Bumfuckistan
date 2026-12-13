@@ -54,6 +54,7 @@ int main() {
             WeatherSystem w(11);
             int thunder = 0, bolts = 0;
             for (int i = 0; i < 10 * 60 * 60; ++i) {
+                w.clock(static_cast<float>(std::fmod(i * step, 1200.0)));
                 thunder += static_cast<int>(w.update(step, weather(kind, 1.f), camera).size());
                 bolts += w.frame().bolt || w.frame().flash > 0.f;
             }
@@ -68,8 +69,9 @@ int main() {
             double t = 0.0, flash_at = -1.0, thunder_at = -1.0;
             float thunder_distance = 0.f;
             for (int i = 0; i < 20 * 60 && thunder_at < 0.0; ++i) {
-                const auto due = w.update(step, weather(2), camera);
                 t += step;
+                w.clock(static_cast<float>(t));
+                const auto due = w.update(step, weather(2), camera);
                 if (flash_at < 0.0 && w.frame().flash > 0.f) flash_at = t;
                 if (!due.empty()) { thunder_at = t; thunder_distance = due.front().distance; }
             }
@@ -79,21 +81,64 @@ int main() {
             check(flash_at > 0.0 && thunder_at > 0.0 && std::abs((thunder_at - flash_at) - expected) <= 2.5 * step && thunder_distance == distance, what);
         }
     }
-    { // a thunderstorm: strikes at random, each thunder after its own flash, nearer = louder; one seed, one storm
+    { // a thunderstorm: strikes at random-looking times, each thunder after its own flash, nearer = louder; the clock's, not the seed's
         const auto run = [](std::uint32_t seed) {
             WeatherSystem w(seed);
             std::vector<float> heard;
-            for (int i = 0; i < 5 * 60 * 60; ++i)
+            for (int i = 0; i < 5 * 60 * 60; ++i) {
+                w.clock(static_cast<float>(i * step));
                 for (const auto& t : w.update(step, weather(3, 1.f), camera)) {
                     heard.push_back(t.distance);
                     check(t.distance >= 250.f && t.distance <= 6000.f, "strikes within 0.25 .. 6 km");
                     check(t.loudness > 0.f && t.loudness <= 1.f, "thunder loudness 0..1");
                 }
+            }
             return heard;
         };
-        const auto a = run(5), b = run(5);
+        const auto a = run(5), b = run(9);
         check(a.size() >= 15 && a.size() <= 80, "a heavy storm: about one strike every 7 s");
-        check(a == b, "one seed gives one storm");
+        check(a == b, "one clock gives one storm, whatever the seed");
+    }
+    { // a replay (user, 2026-12-13: "the random like thunderbolts in the sky dont show up in replays"): the same lightning at the same
+      // tick, played back to front by another system; paused on a flash it stays lit; no thunder unless the clock runs on
+        struct Lit { float flash; bool bolt; std::uint32_t seed; };
+        std::vector<Lit> live;
+        int flashes = 0;
+        {
+            WeatherSystem w(5);
+            for (int i = 0; i < 2 * 60 * 60; ++i) {
+                w.clock(static_cast<float>(i) / 60.f);
+                w.update(step, weather(3, 1.f), camera);
+                const auto f = w.frame();
+                live.push_back({f.flash, f.bolt, f.bolt ? f.bolt_seed : 0u});
+                flashes += f.flash > 0.f;
+            }
+        }
+        WeatherSystem r(77);
+        int same = 0, thunder = 0, lit = -1;
+        for (int i = static_cast<int>(live.size()) - 1; i >= 0; --i) {
+            r.clock(static_cast<float>(i) / 60.f);
+            thunder += static_cast<int>(r.update(step, weather(3, 1.f), camera).size());
+            const auto f = r.frame();
+            same += f.flash == live[i].flash && f.bolt == live[i].bolt && (f.bolt ? f.bolt_seed : 0u) == live[i].seed;
+            if (lit < 0 && f.bolt) lit = i;
+        }
+        check(flashes > 60 && same == static_cast<int>(live.size()), "replay: the same flashes and bolts at the same ticks, back to front");
+        check(thunder == 0, "replay: no thunder played backwards");
+        bool held = lit >= 0;
+        for (int n = 0; n < 30 && held; ++n) {
+            r.clock(static_cast<float>(lit) / 60.f);
+            thunder += static_cast<int>(r.update(step, weather(3, 1.f), camera).size());
+            held = r.frame().bolt && r.frame().flash == live[lit].flash;
+        }
+        check(held && thunder == 0, "replay: paused on a bolt, it stays lit (and nothing is heard)");
+        WeatherSystem wrap(1);
+        int across = 0;
+        for (int i = 0; i < 60 * 60; ++i) { // the clock wraps at 20 minutes: the slots before it are the same strikes
+            wrap.clock(static_cast<float>(std::fmod(1170.0 + i * step, 1200.0)));
+            across += static_cast<int>(wrap.update(step, weather(3, 1.f), camera).size());
+        }
+        check(across >= 3, "the clock wrapping at 20 minutes keeps the storm going");
     }
     { // the bolt: one seed one shape, from the cloud base down to its foot
         const std::array<float, 3> foot{1000.f, -20.f, 300.f};
@@ -328,7 +373,10 @@ int main() {
         for (int i = 0; i < 60 * 60; ++i) r.update(step, {6, 0.8f, 0.2f}, camera);
         check(std::abs(r.frame().puddles - 0.2f) < 1e-4f, "a lower Wetness: the puddles shrink to it");
         int thunder = 0;
-        for (int i = 0; i < 10 * 60 * 60; ++i) thunder += static_cast<int>(r.update(step, {6, 1.f, 0.5f}, camera).size());
+        for (int i = 0; i < 10 * 60 * 60; ++i) {
+            r.clock(static_cast<float>(std::fmod(i * step, 1200.0)));
+            thunder += static_cast<int>(r.update(step, {6, 1.f, 0.5f}, camera).size());
+        }
         check(thunder == 0, "after rain: no lightning");
         for (int i = 0; i < 130 * 60; ++i) r.update(step, weather(0), camera);
         check(r.frame().puddles == 0.f && r.frame().wet == 0.f, "after rain -> clear: the puddles dried in about two minutes");
