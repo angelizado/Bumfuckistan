@@ -1,3 +1,19 @@
+GRIP: A GIF GRIP PLAYS FROM THE GAME'S START; UNLIMITED FREES A CUSTOM LOGO ON THE GRIP (2026-12-13, branch `grip-dec13` from
+  `dark-landing` d8623a10, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "after loading into a game after setting your griptape
+  to a gif it doesnt actually start updating, until youve actually gone into edit skater and back out"; "when doing unlimited on a
+  board griptape graphic you can do unlimited" [= could not]).
+- GIF grip: the saved skater's maps name the painted video (cas-painted:grip-<hash>), but only a build registered its painter
+  (CasLiveSkater::grip_map), and a skater played from its cache is not built. Now each cache hit (the player's saved skater, a demo's,
+  a called teammate, a skater setup) registers just the grip's painter when its grip moves (main.cpp cached_skater_moving_grip,
+  CasLiveSkater::register_moving_grip). Checked: test folder, user's profile copy, --saved-skater: "CAS_SAVE playing the saved skater"
+  with no build, then "CAS_GRAPHIC video playing cas-painted:grip-6046ab0e62588d44".
+- Unlimited: the grip kept its picture to the deck (size .02 .. 60, the middle on the deck) in Adjust Graphic and again on every read.
+  With Unlimited on (Custom Logos' Y) a custom logo's grip placement takes .001 .. 1000 and its middle within 1000 half deck widths
+  (griptape.cpp checked_grip_placement(p, unlimited)); records are read with the wide limits so it stays. griptape test updated.
+  Not checked by hand in Edit Skater.
+- State: committed on the branch (it holds dark-landing too), not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition -
+  Dec 12 Fixes` (build 409192).
+
 A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (A RUN-OUT) AS RETAIL DOES (2026-12-12, branch
   `dark-landing` from CE main c1030a48, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "if you dont flip out a darkcatch
   before landing alot of the time it just bails you even at low speed, it should like make you stumble normally").

@@ -11,12 +11,13 @@
 
 namespace skate3::assets {
 
-std::array<float, 4> checked_grip_placement(std::array<float, 4> p) {
+std::array<float, 4> checked_grip_placement(std::array<float, 4> p, bool unlimited) {
     for (std::size_t k = 0; k < 4; ++k) if (!std::isfinite(p[k])) p[k] = GripGraphic::start[k];
     p[0] = std::remainder(p[0], 6.2831853f);
-    p[1] = std::clamp(p[1], .02f, 60.f);
-    p[2] = std::clamp(p[2], -4.f, 4.f);
-    p[3] = std::clamp(p[3], -1.f, 1.f);
+    const float far = unlimited ? 1000.f : 0.f;
+    p[1] = std::clamp(p[1], unlimited ? .001f : .02f, unlimited ? far : 60.f);
+    p[2] = std::clamp(p[2], -std::max(4.f, far), std::max(4.f, far));
+    p[3] = std::clamp(p[3], -std::max(1.f, far), std::max(1.f, far));
     return p;
 }
 std::string grip_graphic_text(const GripGraphic& g) {
@@ -37,7 +38,7 @@ std::optional<GripGraphic> parse_grip_graphic(std::string_view text) {
         if (r.ec != std::errc{} || r.ptr != n.data() + n.size()) return std::nullopt;
         text = text.substr(0, bar);
     }
-    g.placement = checked_grip_placement(g.placement);
+    g.placement = checked_grip_placement(g.placement, true);
     if (is_local_cas_graphic(text)) { g.local_png = text; return g; } // (a moving picture too since 2026-12-10: its first frame)
     const auto r = std::from_chars(text.data(), text.data() + text.size(), g.material, 16);
     if (text.size() != 16 || r.ec != std::errc{} || r.ptr != text.data() + text.size() || !g.material) return std::nullopt;
