@@ -17831,6 +17831,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
                     weather_system.feet(feet);
                 }
+                weather_system.clock(weather_time); // the lightning's: the tick on screen (2026-12-13: so replays show it)
                 const auto thunder=weather_system.update(weather_step,setting,{weather_cam.position.x,weather_cam.position.y,weather_cam.position.z});
                 auto weather_frame=weather_system.frame();
                 weather_frame.time=weather_time; // (the last frame's until this frame's tick is known, below)
