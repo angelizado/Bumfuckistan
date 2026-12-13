@@ -4662,12 +4662,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 viewer::host::PauseMenuHost::profile_save().configure_statistics(std::move(definitions));
                 session.retail_executable = std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes));
                 std::cout << "TU3 " << source << " mapped for frontend and scoring\n";
-                // ==== dev setup ==== the water colour tables, from the same image into the retail cache (tools/retail_cache)
-                if (retail_cache) {
-                    const auto water = retail_cache->root / "retail-water.s3water";
-                    if (skate3::io::exists(water) || skate3::retail_cache::write_water(*session.retail_executable, water)) options.retail_water = water;
-                }
             }
+        }
+        // ==== dev setup ==== the water colour tables, from the same image into the retail cache (tools/retail_cache). Every run: `options`
+        // is this run's, the image above is read once a session. (Inside that block a map switch left the path empty, the tables were not
+        // found and every retail sea material drew as the white stand-in, which the overhaul's ocean painted over; user 2026-12-13: "it
+        // happens when you switch the water off, then switch map and switch back".)
+        if (session.retail_executable && retail_cache) {
+            const auto water = retail_cache->root / "retail-water.s3water";
+            if (skate3::io::exists(water) || skate3::retail_cache::write_water(*session.retail_executable, water)) options.retail_water = water;
         }
         menu_options.retail_executable = session.retail_executable;
         if(!std::isfinite(push_acceleration)||push_acceleration<0.f||!std::isfinite(steer_degrees)||steer_degrees<0.f||

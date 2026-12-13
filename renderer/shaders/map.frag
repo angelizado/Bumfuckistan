@@ -1950,9 +1950,11 @@ void main() {
     // HOST mod Live Reflections: decided here, before the stand-in inputs below (skipped for native world pixels), because the
     // native world programs' cube lookups (s3_world_cube_grad) read it too.
     s3_host_live_reflect = s3_on(OFF_LIVE_REFLECT) && s3_frame.host_reflect.x != 0.0 && pc.camera_position.w == 0.0;
-    // Water Shader off (host_water.x bit 128, render/host_sky.hpp HostLighting::Water::shader): the water is the game's own programs, and
-    // their cube reads follow Live Reflections as every other surface's do. (They read their own retail cubes until 2026-12-13: a
-    // daytime sky, so under a sunset / night sky the sea stayed a flat pale sheet; user: "see is still white on this build".)
+#ifdef SKATE3_NATIVE_WORLD
+    // Water Shader off (host_water.x bit 128, render/host_sky.hpp HostLighting::Water::shader): the water is the game's own, its
+    // programs read their own cube maps
+    if (water_surface && (s3_frame.host_water.x & 128u) != 0u) s3_host_live_reflect = false;
+#endif
 #ifdef SKATE3_NO_SUBGROUP_VOTE
     if (true) { // a device without fragment-stage subgroup vote (VkPhysicalDeviceSubgroupProperties): every pixel, as before
 #else

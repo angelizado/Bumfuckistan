@@ -1,10 +1,12 @@
-WATER SHADER OFF AT SUNSET / NIGHT: THE SEA A FLAT PALE SHEET; CLOTH AND PROPS AFTER A JUMP (2026-12-13, branch `cloth-jump` from CE
+WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP (2026-12-13, branch `cloth-jump` from CE
   main c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 744847, through the main session: "see is still white on
   this build" (Port Carverton waterfront, sunset sky); and, with a picture of long spikes off the skater in a Fun Track demo: "when
   loading a demo it sometimes does this with all physics items, seems to happen more when loading a demo from another map").
-- Sea: with Water Shader off map.frag kept the water programs off the live cube (their own retail cubes: a daytime sky), so under the
-  overhaul's sunset / night sky the horizon sea reflected daylight. Now their cube reads follow Live Reflections like every surface's
-  (Live Reflections off: their own cubes, as before). host_water.x bit 128 stays set, read by nothing now.
+- Sea (user, test folder build 751171: "nope still doing it, it happens when you switch the water off, then switch map and switch
+  back"): main.cpp set options.retail_water (the water PCA tables) inside the once-a-session TU3 image block; `options` is made per
+  run, so after a map switch the path was empty, has_water false, every ocean_defaultPS / still-water material unsupported and drawn
+  as the white stand-in (the overhaul's ocean painted over it while Water Shader was on). Now set on every run. (A first try made
+  the water programs read the live cube with Water Shader off: wrong cause, reverted; they read their own cubes as before.)
 - Cloth (assets/src/ropa.cpp SkaterCloth::apply): a reset snapped the particles to the LAST STEP's drivers, and a body that jumped
   (a demo shown elsewhere, a scrub, a teleport) left those at the old place, so the next steps pulled every free particle from there
   (rope parts: earbud wires, chains, hold only their neighbours' averaged offset). Now a driver more than 2 m + 0.5 m per stepped tick
