@@ -10,7 +10,9 @@ F10 "SAVE YOUR LAST RUN" SAVED THE WRONG ROUND OF A SOLO PARTY PLAY: A ROUND GOI
   score_feed in_sequence) and a timed-out run is never rejoined. docs/DEMOS.md F10 paragraph.
 - The user's run: `Native build\Fixed demos\shxsta - Megapark 80,688 run.s3demo` (clip 177461..181636), VERIFIED on 645622, ends on 80,688.
 - Checked: challenge_run_tests (build\playtest, ctest -R) passes; the same test on main's header + the old timer rule: 10 checks fail
-  (both shxsta ones); fix build 546689 verifies shxsta bit for bit. Full ctest not run (main.cpp + one header).
+  (both shxsta ones); fix build 546689 verifies shxsta bit for bit; live hidden solo Megapark Party Play (no input, a copy of the
+  test folder): rounds 374..4275 / 4826..8727 / 9278.. (65 s each, ended at the buzzer), F10 32.5 s into round 3 saved 4826..8727.
+  Full ctest not run (main.cpp + one header). Not checked live: LB + Up, a line going at the buzzer (unit tests only).
 - State: NOT merged (user's word needed), not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - F10 Last Run`
   (build 546689, the user's game data copied in, updates off).
 

@@ -786,6 +786,9 @@ Play+, 65 s rounds, ~110 LB + Up resets in 51 min; F10, then Rename Demo). The f
   free skater in the run after the timer while `score_feed.telemetry().in_sequence` (the TU3 ScoreHolder sequence flag) holds, then
   out until pinned; a run whose time ran out is never rejoined. challenge_run_tests: the LB + Up, buzzer-line and shxsta timeline
   cases (fail on the old header with main.cpp's old timer rule: 10 checks), four old expectations of the `fresh` rule changed.
+- Live (fix build 546689, hidden, a copy of the test folder with the user's data, solo Megapark Party Play, no input, 30 fps
+  hidden cap): runs 374..4275, 4826..8727, 9278.. (`DEMO challenge run` lines; 3901 ticks each, ended at the buzzer); F10 at
+  11231 (32.5 s into round 3) saved 4826..8727. The old rule gave the round going on from 10 s on.
 - The user's run as its own demo: `Native build\Fixed demos\shxsta - Megapark 80,688 run.s3demo` (clip 177461..181636 re-cut from the
   file, its ticks cut at 181636, the old clip's track left out): VERIFIED all 181636 ticks on build 645622, the replay ends on
   `end_turn` board 80688.
