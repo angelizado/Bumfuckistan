@@ -4270,6 +4270,49 @@ struct DebugViewer::Impl {
                                       << " m skinned, " << clothed << " m after the cloth; farthest vertex " << far_vertex << " material " << v.material << " at ("
                                       << v.position[0] << ' ' << v.position[1] << ' ' << v.position[2] << "), centre (" << centre[0] << ' ' << centre[1] << ' ' << centre[2] << ")\n";
                         }
+                        { // (the same diagnostic) a bone drawn longer than it is: each joint's distance from its parent against the bind's
+                            const auto& sk = *character->skin;
+                            static std::vector<std::array<float, 3>> bind_at;
+                            static const void* bind_for = nullptr;
+                            if (bind_for != &sk || bind_at.size() != sk.inverse_bind.size()) { // where the bind puts each joint: inverse_bind x p = 0
+                                bind_for = &sk;
+                                bind_at.assign(sk.inverse_bind.size(), {});
+                                for (std::size_t j = 0; j < sk.inverse_bind.size(); ++j) {
+                                    const auto& m = sk.inverse_bind[j];
+                                    const float a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
+                                    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+                                    if (!(std::abs(det) > 1e-12f)) continue;
+                                    const float t0 = -m[12], t1 = -m[13], t2 = -m[14];
+                                    bind_at[j] = {(t0 * (e * i - f * h) - b * (t1 * i - f * t2) + c * (t1 * h - e * t2)) / det,
+                                                  (a * (t1 * i - f * t2) - t0 * (d * i - f * g) + c * (d * t2 - t1 * g)) / det,
+                                                  (a * (e * t2 - t1 * h) - b * (d * t2 - t1 * g) + t0 * (d * h - e * g)) / det};
+                                }
+                            }
+                            const auto joint_at = [&](std::size_t j) {
+                                const auto& m = character_poses[j];
+                                const auto& p = bind_at[j];
+                                return std::array<float, 3>{m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+                                                            m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]};
+                            };
+                            float worst = 0.f, worst_now = 0.f, worst_bind = 0.f;
+                            std::size_t at = 0;
+                            for (std::size_t j = 0; j < sk.joint_parents.size() && j < character_poses.size() && j < bind_at.size(); ++j) {
+                                const auto p = sk.joint_parents[j];
+                                if (p < 0 || static_cast<std::size_t>(p) >= character_poses.size()) continue;
+                                const auto a = joint_at(j), b = joint_at(static_cast<std::size_t>(p));
+                                const auto& ba = bind_at[j];
+                                const auto& bb = bind_at[static_cast<std::size_t>(p)];
+                                const float length = std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), bound = std::hypot(ba[0] - bb[0], ba[1] - bb[1], ba[2] - bb[2]);
+                                const float over = length - (bound * 1.5f + .15f); // (a bone this much longer than its bind is torn, not posed)
+                                if (!(over <= worst)) { worst = std::isfinite(over) ? over : 1e9f; worst_now = length; worst_bind = bound; at = j; }
+                            }
+                            static bool torn = false;
+                            if (const bool tear = worst > 0.f; tear != torn) {
+                                torn = tear;
+                                std::cout << "SKIN_STRETCH frame " << presented << (tear ? ": TORN BONE " : ": bones whole again, last ")
+                                          << (at < sk.joint_names.size() ? sk.joint_names[at] : std::to_string(at)) << ' ' << worst_now << " m from its parent (bind " << worst_bind << " m)\n";
+                            }
+                        }
                     } else std::copy(character->vertices.begin(), character->vertices.end(), body.begin());
                     params.board_stream_includes_actor = body_posed;
                     params.show_skater = false;

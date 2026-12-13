@@ -9118,9 +9118,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool respawn_pose_reset_pending=false;           // ==== respawn ==== ResetSkeleton on the next graph pose (the paused return at startup; teleports reset in their own tick)
         std::uint32_t wipeout_teleports=0;
         bool wipeout_wiping_out=false;                   // IsWipeout 82DB9100 after this tick's post-physics checks
-        // HOST (dark landings, 2026-12-12; offboard_controller.hpp PostInput::dark_runout): the last tick the board was dark side up
-        // (AnimOut IsDark, Processed2484 bit 21) and whether this BipedGround run-out began within 3 ticks of it
-        std::uint64_t dark_seen_tick=0;bool dark_seen=false,biped_dark_runout=false;
+        // HOST (dark landings, 2026-12-12; offboard_controller.hpp PostInput::dark_runout): ticks since the board was last dark side up
+        // (AnimOut IsDark, Processed2484 bit 21; counted, as lab.ticks() starts again at every teleport) and whether this BipedGround
+        // run-out began within 3 ticks of it
+        std::uint32_t dark_age=1000u;bool biped_dark_runout=false;
         bool correction_pending=false;                   // Skeleton16388, left pending by the on-board state updates
         struct WipeoutView{ // this tick's reckoning / air observations, for the post-physics checks
             rf::V4 reckoning_up{},ground_normal_1216{},plane_point_496{};rf::Frame reckoning_ground=rf::kIdentity,animation_board=rf::kIdentity;
@@ -10191,8 +10192,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #if defined(SKATE3_HAS_SKATER_DRIVES)
             case PS::BipedGround: case PS::OffBoardPushing: // ==== offboard ==== Enter 82D30808 (biped_ground.rs enter)
                 // HOST (dark landings): a run-out from a board dark side up within the last 3 ticks (PostInput::dark_runout)
-                biped_dark_runout=requested==PS::BipedGround&&dark_seen&&lab.ticks()<=dark_seen_tick+3;
-                if(biped_dark_runout)std::cout<<"DARK_LANDING tick "<<lab.ticks()<<": run-out from a dark board (dark at tick "<<dark_seen_tick<<"): its turn does not make it a wipeout\n";
+                biped_dark_runout=requested==PS::BipedGround&&dark_age<=3u;
+                if(biped_dark_runout)std::cout<<"DARK_LANDING tick "<<lab.ticks()<<": run-out from a dark board (dark "<<dark_age<<" tick(s) ago): its turn does not make it a wipeout\n";
                 if(offboard&&lab.skater()&&out){auto c=offboard_context(&out->parts);obo::enter_ground(*offboard,c);
                     // ==== retail object moving ==== Pushing::Enter 82D44300..44364: the board drop (held -> let go, 448 = 2;
                     // returning -> hidden, 448 = 3). The skeleton request 4 it precedes selects only the collision policy.
@@ -13429,7 +13430,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<" pose error "<<frame.maximum_pose_error<<" closing "<<rf::length(frame.closing_velocity)<<" contacts "<<int(o.board_ground.part_contact_count)<<'\n';
                 }
                 const auto ri=wipeout_p.request_input();
-                if((ri.flags_2484&0x0020'0000u)!=0u){dark_seen_tick=lab.ticks();dark_seen=true;} // (dark landings: IsDark this tick)
+                dark_age=(ri.flags_2484&0x0020'0000u)!=0u?0u:std::min(dark_age+1u,1000u); // (dark landings: IsDark this tick)
                 wipeout_wiping_out=wpo::wo::requests_wipeout(o.requests,ri);
                 publication.state_59=(wipeout_p.flags_2468&0x0004'0000u)!=0u;
                 publication.state_65=wipeout_wiping_out;

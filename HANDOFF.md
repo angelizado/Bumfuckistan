@@ -11,6 +11,14 @@ STRETCHED LIMBS (OPEN, seen once): A LOG LINE FOR THE NEXT TIME (2026-12-13, bra
   it comes back, with the farthest vertex's material: which stage did it (skinning vs cloth) and the frame. Ask for last_run.log
   when it happens again. SKATE3_SKIN_STRETCH_M sets the limit (checked: 1 m fires on frame 1 with a normal 2.27 m skater). The friend's
   demo skater has no cloth (its .ropa is an empty 28-byte header), so cloth is not it there. User: seen both live and in the demo.
+- Tick 1264 was OUR bug: the dark-landing fix (below) compared lab.ticks() with the last dark tick, but lab.ticks() starts again
+  at every teleport, so after a marker return ordinary run-outs were taken for dark ones (the log said "dark at tick 279" at tick
+  219) and a FS 180 Late Kickflip run-out that TU3 / the recording turns into WipeoutGround stumbled instead. Now a counter of
+  ticks since dark (main.cpp dark_age). With it the test build verifies the demo bit for bit (all 5076 ticks); the user's own
+  My version exe (12-12 14:55) also re-runs it past 1264, so that build made the recording.
+- On that verified re-run (7 ragdoll bails): SKIN_STRETCH's new bone check (a joint more than 1.5 x its bind distance + 15 cm from
+  its parent, named) never fired after frame 1 (the first pose); SKATE3_VERIFY_BOARD_UPLOAD=1 found no GPU upload mismatch. So the
+  simulation and the vertex upload are clean for that run; left: what differs in the user's own game (profile / cheats / settings).
 
 SKATE 2 CHALLENGES: POINTS STOP AT THE END OF THE RUN TIMER (2026-12-13, branch `dec13-fixes` = `grip-dec13` + this; user: "some
   skate 2 map challenges get the extra 2 seconds, just make skate 2 challenges cut the points off at the end of the timer").
