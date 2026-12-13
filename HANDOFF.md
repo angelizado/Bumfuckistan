@@ -11,7 +11,8 @@ WEATHER IN REPLAYS: THE DROPS, RIPPLES AND CLOUDS FOLLOW THE TICK ON SCREEN (202
   the Replay Editor opened paused: two pictures a second apart differ 0 px (CE main's exe: 27.8 % of the top differs), LT rewind moves
   it, paused again 0 px; validation 0. Full ctest not run (headers only add / drop a line; they compiled into the game). Not checked by
   eye: a live tick vs the editor at the same tick (same formula, unit-tested).
-- State: committed on `weather-tick`, NOT merged, not pushed.
+- State: MERGED into CE main 0f7cebd2 on the user's word ("Yes, merge it", 2026-12-13; fast-forward of weather-tick). Full ctest
+  259 / 259 on the merged tree. Not pushed; playtest not rebuilt.
 
 TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF THE WHOLE TAKE, CONTROLLER CAM, CTRL+SHIFT+X, AND THE BAR
   LOST OVER PARTY PLAY'S MENUS (2026-12-13, branch `tas-more` from CE main b0ef91b2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-tas; user's
