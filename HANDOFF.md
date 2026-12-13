@@ -1,3 +1,7 @@
+PLAYTEST 875419 (2026-12-13, user: "it works merge it all into main then rebuild playtest", relayed by the Edit Skater session and
+  checked in its transcript): rebuilt in place from CE main 3b559593 (main-checkout ctest 259/259; .sig verified; smoke clean).
+  Discord notes build-dist\discord-875419.md, changes since 645622 (v.0.2.5). NOT pushed: GitHub main is still 1bc7ae2d.
+
 SKATE 2 DLC: SCHOOL AND PARKADE SPOT BATTLES HAD NO SCORING BOUNDARIES (2026-12-13, branch `skate2-dlc-volumes` from CE main d44d0441,
   worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "did we ever fix the skate 2 dlcs maps not having scoring boundaries" / "some work
   its the school ones that dont").
