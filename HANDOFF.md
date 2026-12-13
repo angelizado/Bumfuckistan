@@ -1,3 +1,26 @@
+WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP (2026-12-13, branch `cloth-jump` from CE
+  main c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 744847, through the main session: "see is still white on
+  this build" (Port Carverton waterfront, sunset sky); and, with a picture of long spikes off the skater in a Fun Track demo: "when
+  loading a demo it sometimes does this with all physics items, seems to happen more when loading a demo from another map").
+- Sea (user, test folder build 751171: "nope still doing it, it happens when you switch the water off, then switch map and switch
+  back"): main.cpp set options.retail_water (the water PCA tables) inside the once-a-session TU3 image block; `options` is made per
+  run, so after a map switch the path was empty, has_water false, every ocean_defaultPS / still-water material unsupported and drawn
+  as the white stand-in (the overhaul's ocean painted over it while Water Shader was on). Now set on every run. (A first try made
+  the water programs read the live cube with Water Shader off: wrong cause, reverted; they read their own cubes as before.)
+- Cloth (assets/src/ropa.cpp SkaterCloth::apply): a reset snapped the particles to the LAST STEP's drivers, and a body that jumped
+  (a demo shown elsewhere, a scrub, a teleport) left those at the old place, so the next steps pulled every free particle from there
+  (rope parts: earbud wires, chains, hold only their neighbours' averaged offset). Now a driver more than 2 m + 0.5 m per stepped tick
+  from the last step makes it a reset onto the drivers where the body is now. ropa_tests: a 100 m jump (both clock paths) keeps the
+  shirt within 3 cm (the shirt is tethered, it held before too: the test is a guard, not a reproduction).
+- Props (main.cpp dropper_live): move_in_place / the fade path wrote a moved prop over the last upload's ranges by prop index without
+  checking that upload was for this map and this many props (Load Demo travels to another map without a full reload): now
+  uploaded_map + the prop count must match, else a full upload.
+- Not reproduced: hidden runs (Load Demo of the Fun Track demo from San Van, world_dmos on, the user's skater with its 3 cloth parts,
+  SKATE3_ROPA_TRACE; then leaving the editor) never stretched (cloth worst 7 cm; the cloth does not step while the editor is open).
+  The travel case did not open the editor in the hidden test layout ("this is not its map"). Build: ctest 258/258 (before the sea
+  line); not checked by hand. No hidden runs after the user's report (they were playing).
+- State: committed on the branch, not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes`.
+
 LIGHTNING IN REPLAYS: THE STRIKES FOLLOW THE TICK ON SCREEN TOO (2026-12-13, branch `weather-tick` fast-forwarded to CE main
   c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "the random like thunderbolts in the sky dont show up in
   replays"). Details: research/modding/WEATHER.md "The clock is the tick on screen".
