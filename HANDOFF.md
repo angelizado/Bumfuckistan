@@ -1,3 +1,12 @@
+NO OBJECT DROPPER IN PARTY PLAY (2026-12-13, branch `pp-no-dropper` from CE main 1bc7ae2d, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip;
+  user: "object dropper shouldnt be allowed in party play, idk why its on").
+- Online games already had none (main.cpp, 2026-11-17): the quick menu's Object Dropper row hidden, LB + B refused, an open one
+  closed, a waiting flow-122 entry dropped. Party Play rounds now take the same path: main.cpp dropper_banned() = an online game
+  or party->running().
+- Checked: hidden Party Play ots_univ_01_ol with --dropper-open-at 400: "DROPPER not available in an online game or Party Play";
+  free skate on University with the same hook still opens it (WORLD_SPAWNER PushState(55)). Not checked by hand.
+- State: committed on the branch, not merged.
+
 DEC13-FIXES MERGED: the six entries below (DLC level-2 tables, Water Shader off sea, stretched limbs log, Skate 2 timer cut, grip,
   dark landing) are all in CE main 328026a6.
 - State: MERGED into CE main 328026a6 (the whole dec13-fixes branch, with CE main 873c2eeb merged into it first: build OK,
