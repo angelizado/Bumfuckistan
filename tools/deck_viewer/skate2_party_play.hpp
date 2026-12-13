@@ -107,7 +107,7 @@ inline std::size_t append_locations(std::array<std::vector<skate3::assets::Party
 // missions.big, the locators of data/big/globallocators.big and of the world's <district>_Sim.loc (global locators first).
 struct Spatial {
     skate3::assets::MissionSpatialIndex index;
-    std::size_t global_locators = 0, world_locators = 0;
+    std::size_t global_locators = 0, world_locators = 0, world_volumes = 0;
     std::vector<std::string> notes;
 };
 inline Spatial spatial(const std::filesystem::path& skate2_data) {
@@ -133,12 +133,21 @@ inline Spatial spatial(const std::filesystem::path& skate2_data) {
     }
     std::vector<sa::WorldStreamLocation> worlds{sa::skate2_world_location(skate2_data)};
     for (const auto& w : sa::skate2_dlc_worlds()) worlds.push_back({w.pack, w.stream});
-    for (const auto& location : worlds) {
+    for (std::size_t i = 0; i < worlds.size(); ++i) {
+        const auto& location = worlds[i];
         try {
             sa::WorldArchive world(location);
             const auto xml = world.read_stream_file(world.district() + "_Sim.loc");
             for (auto& loc : sa::parse_location_table_xml(std::string_view(reinterpret_cast<const char*>(xml.data()), xml.size())))
                 out.world_locators += out.index.locations.try_emplace(loc.name, std::move(loc)).second;
+            // ==== skate 2 dlc ==== School's and The Parkade's Spot Battles keep their volumes (boundary, scoring boundary, spot) in the
+            // world's own Sim stream (vault "DLC_School|f_1x_21_ots_sch_front_DLC_scoringboundary"), not in a mission folder as
+            // Community Center's (user 2026-12-13: "its the school ones that dont" have scoring boundaries). DLC worlds only: small.
+            if (i > 0)
+                world.for_each_asset("Sim", 0, [&](const sa::StreamAsset& asset) {
+                    try { for (auto& v : sa::parse_arena_trigger_volumes(asset.data)) out.world_volumes += out.index.volumes.try_emplace(v.instance_id, std::move(v)).second; }
+                    catch (const std::exception&) {} // (not an arena)
+                }, false);
         } catch (const std::exception& x) { out.notes.push_back("Skate 2 world locations (" + location.directory + "): " + x.what()); }
     }
     return out;

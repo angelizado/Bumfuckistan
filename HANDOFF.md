@@ -1,3 +1,14 @@
+SKATE 2 DLC: SCHOOL AND PARKADE SPOT BATTLES HAD NO SCORING BOUNDARIES (2026-12-13, branch `skate2-dlc-volumes` from CE main d44d0441,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "did we ever fix the skate 2 dlcs maps not having scoring boundaries" / "some work
+  its the school ones that dont").
+- Cause: those battles keep their volumes (boundary, scoring boundary, spot) in the DLC world's own Sim stream (pack vault
+  "DLC_School|f_1x_21_ots_sch_front_DLC_scoringboundary|0x0008017003e38706"; no mission folder of theirs in skate1_classic_xbox2.big,
+  unlike Community Center's f_1x_41..45_ots_comm); the spatial index read mission folders only, so no trigger ever fired.
+- Fix: skate2_party_play.hpp spatial() (Party Play and online Skate 2 rounds) also reads each DLC world's Sim trigger volumes
+  (not San Vanelona's: big, and its games all have mission folders). Party Play logs "Skate 2 volumes: N of M found" and each missing one.
+- Checked (hidden Party Play via --party-play, which does not travel): 31 volumes from DLC world streams; School Front, Parkade Roof,
+  Community Center Pool: 2 of 2 found; School S.K.A.T.E. 3 of 3 (no arena outline item). NOT RUN: a School battle played by hand.
+
 WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP (2026-12-13, branch `cloth-jump` from CE
   main c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 744847, through the main session: "see is still white on
   this build" (Port Carverton waterfront, sunset sky); and, with a picture of long spikes off the skater in a Fun Track demo: "when

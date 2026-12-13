@@ -472,7 +472,8 @@ public:
                 log.push_back("PARTY_PLAY Skate 2 " + skate2_game->name + " \"" + text + "\" (Skate 2 type " + std::to_string(skate2_game->built->skate3.type) + "): " + rules +
                               "; Skate 2 missions.big " + std::to_string(index_.groups) + " groups, " + std::to_string(index_.volumes.size()) + " volumes, " +
                               std::to_string(index_.locations.size()) + " locators (" + std::to_string(skate2_game->spatial.global_locators) + " global, " +
-                              std::to_string(skate2_game->spatial.world_locators) + " BAM_Sim.loc)");
+                              std::to_string(skate2_game->spatial.world_locators) + " BAM_Sim.loc; " +
+                              std::to_string(skate2_game->spatial.world_volumes) + " volumes from DLC world streams)");
             }
             if (challenge_.type == 53) { // the Spot Battle's scoring (UseCumulativePoints): a Session Spot or a plain one (Library Exit)
                 const auto cumulative = self_->field("CumulativeScoring");
@@ -493,6 +494,13 @@ public:
                     if (v->kind == V::Kind::String && v->s != "0000000000000000") volumes_.insert(v->s);
                     for (const auto& i : v->items) if (i.kind == V::Kind::String && i.s != "0000000000000000") volumes_.insert(i.s);
                 }
+            if (skate2_game) { // (as an online round's: a volume no archive gave is a boundary that never triggers)
+                std::size_t missing = 0;
+                for (const auto& vid : volumes_) try {
+                    if (!index_.volumes.contains(std::stoull(vid, nullptr, 16))) { ++missing; log.push_back("PARTY_PLAY volume 0x" + vid + " is not in the mission index"); }
+                } catch (const std::exception&) {}
+                log.push_back("PARTY_PLAY Skate 2 volumes: " + std::to_string(volumes_.size() - missing) + " of " + std::to_string(volumes_.size()) + " found");
+            }
             const auto off = self_->field("SpawnOffboard");
             spawn_on_board_ = !(off && off->truthy());
             // ==== manuals connect ==== the challenge's own rule for manuals (sm::ChallengeDatabase::manuals_are_connectors, TU3
