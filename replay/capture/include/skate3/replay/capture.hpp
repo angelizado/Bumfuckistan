@@ -365,6 +365,19 @@ public:
             for (std::size_t s = 0; s < out.actors.looks.size(); ++s) out.actors.looks[s][8] = a.actors.looks[s][8] + (b.actors.looks[s][8] - a.actors.looks[s][8]) * f; // opacity
         return out;
     }
+    // HOST: the history tick on screen at time t with sample()'s blend between the two frames around it (the weather's clock in a
+    // replay: main.cpp set_host_weather_time; live, the game's ticks blended by its alpha give the same number).
+    double tick_at(double t) const {
+        if (samples_.empty()) return 0.0;
+        if (t <= samples_.front().time) return static_cast<double>(samples_.front().tick);
+        if (t >= samples_.back().time) return static_cast<double>(samples_.back().tick);
+        const auto it = std::upper_bound(samples_.begin(), samples_.end(), t, [](double v, const Sample& s) { return v < s.time; });
+        const Sample& b = *it;
+        const Sample& a = *(it - 1);
+        if (b.cut) return static_cast<double>(b.tick);
+        const double f = (t - a.time) / std::max(1e-9, b.time - a.time);
+        return static_cast<double>(a.tick) + (static_cast<double>(b.tick) - static_cast<double>(a.tick)) * f;
+    }
     // GetAvatarPosition 0x82681870 at a take parameter: 1 the replay (game) camera, 2 three metres along its forward, 3 the hips.
     Avatars avatars(const Sample& s) const {
         using namespace math;

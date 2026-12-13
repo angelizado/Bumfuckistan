@@ -43,6 +43,10 @@ struct TasLinks {
     // ==== TAS scrubbing ==== the game kept a picture of this playhead from a run of the inputs as they are now: going back there needs
     // no load (the picture is shown, the game holds where it is)
     std::function<bool(std::uint64_t)> has_view;
+    // ==== TAS controller cam ==== (user, 2026-12-13: "allow the user to toggle on a controller cam") the controller over the game with the
+    // inputs of the tick on screen (the Replay Editor's controller cam): 0 off, 1 Xbox, 2 PlayStation; set returns a line ("" = none)
+    std::function<int()> controller_cam;
+    std::function<std::string(int)> set_controller_cam;
 };
 
 class TasScreen {
@@ -69,7 +73,7 @@ public:
     // a frame the host does not run the screen in (its frame() not called): nothing of the last frame stays on screen
     void idle() { canvas_.begin(w_, font); }
     // a table cell is being typed into: the host turns the window's text queue on and hands its keys over (text_keys) before frame()
-    bool typing() const { return editing_; }
+    bool typing() const { return editing_ || popup_ == Popup::name; }
     void text_keys(std::vector<assets::TextKey> keys, assets::TextClipboard clipboard) { keys_ = std::move(keys); clip_ = std::move(clipboard); }
     bool table() const { return table_; }
     // ==== TAS scrubbing ==== (user, 2026-12-03: "scrubbing the timeline makes it so it sometimes loads which is really anoyying") the
@@ -80,6 +84,9 @@ public:
     // An action asked for at a viewed tick (Record, or Play after inputs changed): the game goes there first (the run starts again: the
     // host carries this into the new run's screen), then the action (S3TAS_ACT_RECORD / S3TAS_ACT_RESUME) at that tick.
     struct Pending { std::uint64_t tick = 0; std::uint32_t action = 0; };
+    // Pending action: once a seek is over, show the kept picture of `tick` (Re-run: the whole take runs again, the player stays where
+    // they were)
+    static constexpr std::uint32_t kShowTick = 0x100;
     std::optional<Pending> pending() const { return pending_; }
     void set_pending(std::optional<Pending> p) { pending_ = p; }
     // A seek under way (the host, from the core's control: the tick it runs to; nullopt: none): the bar shows its progress.
@@ -103,6 +110,7 @@ public:
     // Beside: where the game picture goes in the window (0..1: x0, y0, x1, y1): above the bar and the editor.
     std::array<float, 4> game_area() const;
     std::array<float, 4> background() const; // the surface's colour around the picture / behind the editor
+    float editor_top() const { return panel_.y; } // the editor's top edge over the game (UI units, 720 high)
 
     // One displayed frame: the mouse and keyboard; draws the status bar (a TAS run) and the editor (open).
     void frame(const ui::Input&, double seconds);
@@ -121,7 +129,19 @@ public:
 private:
     struct LaneDef { const char* name; std::uint32_t channel; std::uint16_t button; float height; };
     enum class Drag { none, draw, paint, select, pan, scrub };
-    enum class Popup { none, open_list, start };
+    enum class Popup { none, open_list, start, context, name, clips };
+    // Every action of the editor (user, 2026-12-13: "allow a user to right click to pull up a context menu that has all the stuff you can
+    // do in keybinds, including displaying the keybinds next to the thing in the menu"): the keys and the right-click menu run these.
+    enum class Cmd : std::uint8_t {
+        play, step, record, slower, faster, start, rerun, go_here,
+        undo, redo, copy, cut, cut_close, paste, paste_insert, clear, delete_ticks, insert_ticks, line, smooth, smooth_more, zero, nudge_up,
+        nudge_down, toggle_buttons, trim,
+        marker_add, marker_rename, marker_delete, marker_prev, marker_next,
+        clip_save, clip_library,
+        controller_cam, fit, table, beside, popout, hide,
+        branch, stitch, save, save_new, open, export_demo
+    };
+    enum class Naming : std::uint8_t { marker_add, marker_rename, clip };
 
     void place_panels(); // the panel, toolbar, ruler and lanes on the canvas
     void draw_bar();
@@ -163,7 +183,26 @@ private:
     bool edit(S3TasEdit e);
     void undo(bool redo);
     void copy_selection(bool cut);
-    void paste();
+    void ripple_cut();         // Ctrl+Shift+X: cut the ticks and close the gap (later ticks move back)
+    void paste(bool insert);   // over the ticks (Ctrl+V) or as new ticks (Ctrl+Shift+V)
+    void rerun_all();          // the whole take again from its start (the player stays at the tick they were on)
+    bool enabled(Cmd) const;
+    void run(Cmd);
+    void edit_selection(Cmd);
+    // the right-click menu (at the pointer; `tick`: the tick under it, for "Go here" / "Add a marker")
+    void open_context(std::optional<std::uint64_t> tick);
+    void draw_context_menu();
+    // markers (named ticks of the project) and a typed name (a marker's, a saved input's)
+    std::optional<std::uint64_t> marker_near(float x) const;
+    void go_marker(int direction);
+    void begin_naming(Naming, std::string initial, std::uint64_t tick);
+    void draw_name_popup();
+    // saved inputs (input_clip.hpp): the selection into a file, the files into the take
+    std::filesystem::path clips_dir() const;
+    void save_clip(const std::string& name);
+    void open_clips();
+    void draw_clips();
+    void use_clip(std::size_t index, bool insert);
     void open_list();
     void fetch_rows(); // the visible ticks' rows of the active take
     // the view
@@ -230,6 +269,21 @@ private:
     double repeat_next_ = 0.0, last_click_ = -1.0;
     std::uint64_t last_click_tick_ = 0;
     int last_click_col_ = -1;
+    // the right-click menu, markers, a typed name, the saved inputs' list
+    std::vector<Session::Marker> markers_;
+    std::optional<std::uint64_t> context_tick_, marker_target_;
+    std::array<float, 2> context_at_{};
+    double context_opened_ = -1.0;
+    std::optional<std::uint64_t> sel_before_from_, sel_before_to_; // the selection before a right press (a right click inside keeps it)
+    int sel_before_a_ = 0, sel_before_b_ = 0;
+    Naming naming_ = Naming::marker_add;
+    std::uint64_t naming_tick_ = 0;
+    assets::TextEdit name_edit_;
+    struct ClipEntry { std::filesystem::path path; std::string name; std::uint64_t ticks = 0; };
+    std::vector<ClipEntry> clips_;
+    std::size_t clips_first_ = 0;
+    bool in_popup_ = false; // a popup is being drawn (its buttons take the mouse; the ones under it do not)
+    int name_frames_ = 0;   // frames the name popup has been up (its first ones' typed keys are the key that opened it)
     // the test script
     struct ScriptEvent { std::uint64_t frame = 0; std::string command; };
     std::vector<ScriptEvent> script_;

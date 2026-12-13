@@ -18,11 +18,12 @@ the top right corner. Press **F9** again to save it: "Demo saved" and its length
 Press **F10** at any time to save the last two minutes (the replay buffer: it always runs): "Saved the last 2 min 0 s".
 
 In a challenge, Party Play or online, **F10 saves your last run instead**: the whole of it, from the moment your skater is free
-(after the intro scene, the round prompt and the 3-2-1) to where the round ended (its timer ran out, or the spot was owned, or the
-skater is held again; to now while it goes on), however long: "Saved your last run" (no length: it is a run, not a stretch of time), file `...-run.s3demo`. Press it during your
-round, or after it, while the others play or the results show. In Party Play, where the next player's turn begins the moment a
-round ends, a turn less than ten seconds old does not count as "the last" yet: F10 still means the round that just ended. The run
-is kept while the challenge goes on and for 20 seconds after it ends; with no run to save, F10 is the last two minutes as before.
+(after the intro scene, the round prompt and the 3-2-1) to where the round ended (its timer ran out and the line you were in at the
+buzzer landed, or the spot was owned, or the skater is held again), however long: "Saved your last run" (no length: it is a run, not a stretch of time), file `...-run.s3demo`. The last run
+is the last one that ENDED: press F10 after your round, while the others play, the results show or the next round goes on, and you
+get the round that ended (a round going on is saved, to now, only while none has ended yet). A round you start again (Better Party
+Play's LB + Up, Restart Challenge) is not a run. The run is kept while the challenge goes on and for 20 seconds after it ends; with
+no run to save, F10 is the last two minutes as before.
 A round of more than five minutes keeps its last five minutes of picture (all of its inputs are kept).
 
 **Rename Demo** (2026-12-09): half a second after the saved notice, a "Rename Demo" box comes up over the game (the game's text
@@ -96,8 +97,10 @@ way, unseen, before the clip shows.
 instant replay; without the Skate.Create pack: B) and pick **Load Demo**: the demos in `demos\` beside `skate 3.exe`, newest
 first, five at a time ("More demos" shows the next five). Pick one and the editor shows it at once, in your game as it is:
 a demo saves the clip's recorded frames (what was on screen: the skater, the board, the camera, the people on the street), so
-nothing is re-run or reloaded. Leave the editor (Quit) and you are back exactly where you were. A demo of another map, or an
-older file without recorded frames, asks first and then loads that map to play it (your game loads again). A demo of another
+nothing is re-run or reloaded. Leave the editor (Quit) and you are back exactly where you were. A demo of another map asks
+first ("Go there and watch it?"), then takes you to that map as Free Skate's Locations do (your own skater, the map's loading
+screen) and the editor shows the demo there; leave it and you are skating on that map, at its start. An older file without
+recorded frames asks first and then re-runs it (your game loads again). A demo of another
 skater (someone else's) shows his recorded moves on your skater (the joints matched by name).
 
 In a demo's editor the menu also has:

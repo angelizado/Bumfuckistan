@@ -762,3 +762,53 @@ position in renders instead of player positiopn")
   1000..1300): before, STREAM_TEX followed the skater and the foreground near the camera was the low-detail world; after,
   `STREAM_TEX ... focus 294.6,-82.6 replay_skater 294.6,-432.7` and the full detail around the camera (side by side in the session).
   A render with the game's own camera (no take, or an edit without camera keys) is unchanged.
+
+### F10 saved the wrong round of a solo Party Play (2026-12-13, branch f10-last-run from CE main c1030a48)
+
+User (through the CE main session): a demo "bugged out", `shxsta.s3demo` (build 645622: Party Play solo, Session Spot Megapark, Party
+Play+, 65 s rounds, ~110 LB + Up resets in 51 min; F10, then Rename Demo). The file is sound: the user's own Validate and a hidden
+`-demo-verify` both say VERIFIED, all 184297 ticks. It holds the wrong round.
+- Its clip is 181912..184297: the round AFTER the 80,688 one, F10 pressed 38 s into it ("Saving your last run ..." note at 184294). The
+  80,688 round: free at 177461, buzzer 181362, its last line (12 tricks in sequence, takeoffs 181375 / 181434 after the buzzer) landed
+  at ~181476, the board showed 80,688 at 181477, held 181635. The replayed party's round ends (SKATE3_PB_TRACE `end_turn` board):
+  72556 10677 76787 76793 x3 72445 70114 75571 11095 78727 80688.
+- A port of ChallengeRun fed with the file's notes reproduces the saved range exactly and shows three faults:
+  1. a run going on that is 10 s old is "the last" (the `fresh` rule): a solo Party Play+ round starts by itself ~9 s after the
+     buzzer, so the round that ended was F10's only for ~19 s;
+  2. Better Party Play's LB + Up pins the skater for ~0.6 s, under the five seconds a respawn may pin him, so every attempt joined the
+     one before (also a round that ran out of time and was reset on its end screen): F10 in those 19 s would have saved 75044..181362,
+     29.5 minutes;
+  3. the run ended at the buzzer, but a Session Spot scores the line going at the buzzer when it lands: even the right run stopped
+     before its 80,688.
+- Now (challenge_run.hpp, main.cpp's per-tick actor and the two restart sites): the last run is the last one that ENDED (a stopped run
+  counts while it could still be rejoined; a run going on only while none has ended; an earlier challenge's run only 20 s);
+  `ChallengeRun::restart()` (LB + Up, Restart Challenge) drops the attempt going on, unless its time had run out; `after_timer` keeps a
+  free skater in the run after the timer while `score_feed.telemetry().in_sequence` (the TU3 ScoreHolder sequence flag) holds, then
+  out until pinned; a run whose time ran out is never rejoined. challenge_run_tests: the LB + Up, buzzer-line and shxsta timeline
+  cases (fail on the old header with main.cpp's old timer rule: 10 checks), four old expectations of the `fresh` rule changed.
+- Live (fix build 546689, hidden, a copy of the test folder with the user's data, solo Megapark Party Play, no input, 30 fps
+  hidden cap): runs 374..4275, 4826..8727, 9278.. (`DEMO challenge run` lines; 3901 ticks each, ended at the buzzer); F10 at
+  11231 (32.5 s into round 3) saved 4826..8727. The old rule gave the round going on from 10 s on.
+- The user's run as its own demo: `Native build\Fixed demos\shxsta - Megapark 80,688 run.s3demo` (clip 177461..181636 re-cut from the
+  file, its ticks cut at 181636, the old clip's track left out): VERIFIED all 181636 ticks on build 645622, the replay ends on
+  `end_turn` board 80688.
+- Seen, not chased: the PB book (`local\mod-data\pb-leaderboard\pbs.txt` of the user's game) got none of that session's 12 round ends
+  (last written 2026-12-12 20:36; the mod loaded); the log of that session was overwritten.
+
+### Load Demo of another map: a travel, not a re-run (2026-12-13, branch load-demo-travel from CE main 9290dace)
+
+User (through the CE main session): Load Demo "restarts the whole game to play the clip ... just teleport the player to the map then
+load the demo". What it did: a demo of another map (or one without a track) ended the run and the main loop re-entered `run_viewer`
+with `--demo-play` (the same process, but no window / menu carried: a full load), re-ran the WHOLE map run before the clip unseen,
+played the clip, opened the editor, and leaving it loaded the player's own game again (`g_demo_return_arguments`): two full loads and a
+re-run of everything before the clip (the shxsta file: 181636 ticks).
+- Now a demo of another map WITH a track: the question "This demo was recorded on X. Go there and watch it?", then a map travel like any
+  other (`travel_to_demo` in run_viewer -> `MapTravelRequest` at the frame loop's top: window, renderer and loading host carried; a
+  retail world: the plain travel with the header's `start_world`; a custom map: the park travel), with the player's own arguments and
+  skater. `g_demo_open_on_arrival` names the demo: the arrived map's frame loop puts its track into the editor (Load Demo's same-map
+  path, `editor_demo_pending`) once the loading fade is over (`PauseMenuHost::loading_fade`), no menu or editor is up and it is the
+  demo's map (`demo_recorded_map`, shared with `demo_launch`). Leaving the editor: the player skates on that map from its start.
+- Nothing is re-run: the editor shows the recorded frames, so no tick of the run is computed again (Validate still re-runs it headless).
+  A file with no track (an older one, or a re-cut like the shxsta one) still re-runs as before. The PB list's watch does the same.
+- Loaded from a re-run demo's game, the travel starts from the player's own arguments; online it is refused (the online session's map).
+- Test hook: `SKATE3_TEST_LOAD_DEMO_YES=1` answers Load Demo's question Yes (with `SKATE3_TEST_LOAD_DEMO=N`).

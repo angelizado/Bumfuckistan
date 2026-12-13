@@ -96,6 +96,80 @@ A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (A R
   offboard_controller_vs_rust + wipeout ctests pass. Not checked: flick-out landings (not touched), by hand.
 - State: committed on the branch, not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes` (build 718232).
 
+LOAD DEMO OF ANOTHER MAP: A TRAVEL THERE AND ITS RECORDED FRAMES, NOT A FULL RELOAD AND A RE-RUN (2026-12-13, branch `load-demo-travel` from
+  CE main 9290dace, worktree ..\.CLAUDE WORKSPACES\skate3-ce-load-demo; user: Load Demo "restarts the whole game ... just teleport the player
+  to the map then load the demo"). Details: research/DEMO_FILES.md "Load Demo of another map", docs/DEMOS.md.
+- Was: a demo of another map ended the run, re-entered run_viewer with --demo-play (no window / menu carried), re-ran the whole map run
+  before the clip unseen, then the editor; leaving it loaded the player's game again. Now (track in the file): "Go there and watch it?",
+  a plain map travel (custom map: park travel; header start_world), the player's own skater; on arrival the editor opens on the track
+  (g_demo_open_on_arrival, PauseMenuHost::loading_fade). Leaving the editor: skating on that map. No track: re-run as before. PB watch too.
+- demo_recorded_map shared by demo_launch and the travel (same rules). Test hook SKATE3_TEST_LOAD_DEMO_YES=1.
+- Checked (build\playtest, /m:8 BelowNormal, clean): hidden dev-style run University -> Load Demo SanVanelona-20261206-102827 -> TRAVEL
+  kind=travel -> editor on its 1710 recorded frames in San Vanelona (picture) -> left. -demo-verify, main's exe (skate3-ce-tas build,
+  682ccae5 code) vs this one, same result each: Friend boneless line (13 marker returns) VERIFIED 5076 both; SanVanelona-20261206-102827
+  differs at 1439 both (hash 2715a9bc6dcd2d28; build 525332 file); Zerm broken differs at 0 both (its skater not built in the dev run).
+  ctest not run (main.cpp + one header line). Not checked: a custom map's demo, the PB list's watch, a real pad.
+- State: MERGED into CE main ca2cc199 on the user's word ("Yes, merge it", 2026-12-13; main ca9cf73e merged into the branch first, rebuilt,
+  the travel run and Friend boneless line VERIFIED 5076 again). Not pushed; playtest not rebuilt. Worktree + branch kept. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Load Demo
+  Travel` (build 511323, the user's game data, updates off); its exe -demo-verify Friend boneless line: VERIFIED 5076.
+WEATHER IN REPLAYS: THE DROPS, RIPPLES AND CLOUDS FOLLOW THE TICK ON SCREEN (2026-12-13, branch `weather-tick` from CE main 9290dace,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "make the weather save in replays ... just store the weather tick").
+  Details: research/modding/WEATHER.md "The clock is the tick on screen".
+- Every weather shader moves by HostWeatherFrame::time. It ran on the frame's real seconds, so a paused / slowed / scrubbed replay's
+  rain kept falling. Now it is the history tick on screen / 60 (main.cpp after the editor's frame, render::set_host_weather_time):
+  live, the last two ticks blended by alpha; the Replay / Advanced Editor, its playhead (Recorder::tick_at, EditorHost::shown_at);
+  a TAS run's viewed tick. Every recorded frame already has its tick (Sample::tick, also in a demo's track): nothing new is saved.
+  The game held (pause menu) holds the rain too, as TU3's presentation clock. WeatherSystem no longer keeps a clock of its own.
+- Not tied to the tick: lightning timing, wheel / foot spray, the snow / wet build-up; the weather kind is the one set now.
+- Checked: build\game skate3_deck_viewer; ctest weather_system + replay_recorder_tests (new tick_at checks). Hidden rain 10 University,
+  the Replay Editor opened paused: two pictures a second apart differ 0 px (CE main's exe: 27.8 % of the top differs), LT rewind moves
+  it, paused again 0 px; validation 0. Full ctest not run (headers only add / drop a line; they compiled into the game). Not checked by
+  eye: a live tick vs the editor at the same tick (same formula, unit-tested).
+- State: MERGED into CE main 0f7cebd2 on the user's word ("Yes, merge it", 2026-12-13; fast-forward of weather-tick). Full ctest
+  259 / 259 on the merged tree. Not pushed; playtest not rebuilt.
+
+TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF THE WHOLE TAKE, CONTROLLER CAM, CTRL+SHIFT+X, AND THE BAR
+  LOST OVER PARTY PLAY'S MENUS (2026-12-13, branch `tas-more` from CE main b0ef91b2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-tas; user's
+  list + their file University-TAS-20261213-025131.s3tas, 1up_univ_04 solo). Details: research/TAS.md "2026-12-13", docs/TAS.md.
+- Party Play: a TAS run's screen ran only while no menu was up (`screen_runs` had `!menu_up`), and a held game never called the core's
+  frame: an event's end screens (1-Up's throwdown results / Rematch-Exit) or a pause menu hid the bar, F7 did nothing, no restart could
+  happen. Now the bar and editor run over menus, the core's frame runs while held (a restart works, a seek runs its ticks; play does not).
+  Checked hidden with SKATE3_TEST_TAS_PAUSE=300 (a pause menu over the run): F7, a ruler view, Re-run (restart under the menu) all worked.
+  The user's file alone (to 2019 + recorded on through round 2) never put a menu up: the end screens are INFERRED as their case.
+- Core ABI 2 / core 1.1.0 (private\tas\core, backup core.before-2026-12-13): marker_set / marker_get (file lines `marker <tick> <name>`,
+  in undo, moved by INSERT / DELETE), S3TAS_ACT_RERUN with a tick (always from 0). tas/sealed/tas_core.sealed resealed.
+- Screen: TasScreen::Cmd table (keys, toolbar, right-click menu: groups in columns, each item's key beside it, greyed when not usable);
+  M / [ / ] markers (ruler flags, scrub snaps to them, rename / delete from the menu); Ctrl+K / Ctrl+L saved inputs
+  (input_clip.hpp, <tas-runs>\inputs\*.s3tasclip, ctest tas_input_clip; Put in = INSERT, Over = PASTE); Ctrl+Shift+X cut + close the
+  gap, Ctrl+Shift+V paste as new ticks; Re-run = the whole take, then the old playhead shown (Pending::kShowTick); Ctrl+G / bar "Pad" =
+  the Replay Editor's controller cam fed the shown tick's row (tas_host State::controller_cam keeps it across restarts; above the editor
+  while it covers the game: PauseMenuHost::set_controller_bottom; redrawn after host_only clears the HUD).
+- Checked: build\game skate3_deck_viewer, ctest -R ^tas_ 4/4; hidden runs on a copy of the user's file (markers, saved inputs, ripple
+  cut + undo, insert + undo, the menu's "Add a marker at tick 1498", Ctrl+S file has the marker lines, Re-run -> viewing 1498, pad kept).
+  Full ctest NOT run (main.cpp, pause_menu_host.hpp one line, tas/). Not checked: a real mouse / keyboard, the pop-out window.
+- State: MERGED into CE main 682ccae5 on the user's word ("Merge into main", 2026-12-13; fast-forward of tas-more). Not pushed;
+  playtest not rebuilt. Worktree + branch kept for more TAS work. Test folder: `.TESTING BUILDS\Skate 3 Community Edition - TAS More` (build
+  148209, the user's game data incl. their TAS Tools mod, updates off). Its own exe hidden: the core opened with the folder's
+  tas.s3taskey, the user's take replayed 2019 / 2019 ticks with no desync, F7 / Ctrl+G / right-click / M worked.
+
+F10 "SAVE YOUR LAST RUN" SAVED THE WRONG ROUND OF A SOLO PARTY PLAY: A ROUND GOING ON BEAT THE ONE THAT ENDED, LB + UP ATTEMPTS
+  JOINED INTO ONE RUN, THE RUN STOPPED AT THE BUZZER (2026-12-13, branch `f10-last-run` from CE main c1030a48, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-f10-last-run; user: shxsta.s3demo "bugged out"). Details: research/DEMO_FILES.md "F10 saved the wrong round".
+- The demo is sound (the user's Validate and a hidden -demo-verify: all 184297 ticks); its clip is the round after the 80,688 one
+  (F10 38 s into it). A port of ChallengeRun fed with the file's notes reproduces that range and shows F10 in the 19 s before would
+  have saved 29.5 minutes (each LB + Up's 0.6 s pin under the 5 s respawn rejoin); the run also ended at the buzzer, before the line
+  going at the buzzer banked the 80,688.
+- Now: F10's last run = the last one that ENDED (a round going on only while none has); LB + Up / Restart Challenge drop the attempt
+  going on (ChallengeRun::restart, unless its time ran out); after the timer the run lasts while a line is going (after_timer,
+  score_feed in_sequence) and a timed-out run is never rejoined. docs/DEMOS.md F10 paragraph.
+- The user's run: `Native build\Fixed demos\shxsta - Megapark 80,688 run.s3demo` (clip 177461..181636), VERIFIED on 645622, ends on 80,688.
+- Checked: challenge_run_tests (build\playtest, ctest -R) passes; the same test on main's header + the old timer rule: 10 checks fail
+  (both shxsta ones); fix build 546689 verifies shxsta bit for bit; live hidden solo Megapark Party Play (no input, a copy of the
+  test folder): rounds 374..4275 / 4826..8727 / 9278.. (65 s each, ended at the buzzer), F10 32.5 s into round 3 saved 4826..8727.
+  Full ctest not run (main.cpp + one header). Not checked live: LB + Up, a line going at the buzzer (unit tests only).
+- State: MERGED into CE main 7c5c9978 on the user's word ("merge that shi", 2026-12-13). Not pushed; playtest not rebuilt. Test folder `.TESTING BUILDS\Skate 3 Community Edition - F10 Last Run`
+  (build 546689, the user's game data copied in, updates off).
+
 THE GAME FAST-FORWARDED WHEN A SLOW PC'S FRAME RATE ROSE: THE TICK LOOP OWED THE TIME PAST ITS 8 TICKS A FRAME; NOW DROPPED
   (2026-12-12, branch `game-clock` from CE main c0f0a72a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, with a tester's
   clip at 8-20 fps then 165: "the game sped up as his fps went up"). Details: research/ONLINE_SPEED.md "no backlog".

@@ -64,6 +64,10 @@ public:
     std::vector<S3TasPad> rows(std::uint32_t take, std::uint64_t from, std::uint64_t count) const;
     std::vector<std::uint64_t> checks(std::uint64_t from, std::uint64_t count) const;
     std::string take_message();
+    // the project's markers (named ticks, in tick order); a name "" removes the one at `tick`
+    struct Marker { std::uint64_t tick = 0; std::string name; };
+    std::vector<Marker> markers() const;
+    bool set_marker(std::uint64_t tick, const std::string& name);
 
 private:
     std::shared_ptr<Core> core_;

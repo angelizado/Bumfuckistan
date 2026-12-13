@@ -57,9 +57,7 @@ public:
     std::vector<WeatherThunder> update(double dt, const HostLighting::Weather& weather, const std::array<float, 3>& camera) {
         std::vector<WeatherThunder> due;
         if (weather.off) { // the Weather mod or the Graphics Overhaul is off: nothing falls, lies, is wet or flashes, from this frame on (no frame cost)
-            const float time = frame_.time;
             frame_ = HostWeatherFrame{};
-            frame_.time = time;
             wet_ = 0.f;
             puddles_ = 0.f;
             strikes_.clear();
@@ -121,8 +119,7 @@ public:
             if (covered) blend_look(sky_look(setting, intensity), 1.f);
             frame_.ground = {}; // (the last scene's ground)
         }
-        frame_.time = std::fmod(frame_.time + step, 1200.f); // the drops' clock (kept small for the shader's precision)
-        steps(step);
+        steps(step); // (the drops' clock, frame().time, is the game's: the tick on screen, main.cpp set_host_weather_time)
         find_ground();
         splash(step, intensity);
         // ---- lightning

@@ -14,7 +14,8 @@ Install it in the launcher (Mods > Install), switch it on, and play. Without it,
 - **Party Play:** set the event up as usual (Better Party Play's choices included), then F7 > **New TAS run here**: the TAS run is
   that event from its start. The party starts on tick 30 of the take (the game's own settle time); the take's first 30 ticks are
   neutral and the run goes straight there. The ready screen ("Press A") is answered on the tick it opens. The bar shows the
-  standings (the leaderboard's scores) as the run goes.
+  standings (the leaderboard's scores) as the run goes. The bar and F7 stay up over the event's own screens (its results at the
+  end, a pause menu): the editor opens over them and going back to an earlier tick starts the run again as usual.
 - Not yet: online games and career challenges (F7 says so).
 
 ## Keys
@@ -60,12 +61,19 @@ Mouse: drag on a stick / trigger lane to draw its values; drag on a button lane 
 selects ticks over the lanes it crosses; a click on the ruler (or Ctrl+click on a lane) goes to that tick; the wheel zooms, Shift+wheel
 or a middle-drag scrolls.
 
+**Right-click** (a click, not a drag; in the graph, the table, on the ruler or anywhere on the editor) opens a menu of every action,
+each with its key beside it: playback, the edits, markers, saved inputs, the view, takes and files. Actions that need a selection (or
+a marker, or the clipboard) are greyed out without one. A right click inside the selection keeps it; elsewhere it clears it (in the
+table it picks the cell). "Go to tick n" and "Add a marker" use the clicked tick.
+
 Keys on a selection: Delete clears it, Shift+Delete deletes the ticks (later ones move back), Ctrl+I inserts that many empty ticks,
 L draws a straight line from its first value to its last, S smooths it (Shift+S more), 0 sets the sticks to the middle, + / - nudge
-the values, B toggles the selected buttons, Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste (at the selection or the playhead).
+the values, B toggles the selected buttons, Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste over (at the selection or the playhead).
+**Ctrl+Shift+X** cuts the selected ticks (every lane) and closes the gap: the ticks after them move back. **Ctrl+Shift+V** pastes as
+new ticks: the ticks from there on move on (Ctrl+Shift+X then Ctrl+Shift+V somewhere else moves a stretch of the run).
 Ctrl+Z / Ctrl+Y undo and redo, F fits the take, Home / End go to its ends, Esc clears the selection (again: hides the editor).
 
-Buttons: Play / Pause, Step, Rec, speed - / +, Start (tick 0), Re-run (the inputs as they are now, back to here), the take (< >),
+Buttons: Play / Pause, Step, Rec, speed - / +, Start (tick 0), Re-run (the whole take again from its start, see below), the take (< >),
 Branch, Stitch (this take before the playhead + the next take from the playhead on, as a new take), Delete (the take), **Trim** (the
 take ends at the playhead: the ticks after it go; Ctrl+T; Ctrl+Z brings them back), Save, Save new, Open, Export (a demo; with ticks
 selected, only those: the demo shows the selection, the ticks before it run unseen when it plays and the ones after it are left out),
@@ -73,6 +81,32 @@ New (a new TAS run here), Leave (back to your own game), Table / Graph, Hide.
 
 While the game runs its inputs again (going back for real, or Play after an edit), the picture you were on is held and the bar shows
 `RUNNING THE INPUTS TO TICK n` with how far it is; the game goes on from there.
+
+## Markers
+
+Named ticks: **M** drops one at the playhead (or "Add a marker" in the right-click menu at the clicked tick) and asks for its name
+(Enter keeps the one offered). They show as flags with their names on the ruler and a line over the lanes (a diamond by the tick
+number in the table). **[** and **]** go to the marker before / after the playhead; dragging along the ruler sticks to a marker near the
+mouse. Right-click near one to rename or delete it. Markers are saved in the `.s3tas`, Ctrl+Z takes their changes back, and inserting
+or deleting ticks before a marker moves it with them.
+
+## Saved inputs
+
+A lot of a run is the same few moves. Select ticks (and the lanes you want), **Ctrl+K** saves their inputs under a name, as
+`tas-runs\inputs\<name>.s3tasclip` (a small text file: it can be shared). **Ctrl+L** lists the saved ones: **Put in** inserts one at
+the selection (or the playhead) as new ticks (later ticks move on), **Over** writes it over the ticks there (only the lanes it was saved
+with). Both are one undo step.
+
+## Re-run
+
+**Re-run** runs the whole take again from its start, to its end, with the inputs as they are now (every tick keeps its picture), then
+shows the tick you were on: afterwards the whole take can be scrubbed without a load. The bar shows the progress meanwhile.
+
+## Controller cam
+
+**Ctrl+G** (or the bar's **Pad** button, or the menu) puts a controller over the game showing the inputs of the tick on screen: off,
+Xbox, PlayStation in turn. It is the Replay Editor's controller cam (the same setting and pictures; bottom right, movable with Movable
+HUD). While scrubbing it shows the viewed tick's inputs.
 
 ## The table
 
@@ -114,7 +148,7 @@ same inputs: if one ever differs, the bar says DESYNC and the tick.
 
 ## Files
 
-- `.s3tas` (Ctrl+S, Save new): the run's start, every take, the active take, the playhead, the speed and the known checksums. In
+- `.s3tas` (Ctrl+S, Save new): the run's start, every take, the active take, the playhead, the speed, the markers and the known checksums. In
   `gamedata\tas-runs` (a checkout: `local\tas-runs`). Opening one (Open, or `skate 3.exe --tas-open FILE`) starts its run and goes to
   where it was saved. The file is checked on load (a changed byte is refused).
 - **Export** writes the active take as an ordinary demo (`gamedata\demos\<map>-<time>-tas.s3demo`, marked `set tas 1` in its header):
@@ -156,10 +190,15 @@ The limits, plainly:
   change the file). Without it the committed sealed core is built into the game. The core is built for the loader: static C runtime,
   no thread-local storage (`/Zc:threadSafeInit-`), and **no C++ exceptions** (a module the Windows loader does not know cannot find a
   throw's type information: `_HAS_EXCEPTIONS=0`, `/EHs-c-`).
-- An ABI change (`S3TAS_ABI_VERSION`) needs the core rebuilt and resealed by whoever has the private folder.
+- An ABI change (`S3TAS_ABI_VERSION`) needs the core rebuilt and resealed by whoever has the private folder. ABI 2 (2026-12-13):
+  `marker_set` / `marker_get`, and `S3TAS_ACT_RERUN` with a tick (the whole take: its length).
+- `tas/include/skate3/tas/input_clip.hpp`: the saved-inputs file (ctest `tas_input_clip`).
 - `python tools/make_tas_mod.py KEY OUT.sce` packs the mod (never commit its output: it holds the key).
 - Test hooks (hidden runs): `--tas-key FILE`, `--tas-new-at FRAME` (the TAS page, and 45 frames later a new run), `--tas-script
   "run 1|run 2|..."` (the TAS screen's keys and mouse per run: `F:key=K`, `hold=K/N`, `click=x,y`, `drag=x0,y0,x1,y1,N`,
   `rdrag=...`, `wheel=N`), `--tas-trace` (a `TAS_SCREEN` line a frame, and a `TAS mouse` line when the cursor is freed or given
   back to the game), and with `--script-input FILE --script-realtime` the script is
   the player's pad while recording. `SKATE3_CAPTURE_VIDEO=<file.mp4>` films a captured TAS run at game speed.
+  `SKATE3_TEST_TAS_PAUSE=<frame>` opens the pause menu over the first TAS run at that frame (a menu over the run; `--menu-input` does
+  not reach a TAS run: demo_launch drops it). In `--tas-script`: `rclick=x,y` (the right-click menu), `type=TEXT` (also into the name
+  box), keys `LBRACKET` / `RBRACKET`, `key=CTRL+SHIFT+X`. The trace line names the popup, the markers and the controller cam.
