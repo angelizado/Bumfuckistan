@@ -1,3 +1,17 @@
+SKATE 2 CHALLENGES: POINTS STOP AT THE END OF THE RUN TIMER (2026-12-13, branch `dec13-fixes` = `grip-dec13` + this; user: "some
+  skate 2 map challenges get the extra 2 seconds, just make skate 2 challenges cut the points off at the end of the timer").
+- Why some had it: Party Play's Skate 2 games run TU3's Spot Battle graph (2 s EndRunTimerID window after the run timer, in which a
+  line still scores; CE gives the last run it too, PARTY_PLAY.md section 29); online Skate 2 map games run Skate 2's own scripts
+  (their end_turn wait, not traced).
+- Now (HOST): once the HUD's run timer (HUD2.StartTimer's) has run out or been taken away while the skater is free, a Skate 2 game
+  scores nothing more: Party Play drops the score events and the line (party_play_host.hpp run_timer_ran_out, gameplay); online the
+  local skater's facts are held standing as for a finished run (online_challenge.hpp local_frame, skate2_own_ = load_skate2_own).
+  The wait after the timer is kept, so the pace and every other game of an online round are unchanged. Logs: "PARTY_PLAY the run's
+  timer ran out ..." / "ONLINE_CHALLENGE the local skater's run timer ran out ...".
+- Checked: test folder build 286447, hidden Party Play skate2_f_1a_01_ots_pj01_books on SanVanelona with scripted ollies: the cut at
+  tick 1541 (the timer), end_turn at 1662 (121 ticks, as before). Not checked: online (two games), a landing inside the window
+  (the scripted ollies bailed).
+
 GRIP: A GIF GRIP PLAYS FROM THE GAME'S START; UNLIMITED FREES A CUSTOM LOGO ON THE GRIP (2026-12-13, branch `grip-dec13` from
   `dark-landing` d8623a10, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "after loading into a game after setting your griptape
   to a gif it doesnt actually start updating, until youve actually gone into edit skater and back out"; "when doing unlimited on a
