@@ -747,6 +747,26 @@ static std::optional<std::pair<double,double>> g_render_test_trim; // test hook 
 static std::optional<std::filesystem::path> g_demo_load_request;
 static std::optional<std::vector<std::string>> g_demo_return_arguments;
 static bool g_demo_return_requested=false;
+// ==== demo player ==== (user 2026-12-13: Load Demo of another map "restarts the whole game ... just teleport the player to the map then
+// load the demo") a demo of another map that has its recorded frames: the game travels there as any map change does, and the map it
+// arrives on shows the demo in the editor (nothing re-run, the player's own game and skater). The demo to show on arrival:
+static std::optional<std::filesystem::path> g_demo_open_on_arrival;
+// The map a demo was recorded on, beside this game's `map` (a retail world by its name, read from the game's own archives; a custom map:
+// the .blend or pack of that name in the maps folder); nothing, and `why`, when it is not here.
+static std::optional<std::filesystem::path> demo_recorded_map(const std::filesystem::path& map,const std::string& recorded,std::string& why){
+    if(map.filename().string()==recorded)return map;
+    std::filesystem::path wanted=map.parent_path()/recorded;
+    if(!viewer::is_custom_map(wanted))return wanted;
+    const auto& folder=skate3::viewer::custom_maps_folder();std::error_code ec;
+    std::vector<std::filesystem::path> names{recorded}; // a map recorded on its .blend plays on its pack too, and the other way
+    if(std::filesystem::path(recorded).extension()==".blend")names.push_back(std::filesystem::path(recorded).replace_extension(".s3map"));
+    else if(std::filesystem::path(recorded).extension()==".s3map")names.push_back(std::filesystem::path(recorded).replace_extension(".blend"));
+    for(const auto& name:names)
+        for(const auto& candidate:{folder/name.stem()/name,folder/name,map.parent_path()/name})
+            if(skate3::io::exists(candidate,ec))return viewer::custom_map_newest(candidate);
+    why="its map "+recorded+" is not in the maps folder ("+folder.string()+")";
+    return std::nullopt;
+}
 // ==== PB Leaderboard ==== this scene's saved demos and the history ticks they show (a run of the book they cover gets the demo,
 // pb_book.hpp); here, not a scene local, so Rename Demo (its prompt can outlive the scene) follows a rename. Emptied as a scene starts.
 struct PbSceneDemo{std::filesystem::path file;std::uint64_t from=0,to=0;};
@@ -17140,6 +17160,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                      <<", ticks "<<from<<" to "<<to<<" (trim "<<take.start_head<<" .. "<<take.end_head<<"), "<<take.camera.count()<<" camera clip(s), into "<<video.string()<<std::endl;
         };
         bool demo_load_requested=false;std::vector<std::filesystem::path> demo_listed;
+        // ==== demo player ==== a demo of another map with its recorded frames (Load Demo, the PB list): that map, as any travel (the frame
+        // loop ends with it below); the map it arrives on opens the editor on the demo (g_demo_open_on_arrival). Empty, or why not.
+        std::optional<MapTravelRequest> demo_travel;
+        const auto travel_to_demo=[&](const std::filesystem::path& file,const replay::demo::Header& header)->std::string{
+            if(online_play::Session::instance().in_game())return "Watch demos of another map outside an online game";
+            std::string why;const auto map=demo_recorded_map(options.map,header.map,why);
+            if(!map)return "This demo cannot be shown: "+why;
+            MapTravelRequest travel{};travel.map=*map;
+            if(viewer::is_custom_map(*map))travel.park=true; // ==== custom maps ==== as New Park > Custom Maps: its own spawn
+            else if(!viewer::map_available(*map,options.game_big_dir))return "This demo's map ("+std::filesystem::path(header.map).stem().string()+") is not installed";
+            else if(const auto* world=header.setting("start_world"))travel.world=*world; // ==== worlds ==== the variant it was recorded in
+            g_demo_open_on_arrival=file;demo_travel=std::move(travel);
+            std::cout<<"DEMO load asked in the editor: "<<file.string()<<" (recorded on "<<header.map<<": travelling there to show it)"<<std::endl;
+            return {};};
         std::vector<int> demo_listed_kind;std::filesystem::path demo_folder_now; // ==== PB Leaderboard ==== Load Demo's rows (0 a demo, 1 a folder, 2 back) and folder
         std::vector<std::filesystem::path> replay_listed; // ==== replay studio ==== Load Replay's files (the editor menu)
         if(menu&&!demo_verify&&!demo_render){ // ==== demo player ==== Load Demo (the Replay Editor's menu): the demos folder, newest first
@@ -17204,18 +17238,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::cout<<"DEMO_EDITOR Load Demo: "<<labels.size()<<" row(s) in "<<here.string()<<'\n';
                 for(std::size_t r=0;r<labels.size()&&r<8;++r)std::cout<<"DEMO_EDITOR   "<<r<<": "<<labels[r]<<'\n';
                 return labels;};
-            // The pick: its recorded frames (the file's track) into the editor, in this game as it is; a demo of another map, or one
-            // without a track (an older file), only by loading it (a question first: the game loads again)
+            // The pick: its recorded frames (the file's track) into the editor, in this game as it is; a demo of another map: a question,
+            // then that map (a travel) and the editor on it there; one without a track (an older file) only by re-running it (a question
+            // first: the game loads again)
             model.load_demo=[&](int i,bool reload)->std::string{
                 if(i<0||static_cast<std::size_t>(i)>=demo_listed.size())return {};
                 if(static_cast<std::size_t>(i)<demo_listed_kind.size()&&demo_listed_kind[static_cast<std::size_t>(i)]!=0)return {}; // (a folder row: open_demo_folder)
                 const auto file=demo_listed[static_cast<std::size_t>(i)];
+                replay::demo::File f;
+                try{f=replay::demo::read(file);}catch(const std::exception& e){editor_messages.push_back("This demo cannot be read: "+std::string(e.what()));return {};}
+                if(reload&&!f.track.empty()){if(auto problem=travel_to_demo(file,f.header);!problem.empty())editor_messages.push_back(problem);return {};}
                 if(!reload){
-                    replay::demo::File f;
-                    try{f=replay::demo::read(file);}catch(const std::exception& e){editor_messages.push_back("This demo cannot be read: "+std::string(e.what()));return {};}
                     if(f.track.empty())return "This demo has no recorded frames (an older file). Play it by re-running it? Your game loads again.";
                     if(f.header.map!=options.map.filename().string())
-                        return "This demo was recorded on "+std::filesystem::path(f.header.map).stem().string()+". Load that map and play it there? Your game loads again.";
+                        return "This demo was recorded on "+std::filesystem::path(f.header.map).stem().string()+". Go there and watch it?";
                     try{auto frames=replay::decode_track(f.track);
                         std::cout<<"DEMO load asked in the editor: "<<file.string()<<" ("<<frames.size()<<" recorded frames, in this game)\n";
                         editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
@@ -18186,7 +18222,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 catch(const std::exception& e){return "!This demo's recorded frames cannot be read: "+std::string(e.what());}
                                 return {};}
                             if(!confirmed)return f.track.empty()?"?This demo has no recorded frames (an older file). Play it by re-running it? Your game loads again."
-                                                                :"?This run was on "+std::filesystem::path(f.header.map).stem().string()+". Load that map and play it there? Your game loads again.";
+                                                                :"?This run was on "+std::filesystem::path(f.header.map).stem().string()+". Go there and watch it?";
+                            if(!f.track.empty()){const auto problem=travel_to_demo(file,f.header);return problem.empty()?problem:"!"+problem;} // that map, the editor on it there
                             g_demo_load_request=file;demo_load_requested=true;
                             std::cout<<"PB_LEADERBOARD demo re-run: "<<file.string()<<std::endl;
                             return {};};
@@ -21915,6 +21952,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(replay_test_quit)break; // ==== replay editor ==== menu-input `quit`
             if(demo_render_requested)break; // ==== demo render ==== Render Video: the main loop runs the demo into the video
             if(demo_load_requested||g_demo_return_requested)break; // ==== demo player ==== Load Demo / back to the player's own game
+            if(demo_travel){ // ==== demo player ==== Load Demo of another map's demo: that map, as any travel (its arrival opens the editor on it)
+                carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
+                next_map=std::exchange(demo_travel,std::nullopt);carried_loader=std::move(menu);break;}
+            if(menu&&g_demo_open_on_arrival&&!menu->loading_fade()&&!menu->active()&&!menu->replay_active()&&!demo_file){ // ==== demo player ==== arrived
+                // for a demo (Load Demo of another map): its recorded frames into the editor once the loading screen is gone, as Load Demo does
+                const auto file=*std::exchange(g_demo_open_on_arrival,std::nullopt);
+                replay::demo::File f;
+                std::string why;
+                try{f=replay::demo::read(file);
+                    if(demo_recorded_map(options.map,f.header.map,why)!=options.map)throw std::runtime_error("this is not its map ("+f.header.map+")"); // (the travel did not get there)
+                    auto frames=replay::decode_track(f.track);
+                    std::cout<<"DEMO arrived on "<<options.map.filename().string()<<" for "<<file.string()<<" ("<<frames.size()<<" recorded frames)\n";
+                    editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
+                catch(const std::exception& e){std::cout<<"DEMO arrived, the demo cannot be shown: "<<e.what()<<'\n';}}
             if(tas_host::state().restart||tas_host::state().leave){ // ==== TAS ==== the TAS run starts again (or the player's own game): the main loop
                 auto& ts=tas_host::state();
                 if(tas_run&&!tas_screen.file().empty()&&ts.session&&tas_screen.session()==ts.session.get())ts.file=tas_screen.file(); // saved meanwhile: the next run saves there too
@@ -21968,7 +22019,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(!loaded&&test_load>=0&&menu->replay_active()&&model.demo_list&&model.load_demo){loaded=true;
                     {char* e=nullptr;std::size_t n=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_DEMO_FOLDER")==0&&e&&*e)demo_folder_now=e;std::free(e);} // ==== PB Leaderboard ==== a subfolder's list ("PBs")
                     model.demo_list();
-                    const auto question=model.load_demo(test_load,false);if(!question.empty())std::cout<<"DEMO_EDITOR test: Load Demo asks: "<<question<<'\n';}
+                    const auto question=model.load_demo(test_load,false);if(!question.empty())std::cout<<"DEMO_EDITOR test: Load Demo asks: "<<question<<'\n';
+                    if(!question.empty()&&env_int("SKATE3_TEST_LOAD_DEMO_YES")==1){std::cout<<"DEMO_EDITOR test: answered Yes\n";model.load_demo(test_load,true);}} // (its Yes)
                 shown=editor_demo_file&&menu->replay_active()?shown+1:0;
                 { // ==== the HUD a demo keeps ==== SKATE3_TEST_EDITOR_HUD=0 turns the editor's HUD row Off; SKATE3_TEST_EDITOR_SHOT=<png> takes a
                   // picture of the editor once it has been open 90 frames (a demo's, or this run's own)
@@ -25739,21 +25791,9 @@ static int demo_launch(std::vector<std::string>& arguments){
     if(file->empty())return refuse("no demo file was named (skate 3.exe -demo-play clip.s3demo)");
     replay::demo::Header header;
     try{header=replay::demo::read(*file,true).header;}catch(const std::exception& e){return refuse(*file+": "+e.what());}
-    std::filesystem::path map=arguments[2];
-    if(map.filename().string()!=header.map){
-        std::filesystem::path wanted=map.parent_path()/header.map; // a retail world: its name is enough (read from the game's own archives)
-        if(viewer::is_custom_map(wanted)){ // a custom map: the .blend of that name in the maps folder
-            const auto& folder=skate3::viewer::custom_maps_folder();std::error_code ec;bool found=false;
-            std::vector<std::filesystem::path> names{header.map}; // a map recorded on its .blend plays on its pack too, and the other way
-            if(std::filesystem::path(header.map).extension()==".blend")names.push_back(std::filesystem::path(header.map).replace_extension(".s3map"));
-            else if(std::filesystem::path(header.map).extension()==".s3map")names.push_back(std::filesystem::path(header.map).replace_extension(".blend"));
-            for(const auto& name:names)
-                for(const auto& candidate:{folder/name.stem()/name,folder/name,map.parent_path()/name})
-                    if(!found&&skate3::io::exists(candidate,ec)){wanted=viewer::custom_map_newest(candidate);found=true;}
-            if(!found)return refuse("its map "+header.map+" is not in the maps folder ("+folder.string()+")");
-        }
-        map=wanted;
-    }
+    std::string why;const auto recorded_map=demo_recorded_map(arguments[2],header.map,why);
+    if(!recorded_map)return refuse(why);
+    const std::filesystem::path map=*recorded_map;
     arguments[2]=map.string();
     for(std::size_t i=3;i<arguments.size();){const auto& a=arguments[i];
         const bool value=a=="--spawn"||a=="--spawn-yaw"||a=="--physics-mode"||a=="--menu-open"||a=="--menu-screen"||a=="--menu-input"||a=="--demo-record"
@@ -26202,6 +26242,9 @@ static int deck_viewer_main(int argc,char** argv){
             // the player's save)
             world_spawner::restored.clear();dropper_live::drops.clear();
             continue;}
+        if(!result&&next&&g_demo_open_on_arrival&&g_demo_return_arguments){ // ==== demo player ==== Load Demo of another map from a re-run
+            arguments=std::move(*g_demo_return_arguments);g_demo_return_arguments.reset(); // demo's game: the travel goes from the player's own game
+            world_spawner::restored.clear();dropper_live::drops.clear();}
         if(result||!next){if(result)if(const HWND c=GetConsoleWindow())ShowWindow(c,SW_SHOW);return result;}
         std::cout<<"TRAVEL next map="<<next->map.string()<<" id="<<next->id<<" resume_career="<<next->resume_career<<" scene="<<next->scene<<" leave_scene="<<next->leave_scene
                  <<" character="<<next->character.string()<<" physics_mode="<<next->physics_mode<<" park="<<next->park<<" teleport="<<next->teleport<<" skate_with="<<next->skate_with<<std::endl;
