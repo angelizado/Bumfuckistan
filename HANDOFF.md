@@ -11,7 +11,8 @@ LOAD DEMO OF ANOTHER MAP: A TRAVEL THERE AND ITS RECORDED FRAMES, NOT A FULL REL
   682ccae5 code) vs this one, same result each: Friend boneless line (13 marker returns) VERIFIED 5076 both; SanVanelona-20261206-102827
   differs at 1439 both (hash 2715a9bc6dcd2d28; build 525332 file); Zerm broken differs at 0 both (its skater not built in the dev run).
   ctest not run (main.cpp + one header line). Not checked: a custom map's demo, the PB list's watch, a real pad.
-- State: 3a129ec4 + this entry on load-demo-travel. NOT merged, not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Load Demo
+- State: MERGED into CE main ca2cc199 on the user's word ("Yes, merge it", 2026-12-13; main ca9cf73e merged into the branch first, rebuilt,
+  the travel run and Friend boneless line VERIFIED 5076 again). Not pushed; playtest not rebuilt. Worktree + branch kept. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Load Demo
   Travel` (build 511323, the user's game data, updates off); its exe -demo-verify Friend boneless line: VERIFIED 5076.
 WEATHER IN REPLAYS: THE DROPS, RIPPLES AND CLOUDS FOLLOW THE TICK ON SCREEN (2026-12-13, branch `weather-tick` from CE main 9290dace,
   worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "make the weather save in replays ... just store the weather tick").
