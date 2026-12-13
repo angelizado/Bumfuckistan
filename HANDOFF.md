@@ -9,7 +9,8 @@ STRETCHED LIMBS (OPEN, seen once): A LOG LINE FOR THE NEXT TIME (2026-12-13, bra
   it (weights decode to 0..1). Not found.
 - Added: viewer/src/debug_viewer.cpp SKIN_STRETCH: when the drawn skater spans over 4 m (skinned, and after the ROPA cloth) and when
   it comes back, with the farthest vertex's material: which stage did it (skinning vs cloth) and the frame. Ask for last_run.log
-  when it happens again.
+  when it happens again. SKATE3_SKIN_STRETCH_M sets the limit (checked: 1 m fires on frame 1 with a normal 2.27 m skater). The friend's
+  demo skater has no cloth (its .ropa is an empty 28-byte header), so cloth is not it there. User: seen both live and in the demo.
 
 SKATE 2 CHALLENGES: POINTS STOP AT THE END OF THE RUN TIMER (2026-12-13, branch `dec13-fixes` = `grip-dec13` + this; user: "some
   skate 2 map challenges get the extra 2 seconds, just make skate 2 challenges cut the points off at the end of the timer").

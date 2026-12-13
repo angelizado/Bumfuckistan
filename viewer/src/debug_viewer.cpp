@@ -4241,7 +4241,7 @@ struct DebugViewer::Impl {
                     const std::span body(posed_board.data() + board_size, body_size);
                     if (body_posed) {
                         // (diagnostic, user 2026-12-13: "this keeps happening ... can happen with legs and everything": a limb drawn as long
-                        // spikes) the posed skater's size before and after the cloth; logged when it goes past 4 m and when it comes back
+                        // spikes) the posed skater's size before and after the cloth; logged when it goes past 4 m (SKATE3_SKIN_STRETCH_M) and when it comes back
                         const auto measure = [&](const std::array<float, 3>* centre, std::size_t* far_vertex) {
                             constexpr float big = (std::numeric_limits<float>::max)();
                             std::array<float, 3> lo{big, big, big}, hi{-big, -big, -big};
@@ -4262,7 +4262,8 @@ struct DebugViewer::Impl {
                         std::size_t far_vertex = 0;
                         const float clothed = measure(&centre, &far_vertex).second;
                         static bool stretched = false;
-                        if (const bool over = !(skinned <= 4.f && clothed <= 4.f); over != stretched) {
+                        static const float limit = [] { char* v = nullptr; std::size_t n = 0; float m = 4.f; if (_dupenv_s(&v, &n, "SKATE3_SKIN_STRETCH_M") == 0 && v) m = static_cast<float>(std::atof(v)); std::free(v); return m > 0.f ? m : 4.f; }(); // (checks: a small limit fires at once)
+                        if (const bool over = !(skinned <= limit && clothed <= limit); over != stretched) {
                             stretched = over;
                             const auto& v = body[far_vertex];
                             std::cout << "SKIN_STRETCH frame " << presented << (over ? ": STRETCHED" : ": back to normal") << ", the skater spans " << skinned
