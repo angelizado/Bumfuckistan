@@ -14,9 +14,13 @@ This rebuilds them, so any field can be read from a recording after the fact. Gu
         offsets in BLOCK holding the float VALUE at that snapshot (to locate a field)
   tu3_blocks.py dump FILE BLOCK TICK PHASE OUT
   tu3_blocks.py verify DIR
-        self test: compare DIR/expected.tsv (written by tu3_trace_selftest.exe) with the rebuilt blocks
+        self test: compare DIR/expected.tsv (written by tu3_trace_selftest.exe) with the rebuilt blocks; with
+        blocks_mode=marked (header line "mode marked") only the snapshots kept around marks are in the file, and
+        DIR/required.tsv lists the (file, row) pairs that must be there
 
-Phases: the numbers of the ini's phase_hook lines; 0 is the tick hook (the end of the tick, the row of the .trace.tsv).
+Phases: the numbers of the ini's phase_hook / capture_hook lines; 0 is the tick hook (the end of the tick, the row of the
+.trace.tsv); 31 is a rendered frame (its tick = the next row). Recordings since 2026-12-12 sit in one folder per game
+start (recordings/<time>/). With blocks_mode=marked the ticks have gaps; every block restarts with a full copy after one.
 As a module: BlocksFile(path).snapshots() yields Snapshot objects (tick, phase, player; .get(name) -> (address, bytes)).
 """
 import argparse
@@ -69,13 +73,15 @@ class BlocksFile:
             raise ValueError("%s: not a tu3_trace blocks file" % path)
         (n,) = struct.unpack("<I", self.f.read(4))
         self.header = self.f.read(n).decode("utf-8", "replace")
-        self.blocks, self.phases = [], {}
+        self.blocks, self.phases, self.marked = [], {}, False
         for line in self.header.splitlines():
             p = line.split(" ", 5)
             if p[0] == "block":
                 self.blocks.append(Block(int(p[1]), p[2], int(p[3], 16), int(p[4], 16), p[5] if len(p) > 5 else ""))
             elif p[0] == "phase":
                 self.phases[int(p[1])] = " ".join(p[2:])
+            elif p[0] == "mode" and len(p) > 1 and p[1] == "marked":
+                self.marked = True
         self.by_name = {b.name: b for b in self.blocks}
         self.start = self.f.tell()
 
@@ -250,9 +256,24 @@ def cmd_verify(a):
     for line in (root / "expected.tsv").read_text().splitlines():
         file, tick, phase, name, addr, h = line.split("\t")
         expected.setdefault(file, {}).setdefault((int(tick), int(phase)), []).append((name, addr, h))
+    required = {}
+    if (root / "required.tsv").exists():
+        for line in (root / "required.tsv").read_text().splitlines():
+            if line.strip():
+                file, row = line.split("\t")
+                required.setdefault(file, set()).add(int(row))
+    files = {p.name[:-len(".blocks.bin")]: p for p in (root / "recordings").rglob("*.blocks.bin")}
+    traces = {p.name[:-len(".trace.tsv")]: p for p in (root / "recordings").rglob("*.trace.tsv")}
     checked = bad = 0
     for file, snaps in sorted(expected.items()):
-        bf = BlocksFile(root / "recordings" / (file + ".blocks.bin"))
+        if file not in files:
+            if required.get(file):
+                bad += 1
+                print("MISSING FILE %s.blocks.bin (%d required rows)" % (file, len(required[file])))
+            else:
+                print("%s: no blocks file (nothing marked)" % file)
+            continue
+        bf = BlocksFile(files[file])
         seen = set()
         for s in bf.snapshots():
             key = (s.tick, s.phase)
@@ -266,10 +287,13 @@ def cmd_verify(a):
                     if bad <= 10:
                         print("MISMATCH %s tick %d phase %d %s: expected %s @%s, got %s @%08X" % (file, s.tick, s.phase, name, h, addr, got, got_addr))
         lost = set(snaps) - seen
+        if bf.marked:
+            lost = {k for k in lost if k[0] in required.get(file, set())}
+            print("%s (marked): %d of %d snapshots kept, %d required rows" % (file, len(seen), len(snaps), len(required.get(file, ()))))
         if lost:
             bad += len(lost)
             print("MISSING SNAPSHOTS in %s: %d, first %s" % (file, len(lost), sorted(lost)[:3]))
-        rows = sum(1 for _ in open(root / "recordings" / (file + ".trace.tsv"))) - 1
+        rows = sum(1 for _ in open(traces[file])) - 1
         print("%s: %d snapshots, %d trace rows, %d bytes" % (file, len(seen), rows, bf.path.stat().st_size))
     print("verify: %d block captures checked, %d bad" % (checked, bad))
     return 1 if bad or not checked else 0
