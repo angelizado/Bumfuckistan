@@ -794,3 +794,21 @@ Play+, 65 s rounds, ~110 LB + Up resets in 51 min; F10, then Rename Demo). The f
   `end_turn` board 80688.
 - Seen, not chased: the PB book (`local\mod-data\pb-leaderboard\pbs.txt` of the user's game) got none of that session's 12 round ends
   (last written 2026-12-12 20:36; the mod loaded); the log of that session was overwritten.
+
+### Load Demo of another map: a travel, not a re-run (2026-12-13, branch load-demo-travel from CE main 9290dace)
+
+User (through the CE main session): Load Demo "restarts the whole game to play the clip ... just teleport the player to the map then
+load the demo". What it did: a demo of another map (or one without a track) ended the run and the main loop re-entered `run_viewer`
+with `--demo-play` (the same process, but no window / menu carried: a full load), re-ran the WHOLE map run before the clip unseen,
+played the clip, opened the editor, and leaving it loaded the player's own game again (`g_demo_return_arguments`): two full loads and a
+re-run of everything before the clip (the shxsta file: 181636 ticks).
+- Now a demo of another map WITH a track: the question "This demo was recorded on X. Go there and watch it?", then a map travel like any
+  other (`travel_to_demo` in run_viewer -> `MapTravelRequest` at the frame loop's top: window, renderer and loading host carried; a
+  retail world: the plain travel with the header's `start_world`; a custom map: the park travel), with the player's own arguments and
+  skater. `g_demo_open_on_arrival` names the demo: the arrived map's frame loop puts its track into the editor (Load Demo's same-map
+  path, `editor_demo_pending`) once the loading fade is over (`PauseMenuHost::loading_fade`), no menu or editor is up and it is the
+  demo's map (`demo_recorded_map`, shared with `demo_launch`). Leaving the editor: the player skates on that map from its start.
+- Nothing is re-run: the editor shows the recorded frames, so no tick of the run is computed again (Validate still re-runs it headless).
+  A file with no track (an older one, or a re-cut like the shxsta one) still re-runs as before. The PB list's watch does the same.
+- Loaded from a re-run demo's game, the travel starts from the player's own arguments; online it is refused (the online session's map).
+- Test hook: `SKATE3_TEST_LOAD_DEMO_YES=1` answers Load Demo's question Yes (with `SKATE3_TEST_LOAD_DEMO=N`).

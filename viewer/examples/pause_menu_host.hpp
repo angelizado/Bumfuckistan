@@ -2365,6 +2365,7 @@ public:
     assets::MissionEntryScreen* mission_entry_screen(){return entry_screen.get();}
     const assets::MissionEntryScreen* mission_entry_screen()const{return entry_screen.get();}
     bool active() const { return pause_fe->active(); }
+    bool loading_fade() const { return loading_outro; } // the loading screen still fading out over the world that loaded
     bool holds_game() const { return pause_fe->holds_input(); } // the front end has the pad and the game is paused (not an outro)
     assets::ChallengeMapModel& mission_map_model(){return challenge_map_model;}
     assets::ChallengeMapScreen* mission_map_screen(){return challenge_map.get();}
