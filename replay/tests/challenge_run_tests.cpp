@@ -43,10 +43,10 @@ int main() {
         for (std::uint64_t t = 0; t < 900; ++t) run.tick(t, 0);
         for (std::uint64_t t = 900; t < 960; ++t) run.tick(t, 1);
         check(is(run.pick(960), 0, 900), "the next player's turn is a second old: the round that ended");
-        for (std::uint64_t t = 960; t < 900 + ChallengeRun::fresh; ++t) run.tick(t, 1);
-        check(is(run.pick(900 + ChallengeRun::fresh - 1), 0, 900), "nine and a half seconds into the next turn: still the earlier one");
-        for (std::uint64_t t = 900 + ChallengeRun::fresh; t < 2000; ++t) run.tick(t, 1);
-        check(is(run.pick(2000), 900, 2000), "well into the next player's turn: that one, to now");
+        for (std::uint64_t t = 960; t < 2000; ++t) run.tick(t, 1);
+        check(is(run.pick(2000), 0, 900), "well into the next player's turn: still the round that ended (a turn going on never replaces it)");
+        for (std::uint64_t t = 2000; t < 2100; ++t) run.tick(t, -2);
+        check(is(run.pick(2100), 900, 2000), "once that turn has ended: it");
     }
     { // the first run of a challenge has no earlier one: it counts at once
         ChallengeRun run;
@@ -84,7 +84,7 @@ int main() {
         for (std::uint64_t t = 4100; t < 4300; ++t) run.tick(t, 0);      // round 2 has just begun
         check(is(run.pick(4300), 1000, 3100), "a few seconds into the next round: still the round that ended");
         for (std::uint64_t t = 4300; t < 6200; ++t) run.tick(t, 0);
-        check(is(run.pick(6200), 4100, 6200), "well into the next round: that one");
+        check(is(run.pick(6200), 1000, 3100), "well into the next round: still the round that ended");
     }
     { // a respawn pins the skater for a moment: still one run
         ChallengeRun run;
@@ -104,7 +104,59 @@ int main() {
         for (std::uint64_t t = 1600; t < 1700; ++t) run.tick(t, 0);
         check(is(run.pick(1700), 0, 1000), "a new run a second old: the earlier one is the last");
         for (std::uint64_t t = 1700; t < 3000; ++t) run.tick(t, 0);
-        check(is(run.pick(3000), 1600, 3000), "and ten seconds in: the new one");
+        check(is(run.pick(3000), 0, 1000), "and twenty seconds in: still the one that ended");
+    }
+    { // Better Party Play's LB + Up starts the round again: the attempt going on is no run, and the next one is new however soon
+        ChallengeRun run;
+        for (std::uint64_t t = 0; t < 1500; ++t) run.tick(t, 0);         // an attempt
+        run.restart();                                                    // LB + Up
+        for (std::uint64_t t = 1500; t < 1540; ++t) run.tick(t, -2);     // the 3-2-1, under the five seconds of a respawn
+        for (std::uint64_t t = 1540; t < 2000; ++t) run.tick(t, 0);
+        check(is(run.pick(2000), 1540, 2000), "after LB + Up: the new attempt alone, not joined to the dropped one");
+        run.restart();                                                    // LB + Up during a bail's pin
+        for (std::uint64_t t = 2000; t < 2060; ++t) run.tick(t, -2);
+        for (std::uint64_t t = 2060; t < 2500; ++t) run.tick(t, 0);
+        check(is(run.pick(2500), 2060, 2500), "LB + Up while held: that attempt is dropped too");
+    }
+    { // the round's timer: the line going at the buzzer is still the run (it scores when it lands); after it, nothing is
+        ChallengeRun run;
+        const auto step = [&](std::uint64_t t, int actor, bool timer, bool line) { run.tick(t, run.after_timer(actor, timer, line)); };
+        for (std::uint64_t t = 0; t < 3900; ++t) step(t, 0, true, t > 3500);       // a 65 s round, a line from 3500
+        for (std::uint64_t t = 3900; t < 4020; ++t) step(t, 0, false, t < 4010);   // the buzzer at 3900, the line lands at 4010
+        check(is(run.pick(4020), 0, 4010), "the run ends where the line going at the buzzer landed");
+        for (std::uint64_t t = 4020; t < 4200; ++t) step(t, 0, false, t > 4100);   // skating on after the round: another line
+        check(is(run.pick(4200), 0, 4010), "a line after the round is not the run's");
+        run.restart();                                                             // LB + Up on the end screen
+        for (std::uint64_t t = 4200; t < 4240; ++t) step(t, -2, false, false);
+        for (std::uint64_t t = 4240; t < 4400; ++t) step(t, 0, true, false);
+        check(is(run.pick(4400), 0, 4010), "LB + Up after the time ran out: the round stays the last run; the next is new");
+    }
+    { // shxsta.s3demo (user, 2026-12-13: "it bugged out"): a solo Party Play Session Spot (Megapark, 65 s rounds, Better Party Play's
+      // LB + Up), the ticks of the file's notes. The 80,688 round: free at 177461, buzzer at 177461 + 65 s, its last line landed at
+      // 181476 (2 s after the buzzer; the board showed 80,688 at 181477), held 181635; the next round free at 181912; F10 at 184297
+      // saved 181912..184297 (that round, not the 80,688 one), and F10 before 10 s into it would have saved 75044..181362: every LB + Up
+      // pin (0.6 s) joined the attempts into one 29.5-minute run.
+        ChallengeRun run;
+        const std::uint64_t resets[] = {172354, 172620, 174018, 174499, 175522, 177159, 177420}; // party_reset notes
+        const std::pair<std::uint64_t, std::uint64_t> held[] = { // [pinned from, free from): the "hold 1" / "hold 0" notes less a tick
+            {168272, 168310}, {172332, 172395}, {172623, 172661}, {173982, 174059}, {174502, 174540}, {175506, 175563},
+            {177162, 177200}, {177423, 177461}, {181635, 181912}};
+        std::uint64_t free_from = 0; // 0: held
+        Range at_end_of_round;
+        for (std::uint64_t t = 168272; t < 184297; ++t) { // (from the pin before the 168310 round; the history before is left out)
+            for (const auto r : resets) if (r == t) run.restart();
+            bool pinned = false;
+            for (const auto& [a, z] : held) pinned = pinned || (t >= a && t < z);
+            if (pinned) free_from = 0;
+            else if (!free_from) free_from = t;
+            const bool timer = free_from && t < free_from + 3900; // the round's 65 s from the moment the skater is free
+            const bool line = t >= 181000 && t < 181476;           // the 80,688 round's last line (12 tricks in sequence)
+            run.tick(t, run.after_timer(pinned ? -2 : 0, timer, line));
+            if (t == 181700) at_end_of_round = run.pick(t + 1);
+        }
+        const Range at_f10 = run.pick(184297);
+        check(is(at_end_of_round, 177461, 181476), "shxsta: F10 after the round: the 80,688 round, its last line in");
+        check(is(at_f10, 177461, 181476), "shxsta: F10 38 s into the next round: still the 80,688 round");
     }
     if (failures) std::printf("challenge_run_tests: %d failure(s)\n", failures);
     else std::printf("challenge_run_tests: all passed\n");
