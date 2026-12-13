@@ -116,7 +116,7 @@ public:
                     if (png) for (std::size_t k = 0; k < 4; ++k) at[k] = std::stof(f[3 + k]);
                     else sscanf_s((f[2] + ',' + f[3]).c_str(), "%f,%f,%f,%f", &at[0], &at[1], &at[2], &at[3]);
                     assets::GripGraphic g;
-                    g.placement = assets::checked_grip_placement(at);
+                    g.placement = assets::checked_grip_placement(at, true); // (Unlimited's placement too)
                     if (png) g.local_png = f[8], r.grip.file_revision = f[9];
                     else if (f[1].starts_with("GripGraphic_")) g.material = std::strtoull(f[1].c_str() + 12, nullptr, 16);
                     r.grip.graphic = assets::parse_grip_graphic(assets::grip_graphic_text(g)); // (checked as the record's is)
@@ -311,6 +311,17 @@ public:
             assets::save_custom_cosmetics_build_stamp(out, materials);
             return true;
         } catch (const std::exception& e) { std::cout << "CAS save failed: " << e.what() << '\n'; return false; }
+    }
+    // ==== moving grip ==== (user 2026-12-13: "after loading into a game after setting your griptape to a gif it doesnt actually start
+    // updating, until youve actually gone into edit skater and back out") a skater played from its cached build has its grip's painted
+    // video named in its maps, but only a build registers that name's painter (grip_map): this registers it without building the rest.
+    static bool plays_moving_grip(const Request& r) { return plays_grip(r); }
+    void register_moving_grip(const Request& r) {
+        if (!ready() || !plays_grip(r)) return;
+        for (const auto& p : r.parts)
+            if (p.slot == "SkateBoard") try { grip_map(r, p, *geometry(p)); } catch (const std::exception& e) {
+                std::cout << "CAS_GRIP moving picture not registered: " << e.what() << '\n';
+            }
     }
 
     // ==== retail direct ==== the request's board parts (SkateBoard / SkateTruck / SkateWheel, slot-name order) and each one's base

@@ -4712,7 +4712,9 @@ void CreateSkaterScreen::adjust_grip_graphic(float turn, float size, float along
     // again: the user's fps drop) and plays again kGripStillTicks after the sticks let go (analog)
     if (moving && is_local_cas_video(grip_edit_->local_png)) { s_.fe.grip_still = true; grip_still_ticks_ = kGripStillTicks; }
     auto& p = grip_edit_->placement;
-    p = checked_grip_placement({p[0] + turn, p[1] * std::exp(size), p[2] + along, p[3] + across});
+    // (Unlimited, the Custom Logos list's Y, frees a custom logo here as it does on clothes: adjust_stamp)
+    p = checked_grip_placement({p[0] + turn, p[1] * std::exp(size), p[2] + along, p[3] + across},
+                               !grip_edit_->local_png.empty() && s_.fe.unlimited_logo_scaling);
     if (moving && ++grip_ticks_ < kGripAdjustTicks) return;
     if (s_.swapping()) return; // (the first picture's board is still being built)
     grip_ticks_ = 0;

@@ -1,3 +1,101 @@
+DLC: DANNY WAY'S HAWAIIAN DREAM DID NOT LOAD FOR SOME PLAYERS (FRAGMENTED PACKAGES); THE STFS READER'S LEVEL-2 HASH TABLES
+  (2026-12-13, branch `dec13-fixes`; user: "danny ways hawiann dream just isnt showing up for some people at all, like it says
+  linked 9 dlcs but then doesnt actually load them", with Drifty's last_run.log from playtest 645622).
+- The log: all 9 packages mounted, but dway_park_00000000.big's last files read as garbage ("DLC strings ... APT language: wrong
+  chunk id", every challenge_local_data .vlt "VLT: invalid chunk length at 0"): 51 worlds, 1440 CAS models (53 / 1443 here).
+- Cause: assets/src/game_volume.cpp next_block took the level-1 hash table as the top in every package over 0x70E4 blocks (the
+  top is a level-2 table there), so every link from block 0x70E4 on read another entry. A contiguous file never walks the links
+  (the user's own packages: every file contiguous), a fragmented one does (his copy of Hawaiian Dream, 29,797 blocks).
+  Measured on the user's packages (scratch stfs_chain.py): wrong links from block 28,900 on: Hawaiian Dream 376, After Dark
+  13,633, San Van Party Pack 25,840; the level-2 walk: 0 in every file.
+- Fix: the level-2 table's entry picks the level-1 table and its copy, that one's entry the level-0 table's copy; copies only
+  for two-block tables. Also "Time is Money"'s CON layout (separation bit set, two table copies): its live top table is copy 1
+  (copy 0 has no links), now picked by the first entry's in-use bit (Volume::top_copy). Test hook SKATE3_STFS_FOLLOW_CHAINS=1 reads
+  every package file through its chain.
+- Checked: game_volume ctest (real ISO + 9 DLC vs SETUP's extraction) passes; with SKATE3_STFS_FOLLOW_CHAINS=1 all 9 packages
+  match byte for byte (only the synthetic contiguous-file case fails then, by design); the test folder started with the hook: 9
+  packs, 1443 models, 53 worlds, 0 VLT errors. Not checked: Drifty's own package file. skate 3 cpp has the same reader (not changed).
+
+WATER SHADER OFF: SAN VANELONA'S SEA DREW WHITE IN PLACES (2026-12-13, branch `dec13-fixes`; user: "turning the water shader off
+  completely sometimes make the water just go white", "The sea").
+- Cause: two of the Skate 2 world's ocean_defaultPS materials (42776, 42777, the open sea) have no lightmap texture, so
+  retail_world.cpp counted them unsupported and left them to the stand-in path (NATIVE_OCEAN "2 unsupported"). With the
+  overhaul's water on, host_ocean_colour paints every sea surface and hid it; Water Shader off showed the bare stand-in (pale
+  white flat sheets, "sometimes" = where those parts of the sea are in view).
+- Fix: the lightmap is not required (no texture reads texture 0, white = fully lit); both now run the translated ocean program
+  (NATIVE_OCEAN 85, 0 unsupported). An unsupported ocean material now logs which input it lacks.
+- Checked: San Vanelona from 700 m with Water Shader off: the patch (91,100,113) pale before, (36,41,45) dark water after
+  (Water Shader on: (31,40,49)); an angled view shows the open sea as dark water. Port Carverton's seas never had it (Industrial
+  harbour, University horizon: same look as Live Reflections off). Not checked by hand.
+
+STRETCHED LIMBS (OPEN, seen once): A LOG LINE FOR THE NEXT TIME (2026-12-13, branch `dec13-fixes`; user, with a picture of the left
+  hand drawn as long spikes during a boneless: "this keeps happening idk what causes it, it happened in here" (demo "Friend boneless
+  line (real game input)"), "its not just fingers can happen with legs and everything", "ive only seen this happen once, but it moved
+  the player so i think its game side not render").
+- Looked: the demo's recorded track (all 5076 ticks, 2499 frames) and every demo in My version\gamedata\demos: no skater joint
+  past 4 m from the hips and no scaled joint outside .3 .. 2 (the shoulder helpers shrink to ~.45 normally): the tick poses were
+  whole. A hidden re-run of the demo (test folder) never stretched; it differs from the recording from tick 1264 (after a
+  No-Comply takeoff at 1228). The render thread joins before the skater is skinned (no overlap). Retail finger blends cannot reach
+  it (weights decode to 0..1). Not found.
+- Added: viewer/src/debug_viewer.cpp SKIN_STRETCH: when the drawn skater spans over 4 m (skinned, and after the ROPA cloth) and when
+  it comes back, with the farthest vertex's material: which stage did it (skinning vs cloth) and the frame. Ask for last_run.log
+  when it happens again. SKATE3_SKIN_STRETCH_M sets the limit (checked: 1 m fires on frame 1 with a normal 2.27 m skater). The friend's
+  demo skater has no cloth (its .ropa is an empty 28-byte header), so cloth is not it there. User: seen both live and in the demo.
+- Tick 1264 was OUR bug: the dark-landing fix (below) compared lab.ticks() with the last dark tick, but lab.ticks() starts again
+  at every teleport, so after a marker return ordinary run-outs were taken for dark ones (the log said "dark at tick 279" at tick
+  219) and a FS 180 Late Kickflip run-out that TU3 / the recording turns into WipeoutGround stumbled instead. Now a counter of
+  ticks since dark (main.cpp dark_age). With it the test build verifies the demo bit for bit (all 5076 ticks); the user's own
+  My version exe (12-12 14:55) also re-runs it past 1264, so that build made the recording.
+- On that verified re-run (7 ragdoll bails): SKIN_STRETCH's new bone check (a joint more than 1.5 x its bind distance + 15 cm from
+  its parent, named) never fired after frame 1 (the first pose); SKATE3_VERIFY_BOARD_UPLOAD=1 found no GPU upload mismatch. So the
+  simulation and the vertex upload are clean for that run; left: what differs in the user's own game (profile / cheats / settings).
+
+SKATE 2 CHALLENGES: POINTS STOP AT THE END OF THE RUN TIMER (2026-12-13, branch `dec13-fixes` = `grip-dec13` + this; user: "some
+  skate 2 map challenges get the extra 2 seconds, just make skate 2 challenges cut the points off at the end of the timer").
+- Why some had it: Party Play's Skate 2 games run TU3's Spot Battle graph (2 s EndRunTimerID window after the run timer, in which a
+  line still scores; CE gives the last run it too, PARTY_PLAY.md section 29); online Skate 2 map games run Skate 2's own scripts
+  (their end_turn wait, not traced).
+- Now (HOST): once the HUD's run timer (HUD2.StartTimer's) has run out or been taken away while the skater is free, a Skate 2 game
+  scores nothing more: Party Play drops the score events and the line (party_play_host.hpp run_timer_ran_out, gameplay); online the
+  local skater's facts are held standing as for a finished run (online_challenge.hpp local_frame, skate2_own_ = load_skate2_own).
+  The wait after the timer is kept, so the pace and every other game of an online round are unchanged. Logs: "PARTY_PLAY the run's
+  timer ran out ..." / "ONLINE_CHALLENGE the local skater's run timer ran out ...".
+- Checked: test folder build 286447, hidden Party Play skate2_f_1a_01_ots_pj01_books on SanVanelona with scripted ollies: the cut at
+  tick 1541 (the timer), end_turn at 1662 (121 ticks, as before). Not checked: online (two games), a landing inside the window
+  (the scripted ollies bailed).
+
+GRIP: A GIF GRIP PLAYS FROM THE GAME'S START; UNLIMITED FREES A CUSTOM LOGO ON THE GRIP (2026-12-13, branch `grip-dec13` from
+  `dark-landing` d8623a10, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "after loading into a game after setting your griptape
+  to a gif it doesnt actually start updating, until youve actually gone into edit skater and back out"; "when doing unlimited on a
+  board griptape graphic you can do unlimited" [= could not]).
+- GIF grip: the saved skater's maps name the painted video (cas-painted:grip-<hash>), but only a build registered its painter
+  (CasLiveSkater::grip_map), and a skater played from its cache is not built. Now each cache hit (the player's saved skater, a demo's,
+  a called teammate, a skater setup) registers just the grip's painter when its grip moves (main.cpp cached_skater_moving_grip,
+  CasLiveSkater::register_moving_grip). Checked: test folder, user's profile copy, --saved-skater: "CAS_SAVE playing the saved skater"
+  with no build, then "CAS_GRAPHIC video playing cas-painted:grip-6046ab0e62588d44".
+- Unlimited: the grip kept its picture to the deck (size .02 .. 60, the middle on the deck) in Adjust Graphic and again on every read.
+  With Unlimited on (Custom Logos' Y) a custom logo's grip placement takes .001 .. 1000 and its middle within 1000 half deck widths
+  (griptape.cpp checked_grip_placement(p, unlimited)); records are read with the wide limits so it stays. griptape test updated.
+  Not checked by hand in Edit Skater.
+- State: committed on the branch (it holds dark-landing too), not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition -
+  Dec 12 Fixes` (build 409192).
+
+A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (A RUN-OUT) AS RETAIL DOES (2026-12-12, branch
+  `dark-landing` from CE main c1030a48, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "if you dont flip out a darkcatch
+  before landing alot of the time it just bails you even at low speed, it should like make you stumble normally").
+- Found (hidden runs, University Easy, script: push, kickflip flick, B held from 2 ticks after the flick = Kickflip.DarkCatchHalf ->
+  InAirDark -> OnGroundDark): the landing is a run-out (request 2 alone, IsRunout 1, SS_RUNOUT_GROUND). Its BipedStartAngle is
+  always 1.625 rad, so BipedGround Enter's turn (angle_172) is 1.63 rad for a STRAIGHT dark landing, past the pi/2 of the
+  BipedGround post check (82D32AA0: request 31 -> WipeoutGround): it survives only on the first tick's 0.9 decay; a landing turned
+  the other way (a 360: 2.97) became a full ragdoll wipeout the next tick. No TU3 recording of a dark landing exists to check.
+- Now (HOST): a run-out entered within 3 ticks of the board being dark (AnimOut IsDark, Processed2484 bit 21) is not made a
+  wipeout by that turn (nor the backward-motion request 32 after it); airborne, steep ground and the body over still are
+  (offboard_controller.hpp PostInput::dark_runout, main.cpp dark_seen_tick / biped_dark_runout, log line DARK_LANDING). The
+  WIPEOUT log line also prints the run-out inputs (count, 2468 bit 5, flip bit, up.y); OFFBOARD enter prints "turn left".
+- Checked: straight / 90 / 180 / 360 / slow 180 dark landings: all run out and stand (the 360 was a ragdoll before);
+  offboard_controller_vs_rust + wipeout ctests pass. Not checked: flick-out landings (not touched), by hand.
+- State: committed on the branch, not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes` (build 718232).
+
 LOAD DEMO OF ANOTHER MAP: A TRAVEL THERE AND ITS RECORDED FRAMES, NOT A FULL RELOAD AND A RE-RUN (2026-12-13, branch `load-demo-travel` from
   CE main 9290dace, worktree ..\.CLAUDE WORKSPACES\skate3-ce-load-demo; user: Load Demo "restarts the whole game ... just teleport the player
   to the map then load the demo"). Details: research/DEMO_FILES.md "Load Demo of another map", docs/DEMOS.md.

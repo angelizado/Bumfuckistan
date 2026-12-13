@@ -31,7 +31,9 @@ struct GripGraphic {
 std::string grip_graphic_text(const GripGraphic&);
 std::optional<GripGraphic> parse_grip_graphic(std::string_view);
 // The placement kept to what the record takes: a turn within a circle, a size of .02 .. 60, the middle on the deck (aspect 4).
-std::array<float, 4> checked_grip_placement(std::array<float, 4> placement);
+// `unlimited` (HOST, user 2026-12-13: Unlimited on a custom logo did nothing on the grip): a size of .001 .. 1000 and the middle within
+// 1000 half deck widths; a record is always read so (what Unlimited placed stays placed), Adjust Graphic keeps to the deck without it.
+std::array<float, 4> checked_grip_placement(std::array<float, 4> placement, bool unlimited = false);
 
 struct GripLook {
     std::optional<std::array<float, 3>> colour;

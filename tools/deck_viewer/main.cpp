@@ -2033,6 +2033,11 @@ static bool open_cas_live(const std::optional<std::filesystem::path>& game_big_d
     cas_live.default_profile=[game_big_dir](bool female){return default_recipe_text(game_big_dir,female);};
     return cas_live.ready();
 }
+// ==== moving grip ==== a skater played from its cached build: its GIF grip's painter (CasLiveSkater::register_moving_grip)
+static void cached_skater_moving_grip(const std::string& text,const std::optional<std::filesystem::path>& game_big_dir){
+    const auto r=viewer::host::CasLiveSkater::parse(text);
+    if(viewer::host::CasLiveSkater::plays_moving_grip(r)&&open_cas_live(game_big_dir))cas_live_skater().register_moving_grip(r);
+}
 // ==== demo files ==== (user 2026-12-06: Load Demo of a Party Play run drew the skater as pink shards) The joint table a demo's
 // recorded frames are posed in: a frame keeps the skater's joint matrices in the recording game's own order, and the Replay Editor
 // put them on this game's skater, whose table differs when it is another skater (DebugViewer::set_character_joint_poses_named maps
@@ -2969,7 +2974,7 @@ static std::filesystem::path call_skater_model(const std::string& recipe,int tea
     std::uint64_t h=0xCBF29CE484222325ull;for(const unsigned char c:*text){h^=c;h*=0x100000001B3ull;} // FNV-1a 64 of the profile text
     std::ostringstream name;name<<recipe<<'_'<<std::hex<<std::setw(16)<<std::setfill('0')<<h<<".s3skater";
     const auto out=std::filesystem::path("private/cas/teammates")/name.str();
-    if(skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){call_skater_models()[recipe]=out;return out;}
+    if(skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(*text,game_big_dir);call_skater_models()[recipe]=out;return out;}
     if(!open_cas_live(game_big_dir))return {};
     skate3::io::create_directories(out.parent_path(),ec);
     const auto began=std::chrono::steady_clock::now();
@@ -2994,7 +2999,7 @@ static std::filesystem::path skater_setup_model(const std::filesystem::path& dir
     std::uint64_t h=0xCBF29CE484222325ull;for(const unsigned char c:*text){h^=c;h*=0x100000001B3ull;}
     std::ostringstream name;name<<"setup_"<<std::hex<<std::setw(16)<<std::setfill('0')<<h<<".s3skater";
     const auto out=std::filesystem::path("local/skater-setup-models")/name.str(); // a cache of built models: no game data
-    if(skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out))return out;
+    if(skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(*text,game_big_dir);return out;}
     if(!open_cas_live(game_big_dir))return {};
     skate3::io::create_directories(out.parent_path(),ec);
     const auto began=std::chrono::steady_clock::now();
@@ -9134,6 +9139,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool respawn_pose_reset_pending=false;           // ==== respawn ==== ResetSkeleton on the next graph pose (the paused return at startup; teleports reset in their own tick)
         std::uint32_t wipeout_teleports=0;
         bool wipeout_wiping_out=false;                   // IsWipeout 82DB9100 after this tick's post-physics checks
+        // HOST (dark landings, 2026-12-12; offboard_controller.hpp PostInput::dark_runout): ticks since the board was last dark side up
+        // (AnimOut IsDark, Processed2484 bit 21; counted, as lab.ticks() starts again at every teleport) and whether this BipedGround
+        // run-out began within 3 ticks of it
+        std::uint32_t dark_age=1000u;bool biped_dark_runout=false;
         bool correction_pending=false;                   // Skeleton16388, left pending by the on-board state updates
         struct WipeoutView{ // this tick's reckoning / air observations, for the post-physics checks
             rf::V4 reckoning_up{},ground_normal_1216{},plane_point_496{};rf::Frame reckoning_ground=rf::kIdentity,animation_board=rf::kIdentity;
@@ -10203,6 +10212,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 break;
 #if defined(SKATE3_HAS_SKATER_DRIVES)
             case PS::BipedGround: case PS::OffBoardPushing: // ==== offboard ==== Enter 82D30808 (biped_ground.rs enter)
+                // HOST (dark landings): a run-out from a board dark side up within the last 3 ticks (PostInput::dark_runout)
+                biped_dark_runout=requested==PS::BipedGround&&dark_age<=3u;
+                if(biped_dark_runout)std::cout<<"DARK_LANDING tick "<<lab.ticks()<<": run-out from a dark board (dark "<<dark_age<<" tick(s) ago): its turn does not make it a wipeout\n";
                 if(offboard&&lab.skater()&&out){auto c=offboard_context(&out->parts);obo::enter_ground(*offboard,c);
                     // ==== retail object moving ==== Pushing::Enter 82D44300..44364: the board drop (held -> let go, 448 = 2;
                     // returning -> hidden, 448 = 3). The skeleton request 4 it precedes selects only the collision policy.
@@ -10215,6 +10227,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<" | COM 15872 "<<offboard->com_lift.com_frame[3][0]<<','<<offboard->com_lift.com_frame[3][1]<<','<<offboard->com_lift.com_frame[3][2]
                              <<" v608 "<<offboard_p.velocity_608[0]<<','<<offboard_p.velocity_608[1]<<','<<offboard_p.velocity_608[2]
                              <<" 2484&4000 "<<((offboard_p.flags_2484&0x4000u)!=0u)<<" angle "<<offboard_p.attributes.biped_start_angle_2936<<" duration "<<offboard_p.attributes.animation_time_2896
+                             <<" turn left "<<offboard->ground.angle_172<<" (over 1.5708 = a run-out becomes a wipeout, request 31)" // (dark landings, 2026-12-12)
                              <<" | skeleton group "<<lab.skater()->assembly_group<<", board group "<<lab.collision_group()<<'\n';}
                 break;
             case PS::BipedAir: // ==== offboard ==== Enter 82D2E5C0 (biped_air.rs enter)
@@ -13400,6 +13413,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const obo::ob::ground_lifecycle::CollisionInput collision{frame,offboard->root_velocity,o.feedback.flags.group_8,o.feedback.maximum_group_8_force};
                         obo::ob::ground_lifecycle::PostInput pi{collision,wipeout_p.flags_2484,wipeout_p.com_velocity_608,o.collision_extra_errors[0],
                                                                 o.collision_extra_errors[1],offboard->contact.kind_164};
+                        pi.dark_runout=biped_dark_runout; // HOST: a dark landing's run-out stays a stumble (PostInput::dark_runout)
                         obo::ob::ground_lifecycle::post_physics(offboard->ground,o.requests,offboard->collision_settings,pi);
                     }
                     break;
@@ -13437,6 +13451,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<" pose error "<<frame.maximum_pose_error<<" closing "<<rf::length(frame.closing_velocity)<<" contacts "<<int(o.board_ground.part_contact_count)<<'\n';
                 }
                 const auto ri=wipeout_p.request_input();
+                dark_age=(ri.flags_2484&0x0020'0000u)!=0u?0u:std::min(dark_age+1u,1000u); // (dark landings: IsDark this tick)
                 wipeout_wiping_out=wpo::wo::requests_wipeout(o.requests,ri);
                 publication.state_59=(wipeout_p.flags_2468&0x0004'0000u)!=0u;
                 publication.state_65=wipeout_wiping_out;
@@ -13446,7 +13461,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     for(std::size_t r=0;r<o.requests.reasons.size();++r)if(o.requests.reasons[r]&&!before[r])std::cout<<' '<<r<<(o.requests.values[r]!=0.f?"="+std::to_string(o.requests.values[r]):"");
                     std::cout<<" | IsWipeout "<<wipeout_wiping_out<<" IsRunout "<<publication.state_78<<" | landing angle "<<frame.landing_angle<<" into "
                              <<-rf::dot3(frame.board_contact_normal,frame.deck_velocity)<<" pose error "<<frame.maximum_pose_error<<" regions max "
-                             <<*std::max_element(frame.regions_force.begin(),frame.regions_force.end())<<'\n';
+                             <<*std::max_element(frame.regions_force.begin(),frame.regions_force.end())
+                             // (dark landings, 2026-12-12: what decides run-out vs wipeout, 82DB9188: the trigger count, 2468 bit 5, the body
+                             // flip bit 2476:26, |animation up.y| > 0.81)
+                             <<" | count "<<o.requests.count<<" 2468b5 "<<((ri.flags_2468>>5)&1u)<<" flip "<<((ri.flags_2476>>26)&1u)<<" up.y "<<ri.animation_up_y<<'\n';
                 }
                 if(state==PS::WipeoutGround){ // Fill 82D3EEE8 (state 300)
                     const auto w=wpo::fill(o,actor);
@@ -25752,6 +25770,7 @@ static std::optional<std::filesystem::path> launch_player_skater(const std::vect
         std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
         std::error_code ec;
         if(have.str()==header.profile&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){
+            cached_skater_moving_grip(header.profile,game_big_dir);
             std::cout<<"DEMO skater: playing the demo's skater ("<<out.string()<<")\n";return std::filesystem::absolute(out);}
         std::cout<<"DEMO skater: building the demo's skater ...\n"<<std::flush;
         if(!open_cas_live(game_big_dir)){std::cout<<"DEMO skater: no Create-A-Skater data, the local skater plays\n";break;}
@@ -25783,6 +25802,7 @@ static std::optional<std::filesystem::path> launch_player_skater(const std::vect
     std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
     std::error_code ec;
     if(have.str()==want&&skate3::io::exists(custom,ec)&&cas_banks_current(custom)&&assets::ropa::cloth_sidecar_current(custom)){ // ==== cloth / hair ==== built with its ROPA sidecar
+        cached_skater_moving_grip(want,game_big_dir);
         std::cout<<"CAS_SAVE playing the saved skater ("<<custom.string()<<")\n";return std::filesystem::absolute(custom);}
     std::cout<<"CAS_SAVE building the saved skater ...\n"<<std::flush;
     if(!open_cas_live(game_big_dir))return std::nullopt;

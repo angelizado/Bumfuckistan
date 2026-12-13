@@ -242,6 +242,7 @@ public:
     // meanwhile). False (and `error`) when the challenge cannot run here.
     bool load(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::filesystem::path& content_dir, const std::string& challenge) {
         skate1_waiting_.clear();
+        skate2_own_ = false;
         try {
             db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
             const auto found = db_->challenge(challenge);
@@ -299,6 +300,7 @@ public:
     // volumes and locators (skate1::spatial). scene_length stays unset: the flythrough is not waited out.
     bool load_skate1(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::string& challenge) {
         skate1_waiting_.clear();
+        skate2_own_ = false;
         try {
             if (!challenge.starts_with(party_play::skate1::prefix)) {
                 error = challenge + " is not a Skate 1 Spot Battle";
@@ -366,6 +368,7 @@ public:
     // locators first). False (and `error`) when it cannot run here.
     bool load_skate2_own(std::shared_ptr<const sm::Skate2Database> skate2, const std::filesystem::path& skate2_data, const std::string& challenge) {
         skate1_waiting_.clear();
+        skate2_own_ = true; // ==== Skate 2 timer cut ==== (local_frame)
         try {
             std::string why;
             auto built = sm::build_skate2_own_challenge(std::move(skate2), challenge, &why);
@@ -1466,7 +1469,11 @@ private:
         if (barrier_break && challenge_.type == 4 && !skate2_graph_) frame.is_offboard_and_not_hippy_jumping = frame.was_offboard_and_not_hippy_jumping = false;
         // ==== Skate 2 finished ==== while it skates freely after its run every game hears it stand as it was pinned (its first
         // frame since, without events): no trick, bail or trigger of the free skating reaches the round
-        if (finished_free_) {
+        // ==== Skate 2 timer cut ==== (party_play::run_timer_ran_out) a Skate 2 challenge's run past its timer: held the same way, so no
+        // game of the round scores what it does in the wait after the timer
+        const bool cut = skate2_own_ && !pinned_ && context_ && runtime_ && party_play::run_timer_ran_out(*context_, *runtime_);
+        if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("ONLINE_CHALLENGE the local skater's run timer ran out: nothing more it does scores (a Skate 2 challenge)");
+        if (finished_free_ || cut) {
             if (!held_facts_) held_facts_ = frame;
             return net::standing_frame(*held_facts_);
         }
@@ -1918,6 +1925,7 @@ private:
     std::optional<std::uint32_t> sync_round_; // the sync point this game waits at
     std::string sync_location_;               // its location (each game's skater goes to its spawn point there when released)
     std::string skate1_waiting_;              // ==== Skate 1 Spot Battles ==== the battle's waiting locator (resume_sync), else empty
+    bool skate2_own_ = false, timer_cut_ = false; // ==== Skate 2 timer cut ==== a Skate 2 map challenge (load_skate2_own); the cut's log
     bool sync_told_ = false;
     std::set<std::uint32_t> released_;
     int waiting_ = 0;
