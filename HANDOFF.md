@@ -1,3 +1,18 @@
+SKATE 2 DLC: SCHOOL AND PARKADE SPOT BATTLES HAD NO SCORING BOUNDARIES (2026-12-13, branch `skate2-dlc-volumes` from CE main d44d0441,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "did we ever fix the skate 2 dlcs maps not having scoring boundaries" / "some work
+  its the school ones that dont").
+- Cause: those battles keep their volumes (boundary, scoring boundary, spot) in the DLC world's own Sim stream (pack vault
+  "DLC_School|f_1x_21_ots_sch_front_DLC_scoringboundary|0x0008017003e38706"; no mission folder of theirs in skate1_classic_xbox2.big,
+  unlike Community Center's f_1x_41..45_ots_comm); the spatial index read mission folders only, so no trigger ever fired.
+- Fix: skate2_party_play.hpp spatial() (Party Play and online Skate 2 rounds) also reads each DLC world's Sim trigger volumes
+  (not San Vanelona's: big, and its games all have mission folders). Party Play logs "Skate 2 volumes: N of M found" and each missing one.
+- Checked (hidden Party Play via --party-play, which does not travel): 31 volumes from DLC world streams; School Front, Parkade Roof,
+  Community Center Pool: 2 of 2 found; School S.K.A.T.E. 3 of 3 (no arena outline item). NOT RUN: a School battle played by hand.
+- Also on this branch (user: "Yes, add it"): a tester's log (build 645622) ended "Vulkan: vkCreateInstance failed (VkResult -3)", the
+  message box's only text. vk_renderer.cpp now throws a plain message there (driver from NVIDIA / AMD / Intel, close overlays, no
+  Remote Desktop / VM, no pre-Vulkan cards). Checked: a hidden run with VK_DRIVER_FILES pointing nowhere printed it (VkResult -9).
+  ALL_BUILD + ctest -E world_query_candidate 258/258.
+
 WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP (2026-12-13, branch `cloth-jump` from CE
   main c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 744847, through the main session: "see is still white on
   this build" (Port Carverton waterfront, sunset sky); and, with a picture of long spikes off the skater in a Fun Track demo: "when
@@ -19,7 +34,8 @@ WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP
   SKATE3_ROPA_TRACE; then leaving the editor) never stretched (cloth worst 7 cm; the cloth does not step while the editor is open).
   The travel case did not open the editor in the hidden test layout ("this is not its map"). Build: ctest 258/258 (before the sea
   line); not checked by hand. No hidden runs after the user's report (they were playing).
-- State: committed on the branch, not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes`.
+- State: MERGED into CE main d44d0441 on the user's word after testing build 962237 ("works now merge it", 2026-12-13); CE main
+  merged into the branch first (7e29f027), ctest 258/258. Not pushed.
 
 LIGHTNING IN REPLAYS: THE STRIKES FOLLOW THE TICK ON SCREEN TOO (2026-12-13, branch `weather-tick` fast-forwarded to CE main
   c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "the random like thunderbolts in the sky dont show up in
