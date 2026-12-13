@@ -8,6 +8,10 @@ SKATE 2 DLC: SCHOOL AND PARKADE SPOT BATTLES HAD NO SCORING BOUNDARIES (2026-12-
   (not San Vanelona's: big, and its games all have mission folders). Party Play logs "Skate 2 volumes: N of M found" and each missing one.
 - Checked (hidden Party Play via --party-play, which does not travel): 31 volumes from DLC world streams; School Front, Parkade Roof,
   Community Center Pool: 2 of 2 found; School S.K.A.T.E. 3 of 3 (no arena outline item). NOT RUN: a School battle played by hand.
+- Also on this branch (user: "Yes, add it"): a tester's log (build 645622) ended "Vulkan: vkCreateInstance failed (VkResult -3)", the
+  message box's only text. vk_renderer.cpp now throws a plain message there (driver from NVIDIA / AMD / Intel, close overlays, no
+  Remote Desktop / VM, no pre-Vulkan cards). Checked: a hidden run with VK_DRIVER_FILES pointing nowhere printed it (VkResult -9).
+  ALL_BUILD + ctest -E world_query_candidate 258/258.
 
 WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP (2026-12-13, branch `cloth-jump` from CE
   main c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 744847, through the main session: "see is still white on
