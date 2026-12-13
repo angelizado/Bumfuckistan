@@ -5,7 +5,8 @@ NO OBJECT DROPPER IN PARTY PLAY (2026-12-13, branch `pp-no-dropper` from CE main
   or party->running().
 - Checked: hidden Party Play ots_univ_01_ol with --dropper-open-at 400: "DROPPER not available in an online game or Party Play";
   free skate on University with the same hook still opens it (WORLD_SPAWNER PushState(55)). Not checked by hand.
-- State: committed on the branch, not merged.
+- State: MERGED into CE main 92d1fe80 on the user's word ("merge into main after main sessions done with playtest this can go in
+  the next build", 2026-12-13), after playtest 744847. Not pushed; not in a playtest yet.
 
 DEC13-FIXES MERGED: the six entries below (DLC level-2 tables, Water Shader off sea, stretched limbs log, Skate 2 timer cut, grip,
   dark landing) are all in CE main 328026a6.
