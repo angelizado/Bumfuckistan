@@ -8176,6 +8176,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::optional<assets::EndMissionOption> party_end_asked;bool party_end_won=false;int party_stick=0;std::uint64_t party_end_frame=0;
         std::optional<assets::FeInput> party_fe_scripted;                          // a --menu-input select / back / option for the party screens
 #endif
+        // ==== object dropper ==== HOST: none in an online game (the user, 2026-11-17: "object dropper should be disabled in online") or in
+        // a Party Play round (the user, 2026-12-13: "object dropper shouldnt be allowed in party play"): the quick menu's row, LB + B
+        const auto dropper_banned=[&]{
+#if defined(SKATE3_HAS_MISSIONS)
+            if(party&&party->running())return true;
+#endif
+            return online_play::Session::instance().in_game();};
         std::vector<Mat4> cas_bind_inverse;      // inverse(T * CAC bind global) per bone
         std::vector<int> cas_joint_bone;         // per character joint: index into the CAC bones, -1 when it has none
         std::vector<int> cas_rigid_ancestor;     // per joint without a CAC bone: nearest skin ancestor that has one (-1 none)
@@ -22133,7 +22140,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             // ==== online ==== HOST: and no object dropper in an online game (the user, 2026-11-17: "object dropper should be
                             // disabled in online"): props are this game's own, nobody else sees them.
                             const bool park=menu->in_park_world;
-                            const bool dropper_row=!online_play::Session::instance().in_game(),reset_row=park&&dropper_row;
+                            const bool dropper_row=!dropper_banned(),reset_row=park&&dropper_row; // (online or Party Play: none)
                             if(quick.object_dropper!=dropper_row||quick.reset_all_objects!=reset_row||quick.in_skate_park!=park){
                                 quick.object_dropper=dropper_row;quick.reset_all_objects=reset_row;quick.in_skate_park=park;if(auto* q=menu->phone_list_screen())q->refresh();}}
                     }
@@ -22307,12 +22314,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
                     // ==== online ==== HOST: no object dropper in an online game (see the quick menu's row above); one open when a
                     // game is joined closes, and a flow-122 entry still waiting is dropped.
-                    const bool dropper_online=online_play::Session::instance().in_game();
+                    const bool dropper_online=dropper_banned(); // (and a Party Play round)
                     if(dropper_online){
-                        if(world_spawner::pending){world_spawner::pending=false;std::cout<<"DROPPER not available in an online game\n";}
-                        if(world_spawner::entered&&!world_spawner::exit_request){world_spawner::exit_request=true;std::cout<<"DROPPER closed: an online game\n";}}
+                        if(world_spawner::pending){world_spawner::pending=false;std::cout<<"DROPPER not available in an online game or Party Play\n";}
+                        if(world_spawner::entered&&!world_spawner::exit_request){world_spawner::exit_request=true;std::cout<<"DROPPER closed: an online game or Party Play\n";}}
                     if(place_photographer){}
-                    else if(((lb&&b&&!dropper_b_held)||test_open)&&dropper_online){if(!dropper_b_held)std::cout<<"DROPPER not available in an online game\n";}
+                    else if(((lb&&b&&!dropper_b_held)||test_open)&&dropper_online){if(!dropper_b_held)std::cout<<"DROPPER not available in an online game or Party Play\n";}
                     else if(((lb&&b&&!dropper_b_held)||test_open)&&menu&&menu->park_edit().world_spawner&&menu->park_edit().sim)
                         world_spawner::request_entry(); // ==== world spawner ==== the phone's edit entry outside a park: flow message 122 (8270A5F0)
                     else if(((lb&&b&&!dropper_b_held)||test_open)&&menu&&dropper_blocked)
