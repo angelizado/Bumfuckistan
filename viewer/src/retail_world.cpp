@@ -465,13 +465,21 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
             const auto* scale=r.parameter("macroOverlayUVScale");
             if(ocean){
                 if(!lighting.has_water)complete=false; // the PCA tables (private/retail-water.s3water)
-                bound("normal");bound("normal2");bound("macrooverlay");bound("lightmap");
+                // (no lightmap texture: texture 0, white = fully lit. HOST: two of San Vanelona's open-sea materials have none; skipped, they
+                // fell to the stand-in and drew white under Water Shader off, user 2026-12-13: "turning the water shader off completely
+                // sometimes make the water just go white")
+                bound("normal");bound("normal2");bound("macrooverlay");
                 const auto* b=r.binding("environment");
                 if(!b||!b->texture||b->texture>map.textures.size())complete=false;
                 else{const auto& t=map.textures[b->texture-1];if(!t.width||t.height!=6*t.width)complete=false;}
                 if(!scale||scale->values.empty())complete=false;
             }else bound("diffuse");
-            if(!complete){++ocean_unsupported;continue;} // explicit unsupported input set; retains the diagnostic path
+            if(!complete){++ocean_unsupported; // explicit unsupported input set; retains the diagnostic path
+                std::cout<<"NATIVE_OCEAN unsupported material "<<i<<" ("<<program<<"): m_params "<<material->m_params.size()<<", water tables "<<lighting.has_water;
+                for(const char* role:{"normal","normal2","macrooverlay","lightmap","environment","diffuse"}){const auto* b=r.binding(role);
+                    std::cout<<", "<<role<<' '<<(!b?"none":!b->texture?"no texture":b->texture>map.textures.size()?"out of range":(std::to_string(map.textures[b->texture-1].width)+'x'+std::to_string(map.textures[b->texture-1].height)));}
+                std::cout<<", macroOverlayUVScale "<<(scale&&!scale->values.empty()?scale->values.front():std::string("none"))<<'\n';
+                continue;}
             four(i,0,material->m_params[0]);four(i,4,globals[2]);four(i,8,sun);
             four(i,12,std::array<float,4>{0,0,1,0});four(i,16,std::array<float,4>{0,0,0,0});
             if(ocean){for(unsigned row=1;row<3;++row)four(i,44+row*4,material->m_params[row]);number(i,20,std::stof(scale->values.front()));}

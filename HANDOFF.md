@@ -1,3 +1,15 @@
+WATER SHADER OFF: SAN VANELONA'S SEA DREW WHITE IN PLACES (2026-12-13, branch `dec13-fixes`; user: "turning the water shader off
+  completely sometimes make the water just go white", "The sea").
+- Cause: two of the Skate 2 world's ocean_defaultPS materials (42776, 42777, the open sea) have no lightmap texture, so
+  retail_world.cpp counted them unsupported and left them to the stand-in path (NATIVE_OCEAN "2 unsupported"). With the
+  overhaul's water on, host_ocean_colour paints every sea surface and hid it; Water Shader off showed the bare stand-in (pale
+  white flat sheets, "sometimes" = where those parts of the sea are in view).
+- Fix: the lightmap is not required (no texture reads texture 0, white = fully lit); both now run the translated ocean program
+  (NATIVE_OCEAN 85, 0 unsupported). An unsupported ocean material now logs which input it lacks.
+- Checked: San Vanelona from 700 m with Water Shader off: the patch (91,100,113) pale before, (36,41,45) dark water after
+  (Water Shader on: (31,40,49)); an angled view shows the open sea as dark water. Port Carverton's seas never had it (Industrial
+  harbour, University horizon: same look as Live Reflections off). Not checked by hand.
+
 STRETCHED LIMBS (OPEN, seen once): A LOG LINE FOR THE NEXT TIME (2026-12-13, branch `dec13-fixes`; user, with a picture of the left
   hand drawn as long spikes during a boneless: "this keeps happening idk what causes it, it happened in here" (demo "Friend boneless
   line (real game input)"), "its not just fingers can happen with legs and everything", "ive only seen this happen once, but it moved
