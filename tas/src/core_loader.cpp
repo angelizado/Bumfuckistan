@@ -169,6 +169,22 @@ std::vector<std::uint64_t> Session::checks(std::uint64_t from, std::uint64_t cou
     return out;
 }
 
+std::vector<Session::Marker> Session::markers() const {
+    std::vector<Marker> out;
+    if (!session_) return out;
+    const std::uint32_t n = api().marker_get(session_, 0, nullptr, nullptr, 0);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        char name[128] = {};
+        Marker m;
+        api().marker_get(session_, i, &m.tick, name, sizeof name);
+        m.name = name;
+        out.push_back(std::move(m));
+    }
+    return out;
+}
+
+bool Session::set_marker(std::uint64_t tick, const std::string& name) { return session_ && api().marker_set(session_, tick, name.c_str()); }
+
 std::string Session::take_message() {
     if (!session_) return {};
     char buffer[512] = {};

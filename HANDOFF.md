@@ -1,3 +1,26 @@
+TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF THE WHOLE TAKE, CONTROLLER CAM, CTRL+SHIFT+X, AND THE BAR
+  LOST OVER PARTY PLAY'S MENUS (2026-12-13, branch `tas-more` from CE main b0ef91b2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-tas; user's
+  list + their file University-TAS-20261213-025131.s3tas, 1up_univ_04 solo). Details: research/TAS.md "2026-12-13", docs/TAS.md.
+- Party Play: a TAS run's screen ran only while no menu was up (`screen_runs` had `!menu_up`), and a held game never called the core's
+  frame: an event's end screens (1-Up's throwdown results / Rematch-Exit) or a pause menu hid the bar, F7 did nothing, no restart could
+  happen. Now the bar and editor run over menus, the core's frame runs while held (a restart works, a seek runs its ticks; play does not).
+  Checked hidden with SKATE3_TEST_TAS_PAUSE=300 (a pause menu over the run): F7, a ruler view, Re-run (restart under the menu) all worked.
+  The user's file alone (to 2019 + recorded on through round 2) never put a menu up: the end screens are INFERRED as their case.
+- Core ABI 2 / core 1.1.0 (private\tas\core, backup core.before-2026-12-13): marker_set / marker_get (file lines `marker <tick> <name>`,
+  in undo, moved by INSERT / DELETE), S3TAS_ACT_RERUN with a tick (always from 0). tas/sealed/tas_core.sealed resealed.
+- Screen: TasScreen::Cmd table (keys, toolbar, right-click menu: groups in columns, each item's key beside it, greyed when not usable);
+  M / [ / ] markers (ruler flags, scrub snaps to them, rename / delete from the menu); Ctrl+K / Ctrl+L saved inputs
+  (input_clip.hpp, <tas-runs>\inputs\*.s3tasclip, ctest tas_input_clip; Put in = INSERT, Over = PASTE); Ctrl+Shift+X cut + close the
+  gap, Ctrl+Shift+V paste as new ticks; Re-run = the whole take, then the old playhead shown (Pending::kShowTick); Ctrl+G / bar "Pad" =
+  the Replay Editor's controller cam fed the shown tick's row (tas_host State::controller_cam keeps it across restarts; above the editor
+  while it covers the game: PauseMenuHost::set_controller_bottom; redrawn after host_only clears the HUD).
+- Checked: build\game skate3_deck_viewer, ctest -R ^tas_ 4/4; hidden runs on a copy of the user's file (markers, saved inputs, ripple
+  cut + undo, insert + undo, the menu's "Add a marker at tick 1498", Ctrl+S file has the marker lines, Re-run -> viewing 1498, pad kept).
+  Full ctest NOT run (main.cpp, pause_menu_host.hpp one line, tas/). Not checked: a real mouse / keyboard, the pop-out window.
+- State: NOT committed (AGENTS.md: on the user's word). Test folder: `.TESTING BUILDS\Skate 3 Community Edition - TAS More` (build
+  148209, the user's game data incl. their TAS Tools mod, updates off). Its own exe hidden: the core opened with the folder's
+  tas.s3taskey, the user's take replayed 2019 / 2019 ticks with no desync, F7 / Ctrl+G / right-click / M worked.
+
 F10 "SAVE YOUR LAST RUN" SAVED THE WRONG ROUND OF A SOLO PARTY PLAY: A ROUND GOING ON BEAT THE ONE THAT ENDED, LB + UP ATTEMPTS
   JOINED INTO ONE RUN, THE RUN STOPPED AT THE BUZZER (2026-12-13, branch `f10-last-run` from CE main c1030a48, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-f10-last-run; user: shxsta.s3demo "bugged out"). Details: research/DEMO_FILES.md "F10 saved the wrong round".

@@ -16633,6 +16633,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             return why;
         };
         tas_screen.links.close_tas=[&]{tas_host::state().leave=true;};
+        // ==== TAS controller cam ==== (user, 2026-12-13: "allow the user to toggle on a controller cam") the Replay Editor's controller cam
+        // (the same setting) over the TAS run, with the inputs of the tick on screen (the controller cam block below)
+        tas_screen.links.controller_cam=[]{return tas_host::state().controller_cam;};
+        tas_screen.links.set_controller_cam=[&](int pick)->std::string{
+            if(!menu)return "The controller cam is not available here";
+            const auto skin=static_cast<replay::ControllerSkin>(std::clamp(pick,0,2));
+            if(auto problem=menu->controller_cam_problem(skin);!problem.empty())return problem;
+            tas_host::state().controller_cam=static_cast<int>(skin);menu->set_controller_skin(skin);
+            std::cout<<"CONTROLLER_CAM "<<replay::controller_skin_name(skin)<<" (TAS)\n";
+            return {};};
         tas_screen.links.status=[&]()->std::string{ // ==== TAS in Party Play ==== the standings as the leaderboard HUD has them
 #if defined(SKATE3_HAS_MISSIONS)
             if(!party||!party->running())return "";
@@ -18024,6 +18034,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::array<bool,std::size(tas_keys)> taken{};
                     for(std::size_t k=0;k<std::size(tas_keys);++k)taken[k]=viewer.take_key_press(tas_keys[k]);
                     if(menu&&!tas_screen.font)tas_screen.font=menu->fe_font("Futura Std Medium");
+                    { // test hook: SKATE3_TEST_TAS_PAUSE=<frame> opens the pause menu over the first TAS run at that frame (a menu over the run)
+                        static const std::uint64_t pause_at=[]{char* e=nullptr;std::size_t n=0;std::uint64_t v=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_TAS_PAUSE")==0&&e&&*e)v=std::strtoull(e,nullptr,10);std::free(e);return v;}();
+                        if(tas_run&&pause_at&&ts.runs==1&&viewer.presented_frames()==pause_at&&menu&&!menu_up){menu->toggle();std::cout<<"TAS test: the pause menu opened\n";}}
                     const bool open_at=tas_new_at&&viewer.presented_frames()==*tas_new_at,new_at=tas_new_at&&viewer.presented_frames()==*tas_new_at+45; // test hook: F7, 45 frames later New TAS run here
                     if(!tas_run&&(taken[0]||open_at||new_at)&&!replay_up&&(!menu_up||tas_screen.is_open())){
                         tas_screen.links.unavailable=tas_host::core()?std::string():ts.unavailable;
@@ -18034,7 +18047,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // smaller above the editor, drawn at the window's resolution) or in its own WINDOW (popped out); only while the editor is
                     // open in a TAS run (the start page stays over the game). Its window's close button: back over the game.
                     using TasLayout=skate3::tas::TasScreen::Layout;
-                    const bool screen_runs=menu&&!replay_up&&(tas_run||tas_screen.is_open())&&(!menu_up||tas_screen.is_open());
+                    // (==== TAS in Party Play ==== user, 2026-12-13: "when a user is in party play the user just kinda loses the ui": an event's
+                    // end screens are menus over the run; the bar and F7 stay over them in a TAS run, so the run can always be taken back)
+                    const bool screen_runs=menu&&!replay_up&&(tas_run||tas_screen.is_open());
                     TasLayout layout=screen_runs&&tas_run&&tas_screen.is_open()?tas_screen.layout():TasLayout::over_game;
                     if(layout==TasLayout::window){
                         if(tas_tool_shown&&!viewer.tool_window_open()){ // closed with its close button
@@ -18087,7 +18102,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         tas_screen.set_seek(tas_run?ts.seek_target:std::nullopt); // (the bar's progress; Record / Play from a viewed tick wait for it)
                         tas_screen.frame(in,raw_frame_seconds);
                         if(tas_screen.is_open())viewer.set_text_input(true);
-                        if(tas_trace&&tas_run)std::cout<<tas_screen.trace_line()<<'\n';
+                        if(tas_trace&&tas_run)std::cout<<tas_screen.trace_line()<<(menu_up?" menu_up":"")<<(menu->holds_game()?" menu_holds":"")<<(menu->end_challenge_active()?" end_challenge":"")<<'\n';
                     }else tas_screen.idle(); // not run this frame (closed, a menu over the run): its last drawing does not stay up
                     if(tas_run)ts.layout=tas_screen.layout(); // (kept for the next run)
                     { // where the screen is drawn: beside the game (the window's own UI), in its own window, or over the game (below)
@@ -18098,6 +18113,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(screen_runs)tas_screen.render_shown(tv,tb);viewer.set_tool_window_ui(std::move(tv),std::move(tb),tas_screen.background());}
                     }
                     tas_layout_now=layout;
+                    if(menu)menu->set_controller_bottom(tas_run&&tas_screen.is_open()&&layout==TasLayout::over_game // ==== TAS controller cam ==== above the editor
+                        ?std::optional<float>((tas_screen.editor_top()-34.f)/360.f-1.f):std::nullopt);
                     if(menu)menu->host_overlay=[&tas_screen,&realistic_screen,&tas_layout_now](std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
                         if(tas_layout_now==skate3::tas::TasScreen::Layout::over_game)tas_screen.render(v,b);realistic_screen.render(v,b);}; // (==== Realistic Mod ==== its window over both)
                     if(menu)menu->host_overlay_mouse=[&tas_screen,&realistic_screen,pb_menu=menu.get()]{return tas_screen.wants_mouse()||realistic_screen.is_open()||pb_menu->pb_is_open();}; // (==== PB Leaderboard ====)
@@ -20644,7 +20661,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(editor_demo_file){if(t<editor_demo_inputs_rows.size())row=&editor_demo_inputs_rows[static_cast<std::size_t>(t)];}
                             else row=history.row(t);}
                         else if(demo_render&&demo_file&&demo_tick>0&&demo_tick-1<demo_file->rows.size())row=&demo_file->rows[static_cast<std::size_t>(demo_tick-1)];}
-                    if(row)menu->set_controller_input(replay::ControllerInput{row->buttons,row->left_trigger,row->right_trigger,row->left_x,row->left_y,row->right_x,row->right_y});
+                    std::optional<replay::ControllerInput> tas_pad; // ==== TAS controller cam ==== the last tick run before the picture on screen
+                    if(tas_run&&!menu->replay_active()&&static_cast<int>(menu->controller_skin())!=tas_host::state().controller_cam) // (the TAS's choice: this scene's menu starts off)
+                        menu->set_controller_skin(static_cast<replay::ControllerSkin>(tas_host::state().controller_cam));
+                    if(tas_run&&!menu->replay_active()&&menu->controller_skin()!=replay::ControllerSkin::off&&tas_host::state().session){
+                        const auto& s=*tas_host::state().session;const std::uint64_t shown=tas_screen.view_tick().value_or(demo_tick);
+                        const auto r=shown?s.rows(s.info().active,shown-1,1):std::vector<S3TasPad>{};
+                        tas_pad=r.empty()?replay::ControllerInput{}:replay::ControllerInput{r[0].buttons,r[0].left_trigger,r[0].right_trigger,r[0].lx,r[0].ly,r[0].rx,r[0].ry};}
+                    if(tas_pad)menu->set_controller_input(tas_pad);
+                    else if(row)menu->set_controller_input(replay::ControllerInput{row->buttons,row->left_trigger,row->right_trigger,row->left_x,row->left_y,row->right_x,row->right_y});
                     else menu->set_controller_input(std::nullopt);}
                 { // ==== mods list ==== the mouse on Game Settings > Mods (over an entry highlights it, a click opens it, the wheel scrolls):
                   // the window's cursor, or the scripted one (--menu-input mouse=x/y/down, the window 0..1), in UI units (720 high)
@@ -21721,9 +21746,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(viewer::audio::rwac::AudioEngine::enabled()&&viewer.presented_frames()==120){ // ==== stuck sounds ==== the scene's own sounds 2 s in (the last scene's released ones are gone)
                 auto& e=viewer::audio::rwac::AudioEngine::get();std::size_t live=0;{auto guard=e.lock();live=e.aems.instance_count();}
                 std::cout<<"AUDIO_ENGINE 2 s into the scene: "<<live<<" AEMS instances live\n";}
-            if (held) {
+            if (held && !(tas_run && tas_host::state().session)) {
                 accumulator = 0.0;
-            } else if (tas_run && tas_host::state().session) {
+            } else if (tas_run && tas_host::state().session) { // (held: a menu over the run runs no tick, but going back still starts the run again)
                 // ==== TAS ==== the core says what this frame does (tas_host.hpp): start again (the main loop reloads the run), run unseen
                 // to a tick (seek: up to 240 ticks a frame), the frame-advance ticks while paused, or the ticks the clock (at the TAS
                 // speed) owes. Each tick reads the core's pad (play: the take; record: the player's, written into the take).
@@ -21745,6 +21770,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(!seek_now)ts.freeze.reset();
                 }
                 if(ctl.restart){ts.restart=true;ts.view=tas_screen.view();ts.editor_open=tas_screen.is_open();ts.pending=tas_screen.pending();accumulator=0.0;}
+                // ==== TAS in Party Play ==== a menu over the run (an event's end screens): no ticks under it, but a seek runs on (Re-run to the
+                // take's end would wait for good where an edit made the event end sooner)
+                else if(held&&ctl.seek_to==S3TAS_NONE)accumulator=0.0;
                 else{
                     const bool seeking=ctl.seek_to!=S3TAS_NONE;
                     const auto& live_slot=tick_pads[tick_device<tick_pads.size()?tick_device:0];

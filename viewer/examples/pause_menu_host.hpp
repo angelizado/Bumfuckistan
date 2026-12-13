@@ -2011,6 +2011,8 @@ public:
     void set_controller_input(std::optional<replay::ControllerInput> input){controller_input_=input;}
     // A video rendered with no HUD but a controller: the UI layer holds the controller only.
     void set_controller_only(bool on){controller_only_=on;}
+    // ==== TAS controller cam ==== the controller's bottom edge (clip space, y down) while the TAS editor covers the screen's lower part
+    void set_controller_bottom(std::optional<float> bottom){controller_bottom_=bottom;}
     std::string controller_cam_problem(replay::ControllerSkin skin)const{
         if(skin==replay::ControllerSkin::off||controller_cam_.ready(skin))return {};
         return "The "+std::string(replay::controller_skin_name(skin))+" controller cannot be drawn: "+controller_cam_source_;
@@ -2632,7 +2634,7 @@ public:
         // ==== TAS scrubbing ==== the game shown as it was (a kept picture of an earlier tick): none of the live game's HUD or menus over it
         // (a Party Play run's results card at its end covered the playback), only the host's own screens
         const bool host_only=host_overlay_only&&host_overlay_only()&&!loading_outro;
-        if(host_only){pause_vertices.clear();pause_batches.clear();}
+        if(host_only){pause_vertices.clear();pause_batches.clear();if(!controller_only_)draw_controller_cam();} // (==== TAS controller cam ==== stays: the viewed tick's inputs)
         if(host_overlay&&!loading_outro)host_overlay(pause_vertices,pause_batches); // ==== TAS ==== the TAS tools' status bar and graph editor (tas/tas_screen.hpp)
         pb_.update(dt); // ==== PB Leaderboard ==== the overlay over the game and the HUD (pb_overlay.hpp)
         if(!loading_outro&&!host_only)render_pb_overlay();
@@ -4024,6 +4026,7 @@ private:
     // ==== controller cam ==== its pictures (UI slots in pause_textures), the skin picked, this frame's inputs
     replay::ControllerCam controller_cam_;std::string controller_cam_source_;
     replay::ControllerSkin controller_skin_=replay::ControllerSkin::off;std::optional<replay::ControllerInput> controller_input_;bool controller_only_=false;
+    std::optional<float> controller_bottom_;
     // Bottom right, 22 % of the screen's height, like a stream's GamePad Viewer overlay; over the replay, under the editor's screens.
     void draw_controller_cam(){
         if(controller_skin_==replay::ControllerSkin::off||!controller_input_||loading_outro||boot_black_||movie_overlay_||cutscene_)return;
@@ -4031,7 +4034,7 @@ private:
         if(!screen.width||!screen.height)return;
         const float aspect=static_cast<float>(screen.width)/static_cast<float>(screen.height),margin=0.06f;
         const auto first=pause_vertices.size();
-        controller_cam_.draw(controller_skin_,*controller_input_,1.f-margin/aspect,1.f-margin,0.44f,aspect,pause_vertices,pause_batches);
+        controller_cam_.draw(controller_skin_,*controller_input_,1.f-margin/aspect,controller_bottom_.value_or(1.f-margin),0.44f,aspect,pause_vertices,pause_batches);
         assets::place_hud_vertices(assets::HudElement::controller_cam,pause_vertices,first); // ==== Movable HUD ====
     }
     std::map<std::uint32_t, std::array<float,4>> lamp_glyph_bounds_;
