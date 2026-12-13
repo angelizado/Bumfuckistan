@@ -30,7 +30,8 @@ WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP
   SKATE3_ROPA_TRACE; then leaving the editor) never stretched (cloth worst 7 cm; the cloth does not step while the editor is open).
   The travel case did not open the editor in the hidden test layout ("this is not its map"). Build: ctest 258/258 (before the sea
   line); not checked by hand. No hidden runs after the user's report (they were playing).
-- State: committed on the branch, not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Dec 12 Fixes`.
+- State: MERGED into CE main d44d0441 on the user's word after testing build 962237 ("works now merge it", 2026-12-13); CE main
+  merged into the branch first (7e29f027), ctest 258/258. Not pushed.
 
 LIGHTNING IN REPLAYS: THE STRIKES FOLLOW THE TICK ON SCREEN TOO (2026-12-13, branch `weather-tick` fast-forwarded to CE main
   c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "the random like thunderbolts in the sky dont show up in
