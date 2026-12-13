@@ -1,3 +1,18 @@
+WEATHER IN REPLAYS: THE DROPS, RIPPLES AND CLOUDS FOLLOW THE TICK ON SCREEN (2026-12-13, branch `weather-tick` from CE main 9290dace,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "make the weather save in replays ... just store the weather tick").
+  Details: research/modding/WEATHER.md "The clock is the tick on screen".
+- Every weather shader moves by HostWeatherFrame::time. It ran on the frame's real seconds, so a paused / slowed / scrubbed replay's
+  rain kept falling. Now it is the history tick on screen / 60 (main.cpp after the editor's frame, render::set_host_weather_time):
+  live, the last two ticks blended by alpha; the Replay / Advanced Editor, its playhead (Recorder::tick_at, EditorHost::shown_at);
+  a TAS run's viewed tick. Every recorded frame already has its tick (Sample::tick, also in a demo's track): nothing new is saved.
+  The game held (pause menu) holds the rain too, as TU3's presentation clock. WeatherSystem no longer keeps a clock of its own.
+- Not tied to the tick: lightning timing, wheel / foot spray, the snow / wet build-up; the weather kind is the one set now.
+- Checked: build\game skate3_deck_viewer; ctest weather_system + replay_recorder_tests (new tick_at checks). Hidden rain 10 University,
+  the Replay Editor opened paused: two pictures a second apart differ 0 px (CE main's exe: 27.8 % of the top differs), LT rewind moves
+  it, paused again 0 px; validation 0. Full ctest not run (headers only add / drop a line; they compiled into the game). Not checked by
+  eye: a live tick vs the editor at the same tick (same formula, unit-tested).
+- State: committed on `weather-tick`, NOT merged, not pushed.
+
 TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF THE WHOLE TAKE, CONTROLLER CAM, CTRL+SHIFT+X, AND THE BAR
   LOST OVER PARTY PLAY'S MENUS (2026-12-13, branch `tas-more` from CE main b0ef91b2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-tas; user's
   list + their file University-TAS-20261213-025131.s3tas, 1up_univ_04 solo). Details: research/TAS.md "2026-12-13", docs/TAS.md.

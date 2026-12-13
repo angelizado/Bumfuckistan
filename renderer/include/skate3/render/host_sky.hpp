@@ -186,7 +186,10 @@ struct HostWeatherSplash {
 struct HostWeatherFrame {
     int kind = 0;
     float intensity = 0.5f;
-    float amount = 0.f, snow = 0.f, wet = 0.f, time = 0.f;
+    float amount = 0.f, snow = 0.f, wet = 0.f;
+    // The clock every weather shader moves by (the drops, the ripples, the clouds), seconds: the history tick on screen / 60, wrapped
+    // at 20 minutes (main.cpp, set_host_weather_time). A replay shows the same ticks, so they are drawn where they were.
+    float time = 0.f;
     // After Rain's puddles 0..1 (its Wetness, ramped): water left standing in the low spots of ground whose film of water (wet) has
     // dried, each with a damp edge (map.frag). 0 under every other weather.
     float puddles = 0.f;
@@ -230,6 +233,7 @@ inline void set_host_weather_shaders(std::shared_ptr<const HostWeatherShaders> s
 inline HostWeatherFrame& host_weather_storage() { static HostWeatherFrame w; return w; }
 inline HostWeatherFrame host_weather_frame() { std::scoped_lock lock(host_weather_mutex()); return host_weather_storage(); }
 inline void set_host_weather_frame(const HostWeatherFrame& w) { std::scoped_lock lock(host_weather_mutex()); host_weather_storage() = w; }
+inline void set_host_weather_time(float seconds) { std::scoped_lock lock(host_weather_mutex()); host_weather_storage().time = seconds; }
 inline std::mutex& host_sky_mutex() { static std::mutex m; return m; }
 inline HostLighting& host_lighting_storage() { static HostLighting l; return l; }
 inline std::shared_ptr<const HostSkyImage>& host_sky_image_storage() { static std::shared_ptr<const HostSkyImage> i; return i; }

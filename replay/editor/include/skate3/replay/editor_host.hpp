@@ -133,6 +133,8 @@ public:
     bool studio_active() const { return active() && studio && studio->is_open(); }
     // HOST (the controller cam): the history tick of the frame the editor showed last (Recorder::stamp; 0 when never stamped).
     std::uint64_t shown_tick() const { return shown_tick_; }
+    // The same with the blend between the two frames around the playhead (Recorder::tick_at): the weather's clock.
+    double shown_at() const { return shown_at_; }
     // One sample of the presentation (Recorder::capture); the take's length follows the recording.
     void capture(double time, bool cut, const render::TransformSnapshot& snapshot, const std::vector<render::Mat4>& joints,
                  const std::optional<render::FreeFlyCamera>& camera, Vec3 hips, const viewer::DebugViewer* actors_from,
@@ -207,6 +209,7 @@ public:
         const auto& take = screen->take();
         const auto s = recorder.sample(recorder.first() + take.param * take.length);
         shown_tick_ = s.tick;
+        shown_at_ = recorder.tick_at(recorder.first() + take.param * take.length);
         viewer.publish(s.snapshot);
         if (joint_names.empty()) viewer.set_character_joint_poses(s.joints);
         else viewer.set_character_joint_poses_named(s.joints, joint_names);
@@ -297,6 +300,7 @@ public:
         const double t = st.time();
         const auto s = recorder.sample(recorder.first() + t);
         shown_tick_ = s.tick;
+        shown_at_ = recorder.tick_at(recorder.first() + t);
         viewer.publish(s.snapshot);
         if (joint_names.empty()) viewer.set_character_joint_poses(s.joints);
         else viewer.set_character_joint_poses_named(s.joints, joint_names);
@@ -414,6 +418,7 @@ private:
     bool pad_seeded_ = false;               // frame() has handed the editor the pad it opened with
     std::uint64_t frames_ = 0;
     std::uint64_t shown_tick_ = 0;
+    double shown_at_ = 0.0;
     std::vector<std::uint64_t> shots_;
     std::string shot_dir_;
 };

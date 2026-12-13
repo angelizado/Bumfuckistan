@@ -6550,6 +6550,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         skate3::render::WeatherSystem weather_system;
         std::optional<WeatherStrikeArg> weather_strike=weather_strike_arg;
         double weather_clock=0.0;
+        float weather_time=0.f; // the shaders' clock (s): the tick on screen (set late in the frame, see "the clock every weather shader")
         assets::set_weather_override(weather_arg);
         // the Weather pack (a plain .sce mod: the drops' and the bolt's shaders, the recordings), found once a process
         const auto& weather_pack=viewer::weather_pack::load(viewer::weather_pack::roots(weather_dirs,playtest_layout::executable_path().parent_path()));
@@ -17762,7 +17763,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     weather_system.feet(feet);
                 }
                 const auto thunder=weather_system.update(weather_step,setting,{weather_cam.position.x,weather_cam.position.y,weather_cam.position.z});
-                const auto weather_frame=weather_system.frame();
+                auto weather_frame=weather_system.frame();
+                weather_frame.time=weather_time; // (the last frame's until this frame's tick is known, below)
                 { // diagnostic SKATE3_WEATHER_FEET=1: each new footprint (with the WEATHER_FEET lines above)
                     static const bool on=[]{char* v=nullptr;std::size_t n=0;const bool o=_dupenv_s(&v,&n,"SKATE3_WEATHER_FEET")==0&&v&&*v=='1';std::free(v);return o;}();
                     static std::uint32_t logged=0;
@@ -25448,6 +25450,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         lw_posed=false; // (the held game's population is drawn again once the viewing ends)
                     }
                 }
+            }
+            { // ==== weather ==== (user 2026-12-13: "make the weather save in replays ... just store the weather tick") the clock every weather
+              // shader moves by (the drops, the ripples, the clouds) is the history tick on screen, so a replay draws them where they were
+              // and nothing more is saved: the Replay Editor's playhead (its two frames blended), a TAS run's viewed tick, else the game's
+              // last two ticks blended by alpha (a frame shows tick k's pose at k - 1 + alpha). The game held, it holds too (as TU3's
+              // presentation clock). A scene without a history (the spawn picker, Edit Skater) counts the ticks it runs.
+                const double ticks_run=demo_tick?static_cast<double>(demo_tick):static_cast<double>(presentation_ticks);
+                const auto tas_view=tas_run&&!(menu&&menu->replay_active())?tas_screen.view_tick():std::nullopt;
+                const double weather_tick=menu&&menu->replay_active()?menu->replay_editor().shown_at()
+                    :tas_view?static_cast<double>(*tas_view):std::max(0.0,ticks_run-2.0+alpha);
+                weather_time=static_cast<float>(std::fmod(weather_tick/60.0,1200.0));
+                skate3::render::set_host_weather_time(weather_time);
             }
             { // ==== skater photo ==== the Edit Skaters card shows the player's saved photo: TU3 82640EB0 builds
               // FrontEndState_TeamManagement_Profile_0.Texture from TeamData slot 1 (research/CAS_SKATER_PHOTO.md). No saved photo,

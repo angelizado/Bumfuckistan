@@ -58,6 +58,17 @@ int main() {
     dense.capture(0.2 * step, false, snapshot, joints, camera, {});
     check(dense.size() == 2 && dense.ordered(), "sub-step and non-cut backwards frames dropped");
 
+    // tick_at (the weather's clock in a replay): the stamped history tick, blended as sample() blends; a cut is not blended.
+    {
+        Recorder ticks;
+        for (std::uint64_t k = 10; k <= 12; ++k) { ticks.stamp(k); ticks.capture(static_cast<double>(k) * step, false, snapshot, joints, camera, {}); }
+        ticks.stamp(40);
+        ticks.capture(13 * step, true, snapshot, joints, camera, {});
+        check(std::fabs(ticks.tick_at(10.25 * step) - 10.25) < 1e-9, "tick_at between two frames: their ticks blended");
+        check(std::fabs(ticks.tick_at(12.5 * step) - 40.0) < 1e-9, "tick_at before a cut: the cut's tick");
+        check(ticks.tick_at(0.0) == 10.0 && ticks.tick_at(1.0) == 40.0, "tick_at past the ends: the end frames' ticks");
+    }
+
     // The 5400-frame ring keeps the newest frames across a reset.
     Recorder ring;
     for (int t = 0; t < 5000; ++t) ring.capture(t * step, t == 0, snapshot, joints, camera, {});
