@@ -13,6 +13,21 @@ LOAD DEMO OF ANOTHER MAP: A TRAVEL THERE AND ITS RECORDED FRAMES, NOT A FULL REL
   ctest not run (main.cpp + one header line). Not checked: a custom map's demo, the PB list's watch, a real pad.
 - State: 3a129ec4 + this entry on load-demo-travel. NOT merged, not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Load Demo
   Travel` (build 511323, the user's game data, updates off); its exe -demo-verify Friend boneless line: VERIFIED 5076.
+WEATHER IN REPLAYS: THE DROPS, RIPPLES AND CLOUDS FOLLOW THE TICK ON SCREEN (2026-12-13, branch `weather-tick` from CE main 9290dace,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "make the weather save in replays ... just store the weather tick").
+  Details: research/modding/WEATHER.md "The clock is the tick on screen".
+- Every weather shader moves by HostWeatherFrame::time. It ran on the frame's real seconds, so a paused / slowed / scrubbed replay's
+  rain kept falling. Now it is the history tick on screen / 60 (main.cpp after the editor's frame, render::set_host_weather_time):
+  live, the last two ticks blended by alpha; the Replay / Advanced Editor, its playhead (Recorder::tick_at, EditorHost::shown_at);
+  a TAS run's viewed tick. Every recorded frame already has its tick (Sample::tick, also in a demo's track): nothing new is saved.
+  The game held (pause menu) holds the rain too, as TU3's presentation clock. WeatherSystem no longer keeps a clock of its own.
+- Not tied to the tick: lightning timing, wheel / foot spray, the snow / wet build-up; the weather kind is the one set now.
+- Checked: build\game skate3_deck_viewer; ctest weather_system + replay_recorder_tests (new tick_at checks). Hidden rain 10 University,
+  the Replay Editor opened paused: two pictures a second apart differ 0 px (CE main's exe: 27.8 % of the top differs), LT rewind moves
+  it, paused again 0 px; validation 0. Full ctest not run (headers only add / drop a line; they compiled into the game). Not checked by
+  eye: a live tick vs the editor at the same tick (same formula, unit-tested).
+- State: MERGED into CE main 0f7cebd2 on the user's word ("Yes, merge it", 2026-12-13; fast-forward of weather-tick). Full ctest
+  259 / 259 on the merged tree. Not pushed; playtest not rebuilt.
 
 TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF THE WHOLE TAKE, CONTROLLER CAM, CTRL+SHIFT+X, AND THE BAR
   LOST OVER PARTY PLAY'S MENUS (2026-12-13, branch `tas-more` from CE main b0ef91b2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-tas; user's
