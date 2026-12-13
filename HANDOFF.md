@@ -17,7 +17,8 @@ TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF TH
 - Checked: build\game skate3_deck_viewer, ctest -R ^tas_ 4/4; hidden runs on a copy of the user's file (markers, saved inputs, ripple
   cut + undo, insert + undo, the menu's "Add a marker at tick 1498", Ctrl+S file has the marker lines, Re-run -> viewing 1498, pad kept).
   Full ctest NOT run (main.cpp, pause_menu_host.hpp one line, tas/). Not checked: a real mouse / keyboard, the pop-out window.
-- State: NOT committed (AGENTS.md: on the user's word). Test folder: `.TESTING BUILDS\Skate 3 Community Edition - TAS More` (build
+- State: MERGED into CE main 682ccae5 on the user's word ("Merge into main", 2026-12-13; fast-forward of tas-more). Not pushed;
+  playtest not rebuilt. Worktree + branch kept for more TAS work. Test folder: `.TESTING BUILDS\Skate 3 Community Edition - TAS More` (build
   148209, the user's game data incl. their TAS Tools mod, updates off). Its own exe hidden: the core opened with the folder's
   tas.s3taskey, the user's take replayed 2019 / 2019 ticks with no desync, F7 / Ctrl+G / right-click / M worked.
 
