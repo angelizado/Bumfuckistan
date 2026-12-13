@@ -5252,7 +5252,7 @@ struct VulkanRenderer::Impl {
         u.host_ocean[3] = host_lighting().live_reflections && water.shader && water.ocean ? ocean_lift : 0.f; // map.vert lifts the sea to its waterline
         u.host_water[1] = water_reflection_extent.width; u.host_water[2] = water_reflection_extent.height; // the atlas tiles' used corner
         u.host_water[3] = host_performance_mode() ? 1u : 0u; // ==== performance mode ==== map.frag OFF_PROGRAMS
-        // Water Shader off (HostLighting::Water::shader): no ocean or part; bit 128 keeps the water programs on their own cube maps
+        // Water Shader off (HostLighting::Water::shader): no ocean or part; bit 128 marks it (the water programs' cube reads follow Live Reflections)
         u.host_water[0] = water.shader ? (water.ocean ? 1u : 0u) | (water.shore_foam ? 2u : 0u) | (water.caustics ? 4u : 0u) | (water.glitter ? 8u : 0u) |
                                          (water.whitecaps ? 16u : 0u) | (water.fine_waves ? 32u : 0u) | (water.crest_light ? 64u : 0u)
                                        : 128u;
