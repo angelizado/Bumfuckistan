@@ -86,6 +86,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "world_dmos.hpp"
 #include "discord_presence.hpp" // ==== discord ==== the Discord status
 #include "online_play.hpp" // ==== online ==== online play on the Skate 2 Rust port's servers
+#include "skate3/online/spectate_cycle.hpp" // ==== online ==== LB + B spectate cycling
 #include "board_wheel_spin.hpp" // ==== online ==== the other players' boards roll their wheels
 #include "online_boundary.hpp" // ==== online ==== an online game's play-area boundary (static near its edge, sent back outside)
 #if defined(SKATE3_HAS_MISSIONS)
@@ -8232,9 +8233,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // 2026-11-30: "spectating in freeplay doesnt work"): the watched player's user id (0: none), frames his view has been missing,
         // the local skater stands still meanwhile (online_free_pinned), and the players whose view can be shown (the list's row).
         std::uint64_t online_free_watch=0;int online_free_lost=0;bool online_free_pinned=false;std::set<std::uint64_t> online_watchable;
+        skate3::online::SpectateCombo online_spectate_combo;bool online_spectate_next=false; // LB + B: watch the next one
+        WORD online_test_pad=0; // the padbtn= test aid's buttons as this frame began: every spectate check reads the same
+        std::string online_notice_shown_text;
         // test aid (HOST): --menu-input "F:padbtn=BACK:3" holds that pad button for N frames as if a pad pressed it, in the places the
-        // game reads the real pad (the pause host's Back / Start / A / B, spectating's B). A hidden run has no controller, so it
-        // is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB.
+        // game reads the real pad (the pause host's Back / Start / A / B, spectating's B and LB + B). A hidden run has no controller, so it
+        // is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB LB+B.
         WORD test_pad_buttons=0;int test_pad_frames=0;
         // ==== online ==== the round's scene on show (nis_show.hpp: the spot intro's camera, grade and banner): display only, beside
         // the round's own count of the scene; one step per simulation tick of the round (online_show_tick, after each sim_tick).
@@ -17981,6 +17985,26 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 pad_state.Gamepad.wButtons&=static_cast<WORD>(~XINPUT_GAMEPAD_A);
                 for(auto& fp:frame_pads)if(fp&&(fp->buttons&XINPUT_GAMEPAD_LEFT_SHOULDER))fp->buttons&=static_cast<std::uint16_t>(~XINPUT_GAMEPAD_A);
             }
+            { // ==== online ==== LB + B in free skate: watch the next player (no dropper online). That B is taken out of the pad,
+              // until it is let go, before the frame's readers see it. Not in a round (it picks the view) or while a screen has the pad.
+                const WORD held=static_cast<WORD>((found_slot>=0?pad_state.Gamepad.wButtons:0)|(test_pad_frames>0?test_pad_buttons:0));
+                const bool allowed=online_play::Session::instance().in_game()&&!(online_host&&online_host->running())&&menu&&!menu->active()&&!menu->holds_game()&&!menu->freeskate_open()
+                    &&!online_chat_keys&&!pb_pad_held&&assets::lamp_editor_panel().title.empty()&&!debug_cam&&!(demo_file&&!demo_done)
+#if defined(SKATE3_HAS_MISSIONS)
+                    &&!(mission_host&&mission_host->modal())
+#endif
+#if defined(SKATE3_HAS_CHALLENGE)
+                    &&!(story_movie||(story_nis&&!story_nis->held)||nis_fade_out>0.)
+#endif
+                    ;
+                if(online_spectate_combo.update((held&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0,(held&XINPUT_GAMEPAD_B)!=0,allowed))online_spectate_next=true;
+                if(online_spectate_combo.held){
+                    pad_state.Gamepad.wButtons&=static_cast<WORD>(~XINPUT_GAMEPAD_B);
+                    test_pad_buttons&=static_cast<WORD>(~XINPUT_GAMEPAD_B);
+                    for(auto& fp:frame_pads)if(fp)fp->buttons&=static_cast<std::uint16_t>(~XINPUT_GAMEPAD_B);
+                }
+                online_test_pad=test_pad_frames>0?test_pad_buttons:WORD{0};
+            }
             { // ==== button prompts ==== the pad used last decides which buttons the screen shows (button_style.hpp)
                 namespace pad=skate3::input::pad;
                 std::array<std::optional<pad::XboxPad>,pad::ButtonStyleDetector::slots> words{};
@@ -20364,7 +20388,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         else if(action.starts_with("padbtn=")){ // test aid (HOST): padbtn=<A|B|X|Y|BACK|START|LB|RB>[:frames] held as if from the pad
                             const auto spec=action.substr(7);const auto colon_at=spec.find(':');const auto name=spec.substr(0,colon_at);
                             static const std::map<std::string,WORD,std::less<>> buttons{{"A",XINPUT_GAMEPAD_A},{"B",XINPUT_GAMEPAD_B},{"X",XINPUT_GAMEPAD_X},{"Y",XINPUT_GAMEPAD_Y},
-                                {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER}};
+                                {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER},
+                                {"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)}};
                             if(const auto b=buttons.find(name);b!=buttons.end()){test_pad_buttons=b->second;test_pad_frames=colon_at==std::string::npos?3:std::max(1,std::atoi(spec.c_str()+colon_at+1));
                                 std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad button "<<name<<" held "<<test_pad_frames<<" frames\n";}
                             else std::cout<<"MENU_INPUT padbtn: no button "<<name<<'\n';}
@@ -23445,9 +23470,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         static bool online_test_spectated=false; // test aid (HOST): SKATE3_ONLINE_TEST_SPECTATE=1 spectates the first player that can be watched, once
                         if(online_test_spectate&&!online_test_spectated&&!online_free_watch&&!online_watchable.empty()){online_test_spectated=true;online_free_watch=*online_watchable.begin();online_free_lost=0;
                             std::cout<<"ONLINE spectate (free skate): test aid, watching the first player\n";}}
+                    // one "Watching" line at a time: a new one drops those still waiting and cuts the one on screen short
+                    const auto online_watch_notice=[&](const std::string& name){
+                        std::erase_if(online_notices,[](const std::string& line){return line.starts_with("Watching ");});
+                        online_notices.push_front("Watching "+name+": B to stop, LB + B for the next");
+                        if(online_notice_shown&&online_notice_shown_text.starts_with("Watching "))online_notice_at=hud_clock;};
+                    if(std::exchange(online_spectate_next,false)){
+                        const auto online_next=skate3::online::next_watch(online_watchable,online_free_watch);
+                        for(const auto& online_v:online_views)if(online_v.user_id==online_next){online_free_watch=online_next;online_free_lost=0;
+                            online_watch_notice(online_v.name);std::cout<<"ONLINE spectate (free skate): LB + B, watching "<<online_v.name<<'\n';break;}
+                        if(!online_next&&!online_free_watch){online_notices.push_back("Nobody to watch right now");std::cout<<"ONLINE spectate (free skate): LB + B, nobody to watch\n";}
+                    }
                     if(online_free_watch){
                         static bool online_free_b_before=true;
-                        const WORD online_free_buttons=(found_slot>=0?pad_state.Gamepad.wButtons:0)|(test_pad_frames>0?test_pad_buttons:0);
+                        const WORD online_free_buttons=(found_slot>=0?pad_state.Gamepad.wButtons:0)|online_test_pad;
                         const bool online_free_b=(online_free_buttons&XINPUT_GAMEPAD_B)!=0;
                         const bool online_free_stop_key=(online_free_b&&!online_free_b_before)||(!online_chat_keys&&viewer.key_pressed(VK_BACK));
                         online_free_b_before=online_free_b;
@@ -23893,7 +23929,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     while(online_notices.size()>6)online_notices.pop_front();
                     if(menu&&menu->hud_central_screen()&&!menu_open){auto* central=menu->hud_central_screen();
                         if(!online_notices.empty()&&!central->showing()&&hud_clock>=online_notice_at){
-                            central->show({"#"+online_notices.front(),0},false);online_notices.pop_front();online_notice_shown=true;online_notice_at=hud_clock+2.5;
+                            central->show({"#"+online_notices.front(),0},false);online_notice_shown_text=online_notices.front();online_notices.pop_front();online_notice_shown=true;online_notice_at=hud_clock+2.5;
                             central_hide_at=online_notice_at; // the mission host's own hide lets it stay that long
                         }else if(online_notice_shown&&hud_clock>=online_notice_at){if(central->showing())central->hide();online_notice_shown=false;online_notice_at=hud_clock+1.0/3.0;}}
                     // ==== online ==== the other games on the server. HOST: TU3's lobby browser screens are not ported, so the game's own
@@ -24112,7 +24148,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(online_act->code==5){online_menu_state->kick_id=online_act->id;online_menu_state->kick_name=online_act->name;online_menu_state->stage=3;online_menu_state->show=true;}
                             else if(online_act->code==9){if(online.make_host(online_act->id))online_notices.push_back(online_act->name+" is the new host");}
                             else if(online_act->code==20){online_free_watch=online_act->id;online_free_lost=0; // ==== online ==== Spectate (Player List): the view goes to him next frame
-                                online_notices.push_back("Watching "+online_act->name+": B to stop");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
+                                online_notices.push_back("Watching "+online_act->name+": B to stop, LB + B for the next");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
                         }
                         if(std::exchange(online_menu_state->kick,false)){if(online.kick(online_menu_state->kick_id))online_notices.push_back(online_menu_state->kick_name+" was kicked");}
                         // (user 2026-12-12: "when you leave a online session, have like 1/2 second fake loading screen ... will make online feel

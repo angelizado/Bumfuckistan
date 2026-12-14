@@ -56,8 +56,8 @@ every player's frames, camera, trick HUD and audio record to every member. Now (
   `online_is_watched`), this game's skater stands with a foot down (`online_free_pinned`, as a pinned round player).
 - Ends on B or Backspace, when he has gone (1.5 s with no view), when this game's own round starts, or when the session ends.
   Notices: "Watching <name>: B to stop" / "Stopped watching".
-Not done (the Rust port has them): "Watching: <name>" as a permanent label, LB + B cycling to the next player, hiding a far
-target behind a fade. Not run live (needs two clients and a server); compiled and reviewed only.
+Not done (the Rust port has them): "Watching: <name>" as a permanent label, hiding a far target behind a fade. LB + B
+cycling came 2026-12-14 (research/ONLINE.md "LB + B spectating").
 
 ## 6. Other clients' audio
 

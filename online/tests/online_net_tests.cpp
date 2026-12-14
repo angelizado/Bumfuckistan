@@ -2,6 +2,7 @@
 // replay-frame coder under loss, and two transport endpoints over a lossy link. The interoperability check against
 // the Rust server itself is skate3_online_probe (research/ONLINE.md).
 #include "skate3/online/audio_record.hpp"
+#include "skate3/online/spectate_cycle.hpp"
 #include "skate3/online/ce_items.hpp"
 #include "skate3/online/client.hpp"
 #include "skate3/online/codec.hpp"
@@ -1531,10 +1532,32 @@ void custom_items_client() {
     }
 }
 
+void spectate_cycle() {
+    using skate3::online::next_watch;
+    const std::set<std::uint64_t> three{30, 10, 20};
+    check(next_watch(three, 0) == 10 && next_watch(three, 10) == 20 && next_watch(three, 20) == 30, "watched in id order");
+    check(next_watch(three, 30) == 10, "watching wraps round");
+    check(next_watch({10, 30}, 10) == 30, "a player who cannot be watched is skipped");
+    check(next_watch({10}, 10) == 10 && next_watch({10}, 0) == 10, "one player: stay on them");
+    check(next_watch({}, 0) == 0 && next_watch({}, 10) == 0, "nobody to watch");
+    check(next_watch(three, 25) == 30 && next_watch(three, 40) == 10, "the watched player gone: the next one");
+    skate3::online::SpectateCombo combo;
+    check(!combo.update(true, false, true) && !combo.held, "LB alone");
+    check(combo.update(true, true, true) && combo.held, "LB + B presses");
+    check(!combo.update(true, true, true) && combo.held, "once a press");
+    check(!combo.update(false, true, false) && combo.held, "LB let go first: the B is still the combo's");
+    check(!combo.update(false, false, true) && !combo.held, "B let go");
+    check(!combo.update(false, true, true) && !combo.held, "B alone is the game's");
+    check(!combo.update(true, true, true) && !combo.held, "LB after B is not the combo");
+    combo.update(true, false, true);
+    check(!combo.update(true, true, false) && !combo.held, "not allowed: B passes");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     audio_records();
+    spectate_cycle();
     remote_looks();
     if (argc > 1) captured_looks(argv[1]);
     crypto_vectors();
