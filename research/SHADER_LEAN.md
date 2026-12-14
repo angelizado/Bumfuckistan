@@ -136,10 +136,34 @@ Not built:
    material each; `split_class` already splits ranges by class). The materials whose program a frame picks (the DMO /
    skate.Park techniques, map.frag dmo_program / park_technique) and the blend, foreground, ghost, reflection and glow
    pipelines keep the every-program shader, compiled behind.
-2. The packs: the translated modules leave the exe; `tools` seal them a game (key = SHA-256 of a domain string + that game's
-   shader archive), one .sce a game; the game opens the pack of each game whose data it finds. Without a pack: the stand-in.
+2. ~~A sealed .sce a game~~: decided otherwise, section 8 (one bundle in the exe under Skate 3's key; built).
 3. Skate 2's programs, then Skate 1's (section 6).
 4. The loose sampling / arithmetic as an option, if 6 % is wanted for 102 px at <= 2 levels.
 
+## 8. Sealed in the exe (built 2026-12-14)
+
+User, after the size estimate: "just make em all in 1 sce and have it decrypt based on skate 3 iso, as if we distribute skate
+1/2 shaders there useless without the game to render em on anyway", then "at the size too just pack the shaders in the exe
+however still decypt based on the iso internally". So: no pack to share; one sealed bundle in the exe under Skate 3's key, and
+Skate 1 / 2's programs go into it when they exist.
+
+- `renderer/src/sealed_shaders.hpp` (the layout, the key), `renderer/tools/shader_seal.cpp` (build step), `sealed_shaders.cpp`
+  (the game). The five modules that hold translated programs (map_world, map_worldplain, map_character, map_characterplain,
+  shadow_post) are compiled to binary SPIR-V and sealed with the TAS lock's file format (tas/seal.cpp: AES-256-GCM, built into
+  `skate3_shader_lock` too) under SHA-256("skate 3 community edition shaders\0" + the bytes of `big/shaders_final.big`):
+  11,291,084 bytes in the exe (76.0 MB, as before the sealing: nothing is compressed). `skate3_shader_seal` opens every file it
+  writes with the key and refuses it with another before the build goes on.
+- The game opens it once, at the first use (the renderer's shadow shaders), with the `shaders_final.big` that
+  `skate3::game_files` finds: the prepared files or the playtest's disc image, read through skate3::io. Only where the build
+  makes the programs from the game files (`SKATE3_SEALED_SHADERS`); a build without game files is as before.
+- Checked: `SEALED_SHADERS opened with ... (key 36d8b2b299c32e0a)`, DownTown spawn 0 px against the first build; with one byte of
+  shaders_final.big changed (a copy of the files folder) the game ends with `ERROR: Your Skate 3 data/big/shaders_final.big ...
+  is not the one this build's shaders were made from ...: they stay locked.` 41 of CE's own shader modules are still plain
+  in the exe (UI, post effects, the vertex shaders): none has a translated program.
+- Open: a player whose shaders_final.big differs from the builder's (another region / pressing, if there is one) cannot start
+  the game; a stand-in set of modules without programs would let it run in Performance Mode's look. The key is the game's
+  shader file, not the whole ISO (7 GB to hash at every start). `--game-data`'s folder is not searched.
+
 Not checked: the user's own settings and other Skate 3 maps for the timings (DownTown at the default settings only), AMD /
-Intel drivers (their compilers may fold less, so the fold may gain more there), the variant sets (only the base set).
+Intel drivers (their compilers may fold less, so the fold may gain more there), the variant sets (only the base set), the
+sealed build as a playtest package (tools/make_playtest.py) and with the disc image read in place.

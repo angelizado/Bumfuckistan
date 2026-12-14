@@ -7,6 +7,9 @@
 #include "skate3/render/host_glow_paint.hpp"
 #include "skate3/render/weather.hpp" // ==== weather ====
 #include "skate3/render/shader_cache_files.hpp" // ==== shader caches ====
+#if SKATE3_SEALED_SHADERS
+#include "sealed_shaders.hpp" // ==== sealed shaders ====
+#endif
 #include "skate3/assets/xenos_texture.hpp"
 #include <windows.h>
 #include <psapi.h>
@@ -84,6 +87,16 @@ const std::uint32_t map_worldinvariant_vert_spv[] =
 const std::uint32_t map_world_vert_spv[] =
 #include "map_world.vert.spv.inc"
     ;
+#if SKATE3_SEALED_SHADERS
+// ==== sealed shaders ==== (sealed_shaders.hpp) the modules that hold translated game programs are not in the exe as they are: each
+// of these names converts to its SPIR-V out of the bundle the player's own shaders_final.big opens.
+struct SealedSpirv {
+    sealed::Module module;
+    operator std::span<const std::uint32_t>() const { return sealed_module(module); }
+};
+constexpr SealedSpirv map_world_frag_spv{sealed::world}, map_character_frag_spv{sealed::character},
+    map_worldplain_frag_spv{sealed::world_plain}, map_characterplain_frag_spv{sealed::character_plain}, shadow_post_frag_spv{sealed::shadow_post};
+#else
 const std::uint32_t map_world_frag_spv[] =
 #include "map_world.frag.spv.inc"
     ;
@@ -98,6 +111,7 @@ const std::uint32_t map_worldplain_frag_spv[] =
 const std::uint32_t map_characterplain_frag_spv[] =
 #include "map_characterplain.frag.spv.inc"
     ;
+#endif
 const std::uint32_t ui_vert_spv[] =
 #include "ui.vert.spv.inc"
     ;
@@ -197,9 +211,11 @@ const std::uint32_t shadow_quad_vert_spv[] =
 const std::uint32_t shadow_alias_frag_spv[] =
 #include "shadow_alias.frag.spv.inc"
     ;
+#if !SKATE3_SEALED_SHADERS
 const std::uint32_t shadow_post_frag_spv[] =
 #include "shadow_post.frag.spv.inc"
     ;
+#endif
 
 void check(VkResult r, const char* what) {
     if (r != VK_SUCCESS) {

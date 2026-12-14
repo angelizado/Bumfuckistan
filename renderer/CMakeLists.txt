@@ -104,9 +104,21 @@ endif()
 # The build's own generated folder first, so a stale src/generated copy of a generated file is never picked up.
 set(SKATE3_NATIVE_INCLUDE_FLAGS -I "${SKATE3_NATIVE_SHADER_DIR}" -I "${_skate3_legacy_generated}")
 list(APPEND SKATE3_NATIVE_CHARACTER_FLAGS ${SKATE3_NATIVE_INCLUDE_FLAGS})
+# ==== sealed shaders ==== (src/sealed_shaders.hpp, research/SHADER_LEAN.md 8) the modules that hold translated game programs are
+# compiled to binary SPIR-V and sealed below with the key of your shaders_final.big: the exe never carries them as they are. Only
+# where the build makes the programs from the game files (the order is sealed::Module's).
+set(_skate3_sealed_names)
+if(_skate3_native_character_from_game)
+  set(_skate3_sealed_names map_world.frag map_worldplain.frag map_character.frag map_characterplain.frag shadow_post.frag)
+endif()
 foreach(shader IN LISTS SKATE3_SHADER_SOURCES)
   get_filename_component(name "${shader}" NAME)
   set(out "${SKATE3_SHADER_OUT}/${name}.spv.inc")
+  set(_shader_format -mfmt=c)
+  if(name IN_LIST _skate3_sealed_names)
+    set(out "${SKATE3_SHADER_OUT}/${name}.spv")
+    set(_shader_format)
+  endif()
   set(_shader_dependencies ${SKATE3_NATIVE_CHARACTER_DEPENDENCY})
   if(name STREQUAL "paint_emission.frag")
     list(APPEND _shader_dependencies "${SKATE3_PAINT_GLSL}")
@@ -114,12 +126,14 @@ foreach(shader IN LISTS SKATE3_SHADER_SOURCES)
   add_custom_command(
     OUTPUT "${out}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${SKATE3_SHADER_OUT}"
-    COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror -mfmt=c ${SKATE3_NATIVE_CHARACTER_FLAGS}
+    COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror ${_shader_format} ${SKATE3_NATIVE_CHARACTER_FLAGS}
             "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" -o "${out}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${shader}" ${_shader_dependencies}
     COMMENT "glslc ${name}"
     VERBATIM)
-  list(APPEND SKATE3_SHADER_HEADERS "${out}")
+  if(_shader_format)
+    list(APPEND SKATE3_SHADER_HEADERS "${out}")
+  endif()
 endforeach()
 # ==== weather ==== The falling rain / snow and the lightning bolt are not in the exe: they are the Weather pack's (a plain .sce mod,
 # research/modding/WEATHER.md "The Weather pack"; user, 2026-12-05: "add this as a sce pack where it stores the resources and shaders so
@@ -172,20 +186,57 @@ foreach(variant_shader IN ITEMS world:map.frag character:map.frag world:map.vert
   list(GET variant_shader 1 shader)
   string(REPLACE "map." "map_${variant}." name "${shader}")
   set(out "${SKATE3_SHADER_OUT}/${name}.spv.inc")
+  set(_shader_format -mfmt=c)
+  if(name IN_LIST _skate3_sealed_names) # ==== sealed shaders ====
+    set(out "${SKATE3_SHADER_OUT}/${name}.spv")
+    set(_shader_format)
+  endif()
   add_custom_command(
     OUTPUT "${out}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${SKATE3_SHADER_OUT}"
-    COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror -mfmt=c ${SKATE3_MAP_${variant}_FLAGS}
+    COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror ${_shader_format} ${SKATE3_MAP_${variant}_FLAGS}
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" -o "${out}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" ${SKATE3_MAP_${variant}_DEPENDENCY}
             "${SKATE3_PAINT_GLSL}"
     COMMENT "glslc ${shader} (${variant} variant)"
     VERBATIM)
-  list(APPEND SKATE3_SHADER_HEADERS "${out}")
+  if(_shader_format)
+    list(APPEND SKATE3_SHADER_HEADERS "${out}")
+  endif()
 endforeach()
+# ==== sealed shaders ==== the lock is the TAS lock's (tas/src/seal.cpp: AES-256-GCM through bcrypt), built here too so the renderer
+# does not need the tas folder's targets; skate3_shader_seal checks every sealed file it writes.
+set(_skate3_sealed_sources)
+if(_skate3_sealed_names)
+  add_library(skate3_shader_lock STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../tas/src/seal.cpp")
+  target_include_directories(skate3_shader_lock PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../tas/include")
+  target_compile_features(skate3_shader_lock PUBLIC cxx_std_20)
+  target_link_libraries(skate3_shader_lock PUBLIC bcrypt)
+  add_executable(skate3_shader_seal tools/shader_seal.cpp)
+  target_include_directories(skate3_shader_seal PRIVATE src)
+  target_link_libraries(skate3_shader_seal PRIVATE skate3_shader_lock)
+  set(_skate3_sealed_spv)
+  foreach(name IN LISTS _skate3_sealed_names)
+    list(APPEND _skate3_sealed_spv "${SKATE3_SHADER_OUT}/${name}.spv")
+  endforeach()
+  add_custom_command(
+    OUTPUT "${SKATE3_SHADER_OUT}/sealed_shaders.inc"
+    COMMAND skate3_shader_seal "${SKATE3_RETAIL_DATA_DIR}/big/shaders_final.big" "${SKATE3_SHADER_OUT}/sealed_shaders.inc" ${_skate3_sealed_spv}
+    DEPENDS skate3_shader_seal ${_skate3_sealed_spv} "${SKATE3_RETAIL_DATA_DIR}/big/shaders_final.big"
+    COMMENT "Sealing the translated shaders with the key of your shaders_final.big"
+    VERBATIM)
+  list(APPEND SKATE3_SHADER_HEADERS "${SKATE3_SHADER_OUT}/sealed_shaders.inc")
+  set(_skate3_sealed_sources src/sealed_shaders.cpp)
+endif()
 add_custom_target(skate3_renderer_shaders DEPENDS ${SKATE3_SHADER_HEADERS})
 
-add_library(skate3_renderer STATIC src/vk_renderer.cpp)
+add_library(skate3_renderer STATIC src/vk_renderer.cpp ${_skate3_sealed_sources})
+if(_skate3_sealed_names)
+  target_compile_definitions(skate3_renderer PRIVATE SKATE3_SEALED_SHADERS=1)
+  target_link_libraries(skate3_renderer PUBLIC skate3_shader_lock)
+else()
+  target_compile_definitions(skate3_renderer PRIVATE SKATE3_SEALED_SHADERS=0)
+endif()
 if(_skate3_native_character)
   target_compile_definitions(skate3_renderer PUBLIC SKATE3_HAS_NATIVE_CHARACTER=1)
 else()

@@ -19,7 +19,13 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   translated today. One .sce a game, deflated then sealed: Skate 3 3.5 MB (measured), Skate 2 2-3.5 MB, Skate 1 4-7.5 MB (scaled).
 - Measured for the per-program compiles (map.frag s3_only_program, constant_id 2; SKATE3_ONLY_PROGRAM=<id>, a measurement switch):
   the world fragment library cold, every program 67.9 s, one program 4.07 s / 4.05 s.
-- Next (SHADER_LEAN.md 7): per-program compiles for first boot, the per-game sealed packs, Skate 2's then Skate 1's programs.
+- Built (user: "just pack the shaders in the exe however still decypt based on the iso internally", every game under Skate 3's
+  key): the five shader modules with translated programs are in the exe only sealed (renderer/src/sealed_shaders.hpp / .cpp,
+  renderer/tools/shader_seal.cpp; the TAS lock's AES-256-GCM, key = SHA-256 of a domain string + big/shaders_final.big), opened
+  at first use with the shaders_final.big skate3::game_files finds. 0 px at the DownTown spawn; a changed shaders_final.big ends
+  the game with a plain ERROR line. Open: no stand-in for a player whose file differs; not tried as a playtest package / ISO.
+- Next (SHADER_LEAN.md 7): per-program compiles for first boot, then Skate 2's and Skate 1's programs (into the same bundle).
+  The user moved this work to the session "performance bugs" (local_6fce0b62) on 2026-12-14.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
