@@ -17,6 +17,8 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
 - Inventory + pack size estimate (SHADER_LEAN.md 6; user: "we need to do skate 1/2/3 ... seperate sce too for each game ...
   estimate the size of each sce"): Skate 3 261 pixel programs (86 translated), Skate 2 98, Skate 1 107, none of Skate 1 / 2's
   translated today. One .sce a game, deflated then sealed: Skate 3 3.5 MB (measured), Skate 2 2-3.5 MB, Skate 1 4-7.5 MB (scaled).
+- Measured for the per-program compiles (map.frag s3_only_program, constant_id 2; SKATE3_ONLY_PROGRAM=<id>, a measurement switch):
+  the world fragment library cold, every program 67.9 s, one program 4.07 s / 4.05 s.
 - Next (SHADER_LEAN.md 7): per-program compiles for first boot, the per-game sealed packs, Skate 2's then Skate 1's programs.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).

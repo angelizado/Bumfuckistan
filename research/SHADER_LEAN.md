@@ -120,12 +120,22 @@ deflated (an .sce is a zip; sealed data does not compress, so it is deflated bef
 Halved without the no-subgroup-vote copies; about a third with LZMA. Skate 1 / 2 are scaled from Skate 3's ratios: nothing
 of theirs has been translated yet.
 
-## 7. Plan (not built)
+## 7. Plan
 
-1. Per-program compiles for first boot: one module, a specialisation constant naming the one program a pipeline runs (the
-   driver drops the other cases: the no-program set compiles in ~3 s); a fragment library a program, compiled in parallel for
-   the programs a map names, Performance Mode's shading until each is ready; the world pass binds by program (clusters are one
-   material each; `split_class` already splits ranges by class).
+**Measured first (2026-12-14):** `map.frag` has `s3_only_program` (constant_id 2): a non-zero id makes `s3_native_world_program`
+run that program whatever the material says, so the driver drops the other 48 cases at the specialisation.
+`SKATE3_ONLY_PROGRAM=<id>` (vk_renderer.cpp compile_map_pipelines; a measurement: the picture is wrong) specialises the set's
+shaders so. Cold world fragment library: every program **67.9 s**; only `defaultenvironment_defaultPS` (23644288) **4.07 s**;
+only `decalenvironment_defaultPS` (4217698160) **4.05 s**. So a library a program is ~4 s, they compile side by side, and
+only the programs a map names are needed. The character library (28 programs, 21 s) is the same case.
+
+Not built:
+
+1. Per-program compiles for first boot: a fragment library a program (the constant above), compiled in parallel for the
+   programs a map names, Performance Mode's shading until each is ready; the world pass binds by program (clusters are one
+   material each; `split_class` already splits ranges by class). The materials whose program a frame picks (the DMO /
+   skate.Park techniques, map.frag dmo_program / park_technique) and the blend, foreground, ghost, reflection and glow
+   pipelines keep the every-program shader, compiled behind.
 2. The packs: the translated modules leave the exe; `tools` seal them a game (key = SHA-256 of a domain string + that game's
    shader archive), one .sce a game; the game opens the pack of each game whose data it finds. Without a pack: the stand-in.
 3. Skate 2's programs, then Skate 1's (section 6).

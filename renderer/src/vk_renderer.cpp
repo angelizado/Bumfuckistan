@@ -8929,8 +8929,15 @@ struct VulkanRenderer::Impl {
         const std::span<const std::uint32_t> wv=performance_set?std::span<const std::uint32_t>(map_worldinvariant_vert_spv):std::span<const std::uint32_t>(map_world_vert_spv),
                                              wf=map_world_frag(),cv=map_vert_spv,cf=map_character_frag();
         const VkSpecializationMapEntry off_entry{1, 0, sizeof(std::uint32_t)}; // map.frag constant_id 1
-        const VkSpecializationInfo off_spec{1, &off_entry, sizeof variant_off, &variant_off};
-        const VkSpecializationInfo* const fragment_spec = variant_off ? &off_spec : nullptr;
+        // ==== per-program pipelines ==== HOST measurement (SKATE3_ONLY_PROGRAM=<program id>, research/SHADER_LEAN.md 7): every map
+        // shader of the set specialised to that one world program (map.frag s3_only_program; the picture is wrong: every native
+        // world material runs it). For timing the driver's compile of a one-program world shader.
+        static const std::uint32_t only_program = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t id = 0;
+            if (_dupenv_s(&v, &n, "SKATE3_ONLY_PROGRAM") == 0 && v) id = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10)); std::free(v); return id; }();
+        const std::uint32_t spec_words[2]{variant_off, only_program};
+        const VkSpecializationMapEntry spec_entries[2]{off_entry, {2, sizeof(std::uint32_t), sizeof(std::uint32_t)}}; // constant_id 2: s3_only_program
+        const VkSpecializationInfo off_spec{only_program ? 2u : 1u, spec_entries, sizeof spec_words, spec_words};
+        const VkSpecializationInfo* const fragment_spec = variant_off || only_program ? &off_spec : nullptr;
         // ==== performance ==== (research/PERFORMANCE.md section 16) a variant's lean world opaque pipeline: map.frag with its mask and
         // S3_CLASS_NO_WATER | _NO_SKY | _NO_GLASS (the water, sky-pixel and glass code compiled out), for the clusters whose material
         // has none of those (DrawCluster::full_class). The base set (the start-up compile) has none: its first-boot compile is as before.

@@ -265,6 +265,9 @@ layout(location = 2) flat in uint material;
 // that frame, so the picture is the same; the shader without it needs fewer registers and the GPU runs more pixels at once (the
 // University spawn by day with the overhaul's defaults: the world opaque pass ~20% faster).
 layout(constant_id = 1) const uint s3_frame_off = 0u;
+// ==== per-program pipelines ==== (research/SHADER_LEAN.md 7) a pipeline compiled for ONE translated world program: its id, so the
+// driver drops every other case of s3_native_world_program at the specialisation. 0: every program, as before.
+layout(constant_id = 2) const uint s3_only_program = 0u;
 const uint OFF_DETAIL = 1u, OFF_REFINEMENTS = 2u, OFF_SKIN = 4u, OFF_LAMPS = 8u, OFF_SKY = 16u, OFF_GLOW = 32u, OFF_PAINT_GLOW = 64u,
            OFF_ATMOSPHERE = 128u, OFF_DYNAMIC = 256u, OFF_WATER_PLANES = 512u, OFF_LIVE_REFLECT = 1024u,
            OFF_OCEAN = 2048u, OFF_OCEAN_FOAM = 4096u, OFF_CAUSTICS = 8192u, OFF_GLITTER = 16384u, OFF_WHITECAPS = 32768u,
@@ -2308,7 +2311,7 @@ void main() {
         const uint program=park_technique!=0u?s3_world_technique_program(material_program,park_technique):material_program;
         park_highlight_in_program=park_technique==1u&&program!=material_program;
         dmo_ghost_program=dmo_ghost&&program!=material_program; // dynamicobject_ghostPS (5 -> 83084A30); alphatest: none (I: keeps `default`)
-        vec4 result=performance_world?s3_performance_world_program(program,m3.w,material,inputs):s3_native_world_program(program,m3.w,material,inputs);
+        vec4 result=performance_world?s3_performance_world_program(program,m3.w,material,inputs):s3_native_world_program(s3_only_program!=0u?s3_only_program:program,m3.w,material,inputs);
         lit=result.rgb;native_alpha=result.a;character=true;
     }else
 #endif
