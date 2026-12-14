@@ -6229,16 +6229,20 @@ struct VulkanRenderer::Impl {
             !rays_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return false;
         Vec3 s = p.world_shadow.sun;
         float level = 1.f; // the sky's light level, as map.frag host_sky_level
-        std::array<float, 3> colour{1.f, 0.95f, 0.86f};
         if (l.sky) {
             s = {l.sky_sun_seen[0], l.sky_sun_seen[1], l.sky_sun_seen[2]};
             level = std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.02f, 1.f);
-            if (const float top = std::max({l.sky_sun[0], l.sky_sun[1], l.sky_sun[2]}); top > 0.f)
-                for (std::size_t k = 0; k < 3; ++k) colour[k] = l.sky_sun[k] / top;
         } else if (s.y < 0.f) s = {-s.x, -s.y, -s.z};
-        if (l.sun_temperature[3] > 0.f) {
-            const float top = std::max({l.sun_temperature[0], l.sun_temperature[1], l.sun_temperature[2], 1e-3f});
-            for (std::size_t k = 0; k < 3; ++k) colour[k] = l.sun_temperature[k] / top;
+        // the rays take the sky's own colour (the shader); the Sun Temperature and the Fog Colour tint them
+        std::array<float, 3> tint{1.f, 1.f, 1.f};
+        const auto hue = [&tint](float r, float g, float b) {
+            const float top = std::max({r, g, b, 1e-3f});
+            tint[0] *= r / top; tint[1] *= g / top; tint[2] *= b / top;
+        };
+        if (l.sun_temperature[3] > 0.f) hue(std::sqrt(l.sun_temperature[0]), std::sqrt(l.sun_temperature[1]), std::sqrt(l.sun_temperature[2]));
+        if (l.fog > 0 && l.fog_look.tint > 0 && l.fog_look.tint < host_fog_tint_count) {
+            const auto& rgb = host_fog_tints[l.fog_look.tint].rgb;
+            hue(rgb[0], rgb[1], rgb[2]);
         }
         const auto& m = p.view_projection; // a direction: w 0
         const float w = m[3] * s.x + m[7] * s.y + m[11] * s.z, len = std::sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
@@ -6247,8 +6251,8 @@ struct VulkanRenderer::Impl {
         const float edge = std::clamp((1.6f - std::max(std::abs(x), std::abs(y))) / 0.6f, 0.f, 1.f); // fades out as the sun leaves the picture
         const float strength = l.sun_rays * edge * std::sqrt(level) * (1.f - std::clamp(weather_now.overcast, 0.f, 1.f));
         if (!(strength > 0.01f)) return false;
-        push.a[0] = 0.5f + 0.5f * x; push.a[1] = 0.5f + 0.5f * y; push.a[2] = 0.9f; push.a[3] = 3.5f * strength;
-        for (std::size_t k = 0; k < 3; ++k) push.c[k] = std::sqrt(colour[k]);
+        push.a[0] = 0.5f + 0.5f * x; push.a[1] = 0.5f + 0.5f * y; push.a[2] = 0.9f; push.a[3] = 7.f * strength;
+        for (std::size_t k = 0; k < 3; ++k) push.c[k] = tint[k];
         static bool said = false;
         if (!said) { said = true; std::cout << "SUN_RAYS drawn: sun at " << push.a[0] << ", " << push.a[1] << ", strength " << strength << ", " << internal.width << "x" << internal.height << '\n'; }
         return true;

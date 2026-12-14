@@ -1,3 +1,15 @@
+GRAPHICS OVERHAUL: SUN RAYS (2026-12-14, branch `sun-rays` from local main 491e7fb0, worktree .CLAUDE WORKSPACES/skate3-ce-gfx2; user:
+  "only sun rays get to it dont push anything yet", then "make the rays change with the atmospheric colour"). Details:
+  research/modding/ATMOSPHERE.md "Sun Rays".
+- Sky & Fog: Sun Rays (Off by default), Ray Strength 1..10 (5); saved in storage.txt and, as optional keys, in presets. Screen-space
+  shafts from the sun while it is in or near the picture; the colour is the sky's own there x Sun Temperature x Fog Colour.
+- Shares the Depth of Field's half-size targets and passes (record_half_post). About 0.3 ms at 1440p on the 3070 (noisy clocks); off: no pass.
+- Checks: build/game Release; ctest -E world_query_candidate 257/257 (then only Ray Strength's scale went 5 -> 7); hidden University shots with
+  the user's sky, five tints, the retail sky, MSAA 4x + DOF (0 validation messages). Not checked: by hand, in motion, a clear-sun HDRI,
+  a night sky, the weather's fade, the replay editor. Faint through a dense tree under the retail sky.
+- State: local branch only, NOT merged, NOT pushed, no test folder. God rays (shafts with the sun off screen) are a separate branch on top of
+  it, `claude/festive-payne-b078ae`.
+
 SCORING BOXES TAKE THE HUD COLOUR (2026-12-11, branch `hud-scoring-boxes` from GitHub main 2f2d3ac5, worktree
   .claude/worktrees/hud-scoring-boxes; asked through the CE main session, user: "can u make it so the scoring boxes change colour with
   the hud"). Details: research/PARTY_PLAY.md 31 "The HUD's colour".

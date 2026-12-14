@@ -116,3 +116,18 @@ no AA), hidden runs, `SKATE3_GPU_PASSES` medians over 1500 frames.
   turns the resolve on). Off: no pass, no images used.
 - Cost: +0.15..0.21 ms (base 4.63 -> Strength 2 4.81, 4 4.83, 7 4.84, 10 4.85; Focus Distance 4.78; Blur In Front 4.79), about 4 %.
   Strength costs nothing extra (the same taps, wider apart).
+
+## Sun Rays (2026-12-14, branch `sun-rays`)
+
+All HOST display choices (not TU3). `HostLighting::sun_rays` (0 off, Ray Strength / 5 else); vk_renderer.cpp `sun_rays_for` (the sun and
+the numbers), `record_half_post` (the passes, shared with the Depth of Field), sun_rays.frag (the stages).
+
+- The sun: with a custom sky `sky_sun_seen`, its clear sun at the elevation the picture shows, else its brightest region when that is >= 2.5 x
+  the sky's median (`kRayRegionRatio`; citrus_orchard_puresky has no clear sun, ratio 3.05); none = no rays. Retail sky: the world's sun, which is
+  where the drawn sun stands.
+- Half size: the open, bright sky round the sun (reach 0.9 picture heights, cubed), then averaged toward the sun in 16 x 16 steps. The sky dome
+  stands at reverse-Z 1e-7, not 0.
+- Full size, alpha at most 0.55: x 0.12 over the sky, less on what is near, x 0.2 when the sky right round the sun is open (that gives an even
+  haze, not shafts). Fades as the sun leaves the picture (1.0..1.6 of its half size), with a dark sky and with the weather's overcast.
+- Colour: the sky's own where the light comes through (saturation x 1.6), x the hue of Sun Temperature and, with fog on, of Fog Colour.
+- Cost: about 0.3 ms of 5.4 at 2560 x 1440 (RTX 3070, 6 %; the GPU's clock moved during the runs). Off: no pass.
