@@ -1,3 +1,7 @@
+DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The user: "start a permanent separate branch with it marked
+  as do not merg until explicitly said". Not part of any "merge all"; it merges only when the user names it. Branch from CE main
+  0a484e0e, worktree ..\.CLAUDE WORKSPACES\skate3-ce-shader-rewrite. Work: leaner translated TU3 shader programs (research/SHADER_LEAN.md),
+  later shaders sealed with the player's own game files.
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
   b3989fe4, worktree ..\.CLAUDE WORKSPACES\skate3-ce-multi-sce; user: "make it so multi sce file import works and that i can drag into
   the window when on mods folder, it shows like overlay when dragging in showing drop files here to install").
