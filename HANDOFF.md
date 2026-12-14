@@ -1,3 +1,13 @@
+ONLINE FREE ROAM TOGGLE: NO PLAY AREA IN ONLINE FREE SKATE (2026-12-14, branch `online-free-roam` on top of `spectate-lb-b`,
+  same worktree; user: "can u get rid of the online bounds on the skate 3 map so u can go anywhere in said district").
+  Details: research/ONLINE.md "Online Free Roam".
+- Mods > Other "Online Free Roam" (`online_free_roam`, `--online-free-roam`), default off. Free skate only; Skate Out of Bounds
+  and No Invisible Walls then work online there too. Rounds as before (held only until the round has placed the skater).
+- Checked: build/game Release; ctest -E world_query_candidate 258/258; hidden clients on a local server (details in the note).
+  build/game's key folder is back to local/online.
+- Not checked: a real pad, Downtown online, custom / DLC / Skate 2 places, the official server.
+- State: committed on the branch; not merged, not pushed, no test folder.
+
 ONLINE SPECTATING: LB + B WATCHES THE NEXT PLAYER (2026-12-14, branch `spectate-lb-b` from main c4a0d994, worktree
   .CLAUDE WORKSPACES/skate3-ce-gfx2; user: "online to spectate it should be lb and b to scroll though and spectate people").
   Details: research/ONLINE.md "LB + B spectating".
