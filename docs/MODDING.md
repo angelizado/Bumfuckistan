@@ -96,6 +96,8 @@ show it), **A** steps to the next value, **B** goes back.
 | Custom Meshes | `online_custom_meshes` | the next look a player sends: off, other players' full characters show as the default skater (their files are not even fetched) and their custom items with a mesh of their own as the game's own item; custom pictures still show |
 | 1.0 Bounce Pop | `v10_bounce_pop` | at once (F5 does the same in play) |
 | Barrier Break | `skate_barrier_break` | at once (the next challenge) |
+| Skate Out of Bounds | `skate_out_of_bounds` | at once: out-of-bounds ground no longer teleports you back and grass no longer makes you bail; never in an online game |
+| No Invisible Walls | `no_invisible_walls` | at once: the walls you cannot see at the edges of Downtown are gone; never in an online game |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
 | World Objects | `world_dmos` | next map |
