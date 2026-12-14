@@ -1,3 +1,7 @@
+PLAYTEST 245557 (2026-12-14, user: "rebuild playtest"): rebuilt in place from CE main 5d86e663 (ctest 259 / 259 at f7e526fc; .sig
+  verified; launcher pytest 271; smoke clean, University). Discord notes build-dist\discord-245557.md, changes since 875419 (v.0.2.7,
+  released 2026-12-13). NOT pushed: GitHub main is still 1bc7ae2d.
+
 EDIT SKATER: THE OTHER GENDER'S SKATER NO LONGER LOST; TWO SAVED-SKATER (SWAP SKATER) FIXES (2026-12-14, branch `gender-closet-2` from
   CE main e9009df5, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, from testers: "it still fully resets your skater if you
   haven't been on the other gender for awhile and saved skaters still seems a bit buggy but I can't really explain it").
