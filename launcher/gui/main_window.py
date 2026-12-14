@@ -204,6 +204,10 @@ class MainWindow(QMainWindow):
         self.ui.createProfileButton.clicked.connect(self.create_profile); self.ui.renameProfileButton.clicked.connect(self.rename_profile); self.ui.duplicateProfileButton.clicked.connect(self.duplicate_profile); self.ui.deleteProfileButton.clicked.connect(self.delete_profile)
         self.ui.importProfileButton.clicked.connect(self.import_profile); self.ui.exportProfileButton.clicked.connect(self.export_profile)
         self.ui.profilesList.itemDoubleClicked.connect(lambda item: self.services.profiles.select(item.data(Qt.UserRole)) or self.refresh())
+        self._install_queue: list[Path] = []
+        self.drop_overlay = QLabel("Drop files here to install", self); self.drop_overlay.setObjectName("dropOverlay"); self.drop_overlay.setAlignment(Qt.AlignCenter); self.drop_overlay.hide()
+        self.drop_overlay.setStyleSheet("#dropOverlay { background: rgba(12, 14, 15, 225); color: #f2f2f2; font-size: 24px; font-weight: 600;"
+                                        " border: 2px dashed #e87722; border-radius: 12px; }")
         self.setAcceptDrops(True); self.navigate(0)
 
     def navigate(self, index: int) -> None:
@@ -796,19 +800,28 @@ class MainWindow(QMainWindow):
         if profile_id: self.services.profiles.select(profile_id); self.services.activity.add("profile_selected", f"Selected profile {profile_id}"); self.refresh()
 
     def import_mod(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Import SCE package", "", "Skate 3 mod (*.sce *.zip)")
-        if path: self._install_mod(Path(path))
+        paths, _ = QFileDialog.getOpenFileNames(self, "Import SCE packages", "", "Skate 3 mod (*.sce *.zip)")
+        self._install_mods([Path(p) for p in paths])
 
-    def _install_mod(self, path: Path) -> None:
-        self.ui.importModButton.setEnabled(False); self.ui.importModButton.setText("Importing…")
-        def done(_: object) -> None:
+    def _install_mods(self, paths: list[Path]) -> None:
+        # one at a time: installs share the mods folder and the profile; files dropped while busy join the queue
+        idle = not self._install_queue; self._install_queue += paths
+        if idle and self._install_queue: self._install_next()
+
+    def _install_next(self) -> None:
+        path, left = self._install_queue[0], len(self._install_queue)
+        self.ui.importModButton.setEnabled(False); self.ui.importModButton.setText(f"Importing… ({left} left)" if left > 1 else "Importing…")
+        def finished(_: object = None) -> None:
+            self._install_queue.pop(0)
+            if self._install_queue: self._install_next(); return
             self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("Import SCE"); self.refresh()
+        def report(exc: Exception) -> None:
+            QMessageBox.critical(self, "Import failed", f"{path.name}: {exc}"); finished()
         def failed(exc: Exception) -> None:
-            self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("Import SCE")
-            if isinstance(exc, ConfirmationRequired) and QMessageBox.question(self, "Replace installed mod", str(exc)) == QMessageBox.Yes:
-                self.ui.importModButton.setEnabled(False); self._work(lambda: self.services.mods.install_path(path, replace=True), done, lambda inner: QMessageBox.critical(self, "Import failed", str(inner))); return
-            QMessageBox.critical(self, "Import failed", str(exc))
-        self._work(lambda: self.services.mods.install_path(path), done, failed)
+            if not isinstance(exc, ConfirmationRequired): report(exc)
+            elif QMessageBox.question(self, "Replace installed mod", str(exc)) == QMessageBox.Yes: self._work(lambda: self.services.mods.install_path(path, replace=True), finished, report)
+            else: finished()
+        self._work(lambda: self.services.mods.install_path(path), finished, failed)
 
     def toggle_mod(self) -> None:
         if not self.selected_mod or self.selected_mod == HUD_OPTIONS_ID: return
@@ -928,11 +941,16 @@ class MainWindow(QMainWindow):
         return bool(local) and (local.lower().endswith((".sce", ".zip")) or (Path(local).is_dir() and (Path(local) / "info.json").is_file()))
 
     def dragEnterEvent(self, event: object) -> None:
-        if any(self._installable(url.toLocalFile()) for url in event.mimeData().urls()): event.acceptProposedAction()
+        if any(self._installable(url.toLocalFile()) for url in event.mimeData().urls()):
+            event.acceptProposedAction()
+            self.drop_overlay.setGeometry(self.rect().adjusted(12, 12, -12, -12)); self.drop_overlay.raise_(); self.drop_overlay.show()
+
+    def dragLeaveEvent(self, event: object) -> None:
+        self.drop_overlay.hide()
 
     def dropEvent(self, event: object) -> None:
-        for url in event.mimeData().urls():
-            if self._installable(url.toLocalFile()): self._install_mod(Path(url.toLocalFile()))
+        self.drop_overlay.hide()
+        self._install_mods([Path(url.toLocalFile()) for url in event.mimeData().urls() if self._installable(url.toLocalFile())])
 
     def _restore_geometry(self) -> None:
         settings = self.services.settings.load()["ui"]
