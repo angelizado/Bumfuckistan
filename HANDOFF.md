@@ -2,6 +2,15 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   as do not merg until explicitly said". Not part of any "merge all"; it merges only when the user names it. Branch from CE main
   0a484e0e, worktree ..\.CLAUDE WORKSPACES\skate3-ce-shader-rewrite. Work: leaner translated TU3 shader programs (research/SHADER_LEAN.md),
   later shaders sealed with the player's own game files.
+- Built: tools/shader_fold.py, called by the three shader generators: the translator's per-fetch sign / bias cases (always zero in
+  the port; glslc -O folds none of them) are folded in the program text. Exact: 0 px of 3,686,400 against the build before
+  (tick-paced still, DownTown spawn). map_world.frag 977,651 -> 572,830 SPIR-V words, map_character.frag 1,226,730 -> 891,201, exe
+  82.5 -> 76.5 MB; cold compile character library 29.5 -> 21.9 s, world 71.6 -> 68.9 s; GPU time unchanged (the driver folded it).
+- Measured, not kept: no `precise` + implicit-derivative texture() = -5.8 % GPU time, 102 px at <= 2 levels. The world bank
+  reads (s3_world_word: a texelFetch a word) doubled = +0.307 ms on a 1.25 ms world pass: that is where a real gain is, and it is
+  host code (a buffer in place of the bank texture), for its own branch from main. Sealing: scope only (SHADER_LEAN.md 4).
+- Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
+  shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
   b3989fe4, worktree ..\.CLAUDE WORKSPACES\skate3-ce-multi-sce; user: "make it so multi sce file import works and that i can drag into
   the window when on mods folder, it shows like overlay when dragging in showing drop files here to install").
