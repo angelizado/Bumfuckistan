@@ -1,3 +1,15 @@
+LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
+  b3989fe4, worktree ..\.CLAUDE WORKSPACES\skate3-ce-multi-sce; user: "make it so multi sce file import works and that i can drag into
+  the window when on mods folder, it shows like overlay when dragging in showing drop files here to install").
+- Import SCE takes many files (getOpenFileNames). Installs run one at a time through a queue (main_window.py _install_mods /
+  _install_next: they share the mods folder and the profile); files dropped while one installs join it; the button counts what is
+  left; a failed file says its name and the rest go on; No on "Replace installed mod" skips that file. Dropping .sce / .zip / mod
+  folders anywhere on the window (as before) now shows a "Drop files here to install" overlay (QLabel #dropOverlay, dashed accent).
+- Checked: launcher pytest 268 / 268 (two new in test_mods_ui.py: picker with two files + cancel; a drop of three packages and a
+  .txt shows the overlay, hides it on drop, installs all three). Not seen by eye: the overlay's look.
+- State: on the branch, NOT merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Multi SCE Import` (game = playtest
+  875419's exe, launcher from this branch, the user's game data copied in).
+
 DEC14 FIXES: SKATE 2 ROUND NEVER ENDS; RANDOM MAP "SOMEWHERE THIS GAME DOES NOT HAVE"; BACKPACK CRASH (2026-12-14, branch
   `dec14-fixes` from CE main 0b0bd296, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 875419).
 - Skate 2 round never finishes ("sometimes at the end of your skate 2 round, your round just doesnt finish"): 060c0abf's timer cut
