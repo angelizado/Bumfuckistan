@@ -22,6 +22,9 @@ layout(set = 0, binding = 0) uniform texture2D textures[];
 // Three uvec4 per material: [albedo, lightmap, alpha mode, cutoff bits],
 // [decal, normal, specular, flags], [family, environment cube, reserved, reserved].
 layout(set = 0, binding = 1, std430) readonly buffer Materials { uvec4 materials[]; };
+// ==== world bank ==== the world materials' 96-word input rows (row = material - 1; vk_renderer.cpp map_world_bank): the same words
+// as the bank texture a material names, read as a load where s3_world_word fetched a texel a word (research/SHADER_LEAN.md 3).
+layout(set = 0, binding = 25, std430) readonly buffer WorldBank { uint world_bank[]; };
 // 0 repeat trilinear aniso (base/decal/specular), 1 lightmap clamp bilinear mip 0, 2 environment cube.
 layout(set = 0, binding = 2) uniform sampler samplers[4];
 layout(set = 0, binding = 3) uniform textureCube environment_maps[]; // [0] = white
@@ -320,8 +323,7 @@ const uint FLAG_SKATE2_DECAL = 32768u;  // ==== skate 2 world ==== visual_materi
 // a Skate 2 terrain's inputs (apply_skate2_terrain), its row marked 'S2TR' in word 31.
 const uint SKATE2_TERRAIN_SIGNATURE = 0x53325452u;
 uint s2_bank_word(uint bank, uint material_id, uint word) {
-    const uint index = (material_id - 1u) * 96u + word;
-    return packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(bank)], samplers[0]), ivec2(index % 256u, index / 256u), 0));
+    return world_bank[(material_id - 1u) * 96u + word]; // (bank: the bank texture, whose rows the buffer holds)
 }
 float s2_bank_float(uint bank, uint material_id, uint word) { return uintBitsToFloat(s2_bank_word(bank, material_id, word)); }
 const uint FLAG_HOST_PBR = 1073741824u; // visual_material_flags::host_pbr, bit 30 (Custom Cosmetics: a pack item's own PBR maps)
@@ -419,7 +421,7 @@ float s3_live_cube_weight = 1.0;
 bool s3_host_dynamic_lighting = false;
 #define s3_world_csm_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : s3_world_atlas_grad(image,p,dx,dy))
 #define s3_world_csm_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(0.0) : s3_world_atlas_lod(image,p,lod))
-uint s3_world_word(uint profile,uint material,int word){if(word==33&&s3_host_dynamic_lighting)return 0u;uint index=(material-1u)*96u+uint(word);return packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0));}
+uint s3_world_word(uint profile,uint material,int word){if(word==33&&s3_host_dynamic_lighting)return 0u;return world_bank[(material-1u)*96u+uint(word)];} // (profile: the bank texture, whose rows the buffer holds)
 vec4 s3_world_four(uint profile,uint material,int word){return uintBitsToFloat(uvec4(s3_world_word(profile,material,word),s3_world_word(profile,material,word+1),s3_world_word(profile,material,word+2),s3_world_word(profile,material,word+3)));}
 // i_params of dynamicobject_ghostPS: the DMO presentation entity's +0x210 vector, (1, 0, 0, 0) from the ctor 827C0FD0 with x = the
 // opacity 0x827C1188 writes (research/park_editor/remaining.md 6.2.5); set in main() from the vertex before the program runs.

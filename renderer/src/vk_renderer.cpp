@@ -1244,6 +1244,10 @@ struct VulkanRenderer::Impl {
     std::vector<BlendTriangle> blend_triangles;           // map blend triangles, sorted per frame
     std::array<Buffer, frames_in_flight> sorted_blend{};  // host-coherent, rewritten after its fence
     Buffer map_vertices, map_indices, map_materials;
+    // ==== world bank ==== the world materials' 96-word input rows (viewer/src/retail_world.cpp `__native_world_inputs`) as a storage
+    // buffer, row = GPU material - 1 as in that texture: map.frag reads a word as a load, where it fetched a texel a word
+    // (+0.3 ms on a 1.25 ms world pass when doubled, research/SHADER_LEAN.md 3). The texture stays for map.vert / map_depth.frag.
+    Buffer map_world_bank;
     Buffer prop_vertices, prop_indices; // object dropper props (upload_dynamic_props)
     Buffer decor_vertices, decor_indices; // ==== christmas ==== the decorations (upload_decorations)
     std::vector<DecorationPart> decor_parts; // each tree / wire with its bulbs: its index range and bounds
@@ -7308,6 +7312,7 @@ struct VulkanRenderer::Impl {
         model_vertex_first = model_vertex_count = 0;
         destroy(map_indices);
         destroy(map_materials);
+        destroy(map_world_bank);
         map_opaque_indices = map_blend_indices = map_total_opaque_indices = 0;
         actor_opaque_first = actor_opaque_indices = actor_blend_first = actor_blend_indices = actor_blend_depth_indices = 0;
         actor_opaque_casters = actor_blend_casters = 0;
@@ -8235,6 +8240,19 @@ struct VulkanRenderer::Impl {
         upload(map_materials, data.materials.data(), data.materials.size() * sizeof(VisualMaterial),
                static_cast<std::uint32_t>(data.materials.size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,progress,
                live_model.valid ? VkDeviceSize{data.reserve_model_materials} * sizeof(VisualMaterial) : 0);
+        { // ==== world bank ==== (map_world_bank) each material's row copied out of the bank texture it names
+            constexpr std::size_t row = 96;
+            std::vector<std::uint32_t> bank(row);
+            for (std::size_t m = 1; m < data.materials.size(); ++m) {
+                const std::uint32_t id = data.materials[m].reserved[1];
+                if (!id || id > source.size() || source[id - 1].name != "__native_world_inputs") continue;
+                const auto& rgba = source[id - 1].rgba;
+                if (m * row * 4 > rgba.size()) throw std::runtime_error("Vulkan: the world input bank has no row for a material that names it");
+                if (bank.size() < m * row) bank.resize(data.materials.size() * row);
+                std::memcpy(bank.data() + (m - 1) * row, rgba.data() + (m - 1) * row * 4, row * 4);
+            }
+            upload(map_world_bank, bank.data(), bank.size() * sizeof(std::uint32_t), static_cast<std::uint32_t>(bank.size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, progress);
+        }
 
         stage("descriptors");
         // Basic sampling: repeat, trilinear, 8x anisotropic. Original sampler state is not recovered.
@@ -8265,7 +8283,7 @@ struct VulkanRenderer::Impl {
         if(!reuse_pipelines&&!adopt_prepared)map_set_layout=make_map_set_layout(slots,cube_slots);
         // one set per frame in flight (world texture streaming swaps a frame's set only after that frame's fence)
         const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, static_cast<std::uint32_t>((slots + cube_slots + map_extra_sampled_images) * frames_in_flight)},
-                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * frames_in_flight},
+                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3 * frames_in_flight},
                                               {VK_DESCRIPTOR_TYPE_SAMPLER, static_cast<std::uint32_t>((samplers.size() + 4) * frames_in_flight)}};
         VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         if (texture_arrays_uab) pi.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT; // ==== texture limits ====
@@ -8290,10 +8308,13 @@ struct VulkanRenderer::Impl {
         for (std::size_t i = 0; i < cube_slots; ++i)
             cube_infos[i] = {VK_NULL_HANDLE, i<cube_textures.size()&&cube_textures[i].view ? cube_textures[i].view : cube_textures[0].view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorBufferInfo materials_info{map_materials.buffer, 0, VK_WHOLE_SIZE};
+        const VkDescriptorBufferInfo world_bank_info{map_world_bank.buffer, 0, VK_WHOLE_SIZE};
         for (std::size_t i = 0; i < map_sets.size(); ++i) {
             const auto set = map_sets[i];
             const VkDescriptorBufferInfo glow_info{glow_buffers[i].buffer, 0, glow_buffers[i].size};
-            VkWriteDescriptorSet writes[5]{};
+            VkWriteDescriptorSet writes[6]{};
+            writes[5] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 25, 0, 1,
+                         VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &world_bank_info, nullptr};
             writes[0] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 0, 0, static_cast<std::uint32_t>(slots),
                          VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, image_infos.data(), nullptr, nullptr};
             writes[1] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 1, 0, 1,
@@ -8304,7 +8325,7 @@ struct VulkanRenderer::Impl {
                          VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, cube_infos.data(), nullptr, nullptr};
             writes[4] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 17, 0, 1,
                          VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &glow_info, nullptr};
-            vkUpdateDescriptorSets(device, 5, writes, 0, nullptr);
+            vkUpdateDescriptorSets(device, 6, writes, 0, nullptr);
         }
         glow_texture_keys.clear();
         glow_uploaded.fill(nullptr);
@@ -8595,7 +8616,8 @@ struct VulkanRenderer::Impl {
             {21, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the previous picture
             {22, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the previous depth
             {23, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the wheels' tracks
-            {24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // ==== weather ==== the shoe print
+            {24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the shoe print
+            {25, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // ==== world bank ==== map_world_bank
         VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         sl.bindingCount = static_cast<std::uint32_t>(std::size(bindings));
         sl.pBindings = bindings;

@@ -9,6 +9,15 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
 - Measured, not kept: no `precise` + implicit-derivative texture() = -5.8 % GPU time, 102 px at <= 2 levels. The world bank
   reads (s3_world_word: a texelFetch a word) doubled = +0.307 ms on a 1.25 ms world pass: that is where a real gain is, and it is
   host code (a buffer in place of the bank texture), for its own branch from main. Sealing: scope only (SHADER_LEAN.md 4).
+- Built (user: "do the table fix too do it on this branch"): the world bank as a storage buffer (vk_renderer.cpp map_world_bank,
+  set 0 binding 25; map.frag s3_world_word / s2_bank_word read world_bank[]; the texture stays for map.vert, map_depth.frag,
+  shadow_caster_alpha.frag). DownTown spawn, default settings: GPU passes 1.945 -> 1.801 ms (-7.4 %), world pass 1.25 -> 1.122 ms.
+  0 px at the DownTown and University spawns; Skate 2's city inside its own run-to-run noise (<= 3 levels); Skate 1 loads clean;
+  --validation 0 messages; ctest 258 / 258. Left: the characters' strips (s3_native_word).
+- Inventory + pack size estimate (SHADER_LEAN.md 6; user: "we need to do skate 1/2/3 ... seperate sce too for each game ...
+  estimate the size of each sce"): Skate 3 261 pixel programs (86 translated), Skate 2 98, Skate 1 107, none of Skate 1 / 2's
+  translated today. One .sce a game, deflated then sealed: Skate 3 3.5 MB (measured), Skate 2 2-3.5 MB, Skate 1 4-7.5 MB (scaled).
+- Next (SHADER_LEAN.md 7): per-program compiles for first boot, the per-game sealed packs, Skate 2's then Skate 1's programs.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

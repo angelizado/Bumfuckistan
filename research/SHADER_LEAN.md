@@ -74,13 +74,62 @@ map.frag to `texture()`, the world one with `log2(s3_world_footprint)` as bias),
 - Sealing only matters for hand-written derived shaders. Everything above is made by the build from the builder's own game
   files, as before.
 
-## 5. Left, by value
+## 5. The world bank as a buffer (built 2026-12-14; user: "do the table fix too do it on this branch")
 
-1. Bank reads through a buffer (section 3): the largest and exact. Its own branch from main: it is a host fix, not this branch's.
-2. First boot: the compile time is the single huge function. A pipeline (or fragment library) per program, compiled in
-   parallel and only for the programs in view, is what cuts it (PERFORMANCE.md 13 item 3, 14: no frame time gain from it).
-3. The loose sampling / arithmetic as an option, if 6 % is wanted for 102 px at <= 2 levels.
-4. Sealing (section 4), when hand-written programs exist.
+- `vk_renderer.cpp upload_visual_map`: each material that names a `__native_world_inputs` texture gets its 96-word row copied
+  into `map_world_bank` (a storage buffer, row = GPU material - 1 as in the texture; set 0 binding 25 of the map set layout). A
+  material that names the bank without a row in it throws at upload. `map.frag`: `s3_world_word` and `s2_bank_word` (Skate 2's
+  terrain rows) read `world_bank[]`. The bank texture stays: `map.vert` (UV scroll), `map_depth.frag` and
+  `shadow_caster_alpha.frag` still fetch it, and the characters' `s3_native_word` strips are untouched.
+- Measured as section 2 (DownTown spawn, default settings, base set): passes total 1.945 -> **1.801 ms (-7.4 %)**, world pass
+  1.25 -> 1.122 ms; cold compile character / world library 21.2 / 67.5 s. Less than the doubling suggested (a load is not free,
+  and the doubled reads were of another row).
+- Picture (tick-paced stills, 3,686,400 px): DownTown spawn 0 px, University spawn 0 px against the first build. Skate 2's city
+  (its terrain reads the bank): 6.0-8.6 % of the pixels at <= 3 levels, inside that world's own noise (the same exe twice:
+  8.1 % and 10.4 %, <= 3 levels). Skate 1's city: loads and exits clean (no picture compared). `--validation`: 0 messages.
+- Left: the characters' strips (`s3_native_word`, a texel a word, 0.53 ms pass) and the three small shaders above.
 
-Not checked: other maps and the user's own settings (only DownTown at the default settings), AMD / Intel drivers (their
-compilers may fold less, so the fold may gain more there), the variant sets (only the base set).
+## 6. Every game's compiled programs (inventory 2026-12-14; notes `shader-rewrite-skate12-shaders.md`)
+
+User: "we need to do skate 1/2/3 btw it should be all ... have seperate sce too for each game so each iso can decrypt the right
+items, estimate the size of each sce too before going forward so i know what i gotta share".
+
+| game | file | pixel programs | their microcode | vertex programs | reads with today's reader |
+|---|---|---|---|---|---|
+| Skate 3 | `big/shaders_final.big` (EB v3) | 261 (86 translated today: 49 world, 28 character, 9 shadow = 89,064 bytes) | 176,220 bytes | 131 | yes |
+| Skate 2 | `big/render.big` `shaders\final\` (BIG4, RefPack) | 98 | 59,064 bytes | 92 | yes (header and names as Skate 3's; 165 of its 190 names exist in Skate 3) |
+| Skate 1 | disc `data/big/render.big` `shaders\final\` | 107 | 138,504 bytes | 59 | after a small change (header word +12 is 0, no name block: the name is the entry's, e.g. `decal2lightmap.psh.o`); the `debug\` copies read unchanged |
+
+Today a Skate 2 material draws on Skate 3's program of the same effect where it has one, the rest (most of the city) and all of
+Skate 1 on map.frag's own stand-in paths (SKATE2_WORLD.md 3, SKATE1_WORLD.md 4): no Skate 1 / Skate 2 program is translated.
+Reading and translating the objects is the small part. Each program also needs what Skate 3's 86 got by hand: its textures by
+role, its constants (material bank words, frame values), and the interpolators its vertex program would have written
+(map.frag's "layouts"). Skate 2 shares most effects with Skate 3, so much of that carries over; Skate 1's programs are named
+by source file and paired with materials by `dataender\*.fxml`: the largest job.
+
+**Pack sizes (estimate).** Measured for Skate 3: translated SPIR-V is 39.8 bytes a microcode byte for the world programs and up
+to 87 for the characters'; the four map modules (world, character, and the two no-subgroup-vote copies) are 11.7 MB, 3.5 MB
+deflated (an .sce is a zip; sealed data does not compress, so it is deflated before sealing), 1.0 MB with LZMA.
+
+| pack | programs | SPIR-V | .sce (deflate) |
+|---|---|---|---|
+| Skate 3 | the 86 of today | 11.7 MB (measured) | **3.5 MB** (measured) |
+| Skate 2 | all 98 at most | 6-11 MB | **2-3.5 MB** |
+| Skate 1 | all 107 at most | 12-25 MB | **4-7.5 MB** |
+
+Halved without the no-subgroup-vote copies; about a third with LZMA. Skate 1 / 2 are scaled from Skate 3's ratios: nothing
+of theirs has been translated yet.
+
+## 7. Plan (not built)
+
+1. Per-program compiles for first boot: one module, a specialisation constant naming the one program a pipeline runs (the
+   driver drops the other cases: the no-program set compiles in ~3 s); a fragment library a program, compiled in parallel for
+   the programs a map names, Performance Mode's shading until each is ready; the world pass binds by program (clusters are one
+   material each; `split_class` already splits ranges by class).
+2. The packs: the translated modules leave the exe; `tools` seal them a game (key = SHA-256 of a domain string + that game's
+   shader archive), one .sce a game; the game opens the pack of each game whose data it finds. Without a pack: the stand-in.
+3. Skate 2's programs, then Skate 1's (section 6).
+4. The loose sampling / arithmetic as an option, if 6 % is wanted for 102 px at <= 2 levels.
+
+Not checked: the user's own settings and other Skate 3 maps for the timings (DownTown at the default settings only), AMD /
+Intel drivers (their compilers may fold less, so the fold may gain more there), the variant sets (only the base set).
