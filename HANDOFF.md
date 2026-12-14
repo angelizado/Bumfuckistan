@@ -73,9 +73,12 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   programs, 42,400 materials. Layout 14 (11 + i_diffuse2UVScale in o4.w, bank 23), i_specular2 (bank 46). Its words sit
   beside the hand-written terrain row ('S2TR'), which Performance Mode still draws from (0 px there); the generator reads
   this program's m_params where that row has them.
-- Next: decalterrain 15, ocean / water / flowingwater (PCA wave inputs), videoscreen 2, the sky, then Skate 1's 107
-  programs (a small reader change first, SHADER_LEAN.md 6). Optional: per-program world pipelines during the first-boot
-  stand-in.
+- TEST FOLDER refreshed to build 856365 from c401d7a5 (17 programs, 42,400 materials, the exposure; smoke run clean).
+- Tried and taken out (SHADER_LEAN.md 14): videoscreen (shows Skate 2's "JUMBO TRON TEMP" placeholder: needs the video)
+  and decalterrain (no patch could be put on screen to check). The log now says where each wired shader is.
+- Next: Skate 2's water (ocean 85, water 14, flowingwater 13): its wave tables are byte-identical to TU3's, already in
+  the frame; the plan is in SHADER_LEAN.md 14 "Water". Then the sky, then Skate 1's 107 programs (a small reader change
+  first, SHADER_LEAN.md 6). Optional: per-program world pipelines during the first-boot stand-in.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

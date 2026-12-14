@@ -447,5 +447,19 @@ which has no lighting from the normal maps and no specular.
   (Waterfront start); skipped against on 10.3 % of the pixels at the park, 0 at the Pure park (no terrain in view);
   **Performance Mode with the program wired against skipped: 0 px** at the park (the hand-written row is untouched);
   0 validation messages; ctest 258 / 258.
-- **Left:** decalterrain 15 (its own VS: the decal's uv), ocean 85, water 14 + flowingwater 13 (the PCA wave inputs),
-  videoscreen 2, the sky (the port's hand copy of sky_defaultPS is the same math). Then Skate 1.
+- **Tried and taken out again (2026-12-14):** `videoscreen` (2 materials, baseincandescent's VS): its i_diffuse is the
+  placeholder picture "JUMBO TRON TEMP" that Skate 2 replaces with a video at run time; on its own program the arena's
+  big screen showed that placeholder (the stand-in path leaves the screen dark). It needs the video first. `decalterrain`
+  (15 materials; decalenvironment's VS with baseterrain's o4.w, a layout 15 = 12 + bank 23, i_decal in place of
+  i_specular2): it compiled and ran, but none of its patches could be put on screen from three cameras at its first vertex
+  (1133.2, 175, -1078.3; on against skipped 0 px each time), so it stays on the hand-written path until one is found.
+  `SKATE2_PROGRAMS <shader> ... at x,y,z` now logs where each wired shader's first material is.
+- **Water (found, not built):** Skate 2's cPCAWaterAnimationData tables (the Rust port's render_water_constants.rs, 810
+  words from its executable) are byte-identical to TU3's, which the port already loads (retail-water.s3water), so
+  `s3_frame.water_pca` serves Skate 2's programs as it is. Their VS: ocean = layout 9 + o4.x = i_macroOverlayUVScale; water
+  = layout 9; flowingwater = layout 11. Today San Vanelona's sea and ponds run Skate 3's ocean / water programs with
+  Skate 3's vault values (same collection names). To do with it: Performance Mode keeps water programs by id
+  (`s3_performance_keeps`, `s3_performance_world_program`), the district reader gives water / ocean materials no lightmap
+  slot, and m_params rows 1..3 go to bank 48 / 52 / 56.
+- **Left:** ocean 85, water 14 + flowingwater 13 (above), decalterrain 15 and videoscreen 2 (above), the sky (the port's
+  hand copy of sky_defaultPS is the same math). Then Skate 1.

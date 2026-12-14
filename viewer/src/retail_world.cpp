@@ -756,6 +756,8 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         // the incandescent variants: baseincandescent's interpolators (their VS listings) and math, with oC0.w written
         {"scrollincandescent",{10u,true,0}},{"zbiasincandescent",{10u,true,0}},{"zbiasincandescentbacklit",{10u,true,0}},
         {"transparentincandescent",{10u,true,0}},{"building_ceiling_worldspace",{11u,true,N|S|E|F}}};
+    // Not wired: videoscreen (2 materials, baseincandescent's VS). Its i_diffuse is the placeholder "JUMBO TRON TEMP" the game
+    // replaces with a video at run time; on its own program (unlit, m_params (0, 1)) the arena showed that placeholder.
     std::shared_ptr<const assets::AttribDatabase> vault;
     try{vault=assets::skate2_vault(skate2_data);}catch(const std::exception& e){std::cout<<"SKATE2_PROGRAMS off: "<<e.what()<<'\n';return 0;}
     std::uint32_t bank_id=0;
@@ -790,6 +792,10 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
     std::map<std::string,std::size_t> applied,skipped;
     std::set<std::string> logged;
     std::size_t total=0,reader_alpha=0;
+    // (where a material is, for a look at it: its first vertex; vertex material ids are one-based)
+    const auto where=[&](std::size_t material){std::string s;
+        for(const auto& v:map.geometry.vertices)if(v.material==material+1){s=" at "+std::to_string(v.position[0])+','+std::to_string(v.position[1])+','+std::to_string(v.position[2]);break;}
+        return s;};
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];
         if(!m.retail)continue;
@@ -804,7 +810,8 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
             // plain path of Performance Mode still draws from it). The generator reads this program's m_params[1] / [0] where that
             // row has them (0 / 4). Its VS is baseenvironment's plus o4.w = i_diffuse2UVScale: layout 14 (bank 23). The scalars are
             // the ones that row required; i_detailNormalUVScale (o3.w) is not read by the pixel program. decalterrain (15
-            // materials: another VS) stays on the hand path.
+            // materials; its VS is decalenvironment's with the same o4.w) stays on the hand path: wired once (2026-12-14) but none
+            // of its patches could be put on screen to check, so it was taken out again.
             if(*material->effect!="baseterrain"||m.skate2_terrain_params!=bank_id||skip.find(",baseterrain,")!=std::string::npos)continue;
             const auto id=[&](const char* role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
             const auto scalar=[&](const char* name){const auto* p=r.parameter(name);float v=0.f;
@@ -819,6 +826,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
             const unsigned c=static_cast<unsigned>(channel->values.front()[0]-'0');
             four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
             m.native_world_params=bank_id;m.skate2_program=true;m.skate2_culls_back=true;
+            if(logged.insert(r.shader).second&&logged.size()<=40)std::cout<<"SKATE2_PROGRAMS "<<r.shader<<" ("<<*material->effect<<") lightmap channel "<<c<<where(i)<<'\n';
             ++applied["baseterrain"];++total;
             continue;
         }
@@ -885,7 +893,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
             for(const auto& row:material->m_params)std::cout<<" ["<<row[0]<<','<<row[1]<<','<<row[2]<<','<<row[3]<<']';
             if(lit)std::cout<<" overlay x"<<scalars[0]<<" detail x"<<scalars[1]<<" overlay contrast "<<scalars[2];
             if(spec.needs&F)std::cout<<" floor height "<<floors[0]<<" m, floors "<<floors[1];
-            std::cout<<" lightmap channel "<<c<<'\n';
+            std::cout<<" lightmap channel "<<c<<where(i)<<'\n';
         }
         ++applied[*material->effect];++total;
     }
