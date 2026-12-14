@@ -1902,6 +1902,23 @@ void append(const std::array<float, 3>& tip, const Camera& cam, std::vector<skat
     batch.vertex_count = 6;
     batches.push_back(batch);
 }
+// This frame's card at the lip prop's lit end as the skater is drawn now, over the retail particles' last quads: every gameplay frame,
+// and after the replay editor / TAS view pose the skater (user 2026-12-14: "the smoke effect on cigarette doesn't follow the player in
+// replay editor": the 30 Hz particle step does not run there, so the card stayed where the game left it). `on`: Edit Clothing's Smoke row.
+template <class Viewer>
+void show(Viewer& viewer, bool on) {
+    const auto at = texture != ~0u && on ? viewer.character_lip_prop_tip() : std::nullopt;
+    tip = at;
+    if (!at && !shown) return;
+    auto quads = retail_quads;
+    auto batches = retail_batches;
+    if (at) {
+        append(*at, viewer.camera(), quads, batches);
+        if (!shown) std::cout << "CIGARETTE_SMOKE card at " << (*at)[0] << ',' << (*at)[1] << ',' << (*at)[2] << " (" << quads.size() << " particle vertices)\n";
+    }
+    viewer.set_particles(std::move(quads), std::move(batches));
+    shown = at.has_value();
+}
 } // namespace cigarette_smoke
 namespace particles_rt {
 namespace pr = skate3::viewer::particles;
@@ -24839,17 +24856,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if((park_editor::hand&&park_editor::hand->active())||plugin_possess)viewer.set_character_joint_poses({}); // the editor: the skater is unspawned (==== plugins ==== a plugin mod has the player: his skater not drawn)
                 else if(!nis_player_joints.empty())viewer.set_character_joint_poses(std::move(nis_player_joints)); // ==== cutscenes ==== the player in the cast
                 else viewer.set_character_joint_poses(std::move(joints));
-                { // ==== cigarette smoke ==== the card at the lip prop's lit end, this frame (the retail particles' last quads under it)
-                    // Edit Clothing's Smoke row of the cigarette (cac::Record::smoke): off, no card
-                    const bool smoke_on=viewer::host::PauseMenuHost::cas_session().record.smoke;
-                    const auto smoke_tip=cigarette_smoke::texture!=~0u&&smoke_on?viewer.character_lip_prop_tip():std::nullopt;
-                    cigarette_smoke::tip=smoke_tip;
-                    if(smoke_tip||cigarette_smoke::shown){
-                        auto smoke_quads=cigarette_smoke::retail_quads;auto smoke_batches=cigarette_smoke::retail_batches;
-                        if(smoke_tip){cigarette_smoke::append(*smoke_tip,viewer.camera(),smoke_quads,smoke_batches);if(!cigarette_smoke::shown)std::cout<<"CIGARETTE_SMOKE card at "<<(*smoke_tip)[0]<<','<<(*smoke_tip)[1]<<','<<(*smoke_tip)[2]<<" ("<<smoke_quads.size()<<" particle vertices)\n";}
-                        viewer.set_particles(std::move(smoke_quads),std::move(smoke_batches));
-                        cigarette_smoke::shown=smoke_tip.has_value();}
-                }
+                cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== (the Smoke row)
             }
             if(lab.skater()&&(character_part.empty()||wire_volumes)){const auto actor_volumes=lab.skater()->volumes();for(unsigned i=1;i<26;++i){if(i>=24&&!wire_volumes)continue;const auto& current=lab.skater()->state.parts[i].body;const auto pose=viewer::host::interpolate_body(previous_actor[i],current,alpha,100+i);draw_volume(draw,actor_volumes[i],i<24?debug_colour::cyan:debug_colour::yellow,current,pose);}}
 #endif
@@ -25522,6 +25529,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     lw_system->pose_replay(v,prev?&prev->frame:nullptr,cur->frame,s.extra_percent,{c.position.x,c.position.y,c.position.z},replay::math::joint_blend);};
                 menu->replay_frame(viewer,test?replay_test_pad:pad_state.Gamepad,test||found_slot>=0,options.screenshot?1.0/60.0:frame_seconds);
                 menu->replay_editor().extras=nullptr;
+                cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== at the replayed head
                 lw_posed=false; // the live population is drawn again on the first frame after the editor (its sim state was never touched)
             }else replay_test_frames=0;
             if(tas_run&&!(menu&&menu->replay_active())){ // ==== TAS scrubbing ==== a tick behind the game: its kept picture instead of the held game's
@@ -25534,6 +25542,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto& s=vf->sample;
                     if(viewer.publish(s.snapshot)){
                         viewer.set_character_joint_poses(s.joints);
+                        cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ====
                         replay::Recorder::apply_actors(viewer,s.actors);
                         if(s.camera){viewer.set_gameplay_camera(*s.camera);viewer.set_gameplay_camera_previous(*s.camera);
                             viewer.set_replay_stream_focus(std::array<decltype(s.hips),2>{s.camera->position,s.hips});}

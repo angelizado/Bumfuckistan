@@ -13,6 +13,11 @@ DEC14 FIXES: SKATE 2 ROUND NEVER ENDS; RANDOM MAP "SOMEWHERE THIS GAME DOES NOT 
   key holds the pack, so a player without that pack gets "The host moved the game somewhere this game does not have" while having
   the map (the tester's log: no packs). Now the host's Move to Challenge random leaves out Challenge Packs and Custom Maps games
   while others are in the session (main.cpp online:random:); the joiner's line names packs / custom maps / DLC and logs the key.
+- Cigarette smoke in the replay editor ("the smoke effect on cigarette doesn't follow the player in replay editor"): the card was
+  placed only in the gameplay frame and the 30 Hz particle step, neither of which runs in the editor, so it stayed where the game
+  left it. main.cpp cigarette_smoke::show now also runs after the replay editor's and the TAS view's pose. Checked: a hidden run with
+  the user's skater opened the editor and scrubbed without errors; the camera (behind the head) never showed the smoke, so the
+  card's place in the editor was not seen. Test folder refreshed: build 864310.
 - Backpack crash ("when selecting backpack, it crashed a guys game"): NOT reproduced. Hidden Edit Skater runs wore Mike's backpack
   on male, female, Skate 2 body, Skate 1 body, with the CE props pack and the wired earbuds: no crash. foreign_cosmetics_tests now
   fits the backpack on every top / undershirt / arm (241): no crash, no part with indices past its points. Needs that player's
