@@ -497,6 +497,15 @@ void check_cas_session(const std::filesystem::path& cas_dir, const std::vector<s
         if (!s2.swap_in(theirs, {}) || s2.record.male != other || !kept(worn) || s2.closet[worn ? 0 : 1]->installed != edited.installed)
             throw std::runtime_error("closet: the skater stored by a swap is not the one that was worn");
         std::printf("closet: kept through an emptied closet, a swap, and swaps between genders\n");
+        // ==== skater setups ==== a setup whose top is an item of a cosmetics pack that is not loaded: the slot's default, not bare
+        auto gone = mine;
+        auto& top = gone.installed[cac::outer_torso];
+        if (top.valid()) top.material = 0xCE5C000000001234ull; // (custom_cosmetics.hpp: a pack item's material id; no pack is loaded here)
+        if (top.valid() && cac_record_valid(gone)) {
+            const auto text = s2.record_text(gone);
+            if (!text || text->find("select\tOuterTorso\t") == std::string::npos) throw std::runtime_error("setups: a setup's unloaded pack item left its slot bare");
+            std::printf("setups: an unloaded pack item's slot takes the default part\n");
+        } else std::printf("setups: the unloaded pack item check was skipped (no top to change, or the changed record is not valid)\n");
     }
     std::filesystem::remove_all(dir);
 }

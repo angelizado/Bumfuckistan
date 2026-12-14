@@ -21180,10 +21180,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                     auto& save=viewer::host::PauseMenuHost::profile_save();
                                     if(data->portrait&&!save.path().empty())try{assets::save_hooks::collect_team_slot(1,*data->portrait,save);save.write();}
                                         catch(const std::exception& e){std::cout<<"SKATER_SETUPS the card photo was not written: "<<e.what()<<'\n';}
-                                    {skate3::io::ofstream profile_file("private/cas/custom.profile.txt");profile_file<<cas.profile_text(true);}
+                                    // custom.profile.txt says which skater custom.s3skater is (launch_player_skater plays that file while the text
+                                    // is the save's): written only once the model is built, or a failed build's OLD model was played as him at
+                                    // every later start (user 2026-12-14: "saved skaters still seems a bit buggy")
                                     const std::filesystem::path custom="private/cas/custom.s3skater";
-                                    if(open_cas_live(options.game_big_dir)&&cas_live_skater().save(viewer::host::CasLiveSkater::parse(cas.profile_text(true)),custom))built=std::filesystem::absolute(custom);
-                                    std::cout<<"SKATER_SETUPS swapped in "<<*id<<" '"<<data->name<<"'"<<(built.empty()?" (his model did not build: the old one shows until Edit Skater's Finish)":"")<<'\n';
+                                    if(open_cas_live(options.game_big_dir)&&cas_live_skater().save(viewer::host::CasLiveSkater::parse(cas.profile_text(true)),custom)){
+                                        built=std::filesystem::absolute(custom);
+                                        skate3::io::ofstream profile_file("private/cas/custom.profile.txt");profile_file<<cas.profile_text(true);}
+                                    std::cout<<"SKATER_SETUPS swapped in "<<*id<<" '"<<data->name<<"'"<<(built.empty()?" (his model did not build: the old one shows until the next start builds him)":"")<<'\n';
                                 }else std::cout<<"SKATER_SETUPS "<<*id<<" was not swapped in (no profile save)\n";
                             }else std::cout<<"SKATER_SETUPS "<<*id<<" is not readable: nothing swapped\n";
                         }

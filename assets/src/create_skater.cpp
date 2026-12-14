@@ -2159,14 +2159,29 @@ Record corrected_record(const PartDb& parts, const AttribDb& attrib, Record r, b
 // ==== foreign cosmetics ==== (HOST) record_from_save leaves a slot empty when its part is not in the database: an item of Skate 2 /
 // Skate 1 whose game is not set up here takes the slot's default part instead (as ensure_loaded does for the saved skater), so a
 // swapped-in setup keeps a top / pants / hair. Returns how many slots took one.
+// ==== Custom Cosmetics ==== (user 2026-12-14: "saved skaters still seems a bit buggy") and so does an item of a cosmetics pack that
+// is off or gone: a setup wearing one previewed and swapped in with that slot bare (no top / pants / hat / deck) until the next
+// start, when ensure_loaded gave it the default.
 int default_unloaded_foreign(const PartDb& parts, const CacRecordData& data, Record& r) {
     int n = 0;
     for (int s = 0; s < slot_count; ++s) {
         const auto& id = data.installed[static_cast<std::size_t>(s)];
-        if (r.installed[static_cast<std::size_t>(s)] >= 0 || !id.valid() || foreign_model_source(id.model) == CosmeticSource::skate3) continue;
-        r.installed[static_cast<std::size_t>(s)] = Assembler{parts}.default_part(s, r.male);
+        const bool other_game = foreign_model_source(id.model) != CosmeticSource::skate3;
+        const bool pack = is_custom_cosmetic_material(id.material) || is_custom_cosmetic_model(id.model);
+        if (r.installed[static_cast<std::size_t>(s)] >= 0 || !id.valid() || !(other_game || pack)) continue;
+        int keep = -1; // a pack's wear style of a retail item: the same variant in the game's own shape (as ensure_loaded)
+        if (!other_game && !is_custom_cosmetic_material(id.material))
+            for (const int i : parts.by_slot[static_cast<std::size_t>(s)]) {
+                const auto& q = parts.parts[static_cast<std::size_t>(i)];
+                if (hex64(q.material) != id.material || q.flag(is_used_in_game) || is_custom_cosmetic_model(hex64(q.model))) continue;
+                if (keep < 0 || q.flag(is_default_wear_style)) keep = i;
+                if (q.flag(is_default_wear_style)) break;
+            }
+        r.installed[static_cast<std::size_t>(s)] = keep >= 0 ? keep : Assembler{parts}.default_part(s, r.male);
         std::cout << "CAS_RECORD " << slot_name(s) << " " << hex16(id.model) << " / " << hex16(id.material)
-                  << " is an item of another game that is not set up (config.ini skate2_data / skate1_data): the slot's default part instead\n";
+                  << (other_game ? " is an item of another game that is not set up (config.ini skate2_data / skate1_data)"
+                                 : " is an item of a cosmetics pack that is not loaded (off or gone)")
+                  << ": the slot's default part instead\n";
         ++n;
     }
     return n;

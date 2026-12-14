@@ -1,3 +1,26 @@
+EDIT SKATER: THE OTHER GENDER'S SKATER NO LONGER LOST; TWO SAVED-SKATER (SWAP SKATER) FIXES (2026-12-14, branch `gender-closet-2` from
+  CE main e9009df5, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, from testers: "it still fully resets your skater if you
+  haven't been on the other gender for awhile and saved skaters still seems a bit buggy but I can't really explain it").
+  Details: research/CREATE_A_SKATER.md "Still lost three ways".
+- The closet (the other gender's outfit, 2026-12-10 entry below) was still lost three ways, read from the code: Swap Skater dropped
+  it on purpose; Customize Teammate emptied the in-memory closet and the player's next Finish removed the file; and the file was
+  beside record_path, which in a player's install is gamedata\cache\files (the working folder), not their save.
+- Now: closet-male.txt / closet-female.txt are beside the profile save (an older build's file is read once and moved);
+  CasSession::load_closet fills an empty entry (ensure_loaded, back at slot 0, before a swap, before a gender switch); save_closet
+  never removes the other gender's file; swap_in keeps the closet and a swapped-in skater of the other gender stores the one worn.
+- Saved skaters (a read-only review listed nine candidates; these two were checked in the code and fixed):
+  a setup wearing an item of a cosmetics pack that is off or gone previewed and swapped in with that slot bare
+  (default_unloaded_foreign only knew other games' items: now the slot's default, a pack wear style its own-shape variant); and a
+  swap whose model build failed wrote custom.profile.txt first, so every later start played the OLD model as the new skater
+  (launch_player_skater trusts that text): the text is written only after the build.
+- Seen, not fixed (same review, not verified further): a setup without a card photo (CFSS imports, older setups) leaves the last
+  skater's photo on the card, and a setup saved then copies it; Finish after swapping in a setup with an item of a game that is
+  not set up writes the default part into the save; setups do not keep morph zones 19 / 20 or a hex eyebrow / facial hair
+  colour; a setup name with non-ASCII letters is mangled on "Save Current Skater Here".
+- Checks: memcard_save_tests by hand with `--cas <skate 3 cpp>\private\menu\cas --cas-db <cas_db xml>` (ctest's run passes neither,
+  so the session part does not run there): "closet: kept through an emptied closet, a swap, and swaps between genders",
+  "setups: an unloaded pack item's slot takes the default part". NOT run in the game: no hidden Swap Skater / Finish run.
+- State: not merged.
 PERFORMANCE MODE: EDIT SKATER'S COLOURS ON THE PLAIN PATH, THE CHEAP WAY (2026-12-14, branch `perf-char-colours` from CE main 0a484e0e,
   worktree ..\.CLAUDE WORKSPACES\skate3-ce-perf-colours; the 2026-12-09 "Seen, not fixed" line; user: "bugs that left unchased go for
   it", then "Cheap, cause +27 is mad").
