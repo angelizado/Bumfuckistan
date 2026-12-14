@@ -45,6 +45,14 @@ int main() {
         require(config.online_speed && *config.online_speed, "default file has online_speed = on");
         require(config.online_physics && *config.online_physics, "default file has online_physics = on"); // ==== online physics ====
         require(lf(read_bytes(fresh)).find("living_world") == std::string::npos, "default text has no living_world (removed 2026-12-11)");
+        // ==== online free roam ==== off in the default file; on reads
+        require(config.online_free_roam && !*config.online_free_roam, "default file has online_free_roam = off");
+        {
+            const auto on = dir / "roam.ini";
+            write_bytes(on, "online_free_roam = on\n");
+            const auto r = pc::load(on);
+            require(r.online_free_roam && *r.online_free_roam, "online_free_roam = on reads");
+        }
         // ==== replay editor online ==== on in the default file; off reads
         require(config.online_replay_editor && *config.online_replay_editor, "default file has online_replay_editor = on");
         {

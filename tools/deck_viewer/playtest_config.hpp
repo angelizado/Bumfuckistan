@@ -208,6 +208,7 @@ struct Config {
     std::optional<bool> skate_barrier_break;       // ==== barrier break ==== Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt
     std::optional<bool> skate_out_of_bounds;       // ==== skate out of bounds ==== out-of-bounds (teleport) and grass (bail) surfaces do nothing
     std::optional<bool> no_invisible_walls;        // ==== no invisible walls ==== the undrawn walls at the map edges do not collide
+    std::optional<bool> online_free_roam;          // ==== online free roam ==== no play area in an online free skate
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
     std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
@@ -429,12 +430,16 @@ inline const char* default_text =
     "skate_barrier_break = off\n"
     "\n"
     "# Skate out of bounds (on / off): the out-of-bounds ground that teleports you back and the grass that makes you bail\n"
-    "# do nothing, so you can skate and walk on them. Water still makes you bail. Never in an online game.\n"
+    "# do nothing, so you can skate and walk on them. Water still makes you bail. Online only with online_free_roam, in free skate.\n"
     "skate_out_of_bounds = off\n"
     "\n"
     "# No invisible walls (on / off): the walls you cannot see at the edges of the map (Downtown) are gone. The ground past\n"
-    "# them can still teleport you back: skate_out_of_bounds = on turns that off. Never in an online game.\n"
+    "# them can still teleport you back: skate_out_of_bounds = on turns that off. Online only with online_free_roam, in free skate.\n"
     "no_invisible_walls = off\n"
+    "\n"
+    "# Online free roam (on / off): in an online free skate the play area is gone, so you can skate anywhere in the district\n"
+    "# (skate_out_of_bounds and no_invisible_walls work there too). Challenge rounds keep their play area.\n"
+    "online_free_roam = off\n"
     "\n"
     "# Online Replay Editor (on / off): the Replay Editor (Back, or Create > Replay Editor) in an online free skate, never in an\n"
     "# online challenge game or during a round. The others keep seeing your skater where it stood.\n"
@@ -656,6 +661,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "no_invisible_walls") { // ==== no invisible walls ====
             config.no_invisible_walls = parse_bool(value);
             if (!config.no_invisible_walls) std::cout << "CONFIG line " << number << ": no_invisible_walls needs on or off, got \"" << value << "\"\n";
+        } else if (key == "online_free_roam") { // ==== online free roam ====
+            config.online_free_roam = parse_bool(value);
+            if (!config.online_free_roam) std::cout << "CONFIG line " << number << ": online_free_roam needs on or off, got \"" << value << "\"\n";
         } else if (key == "online_replay_editor") { // ==== replay editor online ====
             config.online_replay_editor = parse_bool(value);
             if (!config.online_replay_editor) std::cout << "CONFIG line " << number << ": online_replay_editor needs on or off, got \"" << value << "\"\n";
