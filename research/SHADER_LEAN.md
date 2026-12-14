@@ -233,7 +233,7 @@ materials run Skate 2's own pixel programs where one is wired.
   path) -> `build/game/generated/shader-math-skate2/` -> `tools/generate_world_shader.py --skate2` (`SKATE2_PROGRAMS`): functions
   `s3_world_skate2_<program>` in world_native.glsl, switch ids `program_id("skate2/" + program)`. They are in the sealed
   map_world module with Skate 3's (section 8). `SKATE3_HAS_SKATE2_PROGRAMS` gates the game side.
-- **Wired (7 programs, 37,255 of ~43,000 Skate 2 materials = 86 %):** defaultenvironment, alphatestdefaultenvironment, tree,
+- **Wired first (7 programs, 37,255 of ~43,000 Skate 2 materials = 86 %):** defaultenvironment, alphatestdefaultenvironment, tree,
   treeanimate, baseincandescent, baseenvironment, decalenvironment (`_defaultPS`).
   `viewer/src/retail_world.cpp apply_skate2_programs` fills each material's bank row: 0..3 m_params[0], 4..7
   g_envattributes[2], 20 / 21 / 22 macroOverlayUVScale / detailNormalUVScale / macroOverlayOpacity (base, decal), 24 the
@@ -252,7 +252,7 @@ materials run Skate 2's own pixel programs where one is wired.
   - *Output x 1.41.* The stand-in paths' `tone_out` carries Skate 3's postfx gain (x 1.41) and bloom.frag applies it again, so
     San Vanelona has been drawn 1.41 x brighter on screen than Skate 2's own math gives at exposure 1 (Skate 2's PostFX auto
     exposure is not ported; SKATE2_WORLD.md 3b). Skate 2's programs get the same x 1.41 on their output (map.frag, layouts
-    9..12), so they sit with the materials still on the stand-in; both go when its exposure is ported. Found by measuring:
+    9..13), so they sit with the materials still on the stand-in; both go when its exposure is ported. Found by measuring:
     every base / decal surface was 0.74 x in display space, lit or shaded (not the shadow: sun off identical; not m_params
     (0.4, 1, 0, 0); not the macro overlay: contrast 0 moved it one level). A x 1.9881 exposure instead matched the mean but
     flattened bright detail (the tone curve's shoulder), so the gain is after the tone, as the stand-in's.
@@ -262,6 +262,26 @@ materials run Skate 2's own pixel programs where one is wired.
   - *Fog.* Their fog interpolator is Skate 2's own vertex fog, evaluated per pixel by the stand-in path's `s2_fog` (the same
     formula as their VS listings) while the frame carries Skate 2's fog; else off (0, 0, 0, 1).
 - `SKATE3_SKATE2_PROGRAMS=0`: none (the look before; 0 px against the build before at the Waterfront).
+- **Four more (2026-12-14, 11 programs, 40,934 materials = 95 %):** vertexanimate (203; layout 10, the tree program without its
+  light floor), advertisement (394) and transparentenvironment (2,208 of 2,226; one shared VS = layout 13: o1 the vertex
+  normal, o2 position, o3 fog, o4 dot), decalzbias (874; layout 11 without the scalars). `apply_skate2_programs` has a table
+  an effect: layout, whether m_params[0] is read, and its inputs beyond diffuse / lightmap / chromaticity (N normal, S
+  specular, D detail + overlay + the three scalars, C decal, E the cube). decalzbias and transparentenvironment stay in the
+  blend pass; decalzbias's ALPHATEST >= 16 (FLAG_SKATE2_DECAL) now tests the alpha its program writes. With the Graphics
+  Overhaul's glass response on, the host's glass path still takes family 16 (as it does over Skate 3's programs).
+  PROVISIONAL (HOST): the district reader decodes the authored tangent frame only for environment.default / .decal /
+  .reflective (world_district.cpp `retail_frame`): decalzbias runs with a zero frame (its mapped normal is the vertex
+  normal: no normal-map relief), and layout 13's normal is the port's face-averaged one.
+  `SKATE3_SKATE2_SKIP=effect,effect` leaves those effects on the stand-in (A/B by program, no rebuild).
+  Checked: the three spots above barely show them (Waterfront 0.06 % of the pixels against 7 programs, the park 0, the Pure
+  park 0.06 %); downtown (F_DT_Downtown 230, -38.1, 421 yaw 81.8; F_DT_MangoPlaza 209.5, -43.1, 671.4 yaw 51.8) and City Hall
+  (1364.9, 32, 232.7 yaw -30) programs off against on: 77 % / 83 % / 60 % of the pixels; the pre-pass exact (0 px); 0
+  validation messages. Seen: brick paving with its relief, lit lamp globes, the skater's shadow subtle in shade and plain in
+  the sun (the program mixes the lightmap toward its shadow colour only where the baked light is above 0.04; the stand-in drew
+  a strong blue shape everywhere: what looked like a lost paint decal at Mango Plaza was that shadow, found with the skip
+  switch), far towers brighter (they reflect their cube now). **Sunlit pale ground blows out further** (City Hall's plaza is
+  nearly white, its tile pattern lost; it was already clipping on the stand-in): Skate 2's own math gives 0.87 before any
+  gain there at exposure 1, so this is the missing exposure, not a program. Skate 2's exposure is the next thing to port.
 - **Checked** (RTX 4070 Ti SUPER, 2560x1440 hidden, `--mods off --no-aa`, tick-paced stills at `--max-frame-rate 90`, the whole
   set and the frame's variant warm; 3,686,400 px):
   - `SKATE3_SKATE2_PROGRAMS=0` against the build before: **0 px** (Waterfront start).
@@ -283,8 +303,10 @@ materials run Skate 2's own pixel programs where one is wired.
 - **Not checked:** against retail Skate 2 pictures (none here: the strength of the sun's streak, the darker foliage, the
   macro overlay are Skate 2's own math on the port's inputs above); Skate 2's DLC worlds; the first-boot stand-in set on San
   Vanelona (the same `performance_world` path as Performance Mode); the frame time.
-- **Left** (materials still on map.frag's stand-in): transparentenvironment 2,226, decalzbias 874, baseterrain 798 +
-  decalterrain 15 (the port's own terrain path, SKATE2_WORLD.md 3d), advertisement 394, building_ceiling_worldspace 375,
-  vertexanimate 203, zbiasincandescent 151 + backlit 99, ocean 85, scrollincandescent 38, water 14 + flowingwater 13,
-  transparentincandescent 5, videoscreen 2; the sky (sky_defaultPS / sky_simplePS); every character, vehicle and living-world
-  program; Skate 2's exposure; its own cascade layout. Then Skate 1 (107 programs, a small reader change first, section 6).
+- **Left** (materials still on map.frag's stand-in): baseterrain 798 + decalterrain 15 (the port's own terrain path,
+  SKATE2_WORLD.md 3d), building_ceiling_worldspace 375 (needs i_floorCount / i_floorHeightMeters and i_diffuse2),
+  zbiasincandescent 151 + backlit 99 + transparentincandescent 5 (ONE / ONE additive: how the port draws them first), ocean 85,
+  scrollincandescent 38 (its UV scroll against map.vert's), water 14 + flowingwater 13, videoscreen 2, 93 materials short of an
+  input; the sky (sky_defaultPS / sky_simplePS); every character, vehicle and living-world program; **Skate 2's exposure**
+  (first: see the blown-out ground above); the tangent frames for decal.default; its own cascade layout. Then Skate 1 (107
+  programs, a small reader change first, section 6).

@@ -738,9 +738,19 @@ std::size_t apply_skate2_terrain(assets::SkateMap& map,const std::filesystem::pa
 // inputs map.vert reads; its pixel program reads no m_params). SKATE3_SKATE2_PROGRAMS=0 (HOST A/B): none.
 std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::path& skate2_data,RetailWorldLighting* lighting){
     constexpr std::uint32_t words_per_material=96,signature=0x53325047u; // 'S2PG'
-    static const std::map<std::string,std::uint32_t,std::less<>> layouts{{"defaultenvironment",9u},{"alphatestdefaultenvironment",9u},
-                                                                         {"tree",10u},{"treeanimate",10u},{"baseincandescent",10u},
-                                                                         {"baseenvironment",11u},{"decalenvironment",12u}};
+    // layout (map.frag), its m_params[0] wanted, the inputs beyond i_diffuse / i_lightmap / i_chromaticity: N i_normal, S i_specular,
+    // D i_detail + i_macrooverlay + the three VS scalars, C i_decal, E the i_environment cube. decalzbias (decal.default: blended,
+    // visual_material_flags::skate2_decal) and transparentenvironment (environment.transparent: the blend pass) keep their passes.
+    // PROVISIONAL (HOST): the reader gives the authored tangent frame only to environment.default / .decal / .reflective
+    // (assets/world_district.cpp retail_frame), so decalzbias runs with a zero frame (its normal map's relief is lost: the mapped
+    // normal is the vertex normal) and layout 13's normal is the port's face-averaged one.
+    enum:unsigned{N=1,S=2,D=4,C=8,E=16};
+    struct Spec{std::uint32_t layout;bool params;unsigned needs;};
+    static const std::map<std::string,Spec,std::less<>> layouts{
+        {"defaultenvironment",{9u,true,0}},{"alphatestdefaultenvironment",{9u,true,0}},{"tree",{10u,true,0}},{"treeanimate",{10u,false,0}},
+        {"vertexanimate",{10u,false,0}},{"baseincandescent",{10u,true,0}},{"baseenvironment",{11u,true,N|S|D|E}},
+        {"decalenvironment",{12u,true,N|S|D|C|E}},{"decalzbias",{11u,true,N|S}},{"advertisement",{13u,true,0}},
+        {"transparentenvironment",{13u,true,S|E}}};
     std::shared_ptr<const assets::AttribDatabase> vault;
     try{vault=assets::skate2_vault(skate2_data);}catch(const std::exception& e){std::cout<<"SKATE2_PROGRAMS off: "<<e.what()<<'\n';return 0;}
     std::uint32_t bank_id=0;
@@ -769,6 +779,8 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
     auto four=[&](std::size_t row,unsigned index,const std::array<float,4>& v){
         for(unsigned k=0;k<4;++k){if(!std::isfinite(v[k]))throw std::runtime_error("skate 2 programs: nonfinite input");word(row,index+k,std::bit_cast<std::uint32_t>(v[k]));}
     };
+    // HOST A/B (SKATE3_SKATE2_SKIP=effect,effect...): those effects' materials stay on the stand-in paths
+    static const std::string skip=[]{char* v=nullptr;std::size_t n=0;std::string s;if(_dupenv_s(&v,&n,"SKATE3_SKATE2_SKIP")==0&&v)s=','+std::string(v)+',';std::free(v);return s;}();
     std::map<std::string,std::optional<assets::AttribMaterial>> resolved;
     std::map<std::string,std::size_t> applied,skipped;
     std::set<std::string> logged;
@@ -783,38 +795,43 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         const auto& material=resolved[r.shader];
         if(!material||!material->effect)continue;
         const auto layout=layouts.find(*material->effect);
-        if(layout==layouts.end())continue;
+        if(layout==layouts.end()||skip.find(','+*material->effect+',')!=std::string::npos)continue;
         const auto texture=[&](const char* role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
-        const bool animate=*material->effect=="treeanimate";
+        const Spec spec=layout->second;
         if(!texture("diffuse")||!texture("lightmap")||!texture("chromaticity")){++skipped["a texture missing"];continue;}
         // base / decal (11 / 12) also sample i_normal, i_specular, i_detail, i_macrooverlay (+ i_decal) and the i_environment cube
         // (a strip of six faces, visual_map's cube slot), and their VS take the three scalars below (bank 20 / 21 / 22, as Skate 3's)
-        const bool lit=layout->second>=11u;
+        const bool lit=(spec.needs&D)!=0u;
         float scalars[3]{};
-        if(lit){
-            if(!texture("normal")||!texture("specular")||!texture("detail")||!texture("macrooverlay")||(layout->second==12u&&!texture("decal"))){++skipped["a texture missing"];continue;}
+        if(((spec.needs&N)&&!texture("normal"))||((spec.needs&S)&&!texture("specular"))||((spec.needs&D)&&(!texture("detail")||!texture("macrooverlay")))||
+           ((spec.needs&C)&&!texture("decal"))){++skipped["a texture missing"];continue;}
+        if(spec.needs&E){
             const auto env=texture("environment");
             if(!env||env>map.textures.size()||!map.textures[env-1].width||map.textures[env-1].height!=6*map.textures[env-1].width){++skipped["no environment cube"];continue;}
+        }
+        if(lit){
             bool scalars_ok=true;unsigned k=0;
             for(const char* name:{"macroOverlayUVScale","detailNormalUVScale","macroOverlayOpacity"}){const auto* p=r.parameter(name);
                 if(!p||p->values.empty()){scalars_ok=false;break;}try{scalars[k++]=std::stof(p->values.front());}catch(const std::exception&){scalars_ok=false;break;}}
             if(!scalars_ok){++skipped["a VS scalar missing"];continue;}
         }
-        if(!animate&&material->m_params.empty()){++skipped["no m_params in skater.vlt"];continue;}
-        if(!animate)four(i,0,material->m_params[0]);
+        if(spec.params&&material->m_params.empty()){++skipped["no m_params in skater.vlt"];continue;}
+        if(spec.params)four(i,0,material->m_params[0]);
         four(i,4,{1.f,0.f,0.f,0.f});
-        word(i,24,program_id("skate2/"+*material->effect+"_defaultPS"));word(i,25,layout->second);word(i,26,0);word(i,27,0);word(i,31,signature);
+        word(i,24,program_id("skate2/"+*material->effect+"_defaultPS"));word(i,25,spec.layout);word(i,26,0);word(i,27,0);word(i,31,signature);
         word(i,32,texture("diffuse"));word(i,33,texture("lightmap"));word(i,44,texture("chromaticity"));
+        if(spec.needs){word(i,34,texture("normal"));word(i,35,texture("specular"));word(i,36,texture("decal"));word(i,37,texture("detail"));word(i,38,texture("macrooverlay"));}
         if(lit){
-            word(i,34,texture("normal"));word(i,35,texture("specular"));word(i,36,texture("decal"));word(i,37,texture("detail"));word(i,38,texture("macrooverlay"));
             word(i,20,std::bit_cast<std::uint32_t>(scalars[0]));word(i,21,std::bit_cast<std::uint32_t>(scalars[1]));word(i,22,std::bit_cast<std::uint32_t>(scalars[2]));
             word(i,23,0);
         }
         const unsigned c=static_cast<unsigned>(channel->values.front()[0]-'0');
         four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
-        // tree / treeanimate / alphatestdefaultenvironment output the i_diffuse texel's alpha alone (map.frag s3_diffuse_alpha_program)
+        // tree / treeanimate / vertexanimate / alphatestdefaultenvironment output the i_diffuse texel's alpha alone (map.frag
+        // s3_diffuse_alpha_program)
         m.native_world_params=bank_id;m.skate2_program=true;
-        m.native_diffuse_alpha=animate||*material->effect=="tree"||*material->effect=="alphatestdefaultenvironment";
+        m.native_diffuse_alpha=*material->effect=="tree"||*material->effect=="treeanimate"||*material->effect=="vertexanimate"||
+                               *material->effect=="alphatestdefaultenvironment";
         // (one line a material shader: its authored inputs, for checking a look against Skate 2's)
         if(logged.insert(r.shader).second&&logged.size()<=24){
             std::cout<<"SKATE2_PROGRAMS "<<r.shader<<" ("<<*material->effect<<") m_params";

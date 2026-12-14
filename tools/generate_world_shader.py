@@ -68,7 +68,8 @@ PROGRAMS += [effect + '_skateparkPS' for effect in SKATEPARK_ENVIRONMENT]
 # none is byte-identical to Skate 3's of the same name), for San Vanelona's materials by their Skate 2 Vault effect
 # (viewer/src/retail_world.cpp apply_skate2_programs). Function s3_world_skate2_<name>, id program_id('skate2/' + name).
 SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_defaultPS', 'tree_defaultPS', 'treeanimate_defaultPS',
-                   'baseincandescent_defaultPS', 'baseenvironment_defaultPS', 'decalenvironment_defaultPS']
+                   'baseincandescent_defaultPS', 'baseenvironment_defaultPS', 'decalenvironment_defaultPS',
+                   'vertexanimate_defaultPS', 'advertisement_defaultPS', 'decalzbias_defaultPS', 'transparentenvironment_defaultPS']
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',

@@ -474,7 +474,8 @@ bool s3_diffuse_alpha_program(uint program) {
     return program == 1580167054u || program == 2115258819u || program == 1021481690u ||
            // ==== skate 2 programs ==== skate2/tree_defaultPS, skate2/treeanimate_defaultPS, skate2/alphatestdefaultenvironment_defaultPS
            // (their oC0.w is the i_diffuse texel's alpha too, the same fetch at o0.xy: translated listings)
-           program == 1989416973u || program == 4553502u || program == 3090083635u;
+           program == 1989416973u || program == 4553502u || program == 3090083635u ||
+           program == 2574040756u; // skate2/vertexanimate_defaultPS (the tree program without its light floor)
 }
 // That fetch, as the translated programs make it (the Xenos half-texel offset 0.00146484375 / size, the coarse gradients x 2^0,
 // s3_world_grad's V flip and footprint): its alpha, before the program and the lighting ahead of it run.
@@ -2307,6 +2308,10 @@ void main() {
         // 11 = baseenvironment_defaultVS: o1 (N, i_macroOverlayUVScale), o2 (T, i_macroOverlayOpacity), o3 (B, i_detailNormalUVScale) as
         // Skate 3's (bank 20 / 22 / 21), o4 position, o5 fog, o6 i_monoLightmap_Dot; 12 = decalenvironment_defaultVS: the same with o5
         // the decal uv (TEXCOORD0.zw), o6 fog, o7 i_monoLightmap_Dot
+        // 13 = advertisement / transparentenvironment_defaultVS (one program): o1 the vertex normal, o2 position, o3 fog, o4
+        // i_monoLightmap_Dot
+        if(park_vs==13u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,0);inputs[3]=s2_program_fog;inputs[4]=s3_world_four(m3.w,material,88);inputs[5]=vec4(0);inputs[6]=vec4(0);}
+        // (11 is decalzbias_defaultVS's too: o1 N, o2 T, o3 B without the scalars, o4 position, o5 fog, o6 i_monoLightmap_Dot)
         if(park_vs==11u||park_vs==12u){
             inputs[4]=vec4(world_position,0);
             if(park_vs==11u){inputs[5]=s2_program_fog;inputs[6]=s3_world_four(m3.w,material,88);}
@@ -2347,7 +2352,7 @@ void main() {
         // research/SKATE2_WORLD.md 3b) is not run; San Vanelona was set up by eye on the stand-in paths, whose tone_out carries Skate 3's
         // postfx gain once more than a program's output does (x 1.41 there and again in bloom.frag). The same gain here, so Skate 2's
         // programs sit with the materials still on those paths, until its exposure is ported (then both go).
-        if(!performance_world&&park_vs>=9u&&park_vs<=12u)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
+        if(!performance_world&&park_vs>=9u&&park_vs<=13u)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
         lit=result.rgb;native_alpha=result.a;character=true;
     }else
 #endif
@@ -2572,7 +2577,8 @@ void main() {
     if (!native_character && m.z == 1u && !s3_alpha_by_prepass && (native_world ? native_alpha : albedo.a) < uintBitsToFloat(m.w)) discard;
     // ==== performance mode ==== hair (vk_renderer.cpp hair_passes, pc.mode.w 3): one opaque pass, the strands cut at alpha 0.5
     if (!native_character && pc.mode.w == 3u && albedo.a < 0.5) discard;
-    if ((m2.w & FLAG_SKATE2_DECAL) != 0u && albedo.a < 16.0 / 255.0) discard; // ==== skate 2 world ==== decalzbias ALPHATEST GREATEREQUAL 16
+    // ==== skate 2 world ==== decalzbias ALPHATEST GREATEREQUAL 16 (on its own program: the alpha it writes, its diffuse's)
+    if ((m2.w & FLAG_SKATE2_DECAL) != 0u && (native_world ? native_alpha : albedo.a) < 16.0 / 255.0) discard;
     if (look_slot != 0u) {
         // The instance opacity (i_params.x, cLivingWorldPresEntity::Update's distance fade). HOST: a 4x4 ordered dither in
         // the opaque pass instead of the game's transparent technique (no sorting).

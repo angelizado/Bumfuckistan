@@ -43,9 +43,15 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
 - User (2026-12-14): foliage / tree PERFORMANCE waits until every game's shaders are converted ("after were done converting
   the games shaders we can focus on performance, as well have a clean base to work from"). Ideas told: trimmed cards (exact),
   variable rate shading on foliage, occlusion culling of tree clusters, impostors.
-- Next: Skate 2's remaining programs (SHADER_LEAN.md 10 "Left": transparentenvironment 2,226 first, then decalzbias,
-  advertisement, the building ceilings, the incandescent variants, the sky, characters), Skate 2's exposure, then Skate 1's
-  107 programs. Optional: per-program world pipelines during the first-boot stand-in.
+- Then four more (user: "make a test folder then keep going"): vertexanimate, advertisement, transparentenvironment, decalzbias:
+  11 programs, 40,934 materials = 95 % of the city. SKATE3_SKATE2_SKIP=effect,... leaves effects on the stand-in (A/B). Seen
+  downtown / City Hall: sunlit pale ground blows out further than on the stand-in (Skate 2's exposure is not ported: the cause).
+- TEST FOLDER: `skate 3 community edition\.TESTING BUILDS\Skate 3 Community Edition - Skate 2 Shaders` (the user's game data
+  copied in, updates off; build\playtest of this worktree, make_test_folder.py --skip-game-build). The sealed shaders open
+  from the ISO read in place there (was untried).
+- Next: **Skate 2's exposure** (its PostFX auto exposure; removes the x 1.41 stand-in and the blown-out ground), then the rest
+  of Skate 2's programs (SHADER_LEAN.md 10 "Left": building ceilings, the additive incandescents, the sky, characters), then
+  Skate 1's 107 programs. Optional: per-program world pipelines during the first-boot stand-in.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
