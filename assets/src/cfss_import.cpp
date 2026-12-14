@@ -70,14 +70,20 @@ CfssImport import_cfss(const CasDb& db, const fs::path& folder, std::string name
     std::optional<fs::path> save_dir, picture;
     std::vector<std::pair<std::uint64_t, fs::path>> textures;
     std::error_code ec;
-    for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file(ec)) continue;
-        const auto file = lower(it->path().filename().string()), ext = lower(it->path().extension().string());
-        if (file == "skater.p" && !save_dir) save_dir = it->path().parent_path();
-        else if (file == "skater.png") picture = it->path();
-        else if (ext == ".psg" || ext == ".rps3") {
-            if (const auto id = stem_id(it->path().stem().string())) textures.emplace_back(*id, it->path());
-            else result.skipped.push_back(it->path().filename().string() + " is not named by a texture id");
+    std::vector<fs::path> folders{folder};
+    while (!folders.empty()) {
+        const auto dir = folders.back();
+        folders.pop_back();
+        for (skate3::io::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->is_directory(ec) && !it->is_symlink(ec)) { folders.push_back(it->path()); continue; }
+            if (!it->is_regular_file(ec)) continue;
+            const auto file = lower(it->path().filename().string()), ext = lower(it->path().extension().string());
+            if (file == "skater.p" && !save_dir) save_dir = it->path().parent_path();
+            else if (file == "skater.png") picture = it->path();
+            else if (ext == ".psg" || ext == ".rps3") {
+                if (const auto id = stem_id(it->path().stem().string())) textures.emplace_back(*id, it->path());
+                else result.skipped.push_back(it->path().filename().string() + " is not named by a texture id");
+            }
         }
     }
     if (!save_dir) throw std::runtime_error("the package holds no save (ALIAS_SKATER\\SKATER.P)");

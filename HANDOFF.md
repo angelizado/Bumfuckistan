@@ -28,7 +28,7 @@ CFSS IMPORTER (2026-12-14, branch `cfss-importer` from CE main b3989fe4, worktre
   checkout's (junction): those now hold the SKATE skater. custom.* rebuild from the untouched dev profile on the next dev start;
   record.txt's overlay only adds stacked rings / necklaces and matching colours, so the dev skater loads as its save; the old
   record.txt's own extras are lost. Test swaps in a test folder, not a dev run.
-- State: committed on branch cfss-importer (tests: custom_cosmetics, skater_setups_tests, launcher pytest 269). Not merged; full ctest not run.
+- State: MERGED into CE main on the user's word ("merge it", 2026-12-14): ctest 258/258 (-E world_query_candidate; long_paths_runtime_opens caught a plain recursive_directory_iterator, now skate3::io), launcher pytest 269. Not pushed.
 
 DEC14 FIXES: SKATE 2 ROUND NEVER ENDS; RANDOM MAP "SOMEWHERE THIS GAME DOES NOT HAVE"; BACKPACK CRASH (2026-12-14, branch
   `dec14-fixes` from CE main 0b0bd296, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 875419).
