@@ -1,3 +1,13 @@
+CFSS IMPORTER: A PAINTED FACE NO LONGER FAILS THE WHOLE IMPORT (2026-12-14, branch `cfss-face` from CE main e05fb881, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, with Dru's BalenciAdidasxCD.cfss: "why dont this work bro").
+- The package's 7 textures: shirt, cargo pants, shoes, deck, a painted face (head_mesh's diffuse 0x2c7f3818001714c8), and the
+  pants' and shoes' normal maps. The importer made a pack item on head_mesh; apply_custom_cosmetics never takes a head (Rostral) as
+  an item, so the self-check threw "the game does not take the pack's item on 0x9461df2eb3d482dc" and nothing was imported.
+- Now a texture only heads use is skipped ("is a face: custom faces cannot be imported yet"); the not-diffuse skip says normal maps
+  are not imported. Checked with the file (dev exe, scratch profile): "imported 4 item(s) from 7 texture(s) ... wearing 4 of them".
+- Not done: custom faces (a head item would need apply_packs to take Rostral items; the PS3 swap replaced the face texture of the
+  head variant the skater wears). Not run in the game: the setup's look in Swap Skater.
+
 PLAYTEST 245557 (2026-12-14, user: "rebuild playtest"): rebuilt in place from CE main 5d86e663 (ctest 259 / 259 at f7e526fc; .sig
   verified; launcher pytest 271; smoke clean, University). Discord notes build-dist\discord-245557.md, changes since 875419 (v.0.2.7,
   released 2026-12-13). NOT pushed: GitHub main is still 1bc7ae2d.

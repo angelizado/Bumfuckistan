@@ -582,7 +582,8 @@ linear A8R8G8B8, each standing in for the game's Create-A-Skater texture `<id>`)
 the texture of (the one the save's skater wears, else the first the game lists), in a pack `cfss_<file name>` that is installed and
 enabled; `skater.png` is the pack's picture and `config.json`'s `desc` its description. Player 1 of the save becomes a Swap Skater
 setup named after the file, wearing those items (Career > Edit Skaters > Swap Skater). Importing the same file again replaces the
-pack and that setup. The game does the work: `skate 3.exe --import-cfss FOLDER NAME PACK_OUT` (an unpacked `.cfss`; the log line
+pack and that setup. A painted face (a head's texture) and normal maps are skipped and listed in the result; the rest still
+imports. The game does the work: `skate 3.exe --import-cfss FOLDER NAME PACK_OUT` (an unpacked `.cfss`; the log line
 is `IMPORT_CFSS ...`).
 
 ## Replay FX packs
