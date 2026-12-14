@@ -84,8 +84,22 @@ slot's number (splitmix64, not the system's seed). So a replay shows the same fl
 on a bolt keeps it lit, and nothing is saved. Thunder sounds only while the clock runs on (0 < its step <= 0.5 s: live or a replay
 playing), not paused, scrubbed or rewound. A `--weather-strike` test strike is the one kept in the system, from the clock it came at.
 
-Not tied to the tick (still on the frame's seconds and the weather's own random numbers): the spray off the wheels and feet, the
-build-up of snow and wet ground. The weather kind itself is not saved: a replay shows the weather set now.
+The board and feet too (user, 2026-12-14: "The water/snow effects off the wheels and feet don't show up in replay editor"): the
+editor used to give the weather the held game's board and feet, so nothing followed the replayed skater. Now main.cpp keeps each
+history tick's wheels (centres, on the ground, the deck's velocity) and feet (toe / ankle, down, walking) in
+`render::WeatherReplayInputs`, stamped as the recording stamps its frames and as many as it keeps. In the Replay Editor (and the
+Advanced Editor) the weather gets the ones of the tick on screen (`EditorHost::shown_at`; blended between the kept ticks around it,
+up to 8 apart, as a frame that ran several ticks keeps only its last), so the
+wheels' spray, the feet's splashes, the tracks in snow and the footprints follow the replayed skater. The editor's weather step is
+how far the playhead moved (0 .. 0.25 s), so paused the spray hangs still and makes no more, and the build-up waits. Not kept for a
+loaded demo's track (Load Demo's recorded frames): no spray there. The spray's drops are the weather's own random numbers, so a
+second look at the same moment throws other drops in the same places. Diagnostic `SKATE3_WEATHER_SPRAY=1`: a `WEATHER_SPRAY` line
+a frame (live or the editor, the tick, the step, the wheels given, the drops). Checked 2026-12-14 (hidden rain 10 at University,
+two pushes, Instant Replay: LT back, RT forward, paused): the replayed wheels every editor frame, up to ~260 drops playing
+forward, none made and none moved over 293 paused frames; validation 0.
+
+Not tied to the tick: the build-up of snow and wet ground live. The weather kind itself is not saved: a replay shows the weather
+set now.
 
 ## How it builds up
 
