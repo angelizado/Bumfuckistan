@@ -1004,6 +1004,35 @@ User: "switching genders now just sometimes resets the skater completely".
 - The save's own Closet bytes are still not mapped (a closet set by the retail game on the console is not read).
 - Test: memcard_save_tests "closet".
 
+### Still lost three ways (2026-12-14)
+
+User: "it still fully resets your skater if you haven't been on the other gender for awhile and saved skaters still seems a bit
+buggy". Read from the code (CasSession), not seen in a tester's files:
+
+1. **Swap Skater dropped it.** `swap_in` emptied the closet and removed its files ("the last skater's other-gender outfit is not
+   this one's"). Anyone who swaps a saved skater in lost the other gender's skater: the next switch was a new default one.
+2. **Customize Teammate emptied it.** `switch_slot` clears the in-memory closet (a teammate has none) and, back at slot 0, left it
+   empty; `save_closet` then REMOVED the other gender's file at the player's next Finish, because an empty entry meant "no outfit".
+3. **The file was in the game's cache.** It was beside `record_path`, and a player's `record_path` is
+   `gamedata\cache\files\private\cas\record.txt` (the game's working folder: record.txt there is only a readable mirror of the
+   save). A cleared cache, or a new install folder with the save copied over, had no closet.
+
+Now (HOST):
+- `closet_file` is beside the profile save (`gamedata\profile\closet-male.txt` / `closet-female.txt`; beside record_path only
+  with no profile). `load_closet` reads the new place, then the old one (an older build's file), into an EMPTY entry only; the
+  next save writes the new place and removes the old file.
+- `load_closet` runs in ensure_loaded, in switch_slot back at slot 0, at the top of swap_in, and before a gender switch looks
+  at the other gender's entry.
+- `save_closet` replaces the other gender's file when the session holds its outfit and never removes it otherwise (the worn
+  gender's file still goes: its outfit is the record).
+- `swap_in` keeps the closet. A swapped-in skater of the OTHER gender stores the one worn first (as a gender switch does), so
+  switching back, or swapping back, returns it. The other gender's earlier closet outfit is replaced by the swapped-in skater:
+  that one is the record now.
+- Test: memcard_save_tests "closet: kept through an emptied closet, a swap, and swaps between genders" (needs `--cas <dir with
+  parts.txt> --cas-db <cas_db xml>`, which ctest's run does not pass: run by hand with `skate 3 cpp\private\menu\cas` and
+  `data/content/recipe/createacharacter/cas_db_xfd1ca62f_000.xml` taken out of createacharacter.big by skate3_big_extract).
+- Not done: a saved setup does not carry its own other-gender outfit (the closet is the player's, one for all setups).
+
 ## Item switch frame (HOST, 2026-12-11; user: "switching items in edit skater in the current playtest, it like drops the fps by like 100")
 
 **What it was (MEASURED).** Hidden runs of the dev build (CE main e6ccdaa2) on a copy of the user's profile and config.ini
