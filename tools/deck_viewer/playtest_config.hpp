@@ -35,9 +35,18 @@
 //   exposure_ev = 0      HOST picture brightness in EV stops (2^EV on the game's frame exposure; render::FrameParams::user_exposure),
 //                        -3..+3, 0 = the retail image. Up / Down arrow in play step it by 0.25 and write it back here
 //                        (save_exposure_ev: only that line changes; a file without the key gets it above its first [section]).
-//   living_world = off   ==== iso playtest ==== on: pedestrians, traffic and AI skaters in the open-world maps (the same
-//                        switch as --living-world; a later --living-world still turns it on). User, 2026-11-17: "the living
-//                        world thing be a toggle in the config" (it was run_with_living_world.bat).
+//   living_world = ...   (older files) read and ignored, and taken out of the file (remove_retired_keys): the open-world
+//                        pedestrians, traffic and AI skaters were removed 2026-12-11 (user: "remove skate 3s living world too
+//                        and remove the option in other too"). Before: on / off, User 2026-11-17 "the living world thing be a
+//                        toggle in the config". The same for classic_pedestrians / classic_traffic (the Skate 1 & 2 maps').
+//   road_camera = off    ==== road camera ==== on: TU3's Low camera graph "Road" states (SkaterIsOnRoad 82DF5EF0: bl_road /
+//                        bl_road_turning, which blend into bl_road_fast's low side-on road_fast from 15 m/s and its lean leaves
+//                        road_fast_left / road_fast_right, FramingRoll -7 / +7 deg; research/CAMERA.md "Road camera"); off: on a
+//                        road the camera takes the Ground states as it does anywhere else (main.cpp camera_tick's on_road). Off by
+//                        default and when unset. config.ini only: no Mods > Other / Video Settings row, and the launcher hides it
+//                        (game_settings_panel.py HIDDEN_KEYS). User, 2026-12-12: "can we remove road cam like when your going
+//                        really fast down a road and it like tilts the camera ... turn it off by default and expose it as a
+//                        option only in the config ini".
 //   discord_status = on  ==== discord ==== off: no Discord status (discord_presence.hpp: "Playing Skate 3", the icon, and in a
 //                        playtest the build number and the playtest Discord button). Unset = on.
 //   [mods] (==== mods ==== the Community Edition mods built into the game, skate3/modding/mod_manager.hpp)
@@ -182,6 +191,7 @@ struct Config {
     std::optional<std::string> ps3_files;          // [controls] ==== button prompts ==== the PS3 game's folder; empty = found by the game
     std::optional<bool> v10_bounce_pop;            // ==== v10 bounce pop ====
     std::optional<bool> online_custom_meshes;      // ==== full characters ==== other players' characters / mesh items drawn (Mods > Other)
+    std::optional<bool> online_physics;            // ==== online physics ==== TU3's network-game physics in an online game or Party Play (Mods > Other)
     std::optional<bool> mods_view_icons;           // ==== mods list ==== mods_view = list | icons (Game Settings > Mods, Y switches)
     std::optional<bool> clean_landings_retail;     // ==== score parity ==== clean_landings = retail (true) / strict (false)
     std::optional<bool> score_multiplier;          // ==== score parity ==== off: no multiplier / line anywhere
@@ -198,13 +208,11 @@ struct Config {
     std::optional<bool> skate_barrier_break;       // ==== barrier break ==== Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt
     std::optional<bool> skate_out_of_bounds;       // ==== skate out of bounds ==== out-of-bounds (teleport) and grass (bail) surfaces do nothing
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
+    std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
-    std::optional<bool> living_world;              // ==== iso playtest ==== unset = off
     std::optional<bool> dlc_challenges_all;        // ==== DLC link ==== unset = on (dlc_link.hpp)
-    std::optional<bool> classic_pedestrians;       // ==== classic worlds ==== the Skate 1 / Skate 2 maps' pedestrians, unset = on
-    std::optional<bool> classic_traffic;           // ==== classic worlds ==== their traffic, unset = on
     std::optional<float> input_delay_ms;           // [dev] ==== input delay ==== 0..input_delay_ms_max, unset = 0
     std::optional<int> pad_poll_hz;                // [dev] ==== pad poll rate ==== 0..pad_poll_hz_max, unset = default_pad_poll_hz
     std::optional<bool> startup_sequence;          // [dev] ==== startup sequence ==== unset = off (every build)
@@ -216,9 +224,10 @@ struct Config {
 };
 
 // ==== mods ==== the [mods] keys: one per mod built into the game (skate3::modding::builtin_mods' config_key).
-inline constexpr std::array<std::string_view, 13> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
+inline constexpr std::array<std::string_view, 14> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
                                                            "party_play_plus", "media_controls", "realistic_mod", "weather", "christmas",
-                                                           "movable_hud", "custom_font", "hud_style", "custom_challenges"};
+                                                           "movable_hud", "custom_font", "hud_style", "custom_challenges",
+                                                           "pb_leaderboard"};
 
 // ==== speed wobble ==== the [dev] tuning ranges (HOST; 1 / 0 / 1 = TU3).
 inline constexpr float speed_wobble_strength_max = 5.f, speed_wobble_start_min = -20.f, speed_wobble_start_max = 50.f, speed_camera_shake_max = 5.f;
@@ -243,15 +252,16 @@ inline constexpr const char* debug_camera_description =
     "Debug camera (on / off): F2 or D-pad Left + right stick click flies a free camera (left stick flies, hold RT to go faster, right "
     "stick looks); B or Esc puts you on your board there. Also in Game Settings > Control Settings.";
 
+// ==== online physics ==== the comment save_setting writes above online_physics in a file that lacks it (the Mods > Other row's).
+inline constexpr const char* online_physics_description =
+    "Online physics (on / off): in an online game or Party Play your skater uses the real game's online physics: fewer solver "
+    "passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you pass through a "
+    "loose board. Off = the offline physics there too. Also in Game Settings > Mods > Other.";
+
 // ==== vsync switch ==== the comment save_setting writes above vsync in a file that lacks it (and the Mods > Other row's).
 inline constexpr const char* vsync_description =
     "VSync (on / off): on = frames wait for the monitor's refresh, so the game never runs faster than the screen shows (a 240 Hz "
     "monitor caps it at 240); off = no wait, only max_fps caps it. Also in Game Settings > Mods > Other.";
-
-// ==== classic worlds ==== the comment save_setting writes above classic_pedestrians / classic_traffic in a file that lacks them.
-inline constexpr const char* classic_population_description =
-    "Skate 1 & 2 pedestrians / traffic (on / off): the people and cars of the Skate 2 and Skate 1 maps, the living world on or "
-    "off. Also in Game Settings > Mods > Other > Peds / Cars.";
 
 inline const char* default_text =
     "# Skate 3 Native playtest settings. Save this file and restart the game to apply them.\n"
@@ -287,6 +297,10 @@ inline const char* default_text =
     "# Settings > Video Settings.\n"
     "fov_percent = 100\n"
     "\n"
+    "# Road camera (on / off): the real game's road camera. Going fast down a road, the camera drops low and to one side\n"
+    "# and tilts as you lean. Off = the same camera on roads as everywhere else.\n"
+    "road_camera = off\n"
+    "\n"
     "# Resolution the game draws at: native (the window's size) or WIDTHxHEIGHT, e.g. 1920x1080; the picture is scaled to the\n"
     "# window. Also in Game Settings > Video Settings.\n"
     "resolution = native\n"
@@ -301,6 +315,11 @@ inline const char* default_text =
     "\n"
     "# Online speed (on / off): the game runs 2.5% faster, like an online game (the Skate 2 port's Online Speed).\n"
     "online_speed = on\n"
+    "\n"
+    "# Online physics (on / off): in an online game or Party Play your skater uses the real game's online physics: fewer\n"
+    "# solver passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you\n"
+    "# pass through a loose board. Off = the offline physics there too.\n"
+    "online_physics = on\n"
     "\n"
     "# 1.0 bounce pop (on / off): getting off your board just before you land works like the game's first release\n"
     "# (version 1.0): you leave the board instead of bailing. The title update (TU3) made that a bail. F5 switches it\n"
@@ -318,14 +337,6 @@ inline const char* default_text =
     "# World objects (on / off): the bins, benches, newspaper boxes and other movable objects placed around the open-world\n"
     "# maps. off = the maps without them (objects you place yourself still work).\n"
     "world_dmos = on\n"
-    "\n"
-    "# Living world (on / off): pedestrians, traffic and AI skaters in the open-world maps (work in progress). How many\n"
-    "# of each follows Start > Free Play > X Settings (traffic / pedestrians / AI skaters).\n"
-    "living_world = off\n"
-    "# Skate 1 & 2 pedestrians / traffic (on / off): the people and cars of the Skate 2 and Skate 1 maps (their own, from those\n"
-    "# games' files), the living world on or off. Also in Game Settings > Mods > Other > Peds / Cars.\n"
-    "classic_pedestrians = on\n"
-    "classic_traffic = on\n"
     "\n"
     "# Brightness (exposure) in stops, -3 to 3: 0 = the game's own picture, 1 = twice as bright, -1 = half as bright.\n"
     "# The Up and Down arrow keys change it while you play (a quarter stop, 0.25, a press) and save it here.\n"
@@ -376,6 +387,10 @@ inline const char* default_text =
     "# Custom Challenges: the challenge packs' games in Party Play (Smokeys Challenges.sce: the comp menu's sessions); install a\n"
     "# challenges .sce in the launcher. Off: Party Play lists only the game's own challenges.\n"
     "custom_challenges = on\n"
+    "# PB Leaderboard: every score of each Party Play and online session, the best first, with your runs' demos (Tab while\n"
+    "# you skate, or the PBs row of the Party Play and online pause menus); your PB skates beside you as a ghost and a new PB\n"
+    "# saves its own demo (Game Settings > Mods > PB Leaderboard switches both).\n"
+    "pb_leaderboard = on\n"
     "\n"
     "# Custom maps: every .blend file in the maps folder is a map. The game reads them with Blender (blender.org). Leave\n"
     "# this empty to let the game find Blender, or give the path to blender.exe.\n"
@@ -416,8 +431,8 @@ inline const char* default_text =
     "# do nothing, so you can skate and walk on them. Water still makes you bail. Never in an online game.\n"
     "skate_out_of_bounds = off\n"
     "\n"
-    "# Online Replay Editor (on / off): the Replay Editor (Back, or Create > Replay Editor) in an online game while you skate\n"
-    "# free (lobby / free skate), never during a challenge round. The others keep seeing your skater where it stood.\n"
+    "# Online Replay Editor (on / off): the Replay Editor (Back, or Create > Replay Editor) in an online free skate, never in an\n"
+    "# online challenge game or during a round. The others keep seeing your skater where it stood.\n"
     "online_replay_editor = on\n"
     "\n"
     "# Controllers. Xbox pads work as always. PlayStation pads (DualShock 4, DualSense, DualShock 3 with the DsHidMini\n"
@@ -606,6 +621,9 @@ inline Config load(const std::filesystem::path& path) {
             if (value == "icons") config.mods_view_icons = true;
             else if (value == "list") config.mods_view_icons = false;
             else std::cout << "CONFIG line " << number << ": mods_view needs list or icons, got \"" << value << "\"\n";
+        } else if (key == "online_physics") { // ==== online physics ====
+            config.online_physics = parse_bool(value);
+            if (!config.online_physics) std::cout << "CONFIG line " << number << ": online_physics needs on or off, got \"" << value << "\"\n";
         } else if (key == "online_custom_meshes") { // ==== full characters ====
             config.online_custom_meshes = parse_bool(value);
             if (!config.online_custom_meshes) std::cout << "CONFIG line " << number << ": online_custom_meshes needs on or off, got \"" << value << "\"\n";
@@ -633,12 +651,11 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "online_replay_editor") { // ==== replay editor online ====
             config.online_replay_editor = parse_bool(value);
             if (!config.online_replay_editor) std::cout << "CONFIG line " << number << ": online_replay_editor needs on or off, got \"" << value << "\"\n";
-        } else if (key == "living_world") { // ==== iso playtest ====
-            config.living_world = parse_bool(value);
-            if (!config.living_world) std::cout << "CONFIG line " << number << ": living_world needs on or off, got \"" << value << "\"\n";
-        } else if (key == "classic_pedestrians" || key == "classic_traffic") { // ==== classic worlds ====
-            (key == "classic_pedestrians" ? config.classic_pedestrians : config.classic_traffic) = parse_bool(value);
-            if (!parse_bool(value)) std::cout << "CONFIG line " << number << ": " << key << " needs on or off, got \"" << value << "\"\n";
+        } else if (key == "road_camera") { // ==== road camera ====
+            config.road_camera = parse_bool(value);
+            if (!config.road_camera) std::cout << "CONFIG line " << number << ": road_camera needs on or off, got \"" << value << "\"\n";
+        } else if (key == "living_world" || key == "classic_pedestrians" || key == "classic_traffic") { // (older files) read and ignored:
+            // the living world and the Skate 1 & 2 peds and traffic were removed 2026-12-11 (remove_retired_keys takes them out of the file)
         } else if (key == "dlc_challenges_all") { // ==== DLC link ====
             config.dlc_challenges_all = parse_bool(value);
             if (!config.dlc_challenges_all) std::cout << "CONFIG line " << number << ": dlc_challenges_all needs on or off, got \"" << value << "\"\n";
@@ -763,7 +780,6 @@ inline Config load(const std::filesystem::path& path) {
               << ", speed_wobble_strength " << (config.speed_wobble_strength ? std::to_string(*config.speed_wobble_strength) : "(unset)")
               << ", speed_wobble_start " << (config.speed_wobble_start ? std::to_string(*config.speed_wobble_start) : "(unset)")
               << ", speed_camera_shake " << (config.speed_camera_shake ? std::to_string(*config.speed_camera_shake) : "(unset)")
-              << ", living_world " << (config.living_world ? (*config.living_world ? "on" : "off") : "(unset: off)")
               << ", discord_status " << (config.discord_status ? (*config.discord_status ? "on" : "off") : "(unset: on)")
               << ", input_delay_ms " << (config.input_delay_ms ? std::to_string(*config.input_delay_ms) : "(unset: 0)")
               << ", online " << (config.online ? (*config.online ? "on" : "off") : "(unset: off)")
@@ -865,9 +881,12 @@ inline bool save_setting(const std::filesystem::path& path, std::string_view key
 
 // ==== mods list ==== (user, 2026-12-08: "remove reg board catch all together", "remove skater trail no one uses it") the [mods] switches
 // of mods the game no longer has, with the comment lines right above each, taken out of a player's config.ini (the launcher lists every
-// [mods] switch it finds, so a switch left there would do nothing). The file is not written when it has none of them.
+// key it finds, so a switch left there would do nothing). The same for the settings before the first heading the game no longer has:
+// the living world and the Skate 1 & 2 peds and traffic (user, 2026-12-11: "people don't want it even as a option", "remove skate 3s
+// living world too"). The file is not written when it has none.
 inline constexpr std::array<std::string_view, 2> retired_mod_keys{"regular_board_catch", "skater_trail"};
-inline bool remove_retired_mod_keys(const std::filesystem::path& path) {
+inline constexpr std::array<std::string_view, 3> retired_top_keys{"living_world", "classic_pedestrians", "classic_traffic"};
+inline bool remove_retired_keys(const std::filesystem::path& path) {
     std::vector<std::string> lines;
     {
         skate3::io::ifstream in(path, std::ios::binary);
@@ -882,14 +901,15 @@ inline bool remove_retired_mod_keys(const std::filesystem::path& path) {
     };
     std::vector<std::string> kept;
     std::string removed;
-    bool in_mods = false;
+    bool in_mods = false, in_top = true;
+    const auto retired = [](const auto& list, const std::string& key) { return std::find(list.begin(), list.end(), std::string_view(key)) != list.end(); };
     for (const auto& line : lines) {
         const std::string active = trim(line.substr(0, line.find_first_of("#;")));
-        if (!active.empty() && active.front() == '[') in_mods = lower(active) == "[mods]";
-        else if (in_mods && !active.empty()) {
+        if (!active.empty() && active.front() == '[') { in_mods = lower(active) == "[mods]"; in_top = false; }
+        else if ((in_mods || in_top) && !active.empty()) {
             const auto equals = active.find('=');
             const std::string key = lower(trim(active.substr(0, equals)));
-            if (equals != std::string::npos && std::find(retired_mod_keys.begin(), retired_mod_keys.end(), std::string_view(key)) != retired_mod_keys.end()) {
+            if (equals != std::string::npos && (in_mods ? retired(retired_mod_keys, key) : retired(retired_top_keys, key))) {
                 while (!kept.empty()) { // its own comment lines, right above it
                     const std::string above = trim(kept.back());
                     if (above.empty() || (above.front() != '#' && above.front() != ';')) break;
@@ -908,7 +928,7 @@ inline bool remove_retired_mod_keys(const std::filesystem::path& path) {
         skate3::io::ofstream out(temp, std::ios::binary | std::ios::trunc);
         for (const auto& line : kept) out << line << '\n';
         if (!out) {
-            std::cout << "CONFIG " << temp.string() << ": not writable, the retired [mods] keys stay\n";
+            std::cout << "CONFIG " << temp.string() << ": not writable, the retired keys stay\n";
             return false;
         }
     }
@@ -916,10 +936,10 @@ inline bool remove_retired_mod_keys(const std::filesystem::path& path) {
     skate3::io::rename(temp, path, error);
     if (error) {
         skate3::io::remove(temp, error);
-        std::cout << "CONFIG " << path.string() << ": could not replace the file, the retired [mods] keys stay\n";
+        std::cout << "CONFIG " << path.string() << ": could not replace the file, the retired keys stay\n";
         return false;
     }
-    std::cout << "CONFIG " << path.string() << ": removed " << removed << " ([mods] switches of mods the game no longer has)\n";
+    std::cout << "CONFIG " << path.string() << ": removed " << removed << " (settings the game no longer has)\n";
     return true;
 }
 

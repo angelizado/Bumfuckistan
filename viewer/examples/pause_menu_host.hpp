@@ -19,6 +19,8 @@
 #include "skate3/assets/font_raster.hpp"
 #include "ce_mods_icon.hpp"
 #include "ce_challenge_options_icon.hpp"
+#include "ce_pbs_icon.hpp" // ==== PB Leaderboard ==== the PBs row's icon
+#include "pb_overlay.hpp"  // ==== PB Leaderboard ==== the overlay
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
 #include "skate3/assets/crossbar_menu.hpp"
@@ -93,6 +95,7 @@
 #include <set>
 #include <memory>
 #include <optional>
+#include <random> // ==== Party Play random ====
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -1550,8 +1553,13 @@ public:
             listing.items.push_back(header("ID_MAP_COMMAND_UNRANKED_VERSUS"));
             for(const auto& type:types){
                 Item category;category.text=u16(std::string(type.label));category.helper=u16(std::string(type.helper));category.listed=0;
+                category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
+                if(!lists[static_cast<std::size_t>(type.event)].empty()){ // ==== Party Play random ==== Select Random (A: its popup)
+                    Item row;row.mission_id="party:random:"+std::to_string(type.event);row.text=u16("#Select Random");
+                    row.helper=u16("#A random challenge of this type, from the kinds and games you choose.");
+                    row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
+                }
                 if(filtering){ // ==== game filter ==== the Game row (A: the next game), as the online map's Versus Options
-                    category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
                     std::string games;for(std::size_t g=1;g<party_filter_games_.size();++g)games+=(g>1?", ":"")+game_name(party_filter_games_[g]);
                     Item row;row.mission_id="party:filter";row.text=u16("Game: "+game_name(filter));row.helper=u16("Lists one game's places ("+games+") or all of them. A changes it.");
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));
@@ -1581,13 +1589,33 @@ public:
                 }
                 part(category,std::string(type.heading),std::move(rows));
                 part(category,"ID_PATH_NAME_SESSION_SPOT_BATTLE",std::move(session_rows));
-                part(category,"New San Van",std::move(skate2_rows)); // the online map's parts: the worlds' names (user 2026-11-29)
-                for(auto& [title,dlc]:dlc_rows)part(category,"#"+title,std::move(dlc)); // ==== skate 2 dlc ====
+                // ==== skate 2 session spots ==== (user 2026-12-12: "make it so all skate 2 challenges show up as session spots as they are what
+                // skate 3 would call session spots") a Spot Battle list's Skate 2 games under "<world> Session Spots"
+                const std::string s2_heading=type.event==0?" Session Spots":"";
+                part(category,"New San Van"+s2_heading,std::move(skate2_rows)); // the online map's parts: the worlds' names (user 2026-11-29)
+                for(auto& [title,dlc]:dlc_rows)part(category,"#"+title+s2_heading,std::move(dlc)); // ==== skate 2 dlc ====
                 part(category,"San Van",std::move(skate1_rows));
                 for(auto& [map,boxes]:custom_rows){part(category,"#"+map,std::move(boxes.first));part(category,"#"+map+" Session Spots",std::move(boxes.second));}
                 for(auto& [group,group_rows]:pack_rows)part(category,"#"+group,std::move(group_rows)); // ==== custom challenges ====
                 if(list.empty())continue; // (a type with no place in any game; one the filter leaves empty stays at its row)
                 if(category.children.size()==places_from){Item none;none.text=u16("No "+game_name(filter)+" games of this type");none.selectable=false;none.can_travel=false;category.children.push_back(std::move(none));}
+                listing.items.push_back(std::move(category));
+            }
+            if(pb_available_){ // ==== PB Leaderboard ==== PBs: All Sessions, then each Party Play session with a score (the one played last
+                // first): A opens the overlay on it (take_party_pick "party:pbs[:<key>]"; the menu closes a frame later)
+                Item category;category.text=u16("#PBs");category.helper=u16("#Your personal bests: every score of each session, and the demos of your runs");category.listed=0;
+                category.children.push_back(header("#PB Leaderboard"));
+                Item all;all.mission_id="party:pbs";all.text=u16("#All Sessions");all.helper=u16("#Every session you have a score in, online too");
+                all.immediate=true;all.can_sign_up=false;category.children.push_back(std::move(all));
+                bool headed=false;
+                for(const auto& m:pb::book().summaries()){
+                    if(m.session->mode!="party")continue;
+                    if(!headed){category.children.push_back(header("#Party Play Sessions"));headed=true;}
+                    const auto& s=*m.session;
+                    Item row;row.mission_id="party:pbs:"+s.key;row.text=u16("#"+(s.title.empty()?s.key:s.title));
+                    row.helper=u16("#PB "+pb::score_text(s.kind,pb::book().run(m.best))+" ("+s.type+", "+std::filesystem::path(s.map).stem().string()+"), "+
+                                   std::to_string(m.count)+(m.count==1?" run":" runs")+(m.demos?", "+std::to_string(m.demos)+(m.demos==1?" demo":" demos"):std::string()));
+                    row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));++category.listed;}
                 listing.items.push_back(std::move(category));
             }
             model.super_categories.push_back(u"ID_MAP_FILTER_VERSUS");model.listings.push_back(std::move(listing));
@@ -1618,6 +1646,18 @@ public:
         auto& request=challenge_map_model.teleport_request;
         if(!request.starts_with("party:"))return false;
         const auto id=std::exchange(request,{});challenge_map_model.signup_request=false;challenge_map_model.option_request=0;
+        if(id=="party:pbs"||id.starts_with("party:pbs:")){ // ==== PB Leaderboard ==== the map's PBs list: the overlay (frame() closes the menu)
+            pb_map_request_=id.size()>10?id.substr(10):std::string();
+            std::cout<<"PB_LEADERBOARD Party Play map pick "<<(pb_map_request_->empty()?std::string("All Sessions"):*pb_map_request_)<<'\n';
+            return false;}
+        if(int event=-1;sscanf_s(id.c_str(),"party:random:%d",&event)==1){ // ==== Party Play random ==== the popup over the map
+            if(!options_||!party_setup_||event<0||event>3)return false;
+            party_random_event_=event;
+            register_party_random_screen();
+            options_->open_on="core:party/random";
+            if(!pause_fe->push_map_popup("GameSettings")){options_->open_on.clear();std::cout<<"PARTY_RANDOM the popup could not be opened\n";}
+            else std::cout<<"PARTY_RANDOM popup for "<<localize_utf8(assets::PartyPlaySetupScreen::event_id(event))<<" ("<<party_random_matches().size()<<" to pick from)\n";
+            return false;}
         if(id=="party:filter"){ // ==== game filter ==== the Game row: the next game's places, the map stays up on the same list and row
             auto& model=challenge_map_model;
             auto* screen=mission_map_screen();
@@ -1642,6 +1682,140 @@ public:
         return true;}
     // The Challenge Map's model holds the Party Play listings: the career map fills its own again (once per filling).
     bool take_party_listed(){return std::exchange(party_listed_,false);}
+    // ==== Party Play random ==== (user 2026-12-11: "on spot battle and all other gamemodes have a "select random" have it pop up with a
+    // selection menu where it lets you select like session spot or spot battle, game thing like skate 1/2/3/custom") Each type's list
+    // on the Party Play map opens with Select Random ("party:random:<event>"); A on it opens Game Settings' own screen on the host screen
+    // core:party/random as a popup over the map (PauseFrontEnd::push_map_popup, the CAS Filter's pattern): Pick Random, then an On / Off
+    // row for each kind (a Spot Battle list's Spot Battles / Session Spots) and each game (Skate 3, Skate 2, Skate 1, Custom Maps,
+    // Challenge Packs) that type's list has, and how many challenges they leave. Pick Random takes one of those at random as A on its
+    // row would (party_map_row_, so B on the setup page comes back to that row); B closes the popup. The last kind / game left on
+    // stays on. The choices are kept between sessions (random_choices) and are the same for every type (a game switched off is off in every list).
+    static std::string party_random_game(const assets::PartyPlaySetupScreen::Location& at){
+        if(at.challenge.starts_with("cc_"))return "Challenge Packs"; // ==== custom challenges ====
+        if(at.world.starts_with("custom:"))return "Custom Maps";
+        if(at.world=="SanVanelona"||assets::find_skate2_dlc_world(at.world)!=nullptr)return "Skate 2";
+        if(at.world=="SanVanelonaSkate1")return "Skate 1";
+        return "Skate 3";}
+    static std::string party_random_kind(int event,const assets::PartyPlaySetupScreen::Location& at){ // only a Spot Battle list has two kinds
+        // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
+        return event!=0?std::string():at.session_spot||party_random_game(at)=="Skate 2"?"Session Spots":"Spot Battles";}
+    // the type's kinds and games, in the popup's order (only those its list has)
+    std::pair<std::vector<std::string>,std::vector<std::string>> party_random_choices()const{
+        std::vector<std::string> kinds,games;
+        if(!party_setup_||party_random_event_<0)return {};
+        const auto& list=party_setup_->locations()[static_cast<std::size_t>(party_random_event_)];
+        for(const char* k:{"Spot Battles","Session Spots"})
+            if(std::any_of(list.begin(),list.end(),[&](const auto& at){return party_random_kind(party_random_event_,at)==k;}))kinds.push_back(k);
+        for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})
+            if(std::any_of(list.begin(),list.end(),[&](const auto& at){return party_random_game(at)==g;}))games.push_back(g);
+        return {kinds,games};}
+    // the indexes into the type's list the choices leave
+    std::vector<std::size_t> party_random_matches()const{
+        std::vector<std::size_t> out;
+        if(!party_setup_||party_random_event_<0)return out;
+        const auto& list=party_setup_->locations()[static_cast<std::size_t>(party_random_event_)];
+        for(std::size_t i=0;i<list.size();++i){
+            const auto kind=party_random_kind(party_random_event_,list[i]);
+            if((!kind.empty()&&party_random_off_.contains(kind))||party_random_off_.contains(party_random_game(list[i])))continue;
+            out.push_back(i);}
+        return out;}
+    // ==== Select Random ==== a Select Random popup's host screen "<owner>/random": its action rows (A acts), an On / Off row for each
+    // kind and each game of a group of two or more (`off` holds those off; the last one on stays on), and how many challenges they
+    // leave (`count`). The Party Play map's and the Online Challenge Map's popups.
+    // ==== Select Random ==== (user 2026-12-12: "make it remeber the preferences i pick for randomise") the kinds / games switched off
+    // in the two popups, kept between sessions: local/select-random.txt, a "<party|online><TAB><kind or game>" line for each. Read
+    // once (before a popup's rows are made), written at each change.
+    static std::filesystem::path random_storage_path(){return std::filesystem::path("local")/"select-random.txt";}
+    void random_choices(){
+        if(std::exchange(random_choices_read_,true))return;
+        skate3::io::ifstream f(random_storage_path());
+        for(std::string line;std::getline(f,line);){
+            if(!line.empty()&&line.back()=='\r')line.pop_back();
+            const auto tab=line.find('\t');if(tab==std::string::npos)continue;
+            const auto which=line.substr(0,tab);const auto name=line.substr(tab+1);
+            if(which=="party")party_random_off_.insert(name);else if(which=="online")online_random_off_.insert(name);}}
+    void save_random_choices()const{
+        std::error_code ec;skate3::io::create_directories(random_storage_path().parent_path(),ec);
+        skate3::io::ofstream f(random_storage_path());
+        for(const auto& n:party_random_off_)f<<"party\t"<<n<<'\n';
+        for(const auto& n:online_random_off_)f<<"online\t"<<n<<'\n';}
+    static void register_random_screen(const std::string& owner,std::vector<std::pair<std::string,std::function<void()>>> actions,
+                                       const std::vector<std::vector<std::string>>& groups,std::set<std::string>& off,std::function<std::size_t()> count,
+                                       std::function<void()> changed={}){
+        auto& registry=assets::host_settings();
+        std::erase_if(registry.screens,[&](const assets::HostSettingsScreen& s){return s.key()==owner+"/random";});
+        assets::HostSettingsScreen screen;
+        screen.owner=owner;screen.id="random";screen.listed=false;
+        screen.title="Select Random"; // (the type's name in it ran past the popup's edge: "Random Hall Of Meat Battle")
+        for(auto& [title,act]:actions){assets::HostSettingRow row;row.title=title;row.activate=std::move(act);screen.rows.push_back(std::move(row));}
+        for(const auto& group:groups){
+            if(group.size()<2)continue; // one kind / game: nothing to choose
+            for(const auto& name:group){
+                assets::HostSettingRow row;row.title=name;row.select_toggles=true;
+                row.text=[&off,name]{return std::string(off.contains(name)?"Off":"On");};
+                row.change=[&off,name,group,changed](int){
+                    if(off.erase(name)){if(changed)changed();return;} // was off: on again
+                    const auto on=std::count_if(group.begin(),group.end(),[&](const std::string& g){return !off.contains(g);});
+                    if(on>1){off.insert(name);if(changed)changed();}}; // the last one on stays on
+                screen.rows.push_back(std::move(row));}}
+        assets::HostSettingRow left;left.label=true;
+        left.title_now=[count=std::move(count)]{const auto n=count();return n==1?std::string("1 challenge to pick from"):std::to_string(n)+" challenges to pick from";};
+        left.title=left.title_now();
+        screen.rows.push_back(std::move(left));
+        registry.screens.push_back(std::move(screen));
+        ++registry.revision;}
+    void register_party_random_screen(){
+        random_choices();
+        const auto [kinds,games]=party_random_choices();
+        register_random_screen("core:party",{{"Pick Random",[this]{party_random_pick();}}},{kinds,games},party_random_off_,[this]{return party_random_matches().size();},
+                               [this]{save_random_choices();});}
+    // Pick Random: one of the matches, as A on its row (the front end then closes the popup and opens the setup page: party_pick)
+    void party_random_pick(){
+        const auto matches=party_random_matches();
+        if(matches.empty()||party_random_event_<0){std::cout<<"PARTY_RANDOM nothing to pick from\n";return;}
+        static std::mt19937 rng{std::random_device{}()};
+        const auto i=matches[std::uniform_int_distribution<std::size_t>(0,matches.size()-1)(rng)];
+        challenge_map_model.teleport_request="party:"+std::to_string(party_random_event_)+":"+std::to_string(i);
+        std::cout<<"PARTY_RANDOM picked "<<party_setup_->locations()[static_cast<std::size_t>(party_random_event_)][i].challenge<<" (1 of "<<matches.size()<<")\n";}
+    // ==== Select Random ==== (user 2026-12-12: "the random shi should also be online challenge map too") the Online Challenge Map's
+    // Select Random row ("online:random:<type>", MissionHost::populate_online_map) opens the same popup over that map
+    // (core:online/random): the choices its rows' details panel offers as its action rows (out of a session Join Public Game /
+    // Create Private Game, the session's host Move to Challenge), then the kinds and games of the type's places in every game. An
+    // action takes one of the places they leave at random, as that choice on its row would ("online:<name>" and the choice's
+    // option: the game closes the menu and plays it); B closes the popup. Its kinds / games stay off between sessions (random_choices),
+    // apart from the Party Play popup's. `places`: MissionHost::online_random_places; `actions`: (localization key, option).
+    struct RandomPlace{std::string name,kind,game;};
+    bool open_online_random(const std::string& type,std::vector<RandomPlace> places,const std::vector<std::pair<std::string,int>>& actions){
+        if(!options_||places.empty()||actions.empty())return false;
+        random_choices();
+        online_random_places_=std::move(places);
+        std::vector<std::string> kinds,games;
+        const auto has=[this](std::string RandomPlace::*field,std::string_view value){
+            return std::any_of(online_random_places_.begin(),online_random_places_.end(),[&](const RandomPlace& p){return p.*field==value;});};
+        for(const char* k:{"Spot Battles","Session Spots"})if(has(&RandomPlace::kind,k))kinds.push_back(k);
+        for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})if(has(&RandomPlace::game,g))games.push_back(g);
+        std::vector<std::pair<std::string,std::function<void()>>> rows;
+        for(const auto& [key,option]:actions)rows.push_back({localize_utf8(key),[this,option]{online_random_pick(option);}});
+        register_random_screen("core:online",std::move(rows),{kinds,games},online_random_off_,[this]{return online_random_matches().size();},
+                               [this]{save_random_choices();});
+        options_->open_on="core:online/random";
+        if(!pause_fe->push_map_popup("GameSettings")){options_->open_on.clear();std::cout<<"ONLINE_RANDOM the popup could not be opened\n";return false;}
+        std::cout<<"ONLINE_RANDOM popup for "<<type<<" ("<<online_random_matches().size()<<" of "<<online_random_places_.size()<<" to pick from)\n";
+        return true;}
+    std::vector<std::size_t> online_random_matches()const{
+        std::vector<std::size_t> out;
+        for(std::size_t i=0;i<online_random_places_.size();++i){
+            const auto& p=online_random_places_[i];
+            if((!p.kind.empty()&&online_random_off_.contains(p.kind))||online_random_off_.contains(p.game))continue;
+            out.push_back(i);}
+        return out;}
+    void online_random_pick(int option){
+        const auto matches=online_random_matches();
+        if(matches.empty()){std::cout<<"ONLINE_RANDOM nothing to pick from\n";return;}
+        static std::mt19937 rng{std::random_device{}()};
+        const auto& p=online_random_places_[matches[std::uniform_int_distribution<std::size_t>(0,matches.size()-1)(rng)]];
+        challenge_map_model.teleport_request="online:"+p.name;challenge_map_model.option_request=option;challenge_map_model.signup_request=false;
+        std::cout<<"ONLINE_RANDOM picked "<<p.name<<" ("<<p.game<<(p.kind.empty()?std::string():", "+p.kind)<<", option "<<option<<", 1 of "<<matches.size()<<")\n";}
     // A localization key as UTF-8 (the base strings, then the DLC packs'); the key itself when nothing has it.
     std::string localize_utf8(std::string_view key)const{const auto t=crossbar_model->localize(key);return t.empty()?std::string(key):assets::fe_utf8(t);}
     // ==== Party Play ==== a pro's natural stance: the regular flag (Hash A43E91B7F8380244) of his characters_marquee leaf, the
@@ -1671,6 +1845,10 @@ public:
     // challenge effect fade, under the HUD (the retail capture keeps the event banner up over a black world); `screen` = the FE
     // loading fader, over the HUD and (INFERRED) under the ready / end screens.
     void set_party_fade(float world,float screen){party_fade_={std::clamp(world,0.f,1.f),std::clamp(screen,0.f,1.f)};}
+    // ==== online ==== (user 2026-12-12, not for the changelog) a short loading screen's look (black, the loading wheel) for `seconds` over
+    // the game and its HUD: leaving an online session (the cut to free skate under it)
+    void fake_loading(double seconds){fake_loading_left_=std::max(fake_loading_left_,seconds);}
+    bool fake_loading_on() const{return fake_loading_left_>0.0;}
     std::array<float,2> party_fade()const{return party_fade_;} // ==== demo files v2 ==== the HUD a demo keeps (demo_hud.hpp)
     // ==== Party Play ==== an NIS plays this frame: the in-game HUD is off (its event banner, challenge/spotfound, stays)
     void set_party_nis(bool on){party_nis_=on;}
@@ -1754,9 +1932,11 @@ public:
         // replay editor while in a challenge"): Back is refused in an online round. HOST (user, 2026-12-11, "online freeplay"): with
         // Mods > Other "Online Replay Editor" on (default) it opens in online free roam (lobby / free skate), as the row does; the
         // game is held under it and the session sends the last sample again (online_play.hpp set_held_still). M: what TU3's MP
-        // attribute 830C6118 value 22 (the online case it allows) is was not recovered.
+        // attribute 830C6118 value 22 (the online case it allows) is was not recovered. HOST (CE user, 2026-12-11: "it shouldn't exist
+        // anywhere else online but in a freeskate"): ONLINE_FREESKATE only, as the crossbar row (an online challenge game's lobby has none).
         if(!crossbar_model->mode().variants.empty()){
             if(!crossbar_model->facts.online_replay_editor)return "online game (Mods > Other: Online Replay Editor is off)";
+            if(crossbar_model->mode().key!="ONLINE_FREESKATE")return "online challenge game (the Replay Editor is in online free skate only)";
             if(crossbar_model->facts.online_round)return "online round (loading or running)";}
         if(entry_model.view==assets::MissionEntryModel::View::confirmation)return "challenge poster";      // G9 (ChallengeInfo state)
         if(end_challenge_active())return "end of challenge screen";                                        // G9 (FrontEndState_EndChallengeOptions)
@@ -1831,6 +2011,8 @@ public:
     void set_controller_input(std::optional<replay::ControllerInput> input){controller_input_=input;}
     // A video rendered with no HUD but a controller: the UI layer holds the controller only.
     void set_controller_only(bool on){controller_only_=on;}
+    // ==== TAS controller cam ==== the controller's bottom edge (clip space, y down) while the TAS editor covers the screen's lower part
+    void set_controller_bottom(std::optional<float> bottom){controller_bottom_=bottom;}
     std::string controller_cam_problem(replay::ControllerSkin skin)const{
         if(skin==replay::ControllerSkin::off||controller_cam_.ready(skin))return {};
         return "The "+std::string(replay::controller_skin_name(skin))+" controller cannot be drawn: "+controller_cam_source_;
@@ -2095,6 +2277,36 @@ public:
     bool in_crossbar()const{return pause_fe->in_crossbar();}
     void open_spawn_picker(){pause_fe->open_spawn_picker();}
     void toggle() { pause_fe->toggle(); }
+    // ==== pause menu ==== HOST test aid SKATE3_CROSSBAR_ROWS=1: each time the crossbar opens (or its mode changes while open), its mode,
+    // tabs and rows, "(off)" after a greyed one. A hidden scripted run's frame can freeze on an arrival; this shows the menu anyway.
+    void log_crossbar_rows(){
+        static const bool on=[]{char* e=nullptr;std::size_t n=0;const bool v=_dupenv_s(&e,&n,"SKATE3_CROSSBAR_ROWS")==0&&e&&*e=='1';std::free(e);return v;}();
+        if(!on)return;
+        if(crossbar_tables&&!std::exchange(crossbar_tables_logged_,true)) // once: every mode's tabs as TU3's tables give them
+            for(const auto& mode:crossbar_tables->modes){
+                std::ostringstream s;
+                s<<"CROSSBAR_TABLE "<<mode.key<<':';
+                for(const auto& tab:mode.tabs){s<<" ["<<tab.category<<']';for(const auto& item:tab.items)s<<' '<<item;}
+                std::cout<<s.str()<<'\n';
+            }
+        const bool open=pause_fe->active()&&!pause_fe->closed();
+        const std::string key=open?crossbar_model->mode().key:std::string();
+        if(key==crossbar_rows_logged_)return;
+        crossbar_rows_logged_=key;
+        if(!open)return;
+        std::ostringstream s;
+        s<<"CROSSBAR_ROWS "<<key<<':';
+        for(int m=0;m<crossbar_model->num_menus();++m){
+            s<<" ["<<crossbar_model->menu_icon_name(m)<<']';
+            for(int o=0;o<crossbar_model->num_options(m);++o){
+                const auto* item=crossbar_model->option_item(o,m);
+                s<<' '<<(item?item->name:std::string("?"))<<(crossbar_model->item_enabled(o,m)?"":"(off)");
+            }
+        }
+        std::cout<<s.str()<<'\n';
+    }
+    std::string crossbar_rows_logged_;
+    bool crossbar_tables_logged_=false;
     void update_for_test(double seconds){update_custom_fonts();update_hud_style();update_hud_edge();pause_fe->update(seconds);update_name_box_preview(seconds);}
     // test hook (mods_check): one frame of the now-playing card alone, as render() draws it (==== Movable HUD ==== its place)
     void now_playing_frame_for_test(double seconds,std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
@@ -2126,6 +2338,21 @@ public:
             else if(what=="down"){++mods_scroll_;mods_scroll_by_mouse_=true;}
             return;}
     }
+    // ==== PB Leaderboard ==== (pb_overlay.hpp) the overlay of the session's scores over the game: Tab (main.cpp), the PBs row of the
+    // "#Party Play" and online pause menus, the PBs list of the Party Play map, the mod page's Open PB Leaderboard. While it is open the
+    // pad is its (frame(): up / down on the D-pad and the left stick, A, B, Y; Start closes it) and main.cpp keeps the pad from the skater.
+    bool pb_is_open()const{return pb_.is_open();}
+    PbOverlay& pb_overlay(){return pb_;}
+    void pb_open(std::string key={}){if(pause_fe->active())pause_fe->toggle();pb_.open(std::move(key));}
+    void pb_open_sessions(){if(pause_fe->active())pause_fe->toggle();pb_.open_sessions();}
+    void pb_close(){pb_.close();}
+    // main.cpp, every frame: the mod runs (the PBs rows and Tab), the session being played now ("" none)
+    void set_pb_state(bool available,std::string session){
+        pb_available_=available;pb_session_=std::move(session);
+        crossbar_model->facts.pbs_available=available;
+        if(!available)pb_.close();}
+    bool pb_available()const{return pb_available_;}
+    void pb_mouse(std::optional<std::array<float,2>> at,bool down,float wheel){pb_.mouse(at,down,wheel);}
     void input(assets::FeInput key){
         if(searching()){search_input(key);return;} // ==== menu search ====
         pause_fe->input(key);}
@@ -2138,6 +2365,7 @@ public:
     assets::MissionEntryScreen* mission_entry_screen(){return entry_screen.get();}
     const assets::MissionEntryScreen* mission_entry_screen()const{return entry_screen.get();}
     bool active() const { return pause_fe->active(); }
+    bool loading_fade() const { return loading_outro; } // the loading screen still fading out over the world that loaded
     bool holds_game() const { return pause_fe->holds_input(); } // the front end has the pad and the game is paused (not an outro)
     assets::ChallengeMapModel& mission_map_model(){return challenge_map_model;}
     assets::ChallengeMapScreen* mission_map_screen(){return challenge_map.get();}
@@ -2151,6 +2379,7 @@ public:
     // are the FE input events the crossbar and challenge map states handle.
     void frame(DebugViewer& viewer, WORD buttons, double dt) {
         using assets::FeInput;
+        log_crossbar_rows(); // ==== pause menu ==== test aid SKATE3_CROSSBAR_ROWS=1
         if(update_custom_fonts())upload(viewer); // ==== Custom Font ==== a new font's atlases into the UI texture table
         if(update_hud_style())upload(viewer); // ==== HUD Style ==== another game's HUD (its textures into the UI table)
         if(update_hud_edge())upload(viewer); // ==== 16:9 HUD Area ==== switched: the HUD screens built again
@@ -2165,6 +2394,23 @@ public:
         const auto directions=fe_directions(buttons,dt);
         const bool tu3_editor=park_editor_on_top(); // FE state 53 or 55 (world spawner)
         const bool editor_overlay=park_editor_under_overlay(); // its quick menu (state 54) or a popup is up: Start is not a pause
+        // ==== PB Leaderboard ==== the PBs row (the crossbar has closed) / the Party Play map's PBs list (closed here, a frame after the
+        // pick: not from inside the map's input): the overlay over the game. While it is open the pad is its: up / down (the D-pad and the
+        // left stick, the front end's repeat), A, B, Y; Start closes it (no pause menu over it).
+        if(pause_fe->take_pbs_request()&&pb_available_)pb_.open();
+        if(pb_map_request_){const auto key=*std::exchange(pb_map_request_,std::nullopt);if(pause_fe->active())pause_fe->toggle();
+            if(pb_available_){if(key.empty())pb_.open_sessions();else pb_.open(key);}}
+        if(pb_.is_open()&&pause_fe->holds_input())pb_.close(); // a menu came up over it (not the crossbar's own outro after the PBs row)
+        const bool pb_input=pb_.is_open();
+        if (pb_input) {
+            if(pressed(XINPUT_GAMEPAD_A))pb_.input(PbOverlay::Action::accept);
+            if(pressed(XINPUT_GAMEPAD_B))pb_.input(PbOverlay::Action::back);
+            if(pressed(XINPUT_GAMEPAD_Y))pb_.input(PbOverlay::Action::switch_view);
+            if(pressed(XINPUT_GAMEPAD_X))pb_.input(PbOverlay::Action::remove);
+            if(pressed(XINPUT_GAMEPAD_START))pb_.close();
+            for(const auto d:directions){if(d==FeInput::up)pb_.input(PbOverlay::Action::up);else if(d==FeInput::down)pb_.input(PbOverlay::Action::down);}
+            previous_buttons=buttons;
+        } else
         if (freeskate_options&&freeskate_options->is_open()&&!pause_fe->active()) { // opened without the pause menu (--freeskate-options): the pad drives only this screen
             if (pressed(XINPUT_GAMEPAD_B)) freeskate_options->input(FeInput::back);
             for (const auto d : directions) freeskate_options->input(d);
@@ -2193,7 +2439,7 @@ public:
             if(!pause_fe->active())queue_fe_sound(0x69374FA0u); // TU3 FE pre-handler 825EB998: fe pause_menu, then the Start hub (state 56)
             pause_fe->toggle();} // the replay editor reads Start itself (help) // Edit Skater: Start is not a pause // the park editor's quick menu / popups: Start is ignored (825CFEE8, the popup list)
         if(!replay_active())replay_editor_.closed();
-        if(!tu3_editor&&pressed(XINPUT_GAMEPAD_BACK)){ // ==== replay editor ==== Back during play (research/REPLAY_EDITOR.md "Back")
+        if(!tu3_editor&&!pb_input&&pressed(XINPUT_GAMEPAD_BACK)){ // ==== replay editor ==== Back during play (research/REPLAY_EDITOR.md "Back")
             if(const char* refused=back_replay_refusal(buttons)){if(replay_trace_)std::cout<<"BACK_REPLAY refused: "<<refused<<" [fe "<<pause_fe->active_reason()<<"; "<<replay_editor_.recorder.size()<<" recorded]\n";}
             else if(pause_fe->open_screen_alone("ReplayEditor")){ // Flow message 144 -> StateReplay -> FE state 12, no Start hub under it
                 queue_fe_sound(0x394015B6u); // fe editor_select (key 394015B6'8783BE9E)
@@ -2389,8 +2635,10 @@ public:
         // ==== TAS scrubbing ==== the game shown as it was (a kept picture of an earlier tick): none of the live game's HUD or menus over it
         // (a Party Play run's results card at its end covered the playback), only the host's own screens
         const bool host_only=host_overlay_only&&host_overlay_only()&&!loading_outro;
-        if(host_only){pause_vertices.clear();pause_batches.clear();}
+        if(host_only){pause_vertices.clear();pause_batches.clear();if(!controller_only_)draw_controller_cam();} // (==== TAS controller cam ==== stays: the viewed tick's inputs)
         if(host_overlay&&!loading_outro)host_overlay(pause_vertices,pause_batches); // ==== TAS ==== the TAS tools' status bar and graph editor (tas/tas_screen.hpp)
+        pb_.update(dt); // ==== PB Leaderboard ==== the overlay over the game and the HUD (pb_overlay.hpp)
+        if(!loading_outro&&!host_only)render_pb_overlay();
         if(pause_fe->active()&&!loading_outro){
             render_options_grid(); // ==== Game Settings > Mods > Other ==== a two-column host screen
             render_mod_list();}    // ==== mods list ==== Game Settings > Mods
@@ -2426,6 +2674,10 @@ public:
         if(loading_outro&&loading_screen){
             if(compact_loading_){if(viewer.character_pose_ready())loading_outro=false;else{loading_screen->update(dt);loading_screen->render_black_transition(pause_vertices,pause_batches);}}
             else{loading_screen->update(dt);loading_screen->render(pause_vertices,pause_batches);if(loading_screen->outro_complete())loading_outro=false;}
+        }
+        else if(fake_loading_left_>0.0){ // ==== online ==== leaving a session (fake_loading): the load's black and wheel for a moment
+            fake_loading_left_-=std::min(dt,.1); // (the first frame's dt carries the leave itself)
+            if(loading_screen){loading_screen->update(dt);loading_screen->render_black_transition(pause_vertices,pause_batches);}else party_black(1.f);
         }
         render_save_indicator();save_icon_shot_frame(viewer);
         if(screen_fade_>0.f&&movie_slot_){ // ==== cutscenes ==== the black fade over the HUD and the menus
@@ -3507,6 +3759,10 @@ private:
             crossbar->mods_icon={add_texture(ce_mods_icon::make_texture()),ce_mods_icon::size,ce_mods_icon::size};
         }
         crossbar->challenge_options_icon={add_texture(ce_challenge_options_icon::make_texture()),ce_challenge_options_icon::size,ce_challenge_options_icon::size};
+        crossbar->pbs_icon={add_texture(ce_pbs_icon::make_texture()),ce_pbs_icon::size,ce_pbs_icon::size}; // ==== PB Leaderboard ====
+        pb_.links.sound=[this](const char* cue){native_sounds_.emplace_back(cue);};
+        pb_.links.session=[this]{return pb_session_;};
+        {char* e=nullptr;std::size_t n=0;pb_.trace=_dupenv_s(&e,&n,"SKATE3_PB_TRACE")==0&&e&&*e=='1';std::free(e);}
         if(auto card=assets::decode_image_memory(assets::other_panel_file("other_panel.png"))){ // ==== Game Settings > Mods > Other ==== the user's card art
             card->name="ce_other_panel";const auto card_w=card->width,card_h=card->height;
             other_panel_=assets::AptTextureBinding{add_texture(std::move(*card)),card_w,card_h};}
@@ -3771,6 +4027,7 @@ private:
     // ==== controller cam ==== its pictures (UI slots in pause_textures), the skin picked, this frame's inputs
     replay::ControllerCam controller_cam_;std::string controller_cam_source_;
     replay::ControllerSkin controller_skin_=replay::ControllerSkin::off;std::optional<replay::ControllerInput> controller_input_;bool controller_only_=false;
+    std::optional<float> controller_bottom_;
     // Bottom right, 22 % of the screen's height, like a stream's GamePad Viewer overlay; over the replay, under the editor's screens.
     void draw_controller_cam(){
         if(controller_skin_==replay::ControllerSkin::off||!controller_input_||loading_outro||boot_black_||movie_overlay_||cutscene_)return;
@@ -3778,7 +4035,7 @@ private:
         if(!screen.width||!screen.height)return;
         const float aspect=static_cast<float>(screen.width)/static_cast<float>(screen.height),margin=0.06f;
         const auto first=pause_vertices.size();
-        controller_cam_.draw(controller_skin_,*controller_input_,1.f-margin/aspect,1.f-margin,0.44f,aspect,pause_vertices,pause_batches);
+        controller_cam_.draw(controller_skin_,*controller_input_,1.f-margin/aspect,controller_bottom_.value_or(1.f-margin),0.44f,aspect,pause_vertices,pause_batches);
         assets::place_hud_vertices(assets::HudElement::controller_cam,pause_vertices,first); // ==== Movable HUD ====
     }
     std::map<std::uint32_t, std::array<float,4>> lamp_glyph_bounds_;
@@ -4191,7 +4448,9 @@ private:
         std::vector<Hint> hints;
         for(const auto& [letter,label]:grid->hints)hints.push_back({letter,label,disc_colour(letter)});
         if(hints.empty())hints={{"A","Change",disc_colour("A")},{"B","Back",disc_colour("B")}};
-        constexpr float disc=30.f,hint_gap=24.f;
+        // (user, 2026-12-11: "shrink em on most of the mod shi it looks oversized alot of the time") the game's own hint size: its pause
+        // and map hints draw the button about 21 units high beside about 21-unit words (the Party Play map at 720p); was 30 / 22
+        constexpr float disc=22.f,hint_gap=18.f,hint_text=19.f;
         const auto game_button=[&](std::string_view letter,float bx,float by)->bool{
             const auto it=fe_images.find("button_"+std::string(letter)+".Texture");
             if(it==fe_images.end()||it->second.height==0)return false;
@@ -4215,16 +4474,16 @@ private:
             pause_batches.push_back({first,6,false});
             return true;};
         float total=0.f;
-        for(const auto& h:hints)total+=disc+8.f+advance(h.label,22.f/std::max(1.f,metrics.line_height))+hint_gap;
+        for(const auto& h:hints)total+=disc+7.f+advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         float x=left+panel_w-pad-(total-hint_gap);
         const float y=top+panel_h-foot_h*.5f-disc*.5f+2.f;
         for(const auto& h:hints){
             if(!game_button(h.letter,x,y)){
                 round_box(x,y,x+disc,y+disc,disc*.5f,h.colour);
-                text(h.letter,x+disc*.5f-.5f*advance(h.letter,18.f/std::max(1.f,metrics.line_height)),y+5.f,18.f,{1.f,1.f,1.f,1.f},false);}
-            x+=disc+8.f;
-            text(h.label,x,y+1.f,22.f,{.12f,.12f,.14f,1.f},false);
-            x+=advance(h.label,22.f/std::max(1.f,metrics.line_height))+hint_gap;
+                text(h.letter,x+disc*.5f-.5f*advance(h.letter,14.f/std::max(1.f,metrics.line_height)),y+4.f,14.f,{1.f,1.f,1.f,1.f},false);}
+            x+=disc+7.f;
+            text(h.label,x,y+1.f,hint_text,{.12f,.12f,.14f,1.f},false);
+            x+=advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         }
     }
     // ==== mods list ==== (user, 2026-12-08: "right time to make a ui overhaul for the mods list, so this as the bg", "this is how its gonna
@@ -4587,7 +4846,8 @@ private:
         const std::vector<Hint> hints{{"A","Select"},{"Y",icons?"List View":"Icon View"},{"B","Back"}};
         const auto disc_colour=[](std::string_view letter)->Rgba{
             return letter=="B"?Rgba{.72f,.12f,.08f,1.f}:letter=="X"?Rgba{.1f,.35f,.8f,1.f}:letter=="Y"?Rgba{.85f,.65f,.05f,1.f}:Rgba{.38f,.62f,.12f,1.f};};
-        constexpr float disc=30.f,hint_gap=24.f,label_size=22.f;
+        // (user, 2026-12-11: "shrink em ... it looks oversized") the game's own hint size, as render_settings_grid's (was 30 / 24 / 22)
+        constexpr float disc=22.f,hint_gap=18.f,label_size=19.f;
         const auto game_button=[&](std::string_view letter,float bx,float by)->float{ // the drawn width; 0 when the picture is missing
             const auto it=fe_images.find("button_"+std::string(letter)+".Texture");
             if(it==fe_images.end()||it->second.height==0)return 0.f;
@@ -4606,7 +4866,7 @@ private:
             quad(bx,by,bx+disc*aspect,by+disc,{1.f,1.f,1.f,1.f},asset.slot,uv);
             return disc*aspect;};
         float total=0.f;
-        for(const auto& h:hints)total+=disc+8.f+advance(h.label,label_size)+hint_gap;
+        for(const auto& h:hints)total+=disc+7.f+advance(h.label,label_size)+hint_gap;
         float x=left+panel_w-pad_x-6.f-(total-hint_gap);
         const float y=top+panel_h-foot_h*.5f-disc*.5f+2.f;
         for(const auto& h:hints){
@@ -4614,9 +4874,9 @@ private:
             float drawn=game_button(h.letter,x,y);
             if(drawn<=0.f){
                 round_box(x,y,x+disc,y+disc,disc*.5f,disc_colour(h.letter));
-                text(h.letter,x+disc*.5f-.5f*advance(h.letter,18.f),y+5.f,18.f,{1.f,1.f,1.f,1.f},false);
+                text(h.letter,x+disc*.5f-.5f*advance(h.letter,14.f),y+4.f,14.f,{1.f,1.f,1.f,1.f},false);
                 drawn=disc;}
-            x+=std::max(drawn,disc)+8.f;
+            x+=std::max(drawn,disc)+7.f;
             text(h.label,x,y+1.f,label_size,{.12f,.12f,.14f,1.f},false);
             x+=advance(h.label,label_size)+hint_gap;
             layout.buttons.push_back({h.letter,{x_start-4.f,y-4.f,x-hint_gap+4.f,y+disc+4.f}});
@@ -4630,6 +4890,42 @@ public:
 private:
     std::string plugin_text_;
     bool plugin_crosshair_ = false;
+    // ==== PB Leaderboard ==== the overlay, the session being played (main.cpp), the mod's on, the Party Play map's PBs pick (a session's
+    // key; "" every session)
+    PbOverlay pb_;
+    std::string pb_session_;
+    bool pb_available_ = false;
+    std::optional<std::string> pb_map_request_;
+    // A game button's picture for the overlay's hints (button_A.Texture ...: the PlayStation set while one is shown), cut to its drawn
+    // pixels as the Mods list's (lamp_glyph_bounds_)
+    std::optional<std::pair<assets::AptTextureBinding, std::array<float, 4>>> button_picture(std::string_view letter) {
+        const auto it = fe_images.find("button_" + std::string(letter) + ".Texture");
+        if (it == fe_images.end() || it->second.height == 0) return std::nullopt;
+        const auto& asset = it->second;
+        auto [cached, inserted] = lamp_glyph_bounds_.try_emplace(asset.slot, std::array<float, 4>{0, 0, 1, 1});
+        if (inserted)
+            if (const auto* tex = ui_texture(asset.slot); tex && tex->width && tex->height && tex->rgba.size() == static_cast<std::size_t>(tex->width) * tex->height * 4) {
+                auto l = tex->width, t = tex->height;
+                std::uint32_t r = 0, b = 0;
+                for (std::uint32_t row = 0; row < tex->height; ++row)
+                    for (std::uint32_t col = 0; col < tex->width; ++col)
+                        if (tex->rgba[(static_cast<std::size_t>(row) * tex->width + col) * 4 + 3] > 24) {
+                            l = std::min(l, col); r = std::max(r, col + 1); t = std::min(t, row); b = std::max(b, row + 1);
+                        }
+                if (l < r && t < b)
+                    cached->second = {static_cast<float>(l) / tex->width, static_cast<float>(t) / tex->height, static_cast<float>(r) / tex->width, static_cast<float>(b) / tex->height};
+            }
+        return std::make_pair(asset, cached->second);
+    }
+    void render_pb_overlay() {
+        if (!pb_.is_open()) return;
+        const auto* font = fe_font("Futura Std Medium"); // (==== Custom Font ==== the player's first)
+        if (!font) return;
+        CeListKit kit(pause_vertices, pause_batches, *font, ui_width());
+        kit.grain_texture = mod_grain_;
+        kit.grain_tile = static_cast<float>(kModGrainSize);
+        pb_.render(kit, [this](std::string_view letter) { return button_picture(letter); });
+    }
     void render_plugin_overlay() {
         if (plugin_text_.empty() && !plugin_crosshair_) return;
         const auto* font = fe_font("Futura Std Medium");
@@ -5009,6 +5305,9 @@ private:
     bool party_listed_=false;                                    // ==== Party Play setup ==== the map's model holds the Party Play listings
     std::string party_map_row_;                                 // ==== Party Play setup ==== the last pick's row
     int party_game_filter_=0;std::vector<int> party_filter_games_{0}; // ==== game filter ==== the Party Play map's Game row (fill_party_map)
+    int party_random_event_=-1;std::set<std::string> party_random_off_; // ==== Party Play random ==== the popup's type and the kinds / games switched off
+    std::vector<RandomPlace> online_random_places_;std::set<std::string> online_random_off_; // ==== Select Random ==== the Online Challenge Map's popup
+    bool random_choices_read_=false; // ==== Select Random ==== the saved choices read into the two sets (random_choices)
     std::unique_ptr<assets::CommonBrowserScreen> my_parks_;
     std::array<assets::AptTextureBinding,8> park_thumb_bindings_{}; // My Parks thumbnails (memcard_texture)
     std::array<std::uint32_t,8> park_thumb_ids_{};
@@ -5554,6 +5853,7 @@ private:
     }
     std::chrono::steady_clock::time_point loading_clock=std::chrono::steady_clock::now();
     bool loading_outro=false,compact_loading_=false;
+    double fake_loading_left_=0.0; // ==== online ==== fake_loading's seconds left
     unsigned loading_frames=0;double loading_max_gap=0;
     WORD previous_buttons=0;
     std::shared_ptr<const assets::AttribDatabase> sound_db; // shared_attrib_database (research/PERFORMANCE.md)

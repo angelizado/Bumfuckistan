@@ -65,6 +65,9 @@ public:
     void update(double seconds);
     void render(std::vector<render::UiVertex>&, std::vector<render::UiBatch>&) const;
     const std::set<std::string>& missing() const { return missing_; }
+    // HOST test aid: each line's labelEventLine as the movie holds it (text, shown or hidden), then the natives and globals the
+    // movie asked for that this port does not answer
+    std::string describe();
     AptValue global(std::string_view) override;
     AptValue invoke(const AptValue&, std::string_view, std::span<const AptValue>) override;
 private:

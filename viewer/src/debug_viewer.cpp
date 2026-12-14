@@ -1742,48 +1742,62 @@ struct DebugViewer::Impl {
     std::map<std::pair<std::string, std::uint32_t>, UploadedMap> character_maps;
     bool keeps_live() const { return options.live_character || options.live_actor_looks; }
     // ==== live looks ==== (HOST; user 2026-12-06: "when joining a game or someone else join while your playing the game essentially
-    // freezes for a sec") With options.live_actor_looks (online play: other players' skaters are swapped in mid-game) the scene's
-    // upload keeps room after the skater model's data and these are the counts of that upload (render::VisualModelBase): a swap
+    // freezes for a sec") With options.live_actor_looks (online play: other players' skaters are swapped in mid-game), and since
+    // 2026-12-11 options.live_character (Edit Skater's item switches, keep_live_room), the scene's upload keeps room after the
+    // skater model's data and these are the counts of that upload (render::VisualModelBase): a swap
     // then replaces the model's part alone (VulkanRenderer::update_visual_model) instead of building and uploading the whole map
     // again (University, measured: 540 ms on the game thread; research/ONLINE.md "The join freeze").
     std::optional<render::VisualModelBase> live_upload_base;
     // A serial per model texture (render::VisualMapData::model_texture_serials): the renderer keeps the image of a texture whose
     // serial comes again, so a swap uploads the new skater's textures only.
     // - A bundle's textures never change: (the bundle's own number, index).
-    // - The board's and the character's (the model's first textures) are named by their pixels, since their list is not the same
-    //   from one build to the next: the load attaches the material maps once, a rebuild attaches them again after the kept
-    //   board's (assets::attach_material_maps appends), and a bank's words hold texture ids that move with it. The name is a
-    //   hash of the texture's name, size and bytes (every byte up to 64 KB: the banks and strips; 4096 spread samples of a
-    //   larger one), of how many equal ones came before it, and of a generation that moves on when replace_character gives
-    //   another board or character (so a large texture edited in a small place is never taken for the old one).
-    std::uint64_t live_player_generation = 1;
+    // - The board's and the character's (the model's first textures) by their pixels, since their list is not the same from one
+    //   build to the next: the load attaches the material maps once, a rebuild attaches them again after the kept board's
+    //   (assets::attach_material_maps appends), and a bank's words hold texture ids that move with it. The last upload's textures
+    //   are kept with their serials (live_model_textures / live_model_serials): a new texture with the same name, size and pixels
+    //   (compared byte for byte; one with a game original by that original) takes the kept one's serial, every other one a serial
+    //   never given before. ==== Edit Skater swaps ==== (2026-12-11) Before, a hash of sampled pixels and a generation that moved on
+    //   at every swap (so that a large texture edited in a small place was never taken for the old one): every texture of the new
+    //   skater was uploaded again, ~45 ms of an Edit Skater item switch (120 textures, 63 MB) for the one item's few that changed.
+    //   A slot patch_character_maps recoloured is not matched again (its image is no longer the kept pixels).
+    std::vector<assets::SkateTexture> live_model_textures;
+    std::vector<std::uint64_t> live_model_serials;
+    std::uint64_t live_texture_serial = 0;
+    // the replaced ones freed off the game thread (~60 MB: ~2 ms of an item switch); one release at a time
+    std::future<void> live_texture_release;
+    void release_live_model_textures() {
+        if (live_model_textures.empty()) return;
+        if (live_texture_release.valid()) live_texture_release.wait();
+        live_texture_release = std::async(std::launch::async, [old = std::move(live_model_textures)]() mutable { old.clear(); });
+        live_model_textures.clear();
+    }
     std::uint32_t live_bundle_serials = 0;
-    static std::uint64_t texture_sample_hash(const assets::SkateTexture& t) {
-        std::uint64_t h = 0x9E3779B97F4A7C15ull;
-        const auto mix = [&](std::uint64_t v) { h ^= v + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2); h *= 0xFF51AFD7ED558CCDull; h ^= h >> 33; };
-        const auto bytes = [&](const std::uint8_t* data, std::size_t size) {
-            mix(size);
-            const std::size_t step = size <= 65536 ? 1 : size / 4096;
-            for (std::size_t i = 0; i < size; i += step) mix(data[i]);
-        };
-        for (const char c : t.name) mix(static_cast<unsigned char>(c));
-        mix(t.width);
-        mix(t.height);
-        bytes(t.rgba.data(), t.rgba.size());
-        if (t.original) {
-            mix(t.original->width);
-            mix(t.original->height);
-            bytes(t.original->data.data(), t.original->data.size());
-        }
-        return h;
+    static bool same_texture(const assets::SkateTexture& a, const assets::SkateTexture& b) {
+        if (a.width != b.width || a.height != b.height || a.colour_space != b.colour_space || a.name != b.name) return false;
+        if (a.original || b.original) return a.original == b.original; // (the kept texture holds its original: its address is not reused)
+        return a.rgba == b.rgba;
     }
     std::vector<std::uint64_t> live_texture_serials(std::span<const assets::SkateTexture> player, bool with_bundles) {
-        std::vector<std::uint64_t> serials;
-        std::unordered_map<std::uint64_t, std::uint64_t> seen;
-        for (const auto& t : player) {
-            std::uint64_t h = texture_sample_hash(t) ^ (live_player_generation * 0xD6E8FEB86659FD93ull);
-            h ^= seen[h]++ * 0xA24BAED4963EE407ull; // the n-th texture with these pixels
-            serials.push_back((h >> 1) | (std::uint64_t{1} << 63));
+        std::vector<std::uint64_t> serials(player.size(), 0);
+        std::unordered_multimap<std::string_view, std::size_t> kept;
+        for (std::size_t j = 0; j < live_model_textures.size() && j < live_model_serials.size(); ++j)
+            if (live_model_serials[j]) kept.emplace(live_model_textures[j].name, j);
+        std::vector<std::vector<std::size_t>> equal(player.size());
+        if (!kept.empty()) {
+            std::vector<std::size_t> order(player.size());
+            std::iota(order.begin(), order.end(), std::size_t{0});
+            std::for_each(std::execution::par, order.begin(), order.end(), [&](std::size_t i) { // (equal large ones: a full compare each)
+                const auto [first, last] = kept.equal_range(player[i].name);
+                for (auto it = first; it != last; ++it)
+                    if (same_texture(player[i], live_model_textures[it->second])) equal[i].push_back(it->second);
+            });
+        }
+        std::vector<std::uint8_t> taken(live_model_textures.size(), 0);
+        for (std::size_t i = 0; i < player.size(); ++i) {
+            std::sort(equal[i].begin(), equal[i].end()); // the n-th equal texture takes the n-th kept one
+            for (const std::size_t j : equal[i])
+                if (!taken[j]) { taken[j] = 1; serials[i] = live_model_serials[j]; break; }
+            if (!serials[i]) serials[i] = (std::uint64_t{1} << 63) | ++live_texture_serial;
         }
         if (with_bundles)
             for (auto& src : extra_bundle_sources) {
@@ -1792,9 +1806,12 @@ struct DebugViewer::Impl {
             }
         return serials;
     }
+    // ==== Edit Skater swaps ==== (HOST; user 2026-12-11: "switching items in edit skater ... drops the fps by like 100") also with
+    // options.live_character (Edit Skater, the Free Play picker / Swap Skater, Party Play turns): each item switched there rebuilt and
+    // uploaded the whole set, one ~40 ms frame at 2560x1440 (research/CREATE_A_SKATER.md "Item switch frame").
     void keep_live_room(VisualMapData& data) {
         live_upload_base.reset();
-        if (!options.live_actor_looks || !data.model_material_first || !data.model_texture_first) return;
+        if (!keeps_live() || !data.model_material_first || !data.model_texture_first) return;
         const std::size_t model_indices = (data.opaque_indices.size() - data.map_opaque_count) + (data.blend_indices.size() - data.map_blend_count) +
                                           data.hair_indices.size();
         // HOST sizes: twice this model and 1.5 million indices / 200 000 vertices more (a few MB); a model past them takes the old route
@@ -1846,21 +1863,28 @@ struct DebugViewer::Impl {
         cloth_reset = false;
     }
 
+    std::string replace_refusal; // ==== skater setups ==== why the last replace_character said no (DebugViewer::replace_refusal)
     bool replace_character(assets::SkaterModel next, std::vector<assets::MaterialMap> maps, std::optional<assets::SkaterModel> board) {
-        if (!live_map || !live_board || !character || !next.skin || (!extra_actors.empty() && extra_bundle_sources.empty()) || !renderer) return false;
+        const auto swap_began = std::chrono::steady_clock::now();
+        replace_refusal.clear();
+        const auto refuse = [&](std::string why) { replace_refusal = std::move(why); return false; };
+        if (!live_map || !live_board || !character || !next.skin || (!extra_actors.empty() && extra_bundle_sources.empty()) || !renderer)
+            return refuse(!next.skin ? "the new skater has no skin" : !live_map ? "the scene keeps no live map" : !live_board ? "the scene keeps no live board"
+                          : !character ? "the scene has no skinned character" : !renderer ? "no renderer" : "the scene's extra actors keep no bundle sources");
         for (const auto& m : next.materials)
-            if (m.name.starts_with("Retail_Skate")) return false;
+            if (m.name.starts_with("Retail_Skate")) return refuse("the new skater carries board material " + m.name);
         if (board) { // ==== Free Play characters ==== his own board: the load's checks (articulated, board parts only, the same rig kind)
-            if (board->rigid_bodies.empty() || board->board_rig.has_value() != live_board->board_rig.has_value() || !rigid_board) return false;
+            if (board->rigid_bodies.empty() || board->board_rig.has_value() != live_board->board_rig.has_value() || !rigid_board)
+                return refuse("his board is not articulated as the one on show");
             for (const auto& m : board->materials)
-                if (!m.name.starts_with("Retail_Skate")) return false;
+                if (!m.name.starts_with("Retail_Skate")) return refuse("his board carries material " + m.name);
         }
         // The live joint table stays as it is (the host's pose mapping is by index): the new skin is renumbered onto it by
         // name, joints it lacks keep their slot, joints it adds go after.
         const auto& names = character->skin->joint_names;
         auto& skin = *next.skin;
         const bool retail = !skin.inverse_bind.empty();
-        if (retail != !character->skin->inverse_bind.empty()) return false;
+        if (retail != !character->skin->inverse_bind.empty()) return refuse("one skin has inverse binds, the other not");
         std::vector<std::string> table = names;
         std::vector<std::int32_t> parents = character->skin->joint_parents;
         std::vector<Mat4> inverse = character->skin->inverse_bind;
@@ -1872,7 +1896,7 @@ struct DebugViewer::Impl {
                 if (retail) inverse[slot[j]] = skin.inverse_bind[j]; // the bind the new vertices were authored against
                 continue;
             }
-            if (table.size() >= 256) return false;
+            if (table.size() >= 256) return refuse("the joint table would pass 256 (" + std::to_string(names.size()) + " live joints)");
             slot[j] = static_cast<std::uint8_t>(table.size());
             table.push_back(skin.joint_names[j]);
             parents.push_back(-1);
@@ -1909,12 +1933,24 @@ struct DebugViewer::Impl {
         if (options.game_big_dir && options.shadow_location == "cas") apply_character_scene_lighting(maps, *options.game_big_dir, "cas", scene_sun_yaw_degrees);
         else if (options.game_big_dir && options.shadow_location == "trick_guide") // ==== trick guide ==== the stage's render location
             try { apply_character_scene_lighting(maps, *options.game_big_dir, "trick_guide", 0.f); } catch (const std::exception& e) { std::cout << "TRICK_GUIDE character lighting: " << e.what() << '\n'; }
-        if (!maps.empty()) assets::attach_material_maps(next, maps);
+        const auto attach_began = std::chrono::steady_clock::now();
+        // ==== Edit Skater swaps ==== the character's maps moved, not copied (~60 MB, ~10 ms of an item switch); the board's maps stay
+        // for rebuild_live_upload; online keeps them all as given (live_character_maps)
+        if (!maps.empty()) {
+            if (options.live_actor_looks) assets::attach_material_maps(next, maps);
+            else assets::take_material_maps(next, maps);
+        }
+        const auto attached = std::chrono::steady_clock::now();
         const bool new_board = board.has_value();
         if (new_board) live_board = std::move(*board); // the new maps go on it below, as the load attaches its maps to the board
         if (options.live_actor_looks) { live_character_source = next; live_character_maps = maps; } // ==== online ====
-        ++live_player_generation; // ==== live looks ==== the board's and the character's textures are new ones
-        return rebuild_live_upload(std::move(next), maps, new_board);
+        const auto prepared = std::chrono::steady_clock::now();
+        const bool done = rebuild_live_upload(std::move(next), maps, new_board);
+        // HOST diagnostic: the swap's whole cost on the game thread (the upload's steps are in its LIVE_UPLOAD lines)
+        const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        std::cout << "LIVE_SWAP replace_character " << ms(swap_began, std::chrono::steady_clock::now()) << " ms: prepare " << ms(swap_began, prepared)
+                  << " (maps attached " << ms(attach_began, attached) << "), upload " << ms(prepared, std::chrono::steady_clock::now()) << '\n';
+        return done;
     }
 
     // The scene's upload built again from what the load kept: the board (live_board), `next` as the player's character (its
@@ -2043,6 +2079,12 @@ struct DebugViewer::Impl {
             const std::size_t model_vertices = update.vertices.size(), model_indices = update.indices.size();
             updated = renderer->update_visual_model(std::move(update), model_textures, model_serials);
             lap("update");
+            if (updated) { // the next swap's matches (merged holds the player's textures alone here: the bundles' stayed in their bundles)
+                release_live_model_textures();
+                live_model_textures = std::move(merged.textures);
+                live_model_serials.assign(model_serials.begin(), model_serials.begin() + static_cast<std::ptrdiff_t>(player_textures));
+                lap("keep");
+            }
             // HOST diagnostic: what the swap costs the frame it runs in, by step (ms)
             if (updated)
                 std::cout << "LIVE_UPLOAD model updated in " << std::chrono::duration<double, std::milli>(rebuild_mark - rebuild_began).count() << " ms:"
@@ -2078,6 +2120,11 @@ struct DebugViewer::Impl {
         lap("textures");
         renderer->upload_visual_map(data, textures);
         lap("upload");
+        { // the next swap's matches: the player's textures as uploaded (after the map's)
+            const auto first = textures.begin() + static_cast<std::ptrdiff_t>(live_map->textures.size());
+            live_model_textures.assign(std::make_move_iterator(first), std::make_move_iterator(first + static_cast<std::ptrdiff_t>(player_textures)));
+            live_model_serials.assign(model_serials.begin(), model_serials.begin() + static_cast<std::ptrdiff_t>(player_textures));
+        }
         if (world_textures) { // ==== world streaming ==== the re-upload dropped the swapped-in copies: give them back
             for (const auto& c : world_textures->current())
                 if (const auto it = world_texture_ids.find(c.key); it != world_texture_ids.end()) renderer->stream_map_texture(it->second, c.high);
@@ -2125,6 +2172,9 @@ struct DebugViewer::Impl {
         };
         for (const auto& p : patches) {
             auto& kept = character_maps.at({p.material, p.kind});
+            // ==== Edit Skater swaps ==== the slot shows a stream copy now, not the kept pixels: never matched by the next swap
+            if (const std::size_t at = kept.id - live_map->textures.size() - 1; kept.id > live_map->textures.size() && at < live_model_serials.size())
+                live_model_serials[at] = 0;
             if (p.image) { // ==== griptape ==== the whole map, with its mips (a box filter)
                 for (auto& m : live_character_maps) if (m.material == p.material && m.kind == p.kind) m.texture = *p.image;
                 auto gpu = std::make_shared<assets::GpuTexture>();
@@ -2191,12 +2241,13 @@ struct DebugViewer::Impl {
         const auto map_materials = static_cast<std::uint32_t>(live_map->materials.size());
         for (auto& swap : swaps) {
             if (!swap.maps.empty()) assets::attach_material_maps(swap.model, swap.maps);
+            const std::uint32_t kept_slot = swap.keep_look ? extra_actors[swap.instance].slot : 0u; // (==== PB Leaderboard ==== the ghost stays see-through)
             ExtraBundleSource source;
             source.materials = swap.model.materials;
             source.textures = std::move(swap.model.textures);
             swap.model.textures.clear();
             source.material_first = 0;
-            source.gpu = ActorBundleMaterials{0, 0, std::vector<bool>(source.materials.size(), false)};
+            source.gpu = ActorBundleMaterials{0, kept_slot, std::vector<bool>(source.materials.size(), false)};
             // GPU ids as the kept bundles hold them (the map's count + the bundle's first): the rebuild moves them to the new first
             for (auto& v : swap.model.vertices) v.material += map_materials;
             source.model = std::make_shared<assets::SkaterModel>(std::move(swap.model));
@@ -2205,7 +2256,7 @@ struct DebugViewer::Impl {
             actor.poses.clear();
             actor.hidden.clear();
             actor.dirty = true;
-            actor.slot = 0;
+            actor.slot = kept_slot;
             extra_bundle_sources.push_back(std::move(source));
         }
         std::erase_if(extra_bundle_sources, [&](const ExtraBundleSource& source) {
@@ -2854,10 +2905,7 @@ struct DebugViewer::Impl {
                         const auto texture_base = static_cast<std::uint32_t>(skater->textures.size());
                         // A look slot per bundle; the pedestrian body (pedestrian_high_stamp -> livingworld_stamp) and the
                         // vehicle body (vehicle_chassis -> vehicle) carry the colourise mask (tools/livingworld material names:
-                        // '<slot>:<type>' for pedestrians, '<type>' for vehicles). ==== classic worlds ==== Skate 1's recipes name
-                        // the same two pedNormalSpecMapClothMaterialClass and vehicleMaterialClass (its pedcharacterspec.psh /
-                        // vehiclematerial.psh colourise them by the same green < 0.035 mask, RECOVERED; its vehicleLightMaterialClass
-                        // does not); living_world_data.cpp writes Skate 1's colours for this shader's form.
+                        // '<slot>:<type>' for pedestrians, '<type>' for vehicles).
                         ExtraBundleSource source; // swap_with_extra_actors: as read, before the merge below renumbers it
                         if (keeps_actor_sources()) { source.materials = model.materials; source.textures = model.textures; }
                         ActorBundleMaterials bundle{material_base, 0, {}};
@@ -2866,13 +2914,7 @@ struct DebugViewer::Impl {
                             bundle.slot = static_cast<std::uint32_t>(actor_looks.size());
                         }
                         for (auto m : model.materials) {
-                            const bool colorize = m.name.ends_with(":pedestrian_high_stamp") || m.name == "vehicle_chassis" || m.name.ends_with(":vehicle_chassis") ||
-                                                  m.name.ends_with(":pedNormalSpecMapClothMaterialClass") || m.name.ends_with(":vehicleMaterialClass");
-                            bundle.colorize.push_back(colorize);
-                            // ==== classic worlds ==== the colourise lives in map.frag's stand-in path: a colourised material is drawn there,
-                            // never by a native program (Skate 1's ped / car types matched the CAS cloth program, which drew the raw red /
-                            // blue masks; Skate 2's and Skate 3's types have no native program, so they are drawn as before)
-                            if (colorize) m.native_params = 0;
+                            bundle.colorize.push_back(m.name.ends_with(":pedestrian_high_stamp") || m.name == "vehicle_chassis" || m.name.ends_with(":vehicle_chassis"));
                             if (m.albedo) m.albedo += texture_base;
                             if (m.normal) m.normal += texture_base;
                             if (m.specular) m.specular += texture_base;
@@ -3284,6 +3326,9 @@ struct DebugViewer::Impl {
             auto visual_data=std::move(*prepared_visual);
             keep_foliage_cutoffs(visual_data,visual);
             keep_live_room(visual_data); // ==== live looks ==== room for the skaters swapped in later
+            live_model_textures.clear();
+            live_model_serials.clear();
+            std::size_t kept_player_textures = 0; // the board's and the character's, kept after the upload for the first swap's matches
             if (live_upload_base && skater) { // the model's textures: the board's and the character's, then each bundle's (as merged above)
                 const std::span<const assets::SkateTexture> model_textures = std::span<const assets::SkateTexture>(textures).last(skater->textures.size());
                 std::size_t bundle_textures = 0;
@@ -3297,8 +3342,10 @@ struct DebugViewer::Impl {
                             aligned = aligned && u.name == t.name && u.width == t.width && u.height == t.height && u.rgba.size() == t.rgba.size();
                         }
                 }
-                if (aligned) visual_data.model_texture_serials = live_texture_serials(model_textures.first(model_textures.size() - bundle_textures), true);
-                else std::cout << "LIVE_UPLOAD the load's model textures are not the board's and character's followed by the bundles': no texture serials (the first swap uploads them all)\n";
+                if (aligned) {
+                    kept_player_textures = model_textures.size() - bundle_textures;
+                    visual_data.model_texture_serials = live_texture_serials(model_textures.first(kept_player_textures), true);
+                } else std::cout << "LIVE_UPLOAD the load's model textures are not the board's and character's followed by the bundles': no texture serials (the first swap uploads them all)\n";
             }
             // Living world bundles: their GPU materials follow the map's (build_visual_map: map count + skater index + 1).
             for (const auto& bundle : actor_bundle_materials)
@@ -3315,6 +3362,11 @@ struct DebugViewer::Impl {
                 publish_glow_paint_picker(std::move(picker));
             }
             const VisualMapStats s = renderer->upload_visual_map(visual_data, textures, options.loading_tick);
+            if (kept_player_textures && skater) { // a copy: the load's list is used below (==== Edit Skater swaps ====)
+                const auto first = textures.end() - static_cast<std::ptrdiff_t>(skater->textures.size());
+                live_model_textures.assign(first, first + static_cast<std::ptrdiff_t>(kept_player_textures));
+                live_model_serials.assign(visual_data.model_texture_serials.begin(), visual_data.model_texture_serials.begin() + static_cast<std::ptrdiff_t>(kept_player_textures));
+            }
             renderer->set_automatic_glow_paint(std::move(sign_glow),std::move(sign_lights));
             if (world_textures && !world_texture_ids.empty()) { // TU3 sub_828A3708: the world load waits for the focus's cells
                 const auto began = std::chrono::steady_clock::now();
@@ -4188,7 +4240,79 @@ struct DebugViewer::Impl {
                 if (character) {
                     const std::span body(posed_board.data() + board_size, body_size);
                     if (body_posed) {
+                        // (diagnostic, user 2026-12-13: "this keeps happening ... can happen with legs and everything": a limb drawn as long
+                        // spikes) the posed skater's size before and after the cloth; logged when it goes past 4 m (SKATE3_SKIN_STRETCH_M) and when it comes back
+                        const auto measure = [&](const std::array<float, 3>* centre, std::size_t* far_vertex) {
+                            constexpr float big = (std::numeric_limits<float>::max)();
+                            std::array<float, 3> lo{big, big, big}, hi{-big, -big, -big};
+                            float widest = -1.f;
+                            for (std::size_t i = 0; i < body.size(); ++i) {
+                                const auto& p = body[i].position;
+                                for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
+                                if (centre) {
+                                    const float dx = p[0] - (*centre)[0], dy = p[1] - (*centre)[1], dz = p[2] - (*centre)[2], d = dx * dx + dy * dy + dz * dz;
+                                    if (!(d <= widest)) { widest = d; *far_vertex = i; }
+                                }
+                            }
+                            return std::pair{std::array<float, 3>{(lo[0] + hi[0]) * .5f, (lo[1] + hi[1]) * .5f, (lo[2] + hi[2]) * .5f},
+                                             std::hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2])};
+                        };
+                        const auto [centre, skinned] = measure(nullptr, nullptr);
                         apply_character_cloth(body);
+                        std::size_t far_vertex = 0;
+                        const float clothed = measure(&centre, &far_vertex).second;
+                        static bool stretched = false;
+                        static const float limit = [] { char* v = nullptr; std::size_t n = 0; float m = 4.f; if (_dupenv_s(&v, &n, "SKATE3_SKIN_STRETCH_M") == 0 && v) m = static_cast<float>(std::atof(v)); std::free(v); return m > 0.f ? m : 4.f; }(); // (checks: a small limit fires at once)
+                        if (const bool over = !(skinned <= limit && clothed <= limit); over != stretched) {
+                            stretched = over;
+                            const auto& v = body[far_vertex];
+                            std::cout << "SKIN_STRETCH frame " << presented << (over ? ": STRETCHED" : ": back to normal") << ", the skater spans " << skinned
+                                      << " m skinned, " << clothed << " m after the cloth; farthest vertex " << far_vertex << " material " << v.material << " at ("
+                                      << v.position[0] << ' ' << v.position[1] << ' ' << v.position[2] << "), centre (" << centre[0] << ' ' << centre[1] << ' ' << centre[2] << ")\n";
+                        }
+                        { // (the same diagnostic) a bone drawn longer than it is: each joint's distance from its parent against the bind's
+                            const auto& sk = *character->skin;
+                            static std::vector<std::array<float, 3>> bind_at;
+                            static const void* bind_for = nullptr;
+                            if (bind_for != &sk || bind_at.size() != sk.inverse_bind.size()) { // where the bind puts each joint: inverse_bind x p = 0
+                                bind_for = &sk;
+                                bind_at.assign(sk.inverse_bind.size(), {});
+                                for (std::size_t j = 0; j < sk.inverse_bind.size(); ++j) {
+                                    const auto& m = sk.inverse_bind[j];
+                                    const float a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
+                                    const float det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+                                    if (!(std::abs(det) > 1e-12f)) continue;
+                                    const float t0 = -m[12], t1 = -m[13], t2 = -m[14];
+                                    bind_at[j] = {(t0 * (e * i - f * h) - b * (t1 * i - f * t2) + c * (t1 * h - e * t2)) / det,
+                                                  (a * (t1 * i - f * t2) - t0 * (d * i - f * g) + c * (d * t2 - t1 * g)) / det,
+                                                  (a * (e * t2 - t1 * h) - b * (d * t2 - t1 * g) + t0 * (d * h - e * g)) / det};
+                                }
+                            }
+                            const auto joint_at = [&](std::size_t j) {
+                                const auto& m = character_poses[j];
+                                const auto& p = bind_at[j];
+                                return std::array<float, 3>{m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+                                                            m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]};
+                            };
+                            float worst = 0.f, worst_now = 0.f, worst_bind = 0.f;
+                            std::size_t at = 0;
+                            for (std::size_t j = 0; j < sk.joint_parents.size() && j < character_poses.size() && j < bind_at.size(); ++j) {
+                                const auto p = sk.joint_parents[j];
+                                if (p < 0 || static_cast<std::size_t>(p) >= character_poses.size()) continue;
+                                const auto a = joint_at(j), b = joint_at(static_cast<std::size_t>(p));
+                                const auto& ba = bind_at[j];
+                                const auto& bb = bind_at[static_cast<std::size_t>(p)];
+                                const float length = std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), bound = std::hypot(ba[0] - bb[0], ba[1] - bb[1], ba[2] - bb[2]);
+                                const float over = length - (bound * 1.5f + .15f); // (a bone this much longer than its bind is torn, not posed)
+                                if (!(over <= worst)) { worst = std::isfinite(over) ? over : 1e9f; worst_now = length; worst_bind = bound; at = j; }
+                            }
+                            static bool torn = false;
+                            if (const bool tear = worst > 0.f; tear != torn) {
+                                torn = tear;
+                                std::cout << "SKIN_STRETCH frame " << presented << (tear ? ": TORN BONE " : ": bones whole again, last ")
+                                          << (at < sk.joint_names.size() ? sk.joint_names[at] : std::to_string(at)) << ' ' << worst_now << " m from its parent (bind " << worst_bind << " m)\n";
+                            }
+                        }
                     } else std::copy(character->vertices.begin(), character->vertices.end(), body.begin());
                     params.board_stream_includes_actor = body_posed;
                     params.show_skater = false;
@@ -4939,6 +5063,7 @@ void DebugViewer::set_extra_actor_poses(std::size_t i, std::vector<Mat4> poses) 
     actor.dirty = true;
 }
 void DebugViewer::set_cas_graphics(const std::array<render::FrameParams::CasGraphic, 5>& graphics) { impl_->cas_graphics = graphics; }
+const std::string& DebugViewer::replace_refusal() const { return impl_->replace_refusal; }
 bool DebugViewer::replace_character(assets::SkaterModel character, std::vector<assets::MaterialMap> maps, std::optional<assets::SkaterModel> board) { impl_->join_render();
     return impl_->replace_character(std::move(character), std::move(maps), std::move(board));
 }

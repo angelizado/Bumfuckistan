@@ -638,10 +638,11 @@ inline std::vector<rs::GpInstance> volumes(const Body& b) {
 }
 
 inline std::uint64_t total_ticks = 0;
+inline bool online = false; // ==== online physics ==== the lab's switch at its last tick (PoolTick::online): the online group table, 25 passes
 // The island's culling table (InitCullingTable 82765EF0, the port's rows in skater_assembly.cpp): may groups a and b collide?
 inline bool groups_allow(std::uint32_t a, std::uint32_t b) {
 #if defined(SKATE3_HAS_SKATER_DRIVES)
-    return a < 21u && b < 21u && rs::native_collision_groups_allow(a, b);
+    return a < 21u && b < 21u && rs::native_collision_groups_allow(a, b, online);
 #else
     (void)a; (void)b; return true; // HOST: the table is part of the skater build
 #endif
@@ -1053,6 +1054,7 @@ public:
     std::size_t size() const override { return settings.ready ? bodies.size() : 0u; }
     bool owns_triangle(std::uint32_t index) const override { return owns(index); }
     rs::DeckLab::PoolContacts contacts(const rs::DeckLab::PoolTick& t) override {
+        online = t.online; // ==== online physics ====
         const Lab lab{t.inputs, t.board, t.skater, t.board_group, t.skater_group};
         const skate3::viewer::frame_profile::Scope profile(skate3::viewer::frame_profile::pool_contacts);
         upright_drives(); // ==== object dropper ==== this tick's DynamicObject updates before the physics step
@@ -1080,7 +1082,7 @@ inline void step(const skate3::CollisionWorld& world) {
         if (rs::build_contact_candidate(c, settings.simulation[40], out.words, rs::reference_contact_build_candidate())) constraints.push_back(out);
     }
     std::vector<rs::ReactionWords> reactions(n + 1u);
-    for (unsigned it = 0; it < settings.iterations; ++it) rs::solve_contact_pass(constraints, reactions, rs::reference_contact_candidate());
+    for (unsigned it = 0; it < (online ? 25u : settings.iterations); ++it) rs::solve_contact_pass(constraints, reactions, rs::reference_contact_candidate()); // ==== online physics ==== 82763E00
     finish(std::span(reactions).first(n));
 }
 } // namespace dmo_physics

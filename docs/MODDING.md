@@ -23,6 +23,7 @@ carry over.
 | Media Controls | `media-controls` | `media_controls` | Off by default. The game's music controls play your own music: whatever plays in Windows (Spotify, a browser, any app your keyboard's media keys reach). In the LB quick menu, D-pad Left goes back a track and D-pad Right skips to the next, and LB + A plays or pauses. The now-playing popup shows the Windows track. Its rows: Now Playing (what Windows plays), Game Music (the game's own soundtrack: Muted, When Paused, On) and Now Playing Popup. See below. |
 | Movable HUD | `movable-hud` | `movable_hud` | Move and size every part of the gameplay HUD: the trick display (trick names, score ring and stance tag, as one block), trick analyser, manual meter, timer, score to beat, leaderboard, 3-2-1 countdown, centre messages, S.K.A.T.E. trick column, Hall of Meat score, online event log and voting, FPS counter, save icon and controller cam. Layouts: Retail (where it starts: the game's own), Minimal, Streamer and three of your own. See [Movable HUD](#movable-hud). |
 | Better Party Play (was Party Play+) | `party-play-plus` | `party_play_plus` | Party Play for 1 to 4 players (1 to start with) with The Legend (your own skater) first in every player's list. The Party Play settings page (after the Challenge Map pick) also has Difficulty (Easy / Normal / Hardcore physics for the whole party, saved), for a 1-Up Round (All Rounds or one of its rounds, as many as the event has), for a Spot Battle Infinite Rounds (no last round; the pause menu's End Challenge ends the battle after the turn in play), Cutscenes (On / Off, saved) and each player's name (A on a player, saved); the mod's own page (Game Settings > Mods > Better Party Play) has the saved ones on one page too, and Scoring Boxes (On / Off, saved, off to start with: the outline of a Spot Battle's own scoring box drawn in the world, in Party Play and in online rounds; scoring is the same; 1-Ups have no box). Solo 1-Up plays 1-Up's own rules; no 3-2-1 before a run; LB + D-pad Up resets the round (1-Up: the run again; other events: the event again); one spawn per turn setup; alone, no ready screen between turns. The id and config key are unchanged. With your Skate 1 disc image set (`skate1_data`), Skate 1's local Spot Battles are on Party Play's Challenge Map too (the Spot Battle tab, under San Van), played on Skate 3's Spot Battle rules with Skate 1's spots, turn times and rounds (Drifty). A skips a Party Play cutscene. |
+| PB Leaderboard | `pb-leaderboard` | `pb_leaderboard` | Every score you get in Party Play and online, kept for each session (a challenge on a map: its runs, the best first, a PB tag on the best, who skated it and when), with the demos of your runs: F10 right after a run saves its demo beside its score (a DEMO tag), and A on it plays the run in the Replay Editor (a demo of another map loads that map after a question). Opens with Tab while you skate, the PBs row (its own trophy icon) of the Party Play and online pause menus, the Party Play map's PBs list or Game Settings > Mods > PB Leaderboard > Open PB Leaderboard. A see-through panel over the game: up / down (D-pad, left stick, arrows, mouse wheel) move the outlined row, Y switches between this session and All Sessions, B or Esc closes (the pad is the list's while it is up). The mod's page has two switches, both on: PB Ghost (your best run with a demo that began where your Party Play run or online turn begins skates beside you, only for you, see-through and wearing the skater the demo was recorded with, "PB <score>" over it) and Auto Save PB Demos (a new PB saves its run as a demo named after the game and the score, in the demos' `PBs` folder: Load Demo lists the folder as a row and opens it). The launcher's PB Leaderboard card switches the mod and has the same two switches. The scores are in `mod-data/pb-leaderboard/pbs.txt`. |
 | Realistic Mod | `realistic-mod` | `realistic_mod` | Off by default. Skater XL-style physics for your own skater with the Flick-It controls kept (one stick does the tricks, never two): gravity, pop height, push strength, top speed, rolling friction, carve, air spin, board weight, landing tolerance, powerslide friction and manual wobble sliders; trick speed, or the speed of your flick setting the trick's speed; Manual Catch; grind magnetism; the auto revert, air auto-align, grind air assist and auto push assists; the follow camera's height, distance and field of view; built-in presets (Realistic, where the mod starts, Skate 3 Default and Krinsher Realistic) and your own saved as preset files; Krinsher's Tunables (the sliders and switches of his realistic mod, the Reflipped table, credited). Demos and TAS runs keep their own settings; online play is always stock. See [Realistic Mod](#realistic-mod). |
 | Weather | `weather` | `weather` | Snow, rain and thunderstorms, cloudy and sunny days, or Random Weather (another weather every few minutes, snow only now and then). Needs the Graphics Overhaul on: without it its entry in Game Settings > Mods is greyed out (Weather (Needs Graphics Overhaul)) and nothing is drawn. The overhaul can be on with the weather off. See [Weather](#weather). |
 
@@ -53,6 +54,7 @@ movable_hud = on
 custom_font = on
 hud_style = on
 custom_challenges = on
+pb_leaderboard = on
 ```
 
 `off` stops that mod for the next start. A key that is not in the file leaves the choice that is saved in the game. The
@@ -90,19 +92,20 @@ show it), **A** steps to the next value, **B** goes back.
 | Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
 | Input Delay | `input_delay_ms` | at once: the game reads every controller this many ms late, in 1 ms steps (Off, 1, 2 ... 500 ms); the game reads the pad once a tick (about 17 ms), so it plays as the nearest whole tick |
 | Online Speed | `online_speed` | at once |
+| Online Physics | `online_physics` | at once: in an online game or Party Play your skater uses the real game's online physics (25 solver passes instead of 50, your own arms and legs never hit each other, skaters and riding boards pass through each other, off your board you pass through a loose board, at most 80 ground contacts); off = the offline physics there too. On by default |
 | Custom Meshes | `online_custom_meshes` | the next look a player sends: off, other players' full characters show as the default skater (their files are not even fetched) and their custom items with a mesh of their own as the game's own item; custom pictures still show |
 | 1.0 Bounce Pop | `v10_bounce_pop` | at once (F5 does the same in play) |
 | Barrier Break | `skate_barrier_break` | at once (the next challenge) |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
-| Anti-Aliasing | `msaa` | next map: Off, 2x, 4x or 8x (only the levels your GPU takes are listed) |
 | World Objects | `world_dmos` | next map |
-| Peds / Cars | (a page of its own) | opens Peds / Cars: **Living World** (`living_world`, the Skate 3 maps' pedestrians, traffic and AI skaters; next map), **Skate 1 & 2 Pedestrians** (`classic_pedestrians`) and **Skate 1 & 2 Traffic** (`classic_traffic`): the Skate 2 and Skate 1 maps' own people and cars, at once, whether the living world is on or off (with it off, those maps have no AI skaters) |
 | Speed Wobble | `speed_wobble_strength` | next map |
 | Speed Camera Shake | `speed_camera_shake` | next map |
 
-Anti-Aliasing builds the next map's renderer with the level you chose, so the next map load takes a little longer than usual
-once. `--msaa N` / `--no-aa` on the command line still win over `config.ini` at start-up, but not over a change made in the game.
+Anti-Aliasing (`msaa`: Off, 2x, 4x or 8x, only the levels your GPU takes) is in **Game Settings > Video Settings**, after
+Resolution Scale (it was on this page until 2026-12-11). It builds the next map's renderer with the level you chose, so its value
+says "(next map)" until then and the next map load takes a little longer than usual once. `--msaa N` / `--no-aa` on the command
+line still win over `config.ini` at start-up, but not over a change made in the game.
 
 ## Where a mod keeps its things
 
@@ -862,7 +865,8 @@ unsigned one is refused. A checkout's game reads `plugins` beside the exe (the b
 
 A fun mod, a plugin (above): with `Bhop.sce` installed, Game Settings > Mods > First Person Bhop. Switch it on and you leave your board and
 play on foot in first person, moving like a Source game, with bunny hopping. Switch it off and your skater is back, standing where you are.
-It works in free roam: a challenge, the Replay Editor, Edit Skater or an online game gives you your skater back.
+It works in free roam, an online free skate too (the other players see your skater T-posing where you are, no board, hopping about with you): a
+challenge (online too), the Replay Editor or Edit Skater gives you your skater back.
 
 - **Movement**: **Half-Life 2**, **CS:GO** (the default) or **Portal**.
   - Half-Life 2: Half-Life 2's movement. Run backwards and jump, then keep jumping as you land while facing away from where you are going,

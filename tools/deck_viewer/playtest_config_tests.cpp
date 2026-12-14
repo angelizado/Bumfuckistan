@@ -43,13 +43,8 @@ int main() {
         require(!config.online && (!config.online_name || config.online_name->empty()), "default file has no online key and no name");
         require(lf(read_bytes(fresh)).find("\nonline =") == std::string::npos, "default text has no online switch");
         require(config.online_speed && *config.online_speed, "default file has online_speed = on");
-        require(config.living_world && !*config.living_world, "default file has living_world = off"); // ==== iso playtest ====
-        {
-            const auto on = dir / "living.ini";
-            write_bytes(on, "living_world = on\n");
-            const auto lw = pc::load(on);
-            require(lw.living_world && *lw.living_world, "living_world = on reads");
-        }
+        require(config.online_physics && *config.online_physics, "default file has online_physics = on"); // ==== online physics ====
+        require(lf(read_bytes(fresh)).find("living_world") == std::string::npos, "default text has no living_world (removed 2026-12-11)");
         // ==== replay editor online ==== on in the default file; off reads
         require(config.online_replay_editor && *config.online_replay_editor, "default file has online_replay_editor = on");
         {
@@ -57,6 +52,19 @@ int main() {
             write_bytes(off, "online_replay_editor = off\n");
             const auto r = pc::load(off);
             require(r.online_replay_editor && !*r.online_replay_editor, "online_replay_editor = off reads");
+        }
+        // ==== road camera ==== off in the default file; on reads; a bad value is ignored; an older file without the key leaves it
+        // unset (main.cpp: off)
+        require(config.road_camera && !*config.road_camera, "default file has road_camera = off");
+        require(lf(read_bytes(fresh)).find("\nroad_camera = off\n") != std::string::npos, "default text has road_camera = off");
+        {
+            const auto file = dir / "road.ini";
+            write_bytes(file, "road_camera = on\n");
+            require(pc::load(file).road_camera.value_or(false), "road_camera = on reads");
+            write_bytes(file, "road_camera = tilt\n");
+            require(!pc::load(file).road_camera, "a bad road_camera is ignored");
+            write_bytes(file, "max_fps = 60\nfov_percent = 100\n[mods]\ngraphics_overhaul = on\n");
+            require(!pc::load(file).road_camera, "an older file without road_camera leaves it unset (off)");
         }
         // ==== performance mode ==== off in the default file; on read; a bad value ignored; a file without it gets it from
         // save_setting (main.cpp adds it once, so the launcher lists it), above the first section.
@@ -279,14 +287,24 @@ int main() {
             write_bytes(old_file, "max_fps = 60\r\n[mods]\r\n# HUD Colours: recolour.\r\nhud_colours = on\r\n# Regular Board Catch: in regular\r\n"
                                   "# stance ...\r\nregular_board_catch = off\r\n# Skater Trail: a trail.\r\nskater_trail = on\r\nweather = on\r\n"
                                   "[dev]\r\ndebug_camera = off\r\n");
-            require(pc::remove_retired_mod_keys(old_file), "the retired [mods] keys are removed");
+            require(pc::remove_retired_keys(old_file), "the retired [mods] keys are removed");
             std::ifstream in(old_file, std::ios::binary);
             const std::string after((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             require(after == "max_fps = 60\r\n[mods]\r\n# HUD Colours: recolour.\r\nhud_colours = on\r\nweather = on\r\n[dev]\r\ndebug_camera = off\r\n",
                     "only their lines and their comments go (CRLF kept)");
             in.close();
-            require(!pc::remove_retired_mod_keys(old_file), "a file without them is left alone");
-            require(!pc::remove_retired_mod_keys(fresh), "the default file has none of them");
+            require(!pc::remove_retired_keys(old_file), "a file without them is left alone");
+            require(!pc::remove_retired_keys(fresh), "the default file has none of them");
+            // the living world's keys (removed 2026-12-11) before the first heading, with their comments; the same names under a
+            // heading are not this game's settings and stay
+            const auto peds_file = dir / "retired_peds.ini";
+            write_bytes(peds_file, "max_fps = 60\r\n# Living world: people.\r\nliving_world = on\r\n# Skate 1 & 2 pedestrians / traffic (on / off): the\r\n"
+                                   "# people.\r\nclassic_pedestrians = on\r\nclassic_traffic = off\r\nvsync = on\r\n[dev]\r\nclassic_traffic = on\r\n");
+            require(pc::remove_retired_keys(peds_file), "the retired top keys are removed");
+            require(read_bytes(peds_file) == "max_fps = 60\r\nvsync = on\r\n[dev]\r\nclassic_traffic = on\r\n",
+                    "living_world / classic_pedestrians / classic_traffic and their comments go, the rest stays");
+            const auto peds_after = pc::load(peds_file);
+            require(peds_after.max_fps && *peds_after.max_fps == 60.f && peds_after.vsync && *peds_after.vsync, "the file still reads");
         }
         const auto mods = dir / "mods.ini";
         write_bytes(mods, "max_fps = 120\n[mods]\nhud_colours = off  # no recolour\n[dev]\ndebug_camera = on\n");

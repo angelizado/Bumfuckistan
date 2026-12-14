@@ -186,3 +186,30 @@ def test_hud_options_is_one_card_with_a_switch_for_each(qtbot, services, tmp_pat
     window.ui.modSearch.setText("")
     qtbot.mouseClick(view.viewport(), Qt.LeftButton, pos=view.visualRect(view.model().index(0, 0)).center())
     assert window.hud_options_box.isHidden() and not window.ui.toggleModButton.isHidden()
+
+
+def test_pb_leaderboard_card_has_its_page_s_switches(qtbot, services, tmp_path, monkeypatch) -> None:
+    # the PB Leaderboard's own switches on its card too (user, 2026-12-11: "where is the toggle to turn on and off auto demo pbs"),
+    # read from and written to the game's storage of them (gamedata\cache\files\local\mod-data\pb-leaderboard\storage.txt)
+    from gui.widgets import ToggleSwitch
+    monkeypatch.setitem(globals(), "CONFIG", CONFIG + "# PB Leaderboard: every score of each session.\npb_leaderboard = on\n")
+    window = _game_window(qtbot, services, tmp_path, monkeypatch)
+    storage = tmp_path / "game" / "gamedata" / "cache" / "files" / "local" / "mod-data" / "pb-leaderboard" / "storage.txt"
+    storage.parent.mkdir(parents=True)
+    storage.write_bytes(b"auto_demo\tb:0\r\nother\ts:kept\r\n")
+    view = window.ui.modList
+    at = _ids(window).index("builtin:pb_leaderboard")
+    assert view.item(at).text() == "PB Leaderboard"
+    qtbot.mouseClick(view.viewport(), Qt.LeftButton, pos=view.visualRect(view.model().index(at, 0)).center())
+    assert window.selected_mod == "builtin:pb_leaderboard" and not window.hud_options_box.isHidden()
+    assert not window.ui.toggleModButton.isHidden()  # the mod's own Enable / Disable stays
+    switches = {s.objectName(): s for s in window.hud_options_box.findChildren(ToggleSwitch) if not s.isHidden()}
+    assert sorted(switches) == ["modPageSwitch_pb_leaderboard_auto_demo", "modPageSwitch_pb_leaderboard_ghost"]
+    assert switches["modPageSwitch_pb_leaderboard_ghost"].isChecked()  # never set: on
+    assert not switches["modPageSwitch_pb_leaderboard_auto_demo"].isChecked()
+    switches["modPageSwitch_pb_leaderboard_auto_demo"].click()
+    qtbot.waitUntil(lambda: b"auto_demo\tb:1" in storage.read_bytes(), timeout=2000)
+    switches["modPageSwitch_pb_leaderboard_ghost"].click()
+    qtbot.waitUntil(lambda: storage.read_bytes() == b"auto_demo\tb:1\r\nghost\tb:0\r\nother\ts:kept\r\n", timeout=2000)
+    qtbot.mouseClick(view.viewport(), Qt.LeftButton, pos=view.visualRect(view.model().index(0, 0)).center())
+    assert window.hud_options_box.isHidden()  # another card: none of them

@@ -6,6 +6,7 @@
 #include "skate3/modding/mod_manager.hpp"
 #include "skate3/modding/windows_media.hpp"
 #include "skate3/modding/realistic_mod.hpp"
+#include "skate3/modding/pb_leaderboard.hpp"
 #include "lamp_lists.hpp"
 #include "glow_painter.hpp"
 #include "skate3/assets/apt_renderer.hpp"
@@ -3311,6 +3312,48 @@ public:
     void stop() override {}
 };
 
+// ==== PB Leaderboard ==== (user, 2026-12-11: "want a PB leaderboard, so basically it shows a list of all the scores youve got on that
+// session") every score a run of yours gets in Party Play and online, kept in data_dir/pbs.txt (main.cpp writes it), the best first, with
+// the demos saved of the runs; the overlay (viewer/examples/pb_overlay.hpp) opens with Tab while you skate, the PBs row of the Party Play
+// and online pause menus, the Party Play map's PBs list, or this page's first row.
+class PbLeaderboard final : public Mod {
+public:
+    void start() override {
+        std::vector<assets::HostSettingRow> rows;
+        assets::HostSettingRow open;
+        open.title = "Open PB Leaderboard";
+        open.activate = [this] {
+            pb_leaderboard_control().open_requested = true;
+            say("leaderboard asked for");
+        };
+        rows.push_back(std::move(open));
+        // (user, 2026-12-11: "a compare against ghost would be sick, and maybe a setting to auto demo a pb would be cool") the game reads
+        // these from the storage at each run (main.cpp, pb::setting): "ghost" and "auto_demo", both on unless switched off
+        const auto flag_row = [&](std::string title, std::string key) {
+            rows.push_back(toggle_row(std::move(title), [this, key] { storage.load(); return storage.flag(key, true); },
+                                      [this, key](bool on) { storage.load(); storage.set(key, on); storage.save(); say(key + (on ? " on" : " off")); }));
+        };
+        flag_row("PB Ghost", "ghost");
+        flag_row("Auto Save PB Demos", "auto_demo");
+        const auto label = [&](std::string text) {
+            assets::HostSettingRow row;
+            row.label = true;
+            row.title = std::move(text);
+            rows.push_back(std::move(row));
+        };
+        // (user, 2026-12-11: "you made it so you literally cant see it on the screen": the panel is as wide as its widest row, so the
+        // notes stay as short as the other mods' pages')
+        label("Tab while you skate opens it, or PBs in the pause menu");
+        label("PB Ghost: your best run skates beside you, see-through");
+        label("in Party Play and on your online turns (only you see it)");
+        label("Auto Save PB Demos: a new PB saves its run as a demo");
+        label("in Load Demo > PBs, named after the game and the score");
+        label("F10 right after a run saves its demo beside its score");
+        screens.push_back(screen("pb-leaderboard", "PB Leaderboard", std::move(rows)));
+    }
+    void stop() override {}
+};
+
 // ==== plugins ==== a mod from an installed pack (PackMod): its page is its own rows, each a choice between named values, the pick kept
 // in its storage (`<key>` = the 0-based index) and handed to the pack's code (PackMod::changed) at the start and on every change.
 class PackModRunner final : public Mod {
@@ -3410,6 +3453,13 @@ const std::vector<Entry>& entries() {
             make_mod<MovableHud>);
         add("party-play-plus", "party_play_plus", "Better Party Play", "2.0.0", // id / config key kept: saved choices and configs stay valid
             "Party Play for 1 to 4 players (1 to start with), with The Legend (your own skater: your look, gestures, stance and style) as every player's first skater. The Party Play setup page also sets the difficulty (Easy, Normal or Hardcore physics), for a 1-Up the round (All Rounds or one round), whether to play the cutscenes, and each player's name (A on a player): the game says the names instead of Player 1 to 4. 1-Up works with one player, there is no 3-2-1 before a run (3-2-1 Countdown brings it back), LB + D-pad Up resets the round, and Press A to Start (on) keeps the ready screen between turns. The cutscenes, the 3-2-1, the ready screen, difficulty and names are kept, and are on Game Settings > Mods > Better Party Play too.", make_mod<PartyPlayPlus>);
+        add("pb-leaderboard", "pb_leaderboard", "PB Leaderboard", "1.0.0",
+            "Every score you get in Party Play and online, kept for each session (a challenge on a map), the best first, with the demos "
+            "of your runs: F10 right after a run saves its demo beside its score, and A on it plays the run. Tab opens it while you skate "
+            "(B or Esc closes it; the pad is the list's while it is up), as the PBs row of the Party Play and online pause menus and the "
+            "Party Play map's PBs list do. PB Ghost: your best run skates beside you, see-through, in Party Play and on your online turns "
+            "(only you see it). Auto Save PB Demos: a new PB saves its own demo (Load Demo > PBs folder). Both switch on the mod's page.",
+            make_mod<PbLeaderboard>);
         add("realistic-mod", "realistic_mod", "Realistic Mod", "1.0.0",
             "Skater XL-style physics for your skater, with the Flick-It controls kept (one stick does the tricks): gravity, pop, push and "
             "top speed, rolling friction, carve, air spin, board weight, landing tolerance, powerslide and manual wobble sliders; trick speed, or the "
@@ -3439,6 +3489,7 @@ const std::vector<Entry>& entries() {
             {"media-controls", "The game's music controls play your own music, whatever plays in Windows."},
             {"movable-hud", "Move and size every part of the gameplay HUD, with layouts of your own."},
             {"party-play-plus", "Party Play for 1 to 4 players with your own skater: solo 1-Up, no 3-2-1, round reset."},
+            {"pb-leaderboard", "Every score of each session, the best first, your PB as a ghost and its demo saved: Tab while you skate."},
             {"realistic-mod", "Skater XL-style physics sliders with the Flick-It controls kept."},
             {"weather", "Snow, rain and thunderstorms, cloudy and sunny days, or Random Weather."},
         };
@@ -3450,6 +3501,11 @@ const std::vector<Entry>& entries() {
 }
 
 } // namespace
+
+PbLeaderboardControl& pb_leaderboard_control() { // ==== PB Leaderboard ====
+    static PbLeaderboardControl control;
+    return control;
+}
 
 std::vector<ModInfo> builtin_mods() {
     std::vector<ModInfo> out;
@@ -3472,7 +3528,6 @@ struct ModManager::Impl {
     std::function<void(const ModInfo&)> on_choice;
     std::vector<std::pair<std::string, bool>> pending; // switches made in the menu, applied at the next frame
     std::vector<assets::HostSettingRow> other_rows;    // ==== Game Settings > Mods > Other ==== the game's own settings (set_other_rows)
-    std::vector<assets::HostSettingsScreen> other_pages; // ==== peds / cars ==== pages Other's rows open (set_other_pages)
     std::vector<assets::HostSettingRow> control_rows;  // the game's own Control Settings rows, before the mods' (set_control_rows)
     std::vector<PackMod> packs;                        // ==== plugins ==== mods from installed packs (add_pack_mod)
 
@@ -3672,7 +3727,7 @@ struct ModManager::Impl {
             entry.title = "Other";
             entry.opens = "core:mods/other";
             entry.card.name = "Other";
-            entry.card.description = "The game's own settings: frame rate cap, VSync, input delay, online speed, anti-aliasing and more.";
+            entry.card.description = "The game's own settings: frame rate cap, VSync, input delay, online speed, online physics and more.";
             list.rows.push_back(std::move(entry));
             assets::HostSettingsScreen page;
             page.owner = "core:mods";
@@ -3682,11 +3737,6 @@ struct ModManager::Impl {
             page.columns = 2; // two settings to a line, drawn by the host (OptionsScreen::grid)
             page.rows = other_rows;
             screens.push_back(std::move(page));
-            for (auto sub : other_pages) { // ==== peds / cars ==== the pages its rows open
-                sub.owner = "core:mods";
-                sub.listed = false;
-                screens.push_back(std::move(sub));
-            }
         }
         { // test aid (HOST): SKATE3_TEST_BLANK_MODS=<rows> makes the Mods list N rows with no text and no title: the retail panel's art, for a picture of it
             char* env = nullptr;
@@ -3738,7 +3788,6 @@ ModManager::~ModManager() {
 void ModManager::set_host(ModHost host) { impl_->game.host = std::move(host); }
 void ModManager::set_launcher_choice(const std::string& id, bool enabled) { impl_->launcher[id] = enabled; }
 void ModManager::set_other_rows(std::vector<assets::HostSettingRow> rows) { impl_->other_rows = std::move(rows); }
-void ModManager::set_other_pages(std::vector<assets::HostSettingsScreen> pages) { impl_->other_pages = std::move(pages); }
 void ModManager::set_control_rows(std::vector<assets::HostSettingRow> rows) { impl_->control_rows = std::move(rows); }
 void ModManager::on_choice(std::function<void(const ModInfo&)> saved) { impl_->on_choice = std::move(saved); }
 void ModManager::add_pack_mod(PackMod pack) {

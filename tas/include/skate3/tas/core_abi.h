@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define S3TAS_ABI_VERSION 1u
+#define S3TAS_ABI_VERSION 2u /* 2: markers, RERUN to a given tick */
 #define S3TAS_NONE UINT64_MAX /* "no tick" */
 
 /* One tick's pad: XInput's layout (wButtons bits, triggers 0..255, sticks -32768..32767). */
@@ -69,7 +69,8 @@ enum S3TasAction {
     S3TAS_ACT_RECORD = 10,        /* mode record from the current tick */
     S3TAS_ACT_SEEK = 11,          /* arg: tick; the core decides whether the run restarts */
     S3TAS_ACT_RECORD_CHANNELS = 12, /* arg: channels | (buttons << 16) */
-    S3TAS_ACT_RERUN = 13          /* run again to the current tick with the inputs as they are now (after an edit before it) */
+    S3TAS_ACT_RERUN = 13          /* the run again from its start with the inputs as they are now: arg 0 to the current tick (after an edit
+                                     before it), arg > 0 to that tick (the take's length: all of it), always from tick 0 */
 };
 
 /* Edits of the active take. Each one is one undo step. */
@@ -177,6 +178,13 @@ typedef struct S3TasApi {
     uint32_t (*tick_done)(S3TasCore*, uint64_t tick, uint64_t checksum);
     /* a line for the player ("" none), taken */
     size_t (*take_message)(S3TasCore*, char* out, size_t capacity);
+
+    /* ---- markers (ABI 2): named ticks of the project, saved in its file, one a tick, in tick order. An edit that inserts or deletes
+       ticks of the active take moves the markers after it; marker changes are undo steps. */
+    /* `name` "" (or NULL) removes the marker at `tick`, else sets or renames it */
+    int (*marker_set)(S3TasCore*, uint64_t tick, const char* name);
+    /* marker `index` (in tick order) into `tick` / `name` when there is one; returns how many markers there are */
+    uint32_t (*marker_get)(S3TasCore*, uint32_t index, uint64_t* tick, char* name, size_t capacity);
 } S3TasApi;
 
 enum {

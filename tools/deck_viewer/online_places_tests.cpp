@@ -2,7 +2,7 @@
 // ==== online ==== The online free skate locations (online_play.hpp `districts`) and their rows on the Online Challenge Map:
 //   skate3_online_places_tests [<game data folder>]
 // Skate School and Skate 1's San Van are in the list under keys of this port's own, the places shared with the Skate 2 port keep the
-// retail keys. With the game data: Skate School's free skate is in the retail catalogue with a start in its own world. With the
+// retail keys (but Skate 3's freeskate_downtown_west, a San Vanelona name too, has one of this port's own). With the game data: Skate School's free skate is in the retail catalogue with a start in its own world. With the
 // player's Skate 1 (env SKATE1_DATA): each of its free skate locations is offered, and has a title.
 #include "online_boundary.hpp"
 #include "online_play.hpp"
@@ -32,7 +32,8 @@ int main(int argc, char** argv) try {
     op::each_location([&](const op::District& district, std::string_view name) {
         const auto key = op::free_skate_key(district, name, &assets::attrib_hash64);
         const bool own_map = district.map_stem == "skateschool" || district.map_stem == "sanvanelonaskate1";
-        const bool own = own_map || name == district.whole; // ==== whole-map free skates ==== this port's own places
+        const bool own = own_map || name == district.whole // ==== whole-map free skates ==== this port's own places
+                         || op::shares_san_vanelona_name(district, name);
         check(district.own_key == own_map, std::string(name) + ": only the places the Skate 2 port lacks have a key of this port's own");
         if (name == district.whole) {
             check(op::whole_district(name) == &district && op::whole_anchor(name) != std::string(name), std::string(name) + ": a whole map's place, its players at a place of the map");
@@ -49,6 +50,22 @@ int main(int argc, char** argv) try {
         } else online.free_skate.push_back({std::string(name), op::world_of(district.map_stem)});
     });
     check(keys.contains(assets::attrib_hash64("skate3-native/freeskate_sksc_hub")), "Skate School is offered online");
+    { // Skate 3's Downtown NorthWest and a San Vanelona place are both "freeskate_downtown_west": the Skate 3 one has a key of this
+      // port's own, San Vanelona's is the Skate 2 port's (checked without the Skate 2 world too: each_location lists San Vanelona only
+      // with it)
+        const op::District* downtown = nullptr;
+        const op::District* san_vanelona = nullptr;
+        for (const op::District& district : op::districts) {
+            if (district.map_stem == "downtown") downtown = &district;
+            if (district.map_stem == "sanvanelona") san_vanelona = &district;
+        }
+        check(downtown && san_vanelona && op::shares_san_vanelona_name(*downtown, "freeskate_downtown_west") &&
+                  op::free_skate_key(*downtown, "freeskate_downtown_west", &assets::attrib_hash64) == assets::attrib_hash64("skate3-native/freeskate_downtown_west") &&
+                  op::free_skate_key(*san_vanelona, "freeskate_downtown_west", &assets::attrib_hash64) == assets::attrib_hash64("freeskate_downtown_west"),
+              "Downtown NorthWest and San Vanelona's freeskate_downtown_west have keys of their own");
+        check(downtown && op::free_skate_key(*downtown, "freeskate_downtown_central", &assets::attrib_hash64) == assets::attrib_hash64("freeskate_downtown_central"),
+              "Downtown's other places keep the retail keys");
+    }
     check(skate1 == op::skate1_free_skates().size(), "every Skate 1 free skate location is offered (" + std::to_string(skate1) + " of " + std::to_string(op::skate1_free_skates().size()) + ")");
     for (const auto& p : op::skate1_free_skates()) std::cout << "Skate 1: " << p.name << " = " << p.title << " (" << p.transform[12] << ", " << p.transform[13] << ", " << p.transform[14] << ")\n";
     online.skate1_free = {{"skate1_free_z_zen", "Zen"}, {"skate1_free_z_library", "Library"}};
@@ -78,6 +95,22 @@ int main(int argc, char** argv) try {
         check(op::world_of("agpark") == "DIST_AGPark" && op::pack_world("agpark") && !op::pack_world("university"), "a pack's DLC park is a world online");
         op::pack_worlds().clear();
         check(op::world_of("agpark").empty(), "no pack world once the packs are gone");
+    }
+    { // ==== skate 3 dlc free skates ==== TU3's DLC worlds' free skate places: offered on their world's map, keys of this port's own, the
+      // world's title, travel finds the world; two places of one world are one district
+        op::set_skate3_dlc_free_skates({{"freeskate_dlc_maloof", "maloofmoneycup", "DIST_MaloofMoneyCup", "Maloof Money Cup"},
+                                        {"freeskate_dlc_zenplaza_full", "zenplazapark_full", "DIST_ZenPlazaPark_Full", "Zen Plaza"},
+                                        {"freeskate_dlc_zenplaza_more", "zenplazapark_full", "DIST_ZenPlazaPark_Full", "Zen Plaza"}});
+        std::vector<std::pair<std::string, std::uint64_t>> dlc;
+        op::each_location([&](const op::District& district, std::string_view name) {
+            if (op::skate3_dlc_free_skate(name)) dlc.push_back({std::string(district.map_stem), op::free_skate_key(district, name, &assets::attrib_hash64)});
+        });
+        check(dlc.size() == 3 && dlc[0].first == "maloofmoneycup" && dlc[1].first == "zenplazapark_full" && dlc[2].first == "zenplazapark_full" && op::skate3_dlc_districts().size() == 2,
+              "each Skate 3 DLC free skate is offered on its world's map");
+        check(!dlc.empty() && dlc[0].second == assets::attrib_hash64("skate3-native/freeskate_dlc_maloof"), "a Skate 3 DLC free skate has a key of this port's own");
+        check(op::world_of("maloofmoneycup") == "DIST_MaloofMoneyCup" && op::free_skate_title("freeskate_dlc_maloof") == "Maloof Money Cup", "a DLC world's travel and title");
+        op::set_skate3_dlc_free_skates({});
+        check(op::world_of("maloofmoneycup").empty() && !op::skate3_dlc_free_skate("freeskate_dlc_maloof"), "no Skate 3 DLC free skates once they are gone");
     }
 
     if (argc < 2) { // the map's rows need the retail catalogue
@@ -140,18 +173,30 @@ int main(int argc, char** argv) try {
     host.online_game_filter = 0;
     online.types.clear();
     online.packs.clear();
+    // ==== skate 3 dlc free skates ==== the DLC worlds' places: each world a list of its own (as the Challenge Map's Locations), no
+    // "Skate 3 DLC" list (user 2026-12-12); worlds the Challenge Map does not list by their places' titles
+    online.skate3_dlc_free = {{"freeskate_dlc_zenplaza_empty", "Zen Plaza - Empty", "DIST_ZenPlazaPark", "dist_zenplazapark_empty"},
+                              {"freeskate_dlc_maloof", "Maloof Money Cup", "DIST_MaloofMoneyCup", "dist_maloofmoneycup"}};
     for (const bool in_session : {false, true}) {
         online.in_session = in_session;
         online.host = in_session;
         assets::ChallengeMapModel model;
         host.populate_online_map(model, online);
-        bool school = false, san_van = false;
+        bool school = false, san_van = false, wrapper = false;
+        std::size_t maloof = 0, zen = 0, at = 0;
         for (const auto& row : model.listings.at(0).items) {
+            ++at;
             if (row.mission_id == "online:free:freeskate_sksc_hub") school = row.text == u"Skate School" && row.selectable && row.can_travel && row.options.size() == (in_session ? 1u : 2u);
             if (row.text == u"San Van") san_van = row.children.size() == 2 && row.children[0].text == u"Library" && row.children[0].mission_id == "online:free:skate1_free_z_library";
+            if (row.text == u"Skate 3 DLC") wrapper = true;
+            if (row.text == u"Maloof Money Cup" && row.children.size() == 1 && row.children[0].mission_id == "online:free:freeskate_dlc_maloof") maloof = at;
+            if (row.text == u"Zen Plaza - Empty" && row.children.size() == 1 && row.children[0].text == u"Zen Plaza - Empty" &&
+                row.children[0].options.size() == (in_session ? 1u : 2u)) zen = at;
         }
         check(school, "the Freeskate tab has a Skate School row to pick");
         check(san_van, "the Freeskate tab has Skate 1's San Van, sorted");
+        check(!wrapper, "the Freeskate tab has no Skate 3 DLC list");
+        check(maloof && zen && maloof < zen, "each Skate 3 DLC world is a list of its own, sorted by title");
     }
     if (!failures) std::cout << "online_places_tests: all passed (" << places << " locations, " << skate1 << " of Skate 1)\n";
     return failures ? 1 : 0;

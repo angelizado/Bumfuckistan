@@ -3,6 +3,8 @@
 #extension GL_GOOGLE_include_directive : require
 #ifndef SKATE3_NO_SUBGROUP_VOTE
 #extension GL_KHR_shader_subgroup_vote : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#extension GL_KHR_shader_subgroup_quad : require
 #endif
 #if defined(SKATE3_NATIVE_CHARACTER) || defined(SKATE3_NATIVE_WORLD)
 #extension GL_EXT_spirv_intrinsics : require
@@ -275,6 +277,12 @@ const uint S3_SKY_PROGRAM = 1084421269u;
 // the plain path's light L (lit^2 x the exposures) brought to the programs': LIGHT x L^CONTRAST (fitted, see its use)
 const float S3_PERFORMANCE_LIGHT = 0.28, S3_PERFORMANCE_CONTRAST = 0.84;
 bool s3_on(uint block) { return (s3_frame_off & block) == 0u; }
+// ==== performance ==== (research/PERFORMANCE.md section 16) the lean world pipeline (vk_renderer.cpp mp_world_lean): the world
+// opaque pipeline compiled with these bits too, for the clusters whose material is none of these (DrawCluster::full_class: not
+// water, not the sky, not a glass family), so the code only they run is left out. No frame's mask (map_frame_off) has them.
+const uint S3_CLASS_NO_WATER = 4194304u, S3_CLASS_NO_SKY = 8388608u, S3_CLASS_NO_GLASS = 16777216u;
+bool s3_class_has(uint c) { return (s3_frame_off & c) == 0u; }
+bool s3_glass_family(uint family) { return s3_class_has(S3_CLASS_NO_GLASS) && (family == 13u || family == 16u); }
 layout(location = 3) in vec2 decal_uv;
 layout(location = 4) in vec3 world_position;
 layout(location = 5) in vec3 world_normal;
@@ -291,6 +299,9 @@ layout(location = 13) in vec2 decal2_uv; // decal2environment_defaultVS o5.zw's 
 layout(location = 0) out vec4 out_colour;
 
 const uint VIEW_LIT = 0u, VIEW_ALBEDO = 1u, VIEW_LIGHTMAP = 2u, VIEW_MATERIAL = 3u, VIEW_DECAL = 4u;
+// ==== performance ==== (research/PERFORMANCE.md section 17) the alpha pre-pass decided this draw's coverage (vk_renderer.cpp
+// draw_world_opaque: depth EQUAL, push mode.y bit 31; the map shaders read nothing else of mode.y)
+#define s3_alpha_by_prepass ((pc.mode.y & 0x80000000u) != 0u)
 const uint FLAG_DECAL_CLAMP = 1u, FLAG_TWO_SIDED = 4u, FLAG_DYNAMIC_LIT = 8u;
 const uint FLAG_HAIR_PASSES = 16u;
 const uint BOARD_DECK = 1u, BOARD_TRUCK = 2u, BOARD_WHEEL = 3u; // visual_material_flags bits 28..29
@@ -438,6 +449,26 @@ vec4 s3_performance_world_program(uint program, uint profile, uint material, vec
     case 2381913163u: return s3_world_oceanreflection_defaultPS(profile, material, inputs);
     default: return s3_world_sky_defaultPS(profile, material, inputs);
     }
+}
+// ==== performance ==== (research/PERFORMANCE.md 17, the early alpha test) the translated programs whose output alpha is their
+// i_diffuse texel's alpha and nothing else (the named Xenos listings: tree_defaultPS `max oC0.w, r0.w, r0.w` after `tfetch2D r0,
+// r0.xy, tf4`; treeanimate_defaultPS r2; alphatestdefaultenvironment_defaultPS `max oC0, r5, r5`, r5.w never rewritten), each
+// fetching it the same way: bank word 32 on samplers[0], fetch constant 6 (the size word) with constant 7's LOD bias 0.
+bool s3_diffuse_alpha_program(uint program) {
+    return program == 1580167054u || program == 2115258819u || program == 1021481690u;
+}
+// That fetch, as the translated programs make it (the Xenos half-texel offset 0.00146484375 / size, the coarse gradients x 2^0,
+// s3_world_grad's V flip and footprint): its alpha, before the program and the lighting ahead of it run.
+float s3_world_diffuse_alpha(uint profile, uint material, vec2 xy) {
+    const uint id = s3_world_word(profile, material, 32);
+    const ivec2 size = textureSize(sampler2D(textures[nonuniformEXT(id)], samplers[0]), 0);
+    const uint packed_size = uint(size.x - 1) | (uint(size.y - 1) << 13);
+    precise float u = xy.x + 0.00146484375 / float(bitfieldExtract(packed_size, 0, 13) + 1u);
+    precise float v = xy.y + 0.00146484375 / float(bitfieldExtract(packed_size, 13, 13) + 1u);
+    const vec2 p = vec2(u, v);
+    precise vec2 dx = dFdxCoarse(p) * exp2(0.0);
+    precise vec2 dy = dFdyCoarse(p) * exp2(0.0);
+    return s3_world_grad(sampler2D(textures[nonuniformEXT(id)], samplers[0]), vec3(p, 0.0), dx, dy).w;
 }
 #endif
 // World receiver: the shadow term of defaultenvironment_defaultPS, ucode 10..22
@@ -598,9 +629,20 @@ uvec2 host_lamp_mask(vec3 p, bool heads) {
     // Both grids are centred on the main camera, including when a reflection renders.
     const vec2 local = p.xz - grid.xy;
     const vec2 cell = floor(heads ? (local - 16.0 / grid.z) * grid.w + 16.0 : local * grid.z);
-    if (any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, vec2(32.0)))) return uvec2(0u);
-    const uvec4 mask = s3_frame.host_lamp_cells[int(cell.y) * 32 + int(cell.x)];
-    return heads ? mask.zw : mask.xy;
+    uvec2 own = uvec2(0u);
+    if (!(any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, vec2(32.0))))) {
+        const uvec4 mask = s3_frame.host_lamp_cells[int(cell.y) * 32 + int(cell.x)];
+        own = heads ? mask.zw : mask.xy;
+    }
+#ifndef SKATE3_NO_SUBGROUP_VOTE
+    // ==== performance ==== (research/PERFORMANCE.md section 16; frame flags.z bit 0, SKATE3_LAMP_UNION=0 off) the lights of every
+    // pixel of the subgroup, in one order: each loop below then reads one lamp's data for the whole subgroup at a time (uniform
+    // loads) instead of each pixel its own cell's. The same light: a lamp not in this pixel's cell is out of its range (the grid's
+    // stamps are a superset with a margin, vk_renderer.cpp build_lamp_grid; outside the grid no lamp reaches), so its reach is 0 and
+    // the loops skip it before adding anything, and the rest add in the same order. (Not the heads: their stamp has no margin.)
+    if (!heads && (s3_frame.flags.z & 1u) != 0u) own = subgroupOr(own);
+#endif
+    return own;
 }
 // Visit the same lamps in the same order as the full list.
 int host_next_light(inout uvec2 mask) {
@@ -1777,7 +1819,7 @@ void main() {
     // Industrial harbour) and show twice in the reflection.
     if (m3.x == 32u && s3_frame.host_reflect.w > 0.0 && (s3_frame.host_water.x & 1u) != 0u && pc.mode.x == VIEW_LIT) discard;
 #endif
-    const bool sky_pixel = (m2.w & 128u) != 0u;
+    const bool sky_pixel = s3_class_has(S3_CLASS_NO_SKY) && (m2.w & 128u) != 0u;
     vec3 sky_view = vec3(0.0);
     if (sky_pixel && pc.mode.x == VIEW_LIT) {
         // map.vert projects dome-local coordinates around (eye.x, anchor,
@@ -1790,7 +1832,7 @@ void main() {
         sky_view = world_position + vec3(0.0, anchor - pc.camera_position.y, 0.0);
     }
 #ifdef SKATE3_NATIVE_WORLD
-    const bool water_surface = (m2.w & FLAG_WATER_SURFACE) != 0u;
+    const bool water_surface = s3_class_has(S3_CLASS_NO_WATER) && (m2.w & FLAG_WATER_SURFACE) != 0u;
     if (pc.camera_position.w >= 2.0) {
         const int waterline = int(pc.camera_position.w) - 1;
         if (water_surface || ((m2.w & 128u) == 0u && world_position.y < s3_frame.host_water_planes[waterline] - 0.015))
@@ -1847,7 +1889,7 @@ void main() {
     // stand-in's inputs below (the six samples, the derivative normal basis, the CSM term of the lightmap): a subgroup none of whose
     // pixels needs them skips them. Any pixel that needs them runs them with its whole subgroup, exactly as before (the implicit
     // derivatives stay in uniform control flow: a quad never spans two subgroups).
-    const bool stand_in_inputs = !(native_world && !(pc.extra.w != 0u && (m3.x == 13u || m3.x == 16u)) && pc.mode.x == VIEW_LIT);
+    const bool stand_in_inputs = !(native_world && !(pc.extra.w != 0u && s3_glass_family(m3.x)) && pc.mode.x == VIEW_LIT);
     // HOST mod Surface Detail (Graphics Overhaul; custom maps' surface detail, visual_material_flags::host_detail; HOST display
     // choice, not TU3): the gradients of the colour UVs over the surface (world metres -> UV), from derivatives taken in uniform
     // control flow, then parallax occlusion from the height map: detail_uv is where the colour, normal and mask are read. The
@@ -2036,13 +2078,13 @@ void main() {
     }
     // Defer alpha rejection until native texture gradients have been evaluated.
     // Terminating lanes here makes subsequent native derivatives undefined.
-    bool glass = s3_on(OFF_REFINEMENTS) && pc.extra.w != 0u && (m3.x == 13u || m3.x == 16u);
+    bool glass = s3_on(OFF_REFINEMENTS) && pc.extra.w != 0u && s3_glass_family(m3.x);
     const bool foliage = m3.x == 9u || m3.x == 10u; // retail tree.default and animated.tree
 #ifdef SKATE3_NATIVE_WORLD
     if (s3_on(OFF_REFINEMENTS) && host_scene_refinements() && pc.mode.x == VIEW_LIT) {
         // Less high-frequency detail on distant leaves, without another fetch.
         if (foliage) s3_world_footprint += 0.45 * smoothstep(30.0, 130.0, distance(world_position, pc.camera_position.xyz));
-        if (m3.x == 13u && s3_host_live_reflect) {
+        if (s3_glass_family(m3.x) && m3.x == 13u && s3_host_live_reflect) {
             const float facing = abs(dot(normalize(world_normal), to_camera));
             const float edge = 1.0 - facing;
             s3_live_cube_weight = mix(0.68, 1.30, edge * edge);
@@ -2052,6 +2094,32 @@ void main() {
     // Back faces of materials TU3 culls (glass included). The opaque pipeline culls them in the rasterizer; the sorted blend draw is
     // unculled and drops them here, the same image. One primitive covers a whole quad, so this never splits a derivative quad.
     if ((m2.w & FLAG_CULL_BACK) != 0u && !gl_FrontFacing) discard;
+#ifndef SKATE3_NO_SUBGROUP_VOTE
+    // ==== performance ==== (research/PERFORMANCE.md 17, user 2026-12-11: "600 facing away to 300 facing trees") the alpha test
+    // below, early: a leaf card's see-through part ran the live light, the lamps, the translated program and the tail before its
+    // alpha test discarded it. A pixel is dropped here only if the test below would drop it (the stand-in path: the same albedo.a;
+    // a translated program that outputs its diffuse alpha: the same fetch, 1/256 under the cutoff, so a rounding difference keeps
+    // the pixel for the test below), and only with its whole 2 x 2 quad, so no surviving pixel's derivatives (the translated
+    // programs' coarse gradients) lose a neighbour. A quad with any kept pixel runs on as before. frame flags.z bit 1;
+    // SKATE3_EARLY_ALPHA=0 = off.
+    {
+        bool cut = false;
+        if ((s3_frame.flags.z & 2u) != 0u && !native_character && m.z == 1u && !s3_alpha_by_prepass) {
+            const float cutoff = uintBitsToFloat(m.w);
+#ifdef SKATE3_NATIVE_WORLD
+            if (native_world) {
+                const uint vs = s3_world_word(m3.w, material, 25); // layouts 2-4, 7, 8 rewrite inputs[0]
+                if (dmo_program == 0u && park_technique == 0u && vs != 7u && vs != 8u && (vs < 2u || vs > 4u) &&
+                    s3_diffuse_alpha_program(s3_world_word(m3.w, material, 24)))
+                    cut = s3_world_diffuse_alpha(m3.w, material, vec2(detail_uv.x, 1.0 - detail_uv.y)) < cutoff - 1.0 / 256.0;
+            } else
+#endif
+            cut = albedo.a < cutoff;
+        }
+        const bool cut_h = subgroupQuadSwapHorizontal(cut), cut_v = subgroupQuadSwapVertical(cut), cut_d = subgroupQuadSwapDiagonal(cut);
+        if (cut && cut_h && cut_v && cut_d) discard;
+    }
+#endif
 
     float exposure = uintBitsToFloat(pc.extra.y);
     if (m.y == 0u) lightmap = vec3(1.0 / max(exposure, 1e-3)); // no lightmap: show albedo as-is
@@ -2458,7 +2526,9 @@ void main() {
         float spec = pow(max(dot(nn, h), 0.0), gloss) * 0.35 * (1.0 - roughness) * (1.0 - roughness) * ndl;
         lit = (base * (ambient + sun * ndl) + sun * spec) * exposure * s3_frame.host_exposure.y; // gamma-space output: sqrt of the HOST scale
     }
-    if (!native_character && m.z == 1u && (native_world ? native_alpha : albedo.a) < uintBitsToFloat(m.w)) discard;
+    // ==== performance ==== (research/PERFORMANCE.md section 17) push mode.y bit 31: the world pass draws an alpha pre-pass cluster
+    // with depth EQUAL on the depth map_depth.frag wrote for the fragments this test keeps: that pre-pass decided the coverage
+    if (!native_character && m.z == 1u && !s3_alpha_by_prepass && (native_world ? native_alpha : albedo.a) < uintBitsToFloat(m.w)) discard;
     // ==== performance mode ==== hair (vk_renderer.cpp hair_passes, pc.mode.w 3): one opaque pass, the strands cut at alpha 0.5
     if (!native_character && pc.mode.w == 3u && albedo.a < 0.5) discard;
     if ((m2.w & FLAG_SKATE2_DECAL) != 0u && albedo.a < 16.0 / 255.0) discard; // ==== skate 2 world ==== decalzbias ALPHATEST GREATEREQUAL 16
@@ -2486,7 +2556,7 @@ void main() {
         // Family 13 adds the environment reflection, gated by the specular B mask
         // and lightmap green. Not the complete Xenos shader.
         vec3 linear_light = base * base * lightmap * lightmap * albedo.a;
-        if (m3.x == 13u && m3.y != 0u && m2.z != 0u) {
+        if (s3_glass_family(m3.x) && m3.x == 13u && m3.y != 0u && m2.z != 0u) {
             float rl = 0.3 * clamp(4.0 * masks.z - 2.6, 0.0, 1.0);
             float lum = lightmap.g * lightmap.g + rl * (1.0 - lightmap.g * lightmap.g);
             linear_light += cube * lum * masks.z * 1.5;
@@ -2562,11 +2632,11 @@ void main() {
     // exposure.x; its postfx.psh is a lens warp and a vignette), but this port's last pass (bloom.frag) multiplies the frame by
     // Skate 3's postfx gain (c254.x = 1.41): without the division below the clouds clipped to white and the blue washed out
     // (2026-11-29: 36 % of the sky's pixels pure white at the Library). Marked by m3.z == 1 (visual_map __skate1_sky).
-    if ((m2.w & FLAG_SKATE2_SKY) != 0u && m3.z == 1u && pc.mode.x == VIEW_LIT) {
+    if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && m3.z == 1u && pc.mode.x == VIEW_LIT) {
         const vec2 suv = vec2(uv.x, clamp(uv.y, 0.0, 1.0));
         colour = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb / uintBitsToFloat(0x3fb47ae1u);
     } else
-    if ((m2.w & FLAG_SKATE2_SKY) != 0u && pc.mode.x == VIEW_LIT) {
+    if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && pc.mode.x == VIEW_LIT) {
         // the WorldPainter sky blend's m_params (FrameParams::skate2_sky, eSky at the camera, 5 s) when the frame has them
         const bool painted = s3_frame.skate2_environment[4].x != 0.0;
         const vec4 P0 = painted ? s3_frame.skate2_environment[2] : vec4(0.75, 1.6, 0.0, 0.0);
@@ -2886,7 +2956,7 @@ void main() {
                                s3_frame.host_weather_extra.w > 0.0) &&
         pc.mode.x == VIEW_LIT) {
         // (Skate 1's and Skate 2's sky domes are drawn by their own formulas, not flagged as the sky: map.vert centres them on the eye)
-        const bool foreign_sky = (m2.w & FLAG_SKATE2_SKY) != 0u;
+        const bool foreign_sky = s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u;
         if (sky_pixel || foreign_sky) colour = host_weather_clouds(colour, sky_pixel ? sky_view : world_position - pc.camera_position.xyz);
         else {
             vec3 wn = dot(world_normal, world_normal) > 1e-8 ? normalize(world_normal) : vec3(0.0, 1.0, 0.0);

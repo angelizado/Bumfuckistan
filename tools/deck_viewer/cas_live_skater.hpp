@@ -14,11 +14,13 @@
 #include "skate3/assets/foreign_cosmetics.hpp"
 #include "skate3/assets/griptape.hpp"
 #include "skate3/assets/ropa.hpp"
+#include "skate3/assets/xenos_texture.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <unordered_map>
 #include <filesystem>
 #include <functional>
@@ -66,6 +68,9 @@ public:
         std::uint64_t character = 0;
         assets::FaceHairLook face; // ==== face hair ==== (HOST) the head's brow colour and facial hair style (tint lines FaceBrow / FaceHair_<style>)
         assets::GripLook grip; // ==== griptape ==== (HOST) tint lines GripColour / GripGraphic_<material>, the stamp_png line GripGraphic
+        // ==== moving grip ==== Edit Skater's CasSession::FeState::grip_still (set by the host after parse, never in the profile text): a
+        // moving grip picture painted still while the sticks move it, so each step is an in-place repaint (retinted) and no new player
+        bool grip_still = false;
         bool male = true;
         std::uint64_t revision = 0; // CasSession::revision it was made from (the host's shown_revision once displayed)
         std::string key; // everything but the morphs: equal keys = same parts, materials, tints and stamps
@@ -111,7 +116,7 @@ public:
                     if (png) for (std::size_t k = 0; k < 4; ++k) at[k] = std::stof(f[3 + k]);
                     else sscanf_s((f[2] + ',' + f[3]).c_str(), "%f,%f,%f,%f", &at[0], &at[1], &at[2], &at[3]);
                     assets::GripGraphic g;
-                    g.placement = assets::checked_grip_placement(at);
+                    g.placement = assets::checked_grip_placement(at, true); // (Unlimited's placement too)
                     if (png) g.local_png = f[8], r.grip.file_revision = f[9];
                     else if (f[1].starts_with("GripGraphic_")) g.material = std::strtoull(f[1].c_str() + 12, nullptr, 16);
                     r.grip.graphic = assets::parse_grip_graphic(assets::grip_graphic_text(g)); // (checked as the record's is)
@@ -226,6 +231,13 @@ public:
         for (const auto& p : r.parts) {
             const auto tint = tint_of(r, p.slot);
             const bool whole = tint && r.whole.contains(p.slot);
+            // ==== moving grip ==== a grip with a moving picture plays from its painted map's own name (grip_map), which only a rebuild
+            // gives the shown map (an in-place image patch is a still over it): a change to such a grip, or to the deck's colour under it,
+            // rebuilds; so does starting or stopping play. One held still (grip_still, while Adjust Graphic moves it) repaints in place.
+            if (const bool plays = plays_grip(r), played = plays_grip(*shown_request_);
+                p.slot == "SkateBoard" && (plays || played) &&
+                (plays != played || !(r.grip == shown_request_->grip) || tint != tint_of(*shown_request_, p.slot)))
+                return std::nullopt;
             if (p.slot == "SkateBoard" && !r.grip.empty()) { // ==== griptape ==== the painted map carries the grip's and the deck's colours
                 if (r.grip == shown_request_->grip && tint == tint_of(*shown_request_, p.slot)) continue;
                 try {
@@ -262,6 +274,7 @@ public:
         shown_request_->tints = r.tints;
         shown_request_->whole = r.whole;
         shown_request_->grip = r.grip;
+        shown_request_->grip_still = r.grip_still;
         shown_request_->key = shown_key_ = r.key;
         return out;
     }
@@ -298,6 +311,17 @@ public:
             assets::save_custom_cosmetics_build_stamp(out, materials);
             return true;
         } catch (const std::exception& e) { std::cout << "CAS save failed: " << e.what() << '\n'; return false; }
+    }
+    // ==== moving grip ==== (user 2026-12-13: "after loading into a game after setting your griptape to a gif it doesnt actually start
+    // updating, until youve actually gone into edit skater and back out") a skater played from its cached build has its grip's painted
+    // video named in its maps, but only a build registers that name's painter (grip_map): this registers it without building the rest.
+    static bool plays_moving_grip(const Request& r) { return plays_grip(r); }
+    void register_moving_grip(const Request& r) {
+        if (!ready() || !plays_grip(r)) return;
+        for (const auto& p : r.parts)
+            if (p.slot == "SkateBoard") try { grip_map(r, p, *geometry(p)); } catch (const std::exception& e) {
+                std::cout << "CAS_GRIP moving picture not registered: " << e.what() << '\n';
+            }
     }
 
     // ==== retail direct ==== the request's board parts (SkateBoard / SkateTruck / SkateWheel, slot-name order) and each one's base
@@ -653,7 +677,7 @@ private:
     const assets::SkateTexture& texture(std::uint64_t id, const std::string& name) {
         {
             std::lock_guard lock(cache_mutex_);
-            if (const auto it = textures_.find(id); it != textures_.end()) return *it->second;
+            if (const auto it = textures_.find(id); it != textures_.end()) { texture_used_[id] = cache_generation_; return *it->second; }
         }
         std::shared_ptr<assets::SkateTexture> t;
         if (assets::is_custom_cosmetic_texture(id)) { // ==== Custom Cosmetics ==== (HOST) a pack item's image (custom_cosmetics.hpp)
@@ -672,6 +696,7 @@ private:
             t = std::make_shared<assets::SkateTexture>(std::move(*image));
         } else t = std::make_shared<assets::SkateTexture>(assets::decode_cas_texture(read(assets::cas_texture_path(id)), name));
         std::lock_guard lock(cache_mutex_);
+        texture_used_[id] = cache_generation_;
         return *textures_.emplace(id, std::move(t)).first->second;
     }
     using Tint = std::optional<std::array<std::array<float, 3>, 2>>;
@@ -697,7 +722,11 @@ private:
         if (p.slot == "SkateBoard" && !r.grip.empty()) // ==== griptape ==== the deck's colour is in the painted map (the bank's tint word stays off)
             if (const auto [kind, image] = grip_map(r, p, g); image) {
                 for (std::size_t i = first; i < maps.size(); ++i)
-                    if (maps[i].kind == kind && maps[i].material == "Retail_" + p.slot) { const auto name = maps[i].texture.name; maps[i].texture = *image; maps[i].texture.name = name; }
+                    if (maps[i].kind == kind && maps[i].material == "Retail_" + p.slot) {
+                        const auto name = maps[i].texture.name;
+                        maps[i].texture = *image;
+                        if (!assets::is_cas_painted_video(image->name)) maps[i].texture.name = name; // ==== moving grip ==== its painter's name stays
+                    }
                 if (albedo && albedo->width) { const auto name = albedo->name; *albedo = *image; albedo->name = name; }
                 return;
             }
@@ -720,6 +749,8 @@ private:
         if (tint) for (const float v : (*tint)[0]) key << ' ' << v;
         if (r.grip.colour) for (const float v : *r.grip.colour) key << " c" << v;
         if (r.grip.graphic) key << ' ' << assets::grip_graphic_text(*r.grip.graphic) << ' ' << r.grip.file_revision;
+        const bool plays = plays_grip(r);
+        if (plays) key << " plays"; // ==== moving grip ==== (the still of a held one is another map)
         std::lock_guard lock(grip_mutex_);
         if (grip_map_ && grip_key_ == key.str()) return {map->kind, grip_map_};
         const auto w = assets::grip_map_side(map->texture.width), h = assets::grip_map_side(map->texture.height);
@@ -730,19 +761,54 @@ private:
             if (name != grip_picture_name_) { // (kept while a slider moves the colour under it)
                 grip_picture_name_ = name;
                 grip_picture_.clear();
-                if (own) { if (const auto png = assets::load_local_cas_graphic(r.grip.graphic->local_png)) grip_picture_ = assets::grip_picture(*png); }
+                grip_picture_w_ = grip_picture_h_ = 0;
+                if (own) if (const auto png = assets::load_local_cas_graphic(r.grip.graphic->local_png)) {
+                    grip_picture_ = assets::grip_picture(*png);
+                    grip_picture_w_ = png->width, grip_picture_h_ = png->height;
+                }
                 else if (const auto sm = cdb()->materials.find(r.grip.graphic->material); sm != cdb()->materials.end())
                     for (const auto& [channel, id] : sm->second.textures) if (channel == "decal") { grip_picture_ = assets::grip_picture(texture(id, "stamp")); break; }
                 std::cout << "CAS_GRIP graphic " << name << (grip_picture_.empty() ? " unavailable\n" : " loaded\n");
             }
         }
-        grip_map_ = std::make_shared<const assets::SkateTexture>(assets::paint_griptape(map->texture, grip_texels_, r.grip,
-            grip_picture_, tint ? std::optional((*tint)[0]) : std::nullopt));
+        const auto deck_tint = tint ? std::optional((*tint)[0]) : std::nullopt;
+        auto painted = assets::paint_griptape(map->texture, grip_texels_, r.grip, grip_picture_, deck_tint);
+        // ==== moving grip ==== (user 2026-12-12: "on your board both the bottom at the griptape still dont move when its a gif/video") a
+        // moving picture's grip: the map is registered as a painted video (local_cas_graphics.hpp) under a name made from the look (the
+        // same in every run, so the saved skater's maps find it again once the skater is built), each frame of the picture painted over
+        // the deck's map as this still is
+        if (plays && grip_picture_w_ && grip_picture_h_) {
+            std::ostringstream stable; // (key above without the material's address)
+            stable << p.material << ' ' << map->kind << ' ' << map->texture.width << 'x' << map->texture.height;
+            if (tint) for (const float v : (*tint)[0]) stable << ' ' << v;
+            if (r.grip.colour) for (const float v : *r.grip.colour) stable << " c" << v;
+            stable << ' ' << assets::grip_graphic_text(*r.grip.graphic) << ' ' << r.grip.file_revision;
+            std::uint64_t hash = 14695981039346656037ull; // FNV-1a
+            for (const unsigned char c : stable.str()) hash = (hash ^ c) * 1099511628211ull;
+            char hex[17];
+            std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(hash));
+            auto painter = std::make_shared<assets::CasVideoPainter>();
+            painter->source = r.grip.graphic->local_png;
+            painter->width = grip_picture_w_;
+            painter->height = grip_picture_h_;
+            painter->paint = [base = map->texture, texels = grip_texels_, look = r.grip, deck_tint](const assets::SkateTexture& frame) {
+                return assets::paint_griptape(base, texels, look, assets::grip_picture(frame), deck_tint);
+            };
+            painted.name = std::string(assets::cas_painted_video_prefix) + "grip-" + hex;
+            assets::set_cas_video_painter(painted.name, std::move(painter));
+            std::cout << "CAS_GRIP moving picture " << r.grip.graphic->local_png << " plays on the grip as " << painted.name << '\n';
+        }
+        grip_map_ = std::make_shared<const assets::SkateTexture>(std::move(painted));
         grip_key_ = key.str();
         return {map->kind, grip_map_};
     }
+    static bool moving_grip(const assets::GripLook& g) { // ==== moving grip ==== a picture of the player's (or another player's) that moves
+        return g.graphic && !g.graphic->local_png.empty() && assets::is_local_cas_video(g.graphic->local_png);
+    }
+    static bool plays_grip(const Request& r) { return moving_grip(r.grip) && !r.grip_still; } // ==== moving grip ==== (not held still)
     std::mutex grip_mutex_;
     assets::GripTexels grip_texels_;
+    std::uint32_t grip_picture_w_ = 0, grip_picture_h_ = 0; // ==== moving grip ==== the picture's size as loaded (its frames are played at it)
     std::string grip_key_, grip_picture_name_;
     std::vector<assets::SkateTexture> grip_picture_;
     std::shared_ptr<const assets::SkateTexture> grip_map_;
@@ -775,7 +841,7 @@ private:
         {
             std::lock_guard lock(cache_mutex_);
             if (face && face_material_.first == key.str()) return face_material_.second;
-            if (const auto it = materials_.find(key.str()); it != materials_.end()) return it->second;
+            if (const auto it = materials_.find(key.str()); it != materials_.end()) { material_used_[it->first] = cache_generation_; return it->second; }
         }
         // ==== Custom Cosmetics PBR ==== (HOST) a pack item with its own maps: the host PBR material (map.frag's PBR branch), not a
         // translated TU3 program
@@ -786,6 +852,7 @@ private:
         if (custom && custom->pbr) {
             auto built = std::make_shared<const assets::CasPartMaterial>(assets::build_custom_cosmetic_pbr_material(*custom, p.slot));
             std::lock_guard lock(cache_mutex_);
+            material_used_[key.str()] = cache_generation_;
             return materials_.emplace(key.str(), std::move(built)).first->second;
         }
         const auto m = cdb()->materials.find(p.material);
@@ -940,6 +1007,7 @@ private:
         }
         std::lock_guard lock(cache_mutex_);
         if (face) return (face_material_ = {key.str(), std::move(built)}).second;
+        material_used_[key.str()] = cache_generation_;
         return materials_.emplace(key.str(), std::move(built)).first->second;
     }
     // remember: the shown skater for morphed() (only for the set's builds)
@@ -1013,6 +1081,17 @@ private:
         }
     }
     Built build(const Request& r, const Request* remember, bool puppet = false) {
+        // ==== skater setups ==== this build's number (what it uses is marked with it) and one more build running (trim_caches)
+        std::uint64_t generation = 0;
+        {
+            std::lock_guard lock(cache_mutex_);
+            generation = ++cache_generation_;
+            ++builds_running_;
+        }
+        struct Running {
+            CasLiveSkater* self;
+            ~Running() { std::lock_guard lock(self->cache_mutex_); --self->builds_running_; }
+        } running{this};
         // ==== full characters ==== the skater is the character's glb (another player's: online_items.hpp builds it)
         if (r.character && !puppet)
             if (auto c = build_character(r, remember)) {
@@ -1414,7 +1493,79 @@ private:
         }
         std::cout << "CAS_PARTS built " << raw.size() << " parts in "
                   << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count() << " ms\n";
+        trim_caches(generation);
         return out;
+    }
+
+    // ==== skater setups ==== (user, 2026-12-11: a friend with about 20 saved skaters had items "just not showing up at all", more
+    // with the Skate 1 / 2 / marquee ones) The decoded textures and the built part materials were kept for the whole process: every
+    // item ever built, and every colour, stamp and tattoo placement of it again (the material key names them), each holding its full
+    // maps (a tattooed part's decal sheet is 2048 x 2048 RGBA, 16 MB; a Skate 1 / 2 / marquee / pack item keeps its maps as RGBA: one
+    // saved skater's .native.s3matx is 165 MB where a Skate 3 one is about 10). Swap Skater builds every saved skater it shows, so a
+    // long list grew the process by gigabytes. After a build, while it is the only one running (texture() hands out references into
+    // the cache), what no build since this one's start used is dropped, the least recently used first, until the two caches hold at
+    // most the budget (SKATE3_CAS_CACHE_MB, default 512, 0 = no limit). A dropped item is decoded / built again when worn.
+    // The part shapes (geometry_) stay: a pack mesh takes the joints it lacks from the shapes read so far. SKATE3_CAS_CACHE_LOG=1 logs
+    // the caches' size after every build.
+    static std::uint64_t texture_bytes(const assets::SkateTexture& t) { return t.rgba.size() + (t.original ? t.original->data.size() : 0u); }
+    static std::uint64_t material_bytes(const assets::CasPartMaterial& m) {
+        std::uint64_t n = texture_bytes(m.albedo);
+        for (const auto& map : m.maps) n += texture_bytes(map.texture);
+        return n;
+    }
+    static std::uint64_t cache_budget_bytes() {
+        static const std::uint64_t budget = [] {
+            char* e = nullptr;
+            std::size_t n = 0;
+            long long mb = 512;
+            if (_dupenv_s(&e, &n, "SKATE3_CAS_CACHE_MB") == 0 && e && *e) mb = std::atoll(e);
+            std::free(e);
+            return mb <= 0 ? 0ull : static_cast<std::uint64_t>(mb) << 20;
+        }();
+        return budget;
+    }
+    void trim_caches(std::uint64_t generation) {
+        static const bool log = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_CAS_CACHE_LOG") == 0 && e && *e == '1'; std::free(e); return on; }();
+        const auto budget = cache_budget_bytes();
+        std::lock_guard lock(cache_mutex_);
+        if (builds_running_ != 1) return; // another build may hold a texture() reference
+        struct Entry { std::uint64_t used, bytes; const std::string* material; std::uint64_t texture; };
+        std::vector<Entry> old;
+        std::uint64_t total = 0;
+        for (const auto& [key, m] : materials_) {
+            const auto bytes = material_bytes(*m);
+            total += bytes;
+            const auto used = material_used_.find(key);
+            if (used == material_used_.end() || used->second < generation) old.push_back({used == material_used_.end() ? 0u : used->second, bytes, &key, 0});
+        }
+        for (const auto& [id, t] : textures_) {
+            const auto bytes = texture_bytes(*t);
+            total += bytes;
+            const auto used = texture_used_.find(id);
+            if (used == texture_used_.end() || used->second < generation) old.push_back({used == texture_used_.end() ? 0u : used->second, bytes, nullptr, id});
+        }
+        if (log) std::cout << "CAS_CACHE " << materials_.size() << " materials + " << textures_.size() << " textures = " << (total >> 20) << " MB (budget "
+                           << (budget ? std::to_string(budget >> 20) + " MB" : std::string("none")) << ", " << geometry_.size() << " part shapes kept)\n";
+        if (!budget || total <= budget) return;
+        std::sort(old.begin(), old.end(), [](const Entry& a, const Entry& b) { return a.used < b.used; });
+        std::size_t materials = 0, textures = 0;
+        std::uint64_t freed = 0;
+        for (const auto& e : old) {
+            if (total - freed <= budget) break;
+            if (e.material) {
+                const std::string key = *e.material; // (the map owns the string the entry points at)
+                material_used_.erase(key);
+                materials_.erase(key);
+                ++materials;
+            } else {
+                texture_used_.erase(e.texture);
+                textures_.erase(e.texture);
+                ++textures;
+            }
+            freed += e.bytes;
+        }
+        std::cout << "CAS_CACHE dropped " << materials << " part materials and " << textures << " textures no build since the last one's start wore ("
+                  << (freed >> 20) << " MB): " << ((total - freed) >> 20) << " MB kept, budget " << (budget >> 20) << " MB (SKATE3_CAS_CACHE_MB)\n";
     }
 
     std::shared_ptr<const assets::CasSources> sources_;
@@ -1435,6 +1586,11 @@ private:
     std::filesystem::file_time_type character_time_{};
     std::map<std::uint64_t, std::shared_ptr<const assets::SkateTexture>> textures_;
     std::map<std::string, std::shared_ptr<const assets::CasPartMaterial>> materials_;
+    // ==== skater setups ==== (trim_caches) the build each entry was last used by, the latest build's number, the builds running
+    std::map<std::uint64_t, std::uint64_t> texture_used_;
+    std::map<std::string, std::uint64_t> material_used_;
+    std::uint64_t cache_generation_ = 0;
+    int builds_running_ = 0;
     std::pair<std::string, std::shared_ptr<const assets::CasPartMaterial>> face_material_; // ==== face hair ====
     assets::FaceHairBuilder face_hair_;
     // ==== marquee items ==== Skate 3's deck "skateboard" (the deck of the board every skater rides: its map's layout is what a picked

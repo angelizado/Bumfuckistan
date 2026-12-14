@@ -56,9 +56,18 @@ row's order is Half-Life 2, CS:GO, Portal (1.0.2: Portal split off from "Half-Li
 
 - Switched on (Game Settings > Mods > First Person Bhop > Enabled; off by default), in free roam the plugin takes the player at his
   skater's feet facing the game camera's way: first person, the skater held and hidden. Switched off (or a challenge, the Replay Editor,
-  Edit Skater, an online game ... starts), the player is given back: in free roam the skater is put on foot where the player stands,
+  Edit Skater, an online challenge's round ... starts), the player is given back: in free roam the skater is put on foot where the player stands,
   facing his way. While it has the player, the hidden skater is put where he stands on the ground every 1.5 s once he is 20 m away (the
   people and props round the skater follow). Falling 12 s or 250 m below the start: back to the last ground stood on.
+- Online (2026-12-11, user: "make the bhop mod work online just render the player like tposing while bhopping"): an online free skate
+  is free roam. The host (main.cpp, the online block) sends the other games a T-pose (online_play::tpose_wire: RIG_TPOSE, which
+  stands with the arms down and out, then each upper arm and forearm turned level and out to the side) at the plugin's focus (the feet),
+  facing the view's horizontal way, board speed 0, and the board under the feet at scale 0 (user: "make the tpose hide the board"):
+  to_puppet marks such a board hidden (PuppetPose::board_hidden) and main.cpp draws neither it nor its floor shade; a game older than
+  this draws the board there. (The board sent 1 km down instead lost the watcher the whole skater, culled with it.) The first frame
+  each way goes as a teleport so no game blends from the held skater to the hopper. The plugin is unchanged (no new ABI fields, no new
+  signature). Test: online_play_pose (elbows and hands level with the shoulders, the arms out, the board hidden, a skater's own not). Checked with two hidden games on the local 0.3.7 server (scratchpad pb\bhop_online_run.ps1): the watcher drew the
+  bhopper T-posing at the spot.
 - Page: Movement (Half-Life 2, CS:GO, Portal; CS:GO by default), Auto Hop (On), Air Accelerate (Movement's Own, 10, 12, 100, 150,
   1000), Mouse Sensitivity (0.5 .. 15, 2: Source's 0.022 degrees a count; up to 15 since 1.0.1, user: "allow mouse sense up to 15"), Stick Sensitivity (1 .. 10, 5: 200 degrees a second at 5, the
   stick squared), Field of View (70 .. 110, 90: Source's horizontal at 4:3), Speedometer (On: units a second at the bottom), Crosshair (On), Player Height (40, 50, 60, 75, 100 %; 50 % by default since 1.0.1,

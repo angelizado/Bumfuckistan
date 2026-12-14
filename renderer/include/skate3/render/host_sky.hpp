@@ -195,7 +195,10 @@ struct HostWeatherSplash {
 struct HostWeatherFrame {
     int kind = 0;
     float intensity = 0.5f;
-    float amount = 0.f, snow = 0.f, wet = 0.f, time = 0.f;
+    float amount = 0.f, snow = 0.f, wet = 0.f;
+    // The clock every weather shader moves by (the drops, the ripples, the clouds), seconds: the history tick on screen / 60, wrapped
+    // at 20 minutes (main.cpp, set_host_weather_time). A replay shows the same ticks, so they are drawn where they were.
+    float time = 0.f;
     // After Rain's puddles 0..1 (its Wetness, ramped): water left standing in the low spots of ground whose film of water (wet) has
     // dried, each with a damp edge (map.frag). 0 under every other weather.
     float puddles = 0.f;
@@ -239,6 +242,7 @@ inline void set_host_weather_shaders(std::shared_ptr<const HostWeatherShaders> s
 inline HostWeatherFrame& host_weather_storage() { static HostWeatherFrame w; return w; }
 inline HostWeatherFrame host_weather_frame() { std::scoped_lock lock(host_weather_mutex()); return host_weather_storage(); }
 inline void set_host_weather_frame(const HostWeatherFrame& w) { std::scoped_lock lock(host_weather_mutex()); host_weather_storage() = w; }
+inline void set_host_weather_time(float seconds) { std::scoped_lock lock(host_weather_mutex()); host_weather_storage().time = seconds; }
 inline std::mutex& host_sky_mutex() { static std::mutex m; return m; }
 inline HostLighting& host_lighting_storage() { static HostLighting l; return l; }
 inline std::shared_ptr<const HostSkyImage>& host_sky_image_storage() { static std::shared_ptr<const HostSkyImage> i; return i; }
@@ -394,6 +398,11 @@ inline void set_host_sky_image(std::shared_ptr<const HostSkyImage> image) {
     std::scoped_lock lock(host_sky_mutex());
     host_sky_image_storage() = std::move(image);
 }
+// ==== performance ==== a custom sky's decode in flight (assets::host_graphics_tick): the frame's look is not final yet, so the
+// renderer starts no frame feature variant compile for its mask (research/PERFORMANCE.md section 16).
+inline std::atomic<bool>& host_sky_pending_storage() { static std::atomic<bool> on{false}; return on; }
+inline bool host_sky_pending() { return host_sky_pending_storage().load(std::memory_order_relaxed); }
+inline void set_host_sky_pending(bool on) { host_sky_pending_storage().store(on, std::memory_order_relaxed); }
 
 // RGB9E5 packing (EXT_texture_shared_exponent), the format of HostSkyImage::texels.
 inline std::uint32_t pack_rgb9e5(float r, float g, float b) {

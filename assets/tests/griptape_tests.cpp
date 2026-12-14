@@ -7,11 +7,14 @@
 #include "skate3/assets/create_skater.hpp"
 #include "skate3/assets/foreign_cosmetics.hpp"
 #include "skate3/assets/griptape.hpp"
+#include "skate3/assets/local_cas_graphics.hpp"
+#include "skate3/assets/skater_model.hpp"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 namespace fs = std::filesystem;
 using namespace skate3::assets;
@@ -44,7 +47,10 @@ void synthetic() {
     }
     for (const char* bad : {"", "|0|1|0|0", "00000c4c03e38817", "00000c4c03e38817|0|1|0", "00000c4c03e38817|0|x|0|0", "c4c|0|1|0|0", "0000000000000000|0|1|0|0", "local-png:../x.png|0|1|0|0", "local-png:a.exe|0|1|0|0"})
         check(!parse_grip_graphic(bad), std::string("refused: \"") + bad + "\"");
-    check(checked_grip_placement({100.f, 1e9f, 50.f, -50.f})[1] == 60.f && parse_grip_graphic("00000c4c03e38817|nan|-5|900|900")->placement == std::array{0.f, .02f, 4.f, 1.f}, "a placement is kept on the deck");
+    check(checked_grip_placement({100.f, 1e9f, 50.f, -50.f}) == std::array{std::remainder(100.f, 6.2831853f), 60.f, 4.f, -1.f}, "a placement is kept on the deck");
+    check(checked_grip_placement({0.f, 1e9f, 5000.f, -50.f}, true) == std::array{0.f, 1000.f, 1000.f, -50.f} &&
+          parse_grip_graphic("00000c4c03e38817|nan|-5|900|900")->placement == std::array{0.f, .001f, 900.f, 900.f} &&
+          parse_grip_graphic("local-png:a.png|0|0.0010|-20|3")->placement == std::array{0.f, .001f, -20.f, 3.f}, "Unlimited's placement reads back (within 1000)");
 
     const std::uint32_t n = 64; // the top half the grip: s along x, t down y
     GripTexels texels;
@@ -185,10 +191,58 @@ void with_data(const fs::path& game) {
     check(s.profile_text(true).find("stamp_png\tGripGraphic\t0\t0\t1\t2\t0.5\t0\tlocal-png:mine.png\t") != std::string::npos, "a picture as a stamp_png line");
     fs::remove_all(dir, ec);
 }
+// ==== moving grip ==== (user 2026-12-12: the griptape's GIF did not move) a painted video: its registry, its name kept by the material
+// maps, and LocalCasVideo painting each frame of its source (here another player's picture held in memory: no file)
+void moving_grip() {
+    check(is_cas_painted_video("cas-painted:grip-1") && !is_cas_painted_video("Retail_SkateBoard_params") && plays_as_cas_video("cas-painted:x") &&
+              !plays_as_cas_video("Retail_SkateBoard_params"),
+          "a painted video is told by its name");
+    const auto painter = std::make_shared<CasVideoPainter>();
+    painter->source = "net-png:gripframes.gif";
+    painter->width = painter->height = 2;
+    painter->paint = [](const SkateTexture& frame) { auto out = flat(8, 4, {frame.rgba[0], frame.rgba[1], frame.rgba[2], 255}); return out; };
+    set_cas_video_painter("cas-painted:grip-test", painter);
+    set_cas_video_painter("not-painted:grip-test", painter);
+    check(cas_video_painter("cas-painted:grip-test") == painter && !cas_video_painter("not-painted:grip-test"), "a painter is found by its name (a painted name only)");
+    for (int i = 0; i < 8; ++i) set_cas_video_painter("cas-painted:filler-" + std::to_string(i), painter);
+    check(!cas_video_painter("cas-painted:grip-test") && cas_video_painter("cas-painted:filler-7"), "only the last few painters are kept");
+    // the material maps keep a painted map's name (any kind) and a kind 9 picture's, and give every other map the usual name
+    const auto dir = fs::temp_directory_path() / "skate3_moving_grip_test";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    std::vector<MaterialMap> maps{{"Retail_SkateBoard", 5, flat(2, 2, {9, 9, 9, 255})}, {"Retail_SkateBoard", 4, flat(2, 1, {1, 2, 3, 4})}};
+    maps[0].texture.name = "cas-painted:grip-0123456789abcdef";
+    maps[1].texture.name = "whatever";
+    save_material_maps(maps, dir / "m.s3matx");
+    const auto back = load_material_maps(dir / "m.s3matx");
+    check(back.size() == 2 && back[0].texture.name == "cas-painted:grip-0123456789abcdef" && back[1].texture.name == "Retail_SkateBoard_params" &&
+              back[0].texture.rgba == maps[0].texture.rgba,
+          "the material maps keep a painted map's name");
+    fs::remove_all(dir, ec);
+#ifdef _WIN32
+    // the player plays the source's frames, each painted into the whole texture
+    StreamedCasGraphic frames;
+    frames.frames = {std::make_shared<const SkateTexture>(flat(2, 2, {200, 10, 10, 255})), std::make_shared<const SkateTexture>(flat(2, 2, {10, 200, 10, 255}))};
+    frames.frame_ms = 40;
+    set_streamed_cas_graphic("gripframes.gif", frames);
+    LocalCasVideo video(painter);
+    bool red = false, green = false, sized = true;
+    for (int i = 0; i < 200 && !(red && green); ++i) {
+        if (const auto f = video.latest()) {
+            sized = sized && f->width == 8 && f->height == 4;
+            red = red || at(*f, 0, 0)[0] == 200;
+            green = green || at(*f, 7, 3)[1] == 200;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    check(red && green && sized, "a painted video plays its source's frames, each painted into the whole texture");
+#endif
+}
 } // namespace
 
 int main(int argc, char** argv) {
     synthetic();
+    moving_grip();
     with_data(argc > 1 ? fs::path(argv[1]) : fs::path());
     std::printf(failures ? "%d FAILED\n" : "griptape: all passed\n", failures);
     return failures ? 1 : 0;

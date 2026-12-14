@@ -56,9 +56,30 @@ march through the snow's layer (each part's cost; 32 and up through the frame bl
 ## Presentation only
 
 Nothing the simulation, scoring, replays or online play read changes. `render::WeatherSystem` (renderer/include/skate3/render/weather.hpp)
-runs on the main thread once a frame on the frame's presentation seconds (1/60 s a frame in `--screenshot` runs) and draws its own random
+runs on the main thread once a frame on the frame's presentation seconds (1/60 s a frame in `--screenshot` runs; the shaders' clock is
+the tick on screen, below) and draws its own random
 numbers (`std::mt19937`, seeded from `std::random_device`), never the game's. It publishes `render::HostWeatherFrame`
 (render/host_sky.hpp) for the renderer and hands the thunder due this frame to the sound.
+
+### The clock is the tick on screen (replays)
+
+User, 2026-12-13: "can we make the weather save in replays ... so like playback keeps the position ... dont like store what weather
+they were on just store the weather tick". Every weather shader moves by one clock, `HostWeatherFrame::time` (the drops' fall,
+weather_fall; the puddle ripples and the cloud deck's drift, map.frag `host_weather.z`). It is the history tick on screen / 60 s,
+wrapped at 20 minutes (main.cpp, "the clock every weather shader"; `render::set_host_weather_time`):
+- live: the game's last two ticks blended by the frame's alpha (a frame shows tick k's pose at k - 1 + alpha). `demo_tick` (the
+  history's ticks); a scene without a history (the spawn picker, Edit Skater) counts the ticks it runs (`presentation_ticks`);
+- the Replay Editor (and the Advanced Editor): its playhead, the two recorded frames' history ticks blended as their poses are
+  (`replay::Recorder::tick_at`, `EditorHost::shown_at`); every recorded frame already has its tick (`Sample::tick`, kept in a demo's
+  track too), so nothing new is saved;
+- a played demo, a demo render and a TAS run re-run the same ticks; a TAS run's viewed tick shows that tick.
+So a replay draws the drops, ripples and clouds where they were at that tick: paused, they stand still; slowed, they slow; scrubbed,
+they follow. The game held (a pause menu) holds them too, as TU3's presentation clock (`set_presentation_clock`). Before, the clock
+ran on the frame's real seconds whatever the replay did.
+
+Not tied to the tick (still on the frame's seconds and the weather's own random numbers): the lightning (when a strike comes), the
+spray off the wheels and feet, the build-up of snow and wet ground. The weather kind itself is not saved: a replay shows the weather
+set now.
 
 ## How it builds up
 

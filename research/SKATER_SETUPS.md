@@ -97,3 +97,30 @@ profile with no skater (Save Current Skater then only logs that the profile hold
 
 Test script shape (`--menu-input`, one "|" part per scene): `--saved-skater --menu-open 1 --menu-screen MyCareerTeam
 --menu-input "150:down,170:down,190:down,210:select|250:down,...|"` (the second part runs in the set).
+
+## Memory: many saved skaters (2026-12-11)
+
+User: "the swap skater thing if you save too many alot of items just stop working it seems to happen more with the items that are
+like skate 1/2 MQ"; "items just not showing up at all, it was a friend he had like 20". Not reproduced on this PC (no log from the
+friend's); the fix is for the cause found in the code (the user: "Just fix what U think is the issue").
+
+- **What grew.** `CasLiveSkater` (tools/deck_viewer/cas_live_skater.hpp: the builder behind Edit Skater's preview, Swap Skater's setup
+  models, Call Skater's teammates and Finish) kept every decoded texture (`textures_`) and every built part material (`materials_`) for
+  the whole process. A material's key names the item and its colours, stamp and tattoo placements, so every item hovered and every
+  colour / placement tried in Edit Skater stayed as its own full copy of the part's maps. Skate 1 / 2 / marquee and pack items keep
+  their maps as RGBA (CHARACTER_TEXTURES "kept RGBA"); one tattooed part's material measured 64 MB (its tattoo chart). The user's own
+  cache: one saved skater's `.native.s3matx` is 165 MB (a Skate 3 skater's about 10 MB). Making ~20 skaters in one session can reach
+  gigabytes; a part whose build then fails (an allocation that throws is caught per part) is left off the skater: the item is gone.
+- **The fix.** After each build, while it is the only build running (texture() hands out references into the cache), what no build
+  since this one's start used is dropped, least recently used first, until the two caches hold at most `SKATE3_CAS_CACHE_MB` (default
+  512; 0 = no limit, the old behaviour). The part shapes (`geometry_`) stay: a pack mesh takes the joints it lacks from the shapes read
+  so far. `SKATE3_CAS_CACHE_LOG=1` logs the caches after every build; a drop always logs `CAS_CACHE dropped ...`.
+- **Diagnostic.** A preview that cannot swap in place now says why (`DebugViewer::replace_refusal`): `SKATER_PICKER ... cannot be swapped
+  in place (<reason>); the set reloads`. (A hidden run without `--physical-skater` has no skinned character in the set, so every
+  preview reloads it: "the scene keeps no live map"; the game always has one.)
+- **Checked** (hidden runs on a scratch copy of the user's profile, cosmetics packs and config.ini, a scratch working folder; 16 extra
+  setups made with `skate3_skater_setup_tool export ... --wear <slot> <index>` from the profile's owned items, 20 in all; Swap Skater
+  stepping down through all of them, each previewed in place): with no limit the caches reach 145 MB; with a 64 MB limit entries are
+  dropped after nearly every build, every build still makes all its parts, every preview swaps in place.
+  Built with no limit and again with 64 MB: every model file both runs built (64 files: .s3skater, .native.s3matx, .ropa,
+  .cosmetics.txt) is byte for byte the same; a dropped entry is built again exactly as before.

@@ -206,7 +206,7 @@ def default_config() -> bytes:
         raise SystemExit("default_text not found in tools/deck_viewer/playtest_config.hpp")
     escapes = {"n": "\n", "t": "\t", "\\": "\\", '"': '"'}
     text = "".join(re.sub(r"\\(.)", lambda m: escapes[m.group(1)], s) for s in re.findall(r'"((?:[^"\\]|\\.)*)"', block.group(1)))
-    if "living_world" not in text or "[dev]" not in text or not text.endswith("\n"):
+    if "exposure_ev" not in text or "[dev]" not in text or not text.endswith("\n"):
         raise SystemExit("default_text in playtest_config.hpp did not parse")
     return text.replace("\n", "\r\n").encode("utf-8")
 
@@ -442,7 +442,7 @@ def main() -> int:
         say("  gamedata\\config.ini: the defaults")
     else:
         added = add_missing_keys(config, "dev", ["startup_sequence"])
-        added += add_missing_keys(config, "mods", ["clean_replays", "media_controls", "weather", "christmas", "movable_hud", "custom_font", "hud_style", "custom_challenges"])
+        added += add_missing_keys(config, "mods", ["clean_replays", "media_controls", "weather", "christmas", "movable_hud", "custom_font", "hud_style", "custom_challenges", "pb_leaderboard"])
         added += add_missing_keys(config, "maps", ["skaterxl_maps"])
         say("  config.ini: kept" + (f", added {', '.join(added)}" if added else ""))
 

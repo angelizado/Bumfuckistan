@@ -579,6 +579,10 @@ CrossbarMenuModel::CrossbarMenuModel(const CrossbarTables& tables, const AptLoca
     party_end_item_ = end_challenge_item_;
     party_end_item_.name = "PartyEndChallenge";
     party_end_item_.help = "##End the battle: the results come after this turn";
+    // ==== PB Leaderboard ==== HOST (user, 2026-12-11: "add a thing in the party play menu that says PBs and same in online make a custom
+    // icon for it"): the overlay of this session's scores. Game Settings' frame label (the Mods row's footprint) under its own icon.
+    pbs_item_ = CrossbarItem{"PBs", "##PBs", {}, "##Your personal bests: every score of this session, and the demos of your runs"};
+    if (settings) pbs_item_.icon = settings->icon;
 }
 
 bool CrossbarMenuModel::set_mode(std::string_view key) {
@@ -655,6 +659,16 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
             const auto quit = std::find_if(out.begin(), out.end(), [](const CrossbarItem* item) { return item->name == "LeaveChallenge" || item->name == "QuitSession"; });
             out.insert(quit, edit);
         }
+    // ==== PB Leaderboard ==== the PBs row: in "#Party Play"'s challenge column above Exit Party Play, in the online Multiplayer column
+    // under the Player List (else first; under End Challenge when that leads)
+    const bool party_tab = mode_->key == "#Party Play" &&
+                           std::any_of(tab.items.begin(), tab.items.end(), [](const std::string& n) { return n == "RestartChallenge" || n == "ExitPartyPlay"; });
+    if (facts.pbs_available && (party_tab || online_tab)) {
+        const auto named = [&](std::string_view n) { return std::find_if(out.begin(), out.end(), [n](const CrossbarItem* item) { return item->name == n; }); };
+        if (party_tab) out.insert(named("ExitPartyPlay"), &pbs_item_);
+        else if (const auto list = named("PlayerList"); list != out.end()) out.insert(list + 1, &pbs_item_);
+        else out.insert(out.begin() + (!out.empty() && out.front() == &end_challenge_item_ ? 1 : 0), &pbs_item_);
+    }
     // ==== online ==== HOST guard: the movie's eight row slots hold the quit rows whatever else is listed (rows just above
     // them go first).
     constexpr std::size_t kRowSlots = 8;
@@ -693,13 +707,18 @@ const std::vector<std::string>& CrossbarMenuModel::online_rows(const CrossbarTab
 }
 
 // ==== online ==== HOST: rows of the online modes this port has nothing behind (Xbox LIVE contacts and invites), and the
-// ones that would take the player out of the running game's world (the replay editor, the Trick Guide's scene, the career
-// profile). Host Actions is the host's (Make Session Private / Public). Sign out of EA Nation works in a session too (it
-// asks first, ID_ONLINE_GAME_SIGNOUT_MESSAGE: the player leaves the session).
+// ones that would take the player out of the running game's world (the Trick Guide's scene, the career profile). Host Actions
+// is the host's (Make Session Private / Public). Sign out of EA Nation works in a session too (it asks first,
+// ID_ONLINE_GAME_SIGNOUT_MESSAGE: the player leaves the session).
+// ==== replay editor ==== (user, 2026-12-11: "it shouldn't exist anywhere else online but in a freeskate U can go on replay
+// editor") the Replay Editor row of TU3's ONLINE_FREESKATE Create tab works with Mods > Other "Online Replay Editor" on; no
+// other online mode has it (main.cpp closes the editor when a round loads). Back during play follows the same rule
+// (pause_menu_host.hpp back_replay_refusal).
 bool CrossbarMenuModel::online_row_enabled(std::string_view name) const {
     // ==== replay editor online ==== (user, 2026-12-11) the Replay Editor in online free roam with Mods > Other "Online Replay
-    // Editor" on; never while a round loads or runs (user, 2026-11-30: not in a challenge).
-    if (name == "ReplayEditor") return facts.online_replay_editor && !facts.online_round;
+    // Editor" on; never while a round loads or runs (user, 2026-11-30: not in a challenge), and only in ONLINE_FREESKATE (the
+    // CE user, 2026-12-11: "it shouldn't exist anywhere else online but in a freeskate").
+    if (name == "ReplayEditor") return mode_->key == "ONLINE_FREESKATE" && facts.online_replay_editor && !facts.online_round;
     if (name == "Contacts" || name == "XBLPartyInvite" || name == "ViewInvites" || name == "TrickGuide" ||
         name == "SkateProfileOffline") return false;
     if (name == "HostOptions") return facts.online_host;
@@ -1114,7 +1133,8 @@ struct CrossbarScreen::CoreMenu final : NativeClass {
                 const auto* item = model.option_item(i, category);
                 // The Mods tile uses the Game Settings frame's bounds and the row's own themed backing.
                 icon->goto_label(item->icon, true);
-                icon->image_override = item->name == "Mods" ? owner.mods_icon : item->name == "ChallengeOptions" ? owner.challenge_options_icon : std::nullopt;
+                icon->image_override = item->name == "Mods" ? owner.mods_icon : item->name == "ChallengeOptions" ? owner.challenge_options_icon
+                                     : item->name == "PBs" ? owner.pbs_icon : std::nullopt; // ==== PB Leaderboard ====
             }
         }
         if (auto* column = at("mColumnAnim.mColumn"))

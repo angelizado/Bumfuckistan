@@ -63,6 +63,7 @@ struct State {
     std::shared_ptr<const ViewFrame> freeze;
     skate3::tas::TasScreen::Layout layout = skate3::tas::TasScreen::Layout::over_game; // the editor's layout (kept across runs)
     std::optional<std::array<int, 4>> tool_rect;      // the popped-out window's place on screen (it comes back there)
+    int controller_cam = 0;                           // ==== TAS controller cam ==== 0 off, 1 Xbox, 2 PlayStation (kept across runs: the menu host is per scene)
     std::optional<std::uint64_t> done_tick;           // the last tick this run ran, and its checksum (this frame's picture is after it)
     std::uint64_t done_sum = 0;
 };

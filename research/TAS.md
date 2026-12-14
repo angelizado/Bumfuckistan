@@ -75,3 +75,30 @@ to be used to figure out like perfect scores". Players' and developers' page: do
   left to the player (the take ends there).
 - Another PC (the same caveat as demos: CPU-dependent maths).
 - The in-game look with a real mouse and keyboard (all checks were scripted, hidden).
+
+## 2026-12-13: right-click menu, markers, saved inputs, Re-run, controller cam, Ctrl+Shift+X, Party Play's lost bar (branch `tas-more`)
+
+User, 2026-12-13: "a bug is when a user is in party play the user just kinda loses the ui", "all a user to save section of inputs as
+alot skate 3 is kinda the same shi", "allow a user to right click to pull up a context menu that has all the stuff you can do in
+keybinds, including displaying the keybinds next to the thing in the menu", "let users drop like named markers in the timeline", "make
+rerun, rerun everything not up to where the scrubber up too", "allow the user to toggle on a controller cam", "add a keybind thats
+control shift x where it cuts and shifts the timeline back". docs/TAS.md has the player's side.
+
+- **One command table** (`TasScreen::Cmd`, `run`, `enabled`): every key, toolbar button and right-click menu item runs the same code,
+  and the menu (`draw_context_menu`) lists each with its key. Items that need a selection / marker / clipboard are greyed out.
+- **Markers are the core's** (ABI 2: `marker_set`, `marker_get`): saved in the `.s3tas` as `marker <tick> <name>` lines (a 1.0 core
+  skips unknown lines, so old cores still read new files), part of each undo step (the Undo entry carries them), and moved by INSERT /
+  DELETE of the active take (a marker inside deleted ticks goes to the cut's start; two on one tick: the first stays).
+- **Saved inputs are the screen's** (`input_clip.hpp`, `<tas-runs>\inputs\<name>.s3tasclip`, text): just pad rows and the lanes they
+  hold; putting them in is an ordinary INSERT / PASTE edit through the core. Rows keep only the selected lanes (the others neutral).
+- **Re-run** = `S3TAS_ACT_RERUN` with the take's length: always a restart, to the end, then the screen shows the old playhead from its
+  picture (`Pending::kShowTick`, carried across the restart like Record's pending).
+- **Ctrl+Shift+X** = copy every lane of the selected ticks + DELETE (later ticks move back); **Ctrl+Shift+V** = INSERT of the clipboard
+  (its lanes only) as new ticks.
+- **Controller cam** = the Replay Editor's (`PauseMenuHost::controller_skin`, the same setting): in a TAS run the controller cam block
+  feeds the row of the last tick before the picture on screen (the viewed tick's, else `demo_tick - 1`); `host_overlay_only` (an earlier
+  tick's picture) clears the HUD, so the cam is drawn again after that clear.
+- **Party Play's lost bar:** `screen_runs` needed `!menu_up` unless the editor was already open, so any front-end screen over a TAS run
+  (an event's end screens, a pause menu) hid the bar and swallowed F7; and while a menu held the game (`held`) the core's `frame` was
+  never called, so even a restart could not happen. Now a TAS run's screen runs over menus, the core's frame runs while held (restart
+  works; a seek runs its ticks under the menu; plain play does not).

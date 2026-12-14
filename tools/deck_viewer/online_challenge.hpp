@@ -241,6 +241,8 @@ public:
     // The server's loading phase: the challenge's data, graph, locations and volumes (seconds: the game says Busy
     // meanwhile). False (and `error`) when the challenge cannot run here.
     bool load(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::filesystem::path& content_dir, const std::string& challenge) {
+        skate1_waiting_.clear();
+        skate2_own_ = false;
         try {
             db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
             const auto found = db_->challenge(challenge);
@@ -297,6 +299,8 @@ public:
     // battle's own data over it (skate1::SpotData: its rounds, turn time, attempt / waiting locators, score boxes, indicators) and its
     // volumes and locators (skate1::spatial). scene_length stays unset: the flythrough is not waited out.
     bool load_skate1(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::string& challenge) {
+        skate1_waiting_.clear();
+        skate2_own_ = false;
         try {
             if (!challenge.starts_with(party_play::skate1::prefix)) {
                 error = challenge + " is not a Skate 1 Spot Battle";
@@ -319,6 +323,7 @@ public:
             challenge_.title_id = party_play::skate1::title(battle);
             challenge_.start_locator = battle.attempt_locator;
             challenge_.world = std::string(sa::kSkate1WorldStem);
+            skate1_waiting_ = battle.observer_locator; // ==== Skate 1 Spot Battles ==== the sync points' place (resume_sync)
             log.push_back("ONLINE_CHALLENGE " + challenge + " (Skate 1, San Van) runs on the retail Spot Battle: " + std::to_string(*battle.rounds) +
                           " rounds, " + std::to_string(*battle.time_limit) + " seconds a turn");
             loaded_ = true;
@@ -362,6 +367,8 @@ public:
     // locators of data/big/globallocators.big and the world stream's BAM_Sim.loc (the Rust port's world_location order: global
     // locators first). False (and `error`) when it cannot run here.
     bool load_skate2_own(std::shared_ptr<const sm::Skate2Database> skate2, const std::filesystem::path& skate2_data, const std::string& challenge) {
+        skate1_waiting_.clear();
+        skate2_own_ = true; // ==== Skate 2 timer cut ==== (local_frame)
         try {
             std::string why;
             auto built = sm::build_skate2_own_challenge(std::move(skate2), challenge, &why);
@@ -626,6 +633,11 @@ public:
     sm::ChallengeRuntime& runtime() { return *runtime_; }
     const sm::ChallengeDatabase::Challenge& challenge() const { return challenge_; }
     bool pinned() const { return pinned_; }
+    // ==== Skate 2 finished ==== (user 2026-12-12: "make so still be able to control player in skate 2 finished, still dont count points
+    // tho") a Skate 2 round's local skater pinned again after its run (the run over, waiting for the others; not in a turn-based game,
+    // whose next turn moves it) is the player's to skate: main.cpp does not hold it, and local_frame sends the round its standing facts
+    // from the pin, so nothing it does scores. Ends when it is unpinned (a new run) or the round moves it.
+    bool finished_free() const { return finished_free_; }
     float effect_fade() const { return fades_.effect_amount(); }
     float oob_amount() const { return fades_.oob_amount(); } // the out-of-bounds static (ChallengeFades::oob_amount)
     float loading_fade() const { return fades_.loading_alpha(); }
@@ -985,6 +997,11 @@ public:
     void pin_player(int id, bool pin) override {
         if (id != local_ || pinned_ == pin) return;
         pinned_ = pin;
+        if (!pin) { ran_ = true; finished_free_ = false; } // ==== Skate 2 finished ==== (finished_free)
+        else if (skate2_graph_ && !turn_based_ && ran_) {
+            finished_free_ = true;
+            log.push_back("ONLINE_CHALLENGE local skater's run is over: it skates freely, the round sees it stand (nothing it does scores)");
+        }
         log.push_back(std::string("ONLINE_CHALLENGE local skater ") + (pin ? "pinned" : "unpinned") +
                       (pin && run_lead_max_ > 0 ? " (unpinned, its facts ran up to " + std::to_string(run_lead_max_) + " ticks ahead of the round)" : std::string()));
         run_lead_max_ = 0;
@@ -1153,6 +1170,10 @@ private:
     // here; it always reports the teleport finished, also for a location this game does not know (Rust: "unknown location").
     void teleport_player_skate2(sm::ChallengeRuntime& rt, int id, const std::string& locator, int pos, double seconds, bool set_local) {
         if (id >= 0 && id < player_count() && id < 8) seats_[static_cast<std::size_t>(id)].teleporting = true;
+        if (id == local_ && finished_free_) { // ==== Skate 2 finished ==== the script moves it: held again, its facts its own (the teleport's)
+            finished_free_ = ran_ = false;
+            log.push_back("ONLINE_CHALLENGE local skater moved by the round: no longer skating freely");
+        }
         if (set_local) turn_ = id;
         std::optional<Matrix> m;
         if (const auto it = index_.locations.find(locator); it != index_.locations.end()) {
@@ -1230,6 +1251,17 @@ private:
         // skater to its spawn point at the sync point's location, off its board, before onlinesynccomplete. Each game moves only
         // its own skater. Before this the port left the skater wherever it was (the user, 2026-11-27: a Spot Battle "just
         // spawning in the wrong spot").
+        // ==== Skate 1 Spot Battles ==== (user 2026-12-12: "are you nuts challenge - player 1 falls through the ground when its
+        // transitioning to there round", online) the Spot Battle graph syncs at TurnBasedAttemptSpawnPoint. TU3's own attempt
+        // locators have a spawn point per slot; a Skate 1 battle's has one, so slot 1 and up took GetSpawnLocation's fallback,
+        // 5 m along -Z a slot: off Are You Nuts' ledge (no ground: the ray missed, the skater fell, at every turn's sync). Its
+        // waiting locator has eight (the first four Skate 1's local slots, as its offline setup places the waiting players):
+        // the sync places every player there, and the turn's AI.RepositionAI then takes the turn player to the attempt.
+        if (!skate1_waiting_.empty() && sync_location_ == challenge_.start_locator) {
+            log.push_back("ONLINE_CHALLENGE sync point " + std::to_string(round) + ": a Skate 1 battle's attempt locator has one spawn point: " +
+                          skate1_waiting_ + " instead");
+            sync_location_ = skate1_waiting_;
+        }
         if (local_ >= 0 && local_ < player_count() && !seats_[static_cast<std::size_t>(local_)].disconnected) {
             if (const auto spot = online_spawn(sync_location_, local_)) {
                 if (teleport) teleport(*spot, false);
@@ -1435,6 +1467,17 @@ private:
         // reported in a round of TU3's graph, so no game posts it and the round stays in step. A round of Skate 2's own
         // graph has no such handler and needs nothing.
         if (barrier_break && challenge_.type == 4 && !skate2_graph_) frame.is_offboard_and_not_hippy_jumping = frame.was_offboard_and_not_hippy_jumping = false;
+        // ==== Skate 2 finished ==== while it skates freely after its run every game hears it stand as it was pinned (its first
+        // frame since, without events): no trick, bail or trigger of the free skating reaches the round
+        // ==== Skate 2 timer cut ==== (party_play::run_timer_ran_out) a Skate 2 challenge's run past its timer: held the same way, so no
+        // game of the round scores what it does in the wait after the timer
+        const bool cut = skate2_own_ && !pinned_ && context_ && runtime_ && party_play::run_timer_ran_out(*context_, *runtime_);
+        if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("ONLINE_CHALLENGE the local skater's run timer ran out: nothing more it does scores (a Skate 2 challenge)");
+        if (finished_free_ || cut) {
+            if (!held_facts_) held_facts_ = frame;
+            return net::standing_frame(*held_facts_);
+        }
+        held_facts_.reset();
         return frame;
     }
 
@@ -1772,6 +1815,8 @@ private:
     std::uint32_t nis_delivered_ = 0;
     std::map<std::pair<std::int32_t, std::int32_t>, std::uint32_t> speech_delivered_;
     bool turn_based_ = false, spawn_on_board_ = true, pinned_ = false, teleport_done_ = false, completed_ = false, finished_reported_ = false;
+    bool ran_ = false, finished_free_ = false; // ==== Skate 2 finished ==== unpinned once this round / skating freely after the run
+    std::optional<net::MissionFrame> held_facts_; // ==== Skate 2 finished ==== the frame the round hears while it skates freely
     bool marker_spawn_request_ = false, marker_set_request_ = false, marker_clear_request_ = false; // ==== session marker ====
     // ==== online ==== a Skate 2 graph round (set_skate2_graph) and what its natives asked of the local skater
     bool skate2_graph_ = false, manuals_connect_ = true, hom_visuals_ = true;
@@ -1879,6 +1924,8 @@ private:
     std::uint32_t processed_ = 0, produced_ = 0, syncs_ = 0;
     std::optional<std::uint32_t> sync_round_; // the sync point this game waits at
     std::string sync_location_;               // its location (each game's skater goes to its spawn point there when released)
+    std::string skate1_waiting_;              // ==== Skate 1 Spot Battles ==== the battle's waiting locator (resume_sync), else empty
+    bool skate2_own_ = false, timer_cut_ = false; // ==== Skate 2 timer cut ==== a Skate 2 map challenge (load_skate2_own); the cut's log
     bool sync_told_ = false;
     std::set<std::uint32_t> released_;
     int waiting_ = 0;

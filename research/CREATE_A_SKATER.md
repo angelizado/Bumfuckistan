@@ -339,7 +339,8 @@ The port now works as follows:
 - **Assembling:** `tools/deck_viewer/cas_live_skater.hpp` caches parts, textures and banks for the process and assembles on
   a worker thread.
 - **Showing:** `DebugViewer::replace_character` swaps the skater in the running scene (`DebugViewerOptions::live_character`):
-  - It re-uploads the set, board and skater with the pipelines reused.
+  - It re-uploaded the set, board and skater with the pipelines reused. Since 2026-12-11 it replaces the skater's part of the
+    upload alone and uploads only the textures that changed ("Item switch frame" below).
   - The new skin is renumbered onto the live joint table by name.
   - Joints the host has not posed ride on their parent.
 - **Morphs:** a morph-only change sets the new positions at once (`set_character_positions`).
@@ -1002,3 +1003,120 @@ User: "switching genders now just sometimes resets the skater completely".
   default part. swap_in removes the files with the in-memory closet. Teammate slots (cac_slot != 0) are left as they were.
 - The save's own Closet bytes are still not mapped (a closet set by the retail game on the console is not read).
 - Test: memcard_save_tests "closet".
+
+## Item switch frame (HOST, 2026-12-11; user: "switching items in edit skater in the current playtest, it like drops the fps by like 100")
+
+**What it was (MEASURED).** Hidden runs of the dev build (CE main e6ccdaa2) on a copy of the user's profile and config.ini
+(Career > Edit Skaters > Edit Skater > Hats, 2560x1440, uncapped, `SKATE3_FRAME_TIMES` + `--frame-timing`):
+- Every item switch is ONE long frame, 33 to 58 ms. The frames before and after it are normal, and nothing stays slower: the
+  idle rate after 20 switches was no lower than before them. The builder's work on its worker thread (CAS_PARTS, ~70 to 90 ms)
+  does not slow the frames.
+- The FPS counter averages over 0.5 s (DebugViewer `fps_frames`), so that one frame is what it shows. At ~1000 fps a 40 ms frame
+  reads ~920, at ~450 fps ~420.
+- The frame was `DebugViewer::replace_character`, ~37 to 40 ms on a quiet run:
+  - ~25 ms: `rebuild_live_upload` built and uploaded the WHOLE set again (511 to 517 textures, 498+ of them from the texture
+    cache; `upload_visual_map` waits for the GPU and remakes every list).
+  - ~9 to 10 ms: `attach_material_maps` copied the skater's maps (24 decoded maps, ~62 MB, plus ~60 banks / strips).
+  - ~2 ms: freeing the old copies.
+
+**First try, slower.** Online's in-place model update (research/ONLINE.md "The join freeze": `keep_live_room`,
+`VulkanRenderer::update_visual_model`) alone made a switch ~60 ms. Its texture serials mixed in a generation that moved on at
+every swap, so all ~120 of the skater's textures were uploaded again (44 ms), where the whole upload had taken them from the
+texture cache.
+
+**Now:**
+- `keep_live_room` also with `live_character` (Edit Skater, the Free Play picker / Swap Skater, Party Play turns), so a swap
+  replaces the skater model's part of the upload.
+- Texture serials by exact match (`live_texture_serials`). The last upload's board and character textures are kept with their
+  serials (`live_model_textures` / `live_model_serials`). A new texture with the same name, size and pixels takes the kept one's
+  serial, so the renderer keeps its image. Pixels are compared byte for byte, in parallel; a texture with a game original is
+  matched by its original. Every other texture gets a serial never given before. A slot that `patch_character_maps` recoloured
+  (hex colours, griptape) is never matched again: its image is no longer the kept pixels.
+- `assets::take_material_maps` moves the character's maps into the model instead of copying them. The board's maps stay for
+  `rebuild_live_upload`. Online keeps copying, because it keeps the maps (`live_character_maps`).
+- The replaced textures are freed on a worker thread (`release_live_model_textures`).
+
+**After (MEASURED, same build, back to back):**
+- A switch uploads 3 to 33 textures and keeps 83 to 119. The uploads are the item's own maps, plus the banks whose texture ids
+  moved because an item before them gained or lost maps.
+- Both runs had heavy outside GPU load (OBS and another game: ~100 to 200 fps instead of ~400), so all times are high:
+  - `replace_character` with the old route (`SKATE3_LIVE_UPLOAD=full`): 25 to 53 ms, average 42. That is already without the
+    map copy, which both routes now skip.
+  - With the new route: 17 to 34 ms, average 27. Of that: waiting for the busy GPU (`update_visual_model`'s
+    `vkDeviceWaitIdle`) 5 to 12 ms, the item's texture uploads 3 to 14 ms, serials ~3 ms, lists ~1 ms, prepare 0.1 ms (was
+    ~10).
+- The final screenshot (same hat, New Era Raw Dog) is the same on both routes apart from the idle pose's timing.
+- Log lines:
+  - `LIVE_SWAP replace_character N ms: prepare P (maps attached A), upload U`
+  - `LIVE_UPLOAD model updated in ...` with its steps
+  - `LIVE_UPLOAD renderer (ms): ... (K textures kept, M uploaded: slots)`
+- Test: rendering_tests `test_native_material_inputs` (take_material_maps builds attach_material_maps' model and moves only the
+  matching maps).
+- The other `live_character` scenes take the same route now (hidden runs, clean shutdowns, validation 0):
+  - Swap Skater: the user's three saved skaters previewed in place, 22 to 36 ms a swap, each with his own clothes and deck
+    (screenshots).
+  - Party Play (`ots_univ_01_ol:mike_carroll,chris_cole`, 7 turns): every turn "model updated" with the pro's board. 50 to 78 ms
+    a turn, 29 to 41 textures uploaded, 1099 kept (main.cpp's note put the old whole upload at ~0.6 s). Screenshots of turns 1 to
+    3 show each pro in his own clothes.
+
+**Not done / left:**
+- Each fresh texture gets its own image and memory allocation (~0.25 ms each on a quiet GPU). The ~20 one-row banks re-uploaded
+  when ids move could be written into their old images instead.
+- The serials' full compare reads ~120 MB (~3 ms). Builder-side identities (the CasLiveSkater cache entries) would make it free.
+- Not tried by hand in the game yet, and no hidden run reached the colour pickers (a recolour then a switch: the recoloured slot
+  is uploaded again by design).
+
+**Also seen (not the switch):** the shader-variant compile on entering the set. A cold pipeline cache (a new build, or the dev
+worktrees' shared `local/cache` overwritten by another build) compiled masks 0x380139 / 0x380171 for ~50 s on 4 workers, the
+base set drawing meanwhile. It happens once per cache, not per switch: no MAP_VARIANT line follows any switch.
+
+## Moving pictures on the griptape (HOST, 2026-12-12; user: "the clothing gifs like tshirts move, however on your board both the bottom at the griptape still dont move when its a gif/video")
+
+**Found (hidden runs, Customizable Board, a 4-frame test GIF in Custom Logos):**
+- The deck's bottom graphic (Add Team Logo on the Customizable Board) already played. It is a stamp like a shirt's (i_decal, kind 9,
+  named by the picture), and the renderer plays it (animated_decals: "CAS_GRAPHIC video playing"). Seen in Edit Skater (the deck
+  changing colour between screenshots), after Finish and on a fresh start in the world.
+- The griptape's picture did not play: grip_map paints it over the deck's map once (paint_griptape, a moving picture's first
+  frame). The map is not the picture, so nothing could play it.
+
+**Now:**
+- `local_cas_graphics.hpp` adds painted videos: `CasVideoPainter` (source picture, its frame size, paint = the whole texture for one
+  frame), registered by name (`cas-painted:` + key; the last 6 kept).
+- `LocalCasVideo(painter)` plays the source and paints each frame on its own worker; painting a deck map takes ~2 ms
+  (griptape_tests).
+- The renderer plays a texture with a painted name as it plays a picture, and skips a frame of another size.
+- `CasLiveSkater::grip_map` registers a painter when the grip's picture moves. The name is an FNV-1a hash of the look (material,
+  map size, tints, the grip text and the picture's revision), so it is the same in every run.
+- `apply_tint` keeps that name on the deck's map.
+- A change to a moving grip, or to the deck's colour under it, rebuilds instead of patching in place (an image patch is a still
+  over the slot).
+- The material maps keep a painted map's name (S3MATX02, any kind), so the saved skater's grip plays wherever the skater is built
+  in that run: the world after Finish, and a fresh start (the saved skater is rebuilt at start).
+- Other players' grip GIFs ("net-png:") take the same path.
+
+**Checked:**
+- Hidden runs: the grip in Edit Skater (4 screenshots, 4 frames, shaded by the tape's grain).
+- "video playing cas-painted:grip-a87ef9930eb8f2cb" after Finish and on a fresh start (the same name).
+- griptape_tests: registry, name kept by the maps, painted frames from a streamed source.
+- ctest 257/257.
+
+**Not checked:**
+- By hand; an MP4 on the grip (same player as a shirt's MP4).
+- Online, another player's moving grip.
+- The test GIF was 256 px. A long, large GIF costs ~2 ms of painting a frame on the video's worker.
+
+**Held still while it moves (2026-12-12; user: "moving a gif drops fps significatly when the user interacts with a gif on the editor
+freeze it for a set amount of time like a cooldown"):**
+- Cause: the rule above made every Adjust Graphic step on a moving grip (kGripAdjustTicks = 2 ticks) a whole board rebuild plus a new
+  painter / player. The deck bottom's own graphic is not affected: its placement is live in the shader (set_placement changed(false)).
+- Now: CreateSkaterScreen::adjust_grip_graphic sets `FeState::grip_still` while the sticks move a moving grip picture, and analog()
+  counts kGripStillTicks (36, 0.6 s) after they let go (A / B / Y on the screen ends it at once). The host copies it onto the request
+  (`Request::grip_still`, never in the profile text); `plays_grip()` is then false, so grip_map paints the still (its cache key says
+  which) and retinted() repaints it in place. One rebuild where play stops and one where it starts again.
+
+## Board graphic limits (HOST, 2026-12-12; user: "scale ranges on board graphics the boundaries limit movement too much")
+
+- adjust_stamp, zone 3 (the deck, not the Unlimited path): the fit test uses the stamp's border box shrunk to a quarter about its
+  centre, so a graphic hangs off the deck's area by up to 3/8 of its size and grows to four times the size that fitted (TU3's rule:
+  the whole border box inside the region's StampUVConstraint rectangle). The smallest size is placement[1] 40 (was 15), with a
+  floor of 0.05 on the inverse scale. Shirts, hats and tattoos keep TU3's rule.

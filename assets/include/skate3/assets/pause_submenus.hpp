@@ -293,6 +293,17 @@ public:
         save_resolution_scale_ = std::move(apply);
     }
     int resolution_scale() const { return scale_percent_; }
+    // ==== anti-aliasing ==== HOST: Video Settings > Anti-Aliasing after Resolution Scale (moved from Mods > Other, user 2026-12-11):
+    // `labels` (Off, 2x, 4x, 8x: the levels the GPU takes), the one picked and the one this map's renderer runs: a pick that differs
+    // shows "(next map)" (the renderer is built with it). `apply` runs on each change (the host keeps and saves it). No setter: no row.
+    void set_anti_aliasing(std::vector<std::string> labels, int index, int running, std::function<void(int)> apply) {
+        aa_labels_ = std::move(labels);
+        const int last = aa_labels_.empty() ? 0 : static_cast<int>(aa_labels_.size()) - 1;
+        aa_index_ = std::clamp(index, 0, last);
+        aa_running_ = std::clamp(running, 0, last);
+        save_anti_aliasing_ = std::move(apply);
+    }
+    int anti_aliasing_index() const { return aa_index_; }
     bool free_play = false;     // Video Settings picks screen 6 (free skate) instead of 4 (career)
     bool input(FeInput) override;
     void update(double seconds) override;
@@ -368,6 +379,9 @@ private:
     std::function<void(int)> save_resolution_;
     int scale_percent_ = 100, scale_min_ = 50, scale_max_ = 200, scale_step_ = 5;
     std::function<void(int)> save_resolution_scale_;
+    std::vector<std::string> aa_labels_; // ==== anti-aliasing ====
+    int aa_index_ = 0, aa_running_ = 0;
+    std::function<void(int)> save_anti_aliasing_;
     int screen_ = 0, selection_ = -1; // Options +68 / +72
     std::vector<int> host_stack_; // HOST: the screens a mod system screen was opened from (B returns to the last)
     bool direct_ = false; // HOST: opened on a host screen (open_on): B there closes the screen

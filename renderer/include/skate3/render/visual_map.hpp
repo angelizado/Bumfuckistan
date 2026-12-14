@@ -125,6 +125,8 @@ struct VisualMapData {
     std::vector<std::uint32_t> blend_indices;      // alpha mode 2, original order
     std::vector<std::uint32_t> hair_indices;       // kept in mesh order for the two opposite-cull passes
     std::vector<VisualMaterial> materials;
+    // ==== performance ==== per material (index as materials; shorter: 0): assets::SkateMaterial::native_diffuse_alpha
+    std::vector<std::uint8_t> native_diffuse_alpha;
     std::vector<std::uint32_t> environment_textures; // original texture ids; complete six-face cubes only
     Bounds bounds;
     std::uint32_t map_opaque_count{}, map_blend_count{};

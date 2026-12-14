@@ -12,7 +12,7 @@ RECOVERED from the partial-symbol TU3 database (a working copy, 2026-11-18; scri
   826D6098 <- `XBox2ExecutionMan::timerThread` 82966930 (its own thread, raised priority, processor 5). No other path reads
   the hardware.
 - The timer thread ticks at `TimerHz`: 60, or 62 online (`OnlineNetwork::UpdateInputRate` 82746FC0 -> `SetTimerHz`
-  82966910, research/ONLINE_SPEED.md), or slow motion's rate (`Simulation::OnRequestSetSimRate` 82857EC8, sim_rate.hpp).
+  82966910, research/ONLINE_SPEED.md), or slow motion's rate (`Simulation::OnRequestSetSimRate` 82857EC8; Community Edition has no slow motion since 2026-12-11).
   Each tick it calls TimerCallback (the read), then ExecutionMan's update, then wakes the main loop.
 - TimerCallback's `cPadCache::CacheInput` 8296D0D0 copies the sample into two 30-entry rings, SIM and PRES.
   `AppMan::MainLoop` 82965C90's `Sk8AppMan::PreUpdate` 826D34B8 calls `InputManager::LastInput` 82699230 for SIM: it keeps

@@ -1228,6 +1228,11 @@ void EditorScreen::demo_list_popup(int page) { // HOST: Load Demo (EditorModel::
         if (picked < 0) return;
         if (picked < shown) {
             const int index = first + picked;
+            if (model_.open_demo_folder && model_.open_demo_folder(index)) { // a folder row: its list (or back to the demos folder)
+                events.push_back("ReplayEditor: Load Demo folder " + std::to_string(index));
+                demo_list_popup(0);
+                return;
+            }
             events.push_back("ReplayEditor: Load Demo " + std::to_string(index));
             const std::string question = model_.load_demo ? model_.load_demo(index, false) : std::string();
             if (!question.empty())
@@ -1292,7 +1297,7 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
     });
     if (model_.replay_list && model_.load_replay) host.emplace_back("#Load Replay", [this] { replay_list_popup(0); });
     if (model_.render_video) host.emplace_back("#Render Video", [this] { events.push_back("ReplayEditor: Render Video"); model_.render_video(); });
-    if (model_.demo_list && model_.load_demo) host.emplace_back("#Load Demo", [this] { demo_list_popup(0); });
+    if (model_.demo_list && model_.load_demo) host.emplace_back("#Load Demo", [this] { if (model_.open_demo_folder) model_.open_demo_folder(-1); demo_list_popup(0); });
     if (model_.validate) host.emplace_back("#Validate", [this] { events.push_back("ReplayEditor: Validate"); model_.validate(); });
     if (model_.view_inputs) host.emplace_back("#View Inputs", [this] { events.push_back("ReplayEditor: View Inputs"); model_.view_inputs(); });
     if (model_.controller_cam && model_.set_controller_cam) {

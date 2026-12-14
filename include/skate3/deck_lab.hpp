@@ -101,6 +101,16 @@ public:
     // the native table (native_collision_groups_allow) gates board/skater pairs with both.
     void set_collision_group(std::uint32_t group){board_group_=group;}
     std::uint32_t collision_group()const{return board_group_;}
+    // ==== online physics ==== (user 2026-12-11; config.ini online_physics, Mods > Other > Online Physics) TU3's network-game rules,
+    // on while the player is in an online game: Step_UpdatePrePhysics1 82763E00 solves with 25 passes (50 only in the offline island
+    // mode 3, the profile's iterations); the skater's parts never collide with each other (825910D0 / 825910E0 set the flag for a
+    // network game, the riding / ragdoll culling tables then cull every pair: 82BE848C / 82BE88F4); InitCullingTable's online part
+    // (827679B4) drops the group pairs 4-4, 5-5, 5-6 and 5-7 (native_collision_groups_allow); SkaterGround's TempContactBuffer takes
+    // at most 80 contacts (827641A0, 827642D8..827642F8), the rest dropped, its last batch still flushed (8277CA14). Off (the
+    // default): nothing changes. main.cpp sets it before every tick; a demo keeps it as its online_physics note.
+    void set_online(bool online){online_=online;}
+    bool online()const{return online_;}
+    std::uint32_t solver_passes()const{return online_?25u:profile_.iterations;}
     // Enter: wheel, truck and deck materials = physics_wipeout SkateboardFriction /
     // SkateboardRestitution (all three parts); nullopt (Exit) restores the part materials.
     void set_board_material_override(std::optional<ContactMaterialWords> material){board_material_override_=material;}
@@ -132,7 +142,8 @@ public:
     // its atomic counter): the pool rows, the lab's ground rows, the SkaterDmo rows, the rest of the lab's rows.
     struct PoolTick{const CollisionWorld& world;std::span<const ContactBodyInput> inputs;  // the lab's bodies by reaction id (0..world id)
         std::span<const WorldMovingVolume> board,skater;                                 // the SkaterPool's live volumes (bodies = reaction ids)
-        std::uint32_t board_group{},skater_group{},base{},world_id{};QueryOps q;const DeckProfile& profile;};
+        std::uint32_t board_group{},skater_group{},base{},world_id{};QueryOps q;const DeckProfile& profile;
+        bool online{};};                                                                 // ==== online physics ==== the lab's set_online
     struct PoolContacts{std::vector<UncompiledContact> pool,skater;}; // the DMO pipelines' rows (ground, DMO-DMO); the SkaterDmo rows
     class BodyPool{public:virtual ~BodyPool()=default;
         virtual std::size_t size()const=0;                                     // bodies: reaction ids base .. base + size - 1
@@ -280,6 +291,7 @@ private:
     bool drag_saved_{};
     bool grind_materials_{};
     std::uint32_t board_group_{4};
+    bool online_{}; // ==== online physics ==== set_online
     std::optional<ContactMaterialWords> board_material_override_;
     SolvedContacts solved_;
     DeckProfile profile_;

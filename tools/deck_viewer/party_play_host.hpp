@@ -153,6 +153,17 @@ inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(
     return out;
 }
 
+// ==== Skate 2 timer cut ==== (HOST, user 2026-12-13: "some skate 2 map challenges get the extra 2 seconds, just make skate 2 challenges
+// cut the points off at the end of the timer") the run timer the HUD shows (HUD2.StartTimer) has run out (or was taken away). TU3's
+// Spot Battle graph gives a run 2 s past it (EndRunTimerID) in which a line still scores, Skate 2's own scripts their end_turn wait; in
+// a Skate 2 game nothing the skater does scores from here (gameplay below, online_challenge.hpp local_frame). The wait itself is kept,
+// so the round's pace (and every other game of an online round) is unchanged.
+inline bool run_timer_ran_out(const sm::ChallengeContext& c, const sm::ChallengeRuntime& rt) {
+    if (!c.hud.timer.on || c.hud.timer.timer_id < 0) return false;
+    const auto left = rt.timer_seconds_left(c.hud.timer.timer_id);
+    return !left || *left <= 0.;
+}
+
 // One 60 Hz game tick, as main.cpp's scoring block sees it.
 struct Tick {
     std::array<float, 3> position{};                        // the skater on show (deck)
@@ -1190,7 +1201,9 @@ private:
             }
         // ScoreModule events -> the challenge messages (PhysOutModule_MissionSystem::GenerateScoringMessages; INFERRED mapping)
         in_air_ = t.in_air;
-        if (t.events)
+        const bool cut = skate2_ && !pinned_ && run_timer_ran_out(*context_, *runtime_); // ==== Skate 2 timer cut ==== (run_timer_ran_out)
+        if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("PARTY_PLAY the run's timer ran out: nothing more scores (a Skate 2 game)");
+        if (t.events && !cut)
             for (const auto& e : *t.events) {
                 using skate3::scoring::EventType;
                 if (trace_events)
@@ -1215,7 +1228,7 @@ private:
                 }
             }
         if (!t.in_air && !t.wiping_out && air_first_ >= 0 && !t.events) air_first_ = -1;
-        if (t.sequence_completed && t.sequence_points) {
+        if (!cut && t.sequence_completed && t.sequence_points) {
             sequence_[id] = *t.sequence_points;
             log.push_back("PARTY_PLAY player " + std::to_string(id + 1) + " line " + std::to_string(static_cast<int>(*t.sequence_points)));
             sm::challenge_sequence_complete(*runtime_, *context_, id, *t.sequence_points, false);
@@ -1304,6 +1317,7 @@ private:
     std::function<void()> pending_done_; // an NIS that completed at once: its completion runs on the next update
     std::map<int, std::vector<V>> presentation_events_; // ChallengePresentation groups' events
     bool pinned_ = false;
+    bool timer_cut_ = false; // ==== Skate 2 timer cut ==== (log only)
     bool marker_spawn_request_ = false, marker_set_request_ = false, marker_clear_request_ = false; // ==== session marker ====
     std::map<int, std::map<std::string, Indicator>> indicator_groups_; // VisualIndicators groups by CreateGroup id
     int shown_ = -1, input_ = 0;

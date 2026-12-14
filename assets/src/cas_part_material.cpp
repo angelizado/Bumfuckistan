@@ -645,7 +645,10 @@ std::vector<std::pair<std::uint32_t, std::uint32_t>> cas_part_tint_words(std::st
 void save_material_maps(std::span<const MaterialMap> maps, const std::filesystem::path& path) {
     // S3MATX01 (load_material_maps): u32 count, then per entry u16 name length, name, u32 kind, width, height, byte count, RGBA8.
     if (maps.size() > 4096) throw std::runtime_error("material maps: too many entries");
-    const bool video = std::any_of(maps.begin(), maps.end(), [](const auto& m) { return m.kind == 9 && is_local_cas_video(m.texture.name); });
+    // S3MATX02: each entry also names the moving picture it plays (a kind 9 decal's picture; ==== moving grip ==== a painted map's
+    // painter name, any kind), else an empty name
+    const auto plays = [](const MaterialMap& m) { return (m.kind == 9 && is_local_cas_video(m.texture.name)) || is_cas_painted_video(m.texture.name); };
+    const bool video = std::any_of(maps.begin(), maps.end(), plays);
     std::string out = video ? "S3MATX02" : "S3MATX01";
     const auto u32 = [&](std::uint32_t v) { for (int b = 0; b < 4; ++b) out.push_back(char(v >> (8 * b))); };
     const auto str = [&](std::string_view t) {
@@ -657,7 +660,7 @@ void save_material_maps(std::span<const MaterialMap> maps, const std::filesystem
         if (m.material.size() > 65535 || m.kind < 1 || m.kind > material_map_kind_max || !t.width || !t.height || std::uint64_t(t.width) * t.height * 4 != t.rgba.size())
             throw std::runtime_error("material maps: invalid entry " + m.material);
         str(m.material);
-        if (video) str(m.kind == 9 && is_local_cas_video(t.name) ? std::string_view(t.name) : std::string_view{});
+        if (video) str(plays(m) ? std::string_view(t.name) : std::string_view{});
         u32(m.kind); u32(t.width); u32(t.height); u32(std::uint32_t(t.rgba.size()));
         out.append(reinterpret_cast<const char*>(t.rgba.data()), t.rgba.size());
     }

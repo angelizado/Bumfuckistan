@@ -10,6 +10,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <mutex>
@@ -241,6 +242,43 @@ Effect::Effect(std::shared_ptr<const EffectData> data) : data_(std::move(data)) 
         particles_[i].prev = {data_->rest[i][0], data_->rest[i][1], data_->rest[i][2], data_->rest_prev_w[i]};
     }
     dt_history_.fill(std::bit_cast<float>(0x3C888889u)); // ROPA::Effect::Effect 0x82817428: 30 x 1/60
+    // ==== props ==== (HOST) dev switch SKATE3_ROPA_NO_ROPE=1: ropes take TU3's cloth rule as before (an A/B of the blobs)
+    static const bool no_rope = [] {
+        char* v = nullptr;
+        std::size_t n = 0;
+        const bool on = _dupenv_s(&v, &n, "SKATE3_ROPA_NO_ROPE") == 0 && v && *v && *v != '0';
+        std::free(v);
+        return on;
+    }();
+    rope_ = data_->rope && !no_rope;
+    if (rope_) { // ==== props ==== (HOST) the rest positions in kRopeCell cubes, each particle's eight surrounding cube centres
+        const auto cube_of = [](float v) { return static_cast<std::int64_t>(std::floor(v / kRopeCell)); };
+        const auto key = [](std::int64_t x, std::int64_t y, std::int64_t z) { return (x & 0x1FFFFF) | ((y & 0x1FFFFF) << 21) | ((z & 0x1FFFFF) << 42); };
+        std::unordered_map<std::int64_t, std::uint32_t> cubes;
+        rope_cell_.resize(particles_.size());
+        for (std::size_t i = 0; i < particles_.size(); ++i) {
+            const auto& r = data_->rest[i];
+            rope_cell_[i] = cubes.try_emplace(key(cube_of(r[0]), cube_of(r[1]), cube_of(r[2])), static_cast<std::uint32_t>(cubes.size())).first->second;
+        }
+        rope_cells_ = static_cast<std::uint32_t>(cubes.size());
+        rope_corner_.resize(particles_.size());
+        rope_weight_.resize(particles_.size());
+        for (std::size_t i = 0; i < particles_.size(); ++i) {
+            std::array<std::int64_t, 3> base{};
+            std::array<float, 3> f{};
+            for (unsigned c = 0; c < 3; ++c) {
+                const float u = data_->rest[i][c] / kRopeCell - 0.5f; // in cube-centre units
+                base[c] = static_cast<std::int64_t>(std::floor(u));
+                f[c] = u - static_cast<float>(base[c]);
+            }
+            for (unsigned k = 0; k < 8; ++k) {
+                const std::int64_t x = base[0] + (k & 1), y = base[1] + ((k >> 1) & 1), z = base[2] + ((k >> 2) & 1);
+                const auto it = cubes.find(key(x, y, z));
+                rope_corner_[i][k] = it == cubes.end() ? -1 : static_cast<std::int32_t>(it->second);
+                rope_weight_[i][k] = ((k & 1) ? f[0] : 1.f - f[0]) * (((k >> 1) & 1) ? f[1] : 1.f - f[1]) * (((k >> 2) & 1) ? f[2] : 1.f - f[2]);
+            }
+        }
+    }
 }
 
 void Effect::snap_to(std::span<const Driver> drivers) {
@@ -375,9 +413,41 @@ void Effect::solve(std::span<const Driver> drivers) {
             }
             const V4 back{drv.pos[0] - q.pos[0], drv.pos[1] - q.pos[1], drv.pos[2] - q.pos[2], 0.f};
             const float f = dot4(back, n);
-            if (f > 0.f) for (unsigned c = 0; c < 4; ++c) q.pos[c] = n[c] * f + q.pos[c];
+            // (==== props ==== a rope's "behind" is its own middle: the push would hold the side a swing leaves, EffectData::rope)
+            if (f > 0.f && !rope_) for (unsigned c = 0; c < 4; ++c) q.pos[c] = n[c] * f + q.pos[c];
             for (unsigned c = 0; c < 4; ++c) q.pos[c] = (q.pos[c] - drv.pos[c]) * stiffness_ + drv.pos[c];
         }
+    }
+    if (rope_) smooth_rope(drivers);
+}
+
+// ==== props ==== (HOST, EffectData::rope) each free particle takes its driver plus the offset (particle - driver) of the points
+// around it: the offsets averaged per kRopeCell cube, read back at the particle's rest place between the eight cube centres around
+// it (trilinear, empty cubes left out). The points of one cross-section get the same offset, so a wire or a chain link keeps its
+// round while it swings; a fixed particle (offset 0) still counts, so the hold at the top fades in.
+void Effect::smooth_rope(std::span<const Driver> drivers) {
+    if (rope_cell_.size() != particles_.size() || drivers.size() < particles_.size()) return;
+    std::vector<std::array<float, 4>> sum(rope_cells_, std::array<float, 4>{});
+    for (std::size_t i = 0; i < particles_.size(); ++i) {
+        auto& s = sum[rope_cell_[i]];
+        for (unsigned c = 0; c < 3; ++c) s[c] += particles_[i].pos[c] - drivers[i].pos[c];
+        s[3] += 1.f;
+    }
+    for (auto& s : sum) for (unsigned c = 0; c < 3; ++c) s[c] /= s[3];
+    for (std::size_t i = 0; i < particles_.size(); ++i) {
+        auto& q = particles_[i];
+        if (!(q.prev[3] >= 0.f)) continue; // fixed: on its driver
+        std::array<float, 3> offset{};
+        float weight = 0.f;
+        for (unsigned k = 0; k < 8; ++k) {
+            const auto cube = rope_corner_[i][k];
+            if (cube < 0) continue;
+            const float w = rope_weight_[i][k];
+            for (unsigned c = 0; c < 3; ++c) offset[c] += w * sum[static_cast<std::size_t>(cube)][c];
+            weight += w;
+        }
+        if (!(weight > 0.f)) continue;
+        for (unsigned c = 0; c < 3; ++c) q.pos[c] = drivers[i].pos[c] + offset[c] / weight;
     }
 }
 
@@ -585,7 +655,9 @@ std::uint64_t vertex_fingerprint(const SkaterModel& model) {
 namespace {
 struct SidecarHead { std::uint64_t bundle_bytes{}, fingerprint{}; std::uint32_t count{}; };
 std::optional<SidecarHead> read_head(const std::vector<std::uint8_t>& d) {
-    if (d.size() < 8 + 8 + 8 + 4 || (std::memcmp(d.data(), "S3ROPA02", 8) != 0 && std::memcmp(d.data(), "S3ROPA03", 8) != 0)) return std::nullopt;
+    // S3ROPA03 (host effects without their rope flag) is read no more: a cached skater with one rebuilds, so its chain / wire gets the
+    // rope rule (EffectData::rope) instead of the blobby cloth it was cached with
+    if (d.size() < 8 + 8 + 8 + 4 || (std::memcmp(d.data(), "S3ROPA02", 8) != 0 && std::memcmp(d.data(), "S3ROPA04", 8) != 0)) return std::nullopt;
     SidecarHead h;
     std::memcpy(&h.bundle_bytes, d.data() + 8, 8);
     std::memcpy(&h.fingerprint, d.data() + 16, 8);
@@ -621,7 +693,7 @@ void save_cloth_sidecar(const SkaterModel& model, const std::filesystem::path& b
     for (const auto& p : model.cloth)
         if (is_host_cloth_key(p.key))
             if (auto e = Store::process().effect(p.key)) host.push_back(std::move(e));
-    bytes(host.empty() ? "S3ROPA02" : "S3ROPA03", 8);
+    bytes(host.empty() ? "S3ROPA02" : "S3ROPA04", 8);
     scalar(bundle_size(bundle));
     scalar(vertex_fingerprint(model));
     scalar(static_cast<std::uint32_t>(model.cloth.size()));
@@ -635,6 +707,7 @@ void save_cloth_sidecar(const SkaterModel& model, const std::filesystem::path& b
         scalar(static_cast<std::uint32_t>(host.size()));
         for (const auto& e : host) {
             scalar(e->key);
+            scalar(static_cast<std::uint32_t>(e->rope ? 1u : 0u)); // S3ROPA04: the effect's flags (bit 0 a rope)
             scalar(static_cast<std::uint32_t>(e->rest.size()));
             bytes(e->rest.data(), e->rest.size() * 16);
             bytes(e->rest_prev_w.data(), e->rest_prev_w.size() * 4);
@@ -682,22 +755,23 @@ std::optional<std::vector<SkaterModel::ClothPart>> load_cloth_sidecar(const std:
         take(p.particle.data(), p.particle.size() * 2);
         take(p.normal.data(), p.normal.size() * 12);
     }
-    if (std::memcmp(d.data(), "S3ROPA03", 8) == 0) { // ==== Custom Cosmetics cloth ==== its host-built effects, into the store
+    if (std::memcmp(d.data(), "S3ROPA04", 8) == 0) { // ==== Custom Cosmetics cloth ==== its host-built effects, into the store
         std::uint32_t count = 0;
         take(&count, 4);
-        if (count > 64) throw std::runtime_error("S3ROPA03: too many effects in " + sidecar.string());
+        if (count > 64) throw std::runtime_error("S3ROPA04: too many effects in " + sidecar.string());
         for (std::uint32_t k = 0; k < count; ++k) {
             auto e = std::make_shared<EffectData>();
-            std::uint32_t n = 0;
-            take(&e->key, 8), take(&n, 4);
+            std::uint32_t n = 0, flags = 0;
+            take(&e->key, 8), take(&flags, 4), take(&n, 4);
+            e->rope = (flags & 1u) != 0;
             if (!is_host_cloth_key(e->key) || n == 0 || n > 0x7FFF || n > (d.size() - at) / 20)
-                throw std::runtime_error("S3ROPA03: bad effect in " + sidecar.string());
+                throw std::runtime_error("S3ROPA04: bad effect in " + sidecar.string());
             e->rest.resize(n), e->rest_prev_w.resize(n);
             take(e->rest.data(), n * 16), take(e->rest_prev_w.data(), n * 4);
             for (auto* set : {&e->distance, &e->driver}) {
                 std::uint32_t octets = 0;
                 take(&octets, 4);
-                if (octets > (d.size() - at) / 96) throw std::runtime_error("S3ROPA03: bad octet count in " + sidecar.string());
+                if (octets > (d.size() - at) / 96) throw std::runtime_error("S3ROPA04: bad octet count in " + sidecar.string());
                 set->resize(octets);
                 for (auto& o : *set) take(o.a.data(), 16), take(o.b.data(), 16), take(o.lo.data(), 32), take(o.hi.data(), 32);
             }

@@ -689,3 +689,187 @@ exactly 0. Now sent only while the shader's level is below 0.5 - 1e-6 (vk_render
 scenes (University day / dusk / night / lamps On, DownTown day / night); University 6.06-6.61 -> 3.89-4.02 ms, DownTown 3.0-3.4 ->
 2.7-3.2 ms. Scratch tools: gorun.sh / summ.py / pix.sh in the session scratchpad (not kept).
 
+
+## 16. Registers the frame cannot use: the material census, the lean world pipeline, the sky's settle (2026-12-11, branch `perf-pass`)
+
+User: "research optimization techniques and try to get our game running better, as this used to run on such shit hardware we should
+be able to run this incredibly well". Measured on the RTX 4070 Ti SUPER (section 2), 2560x1440 hidden, uncapped, with the user's own
+config.ini and Graphics Overhaul / weather settings (copied from My version: lamps On, Dynamic Lighting, Live Reflections, a custom HDRI
+sky, Scene Refinements, Surface Detail, water shader + ocean, After Rain wetness 6; MSAA off): frame mask 0x23f020.
+
+### Research (what the other recompiled 360 games do)
+
+- Unleashed Recompiled (the Sonic Unleashed 360 static recompilation): XenosRecomp gives each guest shader its own pipeline (no uber
+  shader), a few specialization constants only (alpha test, R11G11B10 unpack); pipelines compile on the streaming workers while
+  assets load, plus a shipped list compiled behind the intro; waitable swap chain waited before input polling.
+- AMD's occupancy guide (gpuopen "occupancy explained"): registers are allocated for the shader's worst branch "even if that branch
+  is never taken". NVIDIA's Vulkan do's and don'ts: specialization constants to cut registers and instructions.
+- So the uber shader's cost is not only the code a pixel runs: every block compiled in raises the register count of every pixel.
+  The frame feature variants (4.16) already compile out what the whole frame has off; what is left is code that only some
+  materials can run.
+
+### Where the frame went (DownTown spawn, user settings, before)
+
+340 fps, GPU 2.92 ms (the CPU waits on it): world opaque pass (GPU_PASSES 5-6) 1.84 ms, the skater 0.6 ms. `SKATE3_FORCE_OFF=<hex>`
+(new, measurement only: ORs blocks into the frame mask; the picture changes) costed each block, one run each:
+
+| block forced off | GPU saved |
+|---|---|
+| street lamps + Neon Indicators (OFF_LAMPS) | ~680 us (world -500, skater -250) |
+| weather + wet ground (After Rain) | ~440 us |
+| Scene Refinements | ~290 us |
+| Live Reflections (shader side; the face capture is another ~150 us) | ~290 us |
+| custom HDRI sky | ~260 us |
+| water planes + ocean | ~255 us (DownTown's spawn view shows almost no water: register cost alone) |
+| Dynamic Lighting | ~110 us |
+| fog / lamp halo (atmosphere) | ~60 us |
+| Subsurface Skin | ~20 us |
+
+SHADER_STATS (whole compiles): world fragment 168 registers, character 247.
+
+### Changes
+
+1. **Material census** (vk_renderer.cpp `map_host_detail`, map_frame_off): Surface Detail (OFF_DETAIL) runs only for
+   visual_material_flags::host_detail materials, which only custom / Skater XL maps have. A map (and live model) without one gets
+   OFF_DETAIL in its mask: world 168 -> 128 registers, character 247 -> 168. Skater pass 595 -> 489 us. Exact (the block cannot run).
+   `SKATE3_MAP_CENSUS=0` = the old masks.
+2. **Lean world pipeline** (`mp_world_lean`): the world opaque pipeline compiled a second time with map.frag `S3_CLASS_NO_WATER |
+   S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS` (bits 22-24 of s3_frame_off, never in a frame's mask): water_surface, sky_pixel, the Skate 2
+   sky and the glass families fold to false, and their code goes. `DrawCluster::full_class` (visual_map.cpp finish_clusters: water,
+   sky flag 128 / family 40 / skate2_sky, families 13 / 16) and `ClusterCullOptions::split_class` keep ranges of the two kinds apart
+   (Range::full, the sort pieces carry it); the world pass binds the lean pipeline for the other ranges and the whole one for these, in
+   the same order. Clusters are one material each (one island = one mesh = one material). Variants only (a third fragment library):
+   the start-up compile and the first boot are as before. `SKATE3_LEAN_WORLD=0` = off.
+   - Interleaved A/B, two pairs: 338 -> 365 fps, world pass 1.90 -> 1.68 ms.
+   - Picture: tick-paced stills (`--script-input still --script-live`, 1500 ticks) lean vs off: DownTown spawn 0 px, Industrial
+     spawn 0 px, University spawn 0 px, DownTown high view (-254,140,32) 1 px of 3.7 M at 2 levels (the known noise spot there).
+3. **The sky's settle** (`render::host_sky_pending`, set by assets host_graphics_tick): a custom sky decodes for a second or more after
+   the map; until it arrives the mask is the retail sky's. That mask settled at 90 frames (0.3 s uncapped) and compiled first: after
+   every update (cold pipeline cache) a whole set (~70-90 s of every thread) the run never used, then the real one. The mask is now not
+   settled while a sky decodes; the first compile is the right set.
+4. **The subgroup's lamps** (map.frag host_lamp_mask; frame flags.z bit 0): each pixel's cell mask OR'd over the subgroup
+   (subgroupOr), so the lamp loops visit one list in one order for the whole subgroup. Exact: a lamp not stamped in a pixel's cell is
+   out of its range (build_lamp_grid stamps a superset with a 0.05 m margin; outside the grid no lamp reaches), so host_lamp_reach
+   gives 0 and the loops skip it before adding anything; the lamps that do reach add in the same index order. Not the heads (their
+   stamp has no margin). Union on vs off: no difference; but the shader with this code (on or off) is faster than without it
+   (driver code generation; four runs each way): DownTown 365 -> 385-390 fps, University 232 -> 252-253. Kept on;
+   `SKATE3_LAMP_UNION=0` = each pixel's own list. fragment_subgroup_vote() also asks for subgroup arithmetic now (a device without
+   it takes the *plain shaders, as one without vote did).
+
+### Tried and dropped
+
+- **Alpha-tested depth pre-pass** (map.frag built with SKATE3_ALPHA_PREPASS: return right after the alpha test, cutoff + 1/128 so it
+  only writes depths the world pass surely keeps; the alpha-tested clusters drawn with it after map_depth's pre-pass). University
+  234 -> 211 fps (+420 us): main-pass fragments only 7.16 M -> 6.56 M. University's overdraw (`SKATE3_MAP_FRAGMENTS=2`, new: the world
+  pass alone, 1.94 fragments a pixel against DownTown's 1.11) is mostly the transparent part of the leaf cards, which runs the
+  dynamic light and the lamp loop before the alpha test discards it, not leaf layers behind leaf layers. An early alpha test would need
+  proof that a translated program's alpha never reads the light (not done).
+
+### Diagnostics added
+
+`SKATE3_FORCE_OFF=<hex>`, `SKATE3_MAP_FRAGMENTS=2`, `SKATE3_LAMP_STATS=1` (lamps per grid cell: University 64 radial lamps, 30 m
+range, 8.7 m cells, 11.4 lamps per lit cell, at most 39).
+
+### Result (user settings, spawn, game camera, interleaved runs)
+
+| | before (CE main 9b010e2f) | after 1-3 | after 1-4 |
+|---|---|---|---|
+| DownTown | 340 fps (GPU 2.92 ms) | 365 | **385-390** (GPU ~2.55 ms, world pass 1.51 ms) |
+| University | (not measured on the old exe) | 232-234 | **252-253** (world pass 2.85 ms) |
+
+Survey after 1-3: Industrial 325, Skate 2 San Vanelona 451 (render thread: cull 1.07 ms, record 1.44 ms, 1242 draw calls), Skate 1 471.
+Picture (the finished build, everything on vs `SKATE3_LEAN_WORLD=0 SKATE3_LAMP_UNION=0`, tick-paced stills): DownTown spawn, Industrial
+spawn, University spawn 0 px; DownTown high view 6 px at <= 2 levels, as two runs of the same settings there (noise).
+Checks: ctest -E world_query_candidate 256/256 (the two hud_colour tools do not build with this worktree's /Zi configure, C1128; their
+sources are untouched), skate3_rendering_tests (new: split_class ranges, the lean class of environment.default / tree.default).
+
+### Left (by size, user settings)
+
+- Street lamps + Neon Indicators ~0.7 ms at DownTown (University: 64 radial lamps, ~11 a lit pixel): the lighting itself, not the cull.
+- University's leaf cards: the transparent part of each card runs the dynamic light and the lamp loop before its alpha test.
+- The skater (~0.45 ms for a few % of the screen: 168 registers, lamp shadows 9 taps x 3 lamps, no depth pre-pass).
+- After Rain ~0.44 ms, Scene Refinements / Live Reflections / the custom sky ~0.25-0.3 ms each.
+- Skate 2's render thread (cull + record ~2.5 ms of CPU a frame): fine here, the limit on a weak CPU.
+
+## 17. Foliage: the early alpha test and the alpha-tested depth pre-pass (2026-12-11, branch `perf-pass`)
+
+User: "somehow weve gotta get the tree alpha rendering better cause its like halfing some players frame times from like 600 facing away to
+300 facing trees", "the worst cases are on the skate 1/2 maps as they have alot of foliage". Measured as section 16 (RTX 4070 Ti
+SUPER, 2560x1440 hidden, the user's config.ini and mod settings, frame mask 0x23f021), but the user's own game and another session's
+test shared the GPU, so every number below is an in-process A/B (`=ab`: the two modes by turns, one 120-frame RENDER_STATS window
+each, each window against the mean of its two neighbours; a run's median of those ratios), not fps between runs.
+
+### What the trees are
+
+Not blended. tree.default / animated.tree / environmentsimple.alphatest are alpha-tested (assets world_district.cpp: alpha_mode 1),
+drawn in the opaque world pass; map.frag discarded a fragment under the cutoff at the end of main(). Skate 2's San Vanelona: 2.03 M
+animated.tree, 308 k tree.default, 180 k alphatest triangles (plus 568 k blended environment.transparent). `SKATE3_ALPHA_CENSUS=1`
+(new, load-time log): triangles by alpha mode / family and the 50 m cells with the most alpha-tested area (where to test: Skate 1's
+park at (500, -27, 200); Skate 2's are hillside forests where a spawned skater keeps falling).
+
+All three translated programs output their i_diffuse texel's alpha and nothing else (the named Xenos listings: tree_defaultPS
+`max oC0.w, r0.w, r0.w` after `tfetch2D r0, r0.xy, tf4`, treeanimate_defaultPS r2.w, alphatestdefaultenvironment_defaultPS
+`max oC0, r5, r5` with r5.w never rewritten), each fetching it the same way (bank word 32, samplers[0], fetch constant 6 with
+constant 7's LOD bias 0). The stand-in path (Skate 1 / 2 worlds, custom maps) tests albedo.a.
+
+### Where a leaf's time goes (Skate 1 park, diagnostics since removed)
+
+Every alpha-tested pixel cut at the top of the shader (the most shading could save): 0.81 of the frame. Their triangles moved out
+of view in map.vert (everything but the vertices): 0.72. So foliage is ~28 % of that frame, ~19 % of it the shading of fragments that
+are then discarded or hidden: a leaf card's see-through part and every leaf behind the front one ran the live light, the lamps, the
+translated program and the tail before the alpha test. The old pre-pass (section 16 "tried": its main pass kept the late alpha test,
+so it still shaded every see-through fragment) explains why that attempt lost.
+
+### Changes
+
+1. **The early alpha test** (map.frag after the back-face discard; frame flags.z bit 1, `SKATE3_EARLY_ALPHA=0` off, `=ab`): the
+   same test early (the stand-in path's albedo.a; for the three programs `s3_world_diffuse_alpha`, the same fetch, 1/256 under the
+   cutoff), a fragment dropped only with its whole 2 x 2 quad (subgroupQuadSwap*: no surviving derivative loses a neighbour; quad
+   operations are now part of fragment_subgroup_vote). Exact. ~3 % at the Skate 1 park: few quads are all gap.
+2. **The alpha-tested depth pre-pass** (`SKATE3_ALPHA_PREPASS=0` off, `=ab`): the existing world depth pre-pass (map_depth.frag, the
+   `==== optimize ====` one; `SKATE3_DEPTH_PREPASS=0` off) used to discard every alpha-tested fragment. Now, in the runs the renderer marks (push mode.y bit 31: the
+   DrawCluster::alpha_prepass ranges), it tests alpha for the materials whose alpha it can take exactly (stand-in albedo; native with assets::SkateMaterial::native_diffuse_alpha, set by
+   viewer/src/retail_world.cpp for the three programs; Scene Refinements' distant-leaf footprint from flags.z bit 5) and writes the
+   kept fragments' depth. The world pass draws those clusters (DrawCluster::alpha_prepass, split_alpha ranges, Range::alpha) after
+   every other range with depth EQUAL, no depth write and map.frag's own alpha tests off (push mode.y bit 31: the pre-pass decided
+   the coverage, so a last-bit difference between the two compiles cannot leave a hole): the see-through part and the hidden leaves
+   are rejected before shading. Depth write / compare are dynamic on the world opaque and lean pipelines (linked: from the fragment
+   library; otherwise make_pipeline's map_dynamic_depth, recorded for bind_map_pipeline). Off in Performance Mode (its own pre-pass)
+   and in a skate.Park session (static materials switch to `skatepark` programs the pre-pass does not take).
+   - Drawn in their front-to-back place, switching the compare between GEQUAL and EQUAL many times a frame, it cost DownTown 11 % and
+     Skate 2's spawn 5 % (the GPU's coarse depth cull, presumably); after the rest (the pre-pass holds every opaque depth already, so
+     the order no longer decides what is shaded) the switch happens once.
+
+### Result (pre-pass on vs off, paired in-process windows; changes 1 and 2 both in, change 1 on in both modes)
+
+| view | quieter GPU (cut-outs drawn last) | busy GPU (user's game, final build) |
+|---|---|---|
+| Skate 1 park (500, -27, 200) | **0.831** (3.56 -> 2.87 ms, 281 -> 348 fps) | 0.881 |
+| University under the trees (285, 76, -447, yaw -113) | **0.862** (5.78 -> 4.97 ms, 173 -> 201 fps) | 0.931 |
+| Skate 2 spawn (distant palms) | 0.951 | 0.976 |
+| DownTown spawn | 1.016 (q1 1.003, q3 1.087) | 1.072 (q1 1.00, q3 1.17) |
+
+(Before the cut-outs went last: Skate 1 park 0.904, University 0.949, Skate 2 spawn 1.049, DownTown 1.108.) DownTown, with little
+foliage, is about even: the pre-pass's extra alpha fetches and the split ranges against what its fences save.
+
+Picture (the variant set 0x23f021, tick-paced stills `--script-input still4000 --script-live`, both sides capped at 90 fps: the
+Skate 2 look has a wall-clock part that made uncapped stills differ by ~145 k px at <= 3 levels with or without this, and by 11 k px
+between two identical runs): pre-pass on vs `SKATE3_ALPHA_PREPASS=0`, Skate 1 park 0 px, University under the trees 0 px, DownTown
+spawn 0 px, Skate 2 spawn 2 px of 3.7 M (isolated pixels on a wall and the ground: an alpha-tested surface at exactly another's depth
+now draws after it, so it wins the tie). The base set (the start-up shaders): University trees 0 px, DownTown 0 px, Skate 1 park 1 px.
+
+### Diagnostics
+
+`SKATE3_ALPHA_CENSUS=1`, `SKATE3_EARLY_ALPHA=ab`, `SKATE3_ALPHA_PREPASS=ab` (RENDER_STATS `mode early_alpha / late_alpha`,
+`mode alpha_prepass / no_alpha_prepass`).
+
+### Left
+
+- The cut-out ranges that stay on the late test: other translated alpha programs (DMOs, park pieces, the `skatepark` technique),
+  custom maps' Surface Detail materials, Performance Mode (its own pre-pass; its trees are on the stand-in path and could join).
+- Skate 2's 568 k blended environment.transparent triangles: a blended fragment with alpha 0 changes nothing (SRC_ALPHA /
+  ONE_MINUS_SRC_ALPHA) and could be dropped early, the same quad rule.
+- (Done, same day, user: "just make it in main") the pre-pass first read three bank words per native fragment (program, layout,
+  DMO kind) to decide it could take it; the renderer now marks those runs (push mode.y bit 31), so it reads only the texture id.
+  A quieter GPU, paired: DownTown spawn 0.994 (q1 0.972, q3 1.011; 321 -> 323 fps, was 1.016), Skate 1 park 0.833 (278 -> 333 fps).
+  Stills on the variant set, on vs off: DownTown, University trees 0 px; Skate 1 park 0 px outside a TRAX track notice one run showed.

@@ -828,31 +828,6 @@ struct CameraRig::Impl {
     std::array<float, 2> last_look{};      // the latest published look stick (describe)
     // graph
     std::string active_state;
-    // ==== camera ==== SlowMotionController::Data (CreateInstance 82BB2138): +0x08 time in slow motion, +0x0C the first predicted
-    // air time, +0x10 the time before the prediction, +0x17 the prediction latched; `active` = the behaviour runs (its state is on).
-    struct SlowMotion { float time_in = 0.f, first_air = 1.f, before_air = 0.f; bool latched = false, active = false; } slow;
-    std::optional<CameraSlowMotionSettings> slow_settings;
-    std::vector<CameraSimRate> sim_rates;
-    static bool slow_motion_state(const std::string& state) { return state == "Air.MegaParkAirBugFix"; } // cameragraph_low.xml
-    // Begin 82BB1EBC..1F14 / Update 82BB2100..214C: PointGraphEval::Evaluate(16, x, y, progress) (the 82481E10 scan), then
-    // 1 / (curve * (fps_at_scale_one - 60) + 60), posted with one tick of slow motion (fused as the Skate 2 port's Skate 3 core).
-    CameraSimRate slow_rate(float progress) const {
-        const auto& g = *slow_settings;
-        float curve = g.y[0];
-        if (!(progress < g.x[0])) {
-            curve = g.y[15];
-            if (progress < g.x[15]) {
-                for (unsigned upper = 1; upper < 16; ++upper) {
-                    if (!(progress < g.x[upper])) continue;
-                    const unsigned lower = upper - 1;
-                    const float width = g.x[upper] - g.x[lower];
-                    curve = width <= 0.f ? g.y[upper] : std::fma((g.y[upper] - g.y[lower]) / width, progress - g.x[lower], g.y[lower]);
-                    break;
-                }
-            }
-        }
-        return {1.f / std::fma(curve, g.fps_at_scale_one - 60.f, 60.f), 1};
-    }
     CameraCollisionFn collision;
     CameraCollisionFn positioner_collision; // ==== water ==== the positioner's six lines (TU3: the masked query server); empty = collision
     DropPredictor drop;
@@ -1693,27 +1668,9 @@ struct CameraRig::Impl {
         {
             const Choice c = choose(s, host);
             if (c.state != active_state) {
-                // ==== camera ==== the controller's End / Begin / Update order (DynamicHierarchicalController: the old state's End,
-                // the new state's Begin, then every active behaviour's Update in the same frame)
-                if (slow.active) { slow.active = false; sim_rates.push_back({1.f / 60.f, 0}); } // End 82BB20A8: 1/60, 0 ticks
                 active_state = c.state;
                 set_shot(c.shot, false, s);
                 apply_graph_transition(c.in, c.out);
-                if (slow_settings && slow_motion_state(active_state)) { // Begin 82BB1DD8 (nothing online: the host keeps 1/60 there)
-                    slow.active = true; slow.latched = false; slow.time_in = 0.f; slow.before_air = 0.f;
-                    sim_rates.push_back(slow_rate(0.f));
-                }
-            }
-            if (slow.active) { // Update 82BB1EE0: the graph's delta time (I: the tick's 1/60) and PhysOut Air +184
-                slow.time_in += dt;
-                float progress = .1f; // 0x3DCCCCCD while no landing is predicted (ble: a NaN takes this path too)
-                if (host.predicted_air_time > 0.f) {
-                    if (!slow.latched) { slow.first_air = host.predicted_air_time; slow.latched = true; }
-                    progress = slow.time_in / (slow.before_air + slow.first_air);
-                } else if (!slow.latched) {
-                    slow.before_air += dt;
-                }
-                sim_rates.push_back(slow_rate(progress));
             }
         }
         // CameraMan::update
@@ -1780,7 +1737,6 @@ CameraRig::CameraRig(CameraProfile profile) : impl_(std::make_unique<Impl>(std::
 CameraRig::~CameraRig() = default;
 void CameraRig::set_collision(CameraCollisionFn fn) { impl_->collision = std::move(fn); }
 void CameraRig::set_positioner_collision(CameraCollisionFn fn) { impl_->positioner_collision = std::move(fn); }
-void CameraRig::set_slow_motion(const CameraSlowMotionSettings& settings) { impl_->slow_settings = settings; }
 void CameraRig::set_host_framing(float height, float distance) { impl_->host_height = height; impl_->host_distance = distance; } // ==== Realistic Mod ====
 void CameraRig::set_host_orbit(float rate) { impl_->host_orbit = rate; } // ==== Realistic Mod ====
 void CameraRig::set_host_shake(float amplitude, float frequency, float free_cam_elevation, float far) { // ==== Realistic Mod ====
@@ -1789,7 +1745,6 @@ void CameraRig::set_host_shake(float amplitude, float frequency, float free_cam_
     impl_->host_free_cam_elevation = free_cam_elevation;
     impl_->host_far = far;
 }
-std::vector<CameraSimRate> CameraRig::take_sim_rates() { return std::exchange(impl_->sim_rates, {}); }
 void CameraRig::set_shake_samples(int index, const std::vector<std::array<float, 8>>& rows) { if (index == 0 || index == 1) impl_->shake_samples[index] = ShakeSamples::from_rows(rows); }
 bool CameraRig::load_shake_file(int index, const std::filesystem::path& path) {
     skate3::io::ifstream in(path);

@@ -216,12 +216,18 @@ public:
     // crossbar is not the current state.
     bool push_crossbar_popup(std::string_view row);
     bool crossbar_popup_open() const { return crossbar_popup_ != nullptr; }
+    // ==== Party Play random ==== (HOST, user 2026-12-11: "have it pop up with a selection menu") A popup over the Challenge Map (the
+    // Party Play map's Select Random choices): the map stays drawn and open under it while the popup takes the input; B on it (its
+    // input true) closes it and the map is current again. A pick made on it (party_pick) closes it and opens the setup page as a row's
+    // pick does. False when the map is not the current state.
+    bool push_map_popup(std::string_view row);
+    bool map_popup_open() const { return map_popup_ != nullptr; }
     // The screen at the bottom of the overlay pile (the one the overlays were pushed over); nullptr without an overlay.
     const FeScreen* overlay_base() const { return state_ == State::screen && !under_.empty() ? under_.front() : nullptr; }
     // The current screen's next close leaves the front end with no crossbar: a screen that was pushed over the game itself and
     // pops back to it (TU3: FE state 53's B, 825CB440 -> Flow message 119). Asked while the screen handles the input that closes it.
     void pop_to_world() { pop_to_world_ = true; }
-    const FeScreen* current_screen() const { return state_ == State::screen ? current_ : crossbar_popup_; }
+    const FeScreen* current_screen() const { return state_ == State::screen ? current_ : crossbar_popup_ ? crossbar_popup_ : map_popup_; }
     // The Free Play skater picker (cas/spawnskater.apt, eScreenMode_Freeskate) shown between the Free Play row and the options screen.
     // INFERRED order: the user reports the picker sits between the pause menu and the traffic / pedestrian screen.
     void set_spawn_skater(SpawnSkaterScreen* screen) { picker_ = screen; }
@@ -262,6 +268,8 @@ public:
     std::string take_challenge_action(){return std::exchange(challenge_action_,{});}
     // ==== online ==== an online mode's Multiplayer row the player chose (OnlineChallengeMap / OnlineStartChallenge / PlayerList / QuitSession).
     std::string take_online_action(){return std::exchange(online_action_,{});}
+    // ==== PB Leaderboard ==== the PBs row was chosen (the crossbar has closed; the host opens the overlay)
+    bool take_pbs_request(){return std::exchange(pbs_requested_,false);}
     // ==== online ==== Called as the Challenge Map screen is about to open, with whether the Online Challenge Map row
     // opened it: the host fills the model with that map's listings (the career's, or the online ones).
     std::function<void(bool online)> map_opening;
@@ -303,14 +311,17 @@ private:
     bool picker_in_set_ = false; // the picker was opened by open_spawn_picker (the character-creator set scene)
     std::string challenge_action_;
     std::string online_action_; // ==== online ====
+    bool pbs_requested_ = false; // ==== PB Leaderboard ====
     bool screen_over_set_ = false; // current_ was opened by open_screen_over_set
     std::vector<FeScreen*> under_; // push_overlay: the screens under current_, bottom first (they stay open)
     FeScreen* crossbar_popup_ = nullptr; // push_crossbar_popup: the popup over the crossbar state
+    FeScreen* map_popup_ = nullptr;      // push_map_popup: the popup over the Challenge Map state (==== Party Play random ====)
     bool pop_to_world_ = false;    // pop_to_world: current_'s close ends in State::closed
     // ==== Party Play setup ==== the map shows Party Play's listings / the current screen's B goes back to them / the map is to open
     // again once its outro ends (B on the setup page right after the pick)
     bool party_map_ = false, back_to_party_map_ = false, map_reopen_ = false;
     bool reopen_party_map();
+    void open_party_setup(); // the map gives way to the setup page (a row's pick, or one made on the map popup)
     State state_ = State::closed;
 };
 
