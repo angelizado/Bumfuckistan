@@ -19,8 +19,10 @@ EDIT SKATER: THE OTHER GENDER'S SKATER NO LONGER LOST; TWO SAVED-SKATER (SWAP SK
   colour; a setup name with non-ASCII letters is mangled on "Save Current Skater Here".
 - Checks: memcard_save_tests by hand with `--cas <skate 3 cpp>\private\menu\cas --cas-db <cas_db xml>` (ctest's run passes neither,
   so the session part does not run there): "closet: kept through an emptied closet, a swap, and swaps between genders",
-  "setups: an unloaded pack item's slot takes the default part". NOT run in the game: no hidden Swap Skater / Finish run.
-- State: not merged.
+  "setups: an unloaded pack item's slot takes the default part". ctest 258 / 258. A hidden Edit Skater run switched male ->
+  female -> male (no Finish). NOT run in the game: Swap Skater, Finish, Customize Teammate.
+- State: not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Gender and Saved Skaters` (build 497342, the user's
+  game data). The 2026-12-10 closet fix went into skate 3 cpp too: this one is not ported.
 PERFORMANCE MODE: EDIT SKATER'S COLOURS ON THE PLAIN PATH, THE CHEAP WAY (2026-12-14, branch `perf-char-colours` from CE main 0a484e0e,
   worktree ..\.CLAUDE WORKSPACES\skate3-ce-perf-colours; the 2026-12-09 "Seen, not fixed" line; user: "bugs that left unchased go for
   it", then "Cheap, cause +27 is mad").
