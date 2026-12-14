@@ -530,8 +530,9 @@ public:
             auto graph = db_->graph(challenge_);
             std::shared_ptr<const sm::ChallengeDataProvider> runtime_self = self_;
             end_pending_ = end_taken_ = false;
+            const bool cut_at_timer = challenge_.name.starts_with("cc_"); // ==== challenge packs end at the timer ====
             if (endless_) {
-                if (auto endless_graph = sm::spot_battle_online_graph(graph)) {
+                if (auto endless_graph = sm::spot_battle_online_graph(graph, cut_at_timer)) {
                     graph = std::move(*endless_graph);
                     runtime_self = std::make_shared<tweaks::EndlessRoundsData>(self_);
                 } else {
@@ -542,7 +543,7 @@ public:
             // ==== QOL: the last run's two seconds ==== (sm::set_last_run_window) every Spot Battle (TU3's graph: Skate 3, Skate 2 and
             // Skate 1 spots alike) gives its last run the 2 s after the timer too; Infinite Rounds' graph has it already
             if (!endless_ && challenge_.type == 53)
-                if (auto window = sm::spot_battle_last_run_graph(graph)) graph = std::move(*window);
+                if (auto window = sm::spot_battle_last_run_graph(graph, cut_at_timer)) graph = std::move(*window);
             runtime_ = std::make_unique<sm::ChallengeRuntime>(std::move(graph), runtime_self, challenge_.key);
         }
         round_plan_ = tweaks::round_plan(*self_, static_cast<int>(players_.size()), round_choice); // ==== Better Party Play ====

@@ -172,7 +172,7 @@ std::optional<ChallengeGraphCode> one_up_online_graph(const ChallengeGraphCode& 
 // ==== online 0.3.6 ==== Skate 3's own Spot Battle graph with Infinite Rounds' end and the join in play (the Skate 2 Rust port's
 // END_SOURCE / JOIN_SOURCE over its countdown / setup / reset stateenter, the natives Online.SpotBattleHold / SpotBattleCarry /
 // HasCarry / TakeCarry, pc_end_spot_battle_now); nullopt when one of those handlers is missing. Party Play uses the end alone.
-std::optional<ChallengeGraphCode> spot_battle_online_graph(const ChallengeGraphCode& graph);
+std::optional<ChallengeGraphCode> spot_battle_online_graph(const ChallengeGraphCode& graph, bool cut_at_timer = false);
 // ==== QOL: the last run's two seconds ==== (user, 2026-12-07: "theres a thing at the end of a online challenge in the comp community
 // its gets called challenge and it makes it so the user doesnt the extra 2 seconds you normally get, can you remove that so every round
 // gets 2s extra"; research/PARTY_PLAY.md section 29) TU3's Spot Battle graph gives a run 2.0 s after its timer runs out (a line
@@ -180,9 +180,12 @@ std::optional<ChallengeGraphCode> spot_battle_online_graph(const ChallengeGraphC
 // them too: spot_battle_online_graph wraps the timerexpired / sequencecomplete handlers of challenge_running as well, and
 // spot_battle_last_run_graph is that wrapper alone (Party Play's battles); nullopt when the graph has no timerexpired handler or
 // it is off. Off: config.ini [dev] last_run_window = off (not in the shipped config: a QOL change, the switch for developers).
+// ==== challenge packs end at the timer ==== (user, 2026-12-14: "the custom smokey challenges make em so they, cut off when the timer
+// finishes like skate 2 challenges no extra 2 seconds") cut_at_timer: no run gets the window, every run ends when its timer does
+// (TU3's own last-run end), whatever the switch; both graphs then carry that wrapper in place of the last run's window.
 void set_last_run_window(bool on);
 bool last_run_window();
-std::optional<ChallengeGraphCode> spot_battle_last_run_graph(const ChallengeGraphCode& graph);
+std::optional<ChallengeGraphCode> spot_battle_last_run_graph(const ChallengeGraphCode& graph, bool cut_at_timer = false);
 std::vector<std::uint64_t> skate2_unbound_wrappers(const ChallengeRuntime&, const Skate2OnlineChallenge&);
 
 // A host Lua 5.1 chunk (lua_dump of this build) as TU3 / Skate 2 store chunks (little endian, 4-byte int / size_t, float

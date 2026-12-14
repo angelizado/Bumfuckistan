@@ -1155,6 +1155,15 @@ thing at the end of a online challenge in the comp community its gets called cha
 - **The switch (developers only).** config.ini `[dev] last_run_window = off` gives back TU3's rule; on when unset. Not written into
   the shipped config.ini (playtest_config.hpp default_text): the user asked for it not to be shown to players. The game logs
   `LAST_RUN_WINDOW ...` when the key is set and `ONLINE_CHALLENGE the last run's 2 s after the timer: on|off` at each online round.
+- **Challenge packs: no window at all (2026-12-14, branch `pack-timer-cut`; user: "the custom smokey challenges make em so they, cut
+  off when the timer finishes like skate 2 challenges no extra 2 seconds").** A `cc_` game (Party Play and online) gets
+  `kTu3CutAtTimerSource` in place of the last-run wrapper (`cut_at_timer`, whatever the switch): when timerexpired or
+  sequencecomplete starts the 2.0 s window (a new `vars.EndRunTimerID`), that timer is removed and the turn ends at once, as TU3 ends
+  the last run. The window is started by sequencecomplete in a plain battle (NumSequencesToEndTurn 1: the lab's auto play lands its
+  line 60 updates in, so ots_univ_01_ol's runs end by their line, not their timer as the checks above say) and by timerexpired in a
+  Session Spot. Checks: `spot_battle_last_run_window` adds the cut graphs (ots_univ_01_ol 60 x6; by hand ots_dwtn_10_ol 1201 x6 against
+  1322 x5 + 1201); hidden Party Play cc_s3cv_megapark (22 s, two players): six turns of 1321 frames each, results and leaderboard.
+  Online: the lab's online graph only. A CE game of an older build in the same pack round still gives its own runs the 2 s.
 - **Online.** Every game of the round runs the same graph, so every CE game of this build gives the last run its window; a game
   without it (an older CE build) would end the last turn 2 s sooner than this one. A Skate 2 port game runs Skate 2's script, which
   already has it.

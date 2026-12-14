@@ -518,15 +518,17 @@ public:
             // user 2026-12-04: "custom maps need the infinite rounds thing too", "add infinite rounds to skate 3 maps too"): the
             // same end and join, the Rust port's sources over TU3's handlers of the same keys (sm::spot_battle_online_graph).
             if (!skate2_graph_ && challenge_.type == 53) {
-                if (auto joined = sm::spot_battle_online_graph(graph_)) {
+                const bool cut_at_timer = challenge_.name.starts_with("cc_"); // ==== challenge packs end at the timer ====
+                if (auto joined = sm::spot_battle_online_graph(graph_, cut_at_timer)) {
                     runtime_graph = std::move(*joined);
                     spot_battle_join_ = true;
                 } else {
                     log.push_back("ONLINE_CHALLENGE no countdown / setup / reset handlers in " + challenge_.graph + ": no Infinite Rounds or join in play");
                     // ==== QOL: the last run's two seconds ==== (the online graph has it; without that graph, the window alone)
-                    if (auto window = sm::spot_battle_last_run_graph(graph_)) runtime_graph = std::move(*window);
+                    if (auto window = sm::spot_battle_last_run_graph(graph_, cut_at_timer)) runtime_graph = std::move(*window);
                 }
-                log.push_back(std::string("ONLINE_CHALLENGE the last run's 2 s after the timer: ") + (sm::last_run_window() ? "on" : "off ([dev] last_run_window)"));
+                log.push_back(cut_at_timer ? std::string("ONLINE_CHALLENGE a challenge pack's game: every run ends at its timer (no 2 s)")
+                                           : std::string("ONLINE_CHALLENGE the last run's 2 s after the timer: ") + (sm::last_run_window() ? "on" : "off ([dev] last_run_window)"));
             }
             infinite_rounds_ = spot_battle_join_ && option_infinite_rounds_;
             ended_ = end_pending_ = end_due_ = end_taken_ = parked_ = false;

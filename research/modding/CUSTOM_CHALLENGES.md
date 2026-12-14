@@ -95,6 +95,9 @@ User: "the smokey challenges, make em work online". HOST throughout (retail has 
 - **The Custom Challenges mod.** The games are always registered (the mod can be switched in the game); while it is off the map does
   not list them, the Sessions tab does not show their games and Quick Match does not join them.
 
+- **No 2 s after the timer (2026-12-14).** A pack's Spot Battles and Session Spots end each run when its timer runs out (a plain
+  battle: when its line lands), with no 2.0 s window, in Party Play and online (research/PARTY_PLAY.md section 29, `cut_at_timer`).
+
 A 1-Up record has no volumes (no ChallengeBoundary): the area is only the custom path's placeholder. The watch cameras
 (CameraLocations) stay the retail ones: the Party Play host does not use them.
 

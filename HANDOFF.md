@@ -1,3 +1,13 @@
+SMOKEY'S CHALLENGES END AT THE TIMER, NO 2 S (2026-12-14, branch `pack-timer-cut` from CE main 592c9d85, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the custom smokey challenges make em so they, cut off when the timer finishes like skate 2
+  challenges no extra 2 seconds"). Details: research/PARTY_PLAY.md section 29 "Challenge packs".
+- Every challenge-pack game (`cc_`, Party Play and online, Spot Battle graph) ends each run at once where TU3 would start its 2.0 s
+  window: missions skate2_challenge.cpp kTu3CutAtTimerSource over timerexpired + sequencecomplete, `cut_at_timer` on
+  spot_battle_last_run_graph / spot_battle_online_graph; party_play_host.hpp and online_challenge.hpp pass it for `cc_` names.
+  Retail and custom-map games keep the last-run window QOL.
+- Checks: ctest spot_battle_last_run_window (now also the cut graphs: 60 x6), the same lab check on the Session Spot ots_dwtn_10_ol
+  (1201 x6), hidden Party Play cc_s3cv_megapark (six turns of 1321 frames = 22 s, leaderboard reached). Not run: online with two games.
+
 CFSS IMPORTER: A PAINTED FACE NO LONGER FAILS THE WHOLE IMPORT (2026-12-14, branch `cfss-face` from CE main e05fb881, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, with Dru's BalenciAdidasxCD.cfss: "why dont this work bro").
 - The package's 7 textures: shirt, cargo pants, shoes, deck, a painted face (head_mesh's diffuse 0x2c7f3818001714c8), and the

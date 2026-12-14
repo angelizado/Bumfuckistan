@@ -452,6 +452,20 @@ int main(int argc, char** argv) {
             if (spot_battle_last_run_graph(graph)) { std::cout << "LAST_RUN_WINDOW the switch off still gives a window graph\n"; ++bad; }
             if (const auto off = spot_battle_online_graph(graph)) report("online graph, [dev] last_run_window off", play(*off, true), false);
             set_last_run_window(true);
+            // ==== challenge packs end at the timer ==== every run as short as TU3's last one (the shipped first run less 121)
+            const auto shipped = play(graph, false);
+            const auto cut_report = [&](const std::string& what, const std::optional<ChallengeGraphCode>& g, bool online_game) {
+                const auto p = g ? play(*g, online_game) : Played{};
+                std::string gaps;
+                for (const int x : p.gaps) gaps += (gaps.empty() ? "" : " ") + std::to_string(x);
+                const bool ok = g && !shipped.gaps.empty() && p.end >= 0 && p.errors == 0 && p.gaps.size() == shipped.gaps.size() &&
+                                std::all_of(p.gaps.begin(), p.gaps.end(), [&](int x) { return std::abs(x - (shipped.gaps.front() - 121)) <= 3; });
+                std::cout << "LAST_RUN_WINDOW " << what << ": " << p.errors << " errors; updates each run spends in challenge_running: " << gaps
+                          << " -> " << (ok ? "as expected" : "NOT as expected") << '\n';
+                if (!ok) ++bad;
+            };
+            cut_report("challenge pack, cut at the timer (Party Play)", spot_battle_last_run_graph(graph, true), false);
+            cut_report("challenge pack, cut at the timer (online graph)", spot_battle_online_graph(graph, true), true);
             std::cout << "LAST_RUN_WINDOW " << (bad ? "FAILED" : "OK") << '\n';
             return bad ? 1 : 0;
         }
