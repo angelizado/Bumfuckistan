@@ -8,6 +8,7 @@ GRAPHICS OVERHAUL: GOD RAYS (2026-12-14, branch `claude/festive-payne-b078ae` on
 - Not checked: by hand or in motion (the shadow map's redraw as the camera crosses an 8 m cell), the retail sky, a night sky, MSAA on,
   the replay editor (offscreen renders have no rays, as Sun Rays). Map casters only: no skater, props or Christmas trees. Faint where
   the sky is overcast and away from the sun.
+- State: merged into CE main and pushed 2026-12-14 (user: "push to main when done"), with Sun Rays. No test folder.
 
 GRAPHICS OVERHAUL: SUN RAYS (2026-12-14, branch `sun-rays` from local main 491e7fb0, worktree .CLAUDE WORKSPACES/skate3-ce-gfx2; user:
   "only sun rays get to it dont push anything yet", then "make the rays change with the atmospheric colour"). Details:
