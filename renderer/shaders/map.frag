@@ -1882,9 +1882,8 @@ void main() {
     // HOST (docs/rendering/WORLD_MATERIALS.md "Map shader variants"): the split world variant keeps this flag for the gates below
     // (the DMO props carry dynamic_lit with their world bank); its draws (map, props) never reach the character branch, which only
     // the character variant (skater, board, actors) compiles.
-    // ==== performance mode ==== characters keep their programs: Edit Skater's dyes (i_modulateColor1/2), colour masks, stamps
-    // and tattoos live only there; the plain path drew every skater in its undyed textures (user 2026-12-14: chase it)
     native_character=(m2.w & FLAG_DYNAMIC_LIT)!=0u&&m3.w!=0u;
+    if(performance_world)native_character=false; // ==== performance mode ==== the characters on the plain path too (dyed below)
 #endif
     // HOST performance (research/PERFORMANCE.md): a translated world program (native_world, not glass, the lit view) reads none of the
     // stand-in's inputs below (the six samples, the derivative normal basis, the CSM term of the lightmap): a subgroup none of whose
@@ -1964,6 +1963,23 @@ void main() {
     // Sample before any discard so implicit derivatives stay in uniform control flow.
     albedo = host_detail ? textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), detail_uv, detail_du1, detail_du2)
                          : texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv); // id 0 = white
+    // ==== performance mode ==== a character on the plain path gets Edit Skater's look the cheap way (user 2026-12-14: "Cheap"): the
+    // part's own diffuse from its bank (role 0, the texture its program reads: the skin tone's, the item's; the mesh's material
+    // texture is the default's), then below the program's dye i_modulateColor1 (skin, hair, clothes; the programs multiply it after
+    // squaring the diffuse: its square root in this gamma-space colour) and the host whole-item tint (bank word 14, as s3_diffuse_grad).
+    // shortcut: no colour masks, stamps, tattoos or hair highlight (i_modulateColor2); the programs path has them (+0.27 ms, refused)
+#ifdef SKATE3_NATIVE_DYE
+    const bool plain_character = performance_world && (m2.w & FLAG_DYNAMIC_LIT) != 0u && m3.w != 0u;
+    const vec2 uv_dx = dFdx(uv), uv_dy = dFdy(uv); // (here, in uniform control flow: the part's own fetch below is in a branch)
+    if (plain_character) {
+        const uint own = s3_native_texture(m3.w, 0);
+        if (own != 0u) albedo.rgb = textureGrad(sampler2D(textures[nonuniformEXT(own)], samplers[0]), uv, uv_dx, uv_dy).rgb; // (the alpha stays the material's: hair's cut)
+        const int dye = s3_native_dye_register(s3_native_word(m3.w, 7));
+        if (dye >= 0) albedo.rgb *= sqrt(max(strip4(m3.w, 32 + 4 * dye).rgb, vec3(0.0))); // (the dye at full strength: darker than the programs)
+        const vec4 whole = unpackUnorm4x8(s3_native_word(m3.w, 14));
+        if (whole.a > 0.5) albedo.rgb *= whole.rgb;
+    }
+#endif
     // Lightmap atlas cells must not wrap or blend with neighbouring cells through
     // generated/anisotropic mips: the existing recomp's scene.hlsl records this
     // fetch as clamped, bilinear, mip 0 (canopy/awning brightness mismatch).

@@ -1,12 +1,16 @@
-PERFORMANCE MODE: EDIT SKATER'S COLOURS BACK ON CHARACTERS (2026-12-14, branch `perf-char-colours` from CE main 0a484e0e, worktree
-  ..\.CLAUDE WORKSPACES\skate3-ce-perf-colours; the 2026-12-09 "Seen, not fixed" line; user: "bugs that left unchased go for it").
-- Cause: map.frag put characters on Performance Mode's plain path (colour x lightmap), but Edit Skater's dyes (i_modulateColor1/2),
-  colour masks, stamps and tattoos are applied only inside the translated character programs: the user's light skin drew dark brown.
-- Fix: characters keep their programs in Performance Mode (one line, map.frag native_character); the world stays on the plain path.
-- Checked: worktree ctest 258 / 258 (a fresh tree; main has 259). Hidden 1440p University spawn, the user's skater (copy of My version's
-  profile), old / new exe by turns: skin and hair as in normal mode (scratchpad perfcol\perf_colours_compare*.jpg, sent). Cost: the
-  skater / board GPU span 58-75 -> 323-343 us (normal mode 401), ~+0.27 ms a frame at the game camera. research/PERFORMANCE.md 9.
-- State: on the branch, NOT merged; no test folder yet (the user is asked whether the cost is worth it).
+PERFORMANCE MODE: EDIT SKATER'S COLOURS ON THE PLAIN PATH, THE CHEAP WAY (2026-12-14, branch `perf-char-colours` from CE main 0a484e0e,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-perf-colours; the 2026-12-09 "Seen, not fixed" line; user: "bugs that left unchased go for
+  it", then "Cheap, cause +27 is mad").
+- Cause: Performance Mode's plain path drew characters from the mesh's material texture (the default part's) with no dye: the user's
+  light skin came out dark brown. The dyes (i_modulateColor1/2), masks, stamps and tattoos are applied only in the programs.
+- Fix (map.frag, generate_character_shader.py s3_native_dye_register): a plain character pixel takes its part's own diffuse
+  (bank role 0; the material's alpha kept for hair's cut) x sqrt(its program's i_modulateColor1) x the whole-item tint (word 14).
+  shortcut in the code: no masks / stamps / tattoos / hair highlight. The programs path (exact) cost +0.27 ms: refused by the user.
+- Checked: ctest 258 / 258 (fresh tree; main 259); test_generate_character_shader 6 / 6 (new dispatch test). Hidden 1440p University
+  spawn, the user's skater, old / new exe by turns: skin in the user's tone, close to normal mode but flatter (scratchpad
+  perfcol\perf_dye_compare.jpg); the skater span 40-53 -> 46-53 us. research/PERFORMANCE.md 9.
+- State: on the branch, NOT merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Perf Mode Colours` (build 374561, the
+  user's game data copied in).
 
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
   b3989fe4, worktree ..\.CLAUDE WORKSPACES\skate3-ce-multi-sce; user: "make it so multi sce file import works and that i can drag into
