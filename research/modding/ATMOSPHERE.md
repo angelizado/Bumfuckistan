@@ -119,6 +119,8 @@ no AA), hidden runs, `SKATE3_GPU_PASSES` medians over 1500 frames.
 
 ## Sun Rays (2026-12-14, branch `sun-rays`)
 
+Menu: the overhaul's Lighting page since 2026-12-14 (was Sky & Fog), with God Rays.
+
 All HOST display choices (not TU3). `HostLighting::sun_rays` (0 off, Ray Strength / 5 else); vk_renderer.cpp `sun_rays_for` (the sun and
 the numbers), `record_half_post` (the passes, shared with the Depth of Field), sun_rays.frag (the stages).
 
@@ -134,7 +136,7 @@ the numbers), `record_half_post` (the passes, shared with the Depth of Field), s
 
 ## God Rays (2026-12-14; user: "i also want like godrays peaking through like trees or something")
 
-A HOST display choice, Sky & Fog page: God Rays (off by default), God Ray Strength 1..10 (5); storage.txt and optional preset keys
+A HOST display choice, the overhaul's Lighting page (with Sun Rays): God Rays (off by default), God Ray Strength 1..10 (5); storage.txt and optional preset keys
 `god_rays`, `god_ray_strength`. Unlike Sun Rays (screen space, needs the sun on screen) these are marched in the air.
 
 - Shadow map: its own 2048 x 2048 depth map from the sun, 60 m half, the camera snapped to 8 m cells; redrawn only when the cell, the

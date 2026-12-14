@@ -1,7 +1,7 @@
 GRAPHICS OVERHAUL: GOD RAYS (2026-12-14, branch `claude/festive-payne-b078ae` on top of `sun-rays`; user: "i also want like godrays
   peaking through like trees or something", "make the rays change with the atmospheric colour", "push to main when done"). Details and
   costs: research/modding/ATMOSPHERE.md "God Rays".
-- Sky & Fog: God Rays (Off by default), God Ray Strength 1..10 (5). Shafts in the air past trees and buildings, also with the sun off
+- Lighting page (was Sky & Fog; user 2026-12-14, Sun Rays' rows too): God Rays (Off by default), God Ray Strength 1..10 (5). Shafts in the air past trees and buildings, also with the sun off
   the screen: a half-size march through a sun shadow map of its own (retail shadow passes untouched); the colour follows the atmosphere.
 - Checks: build/game Release; ctest -E world_query_candidate 257/257; hidden University shots with the user's sky and fog; off = no pass,
   picture within the run-to-run noise of the parent build; on 0.51..0.62 ms at 1440p on the 3070.
