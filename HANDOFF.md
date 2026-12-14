@@ -7,8 +7,9 @@ LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (20
   folders anywhere on the window (as before) now shows a "Drop files here to install" overlay (QLabel #dropOverlay, dashed accent).
 - Checked: launcher pytest 268 / 268 (two new in test_mods_ui.py: picker with two files + cancel; a drop of three packages and a
   .txt shows the overlay, hides it on drop, installs all three). Not seen by eye: the overlay's look.
-- State: on the branch, NOT merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Multi SCE Import` (game = playtest
-  875419's exe, launcher from this branch, the user's game data copied in).
+- State: MERGED into CE main 58806154 on the user's word ("Merge it", 2026-12-14; fast-forward, CE main cdec73c0 merged into the
+  branch first, HANDOFF both kept). Launcher pytest 271 / 271 on main. Not pushed; playtest not rebuilt. Test folder
+  `.TESTING BUILDS\Skate 3 Community Edition - Multi SCE Import` (game = playtest 875419's exe, the branch's launcher, the user's data).
 CFSS IMPORTER (2026-12-14, branch `cfss-importer` from CE main b3989fe4, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "launcher
   mod this time, have a new tab call it cfss importer ... reads all the textures in this, make them into custom cosmetics, and then make
   swap skater that is the skater in the save file with the same name as the cfss file"; "always do player 1"; "some are dxt 1").
