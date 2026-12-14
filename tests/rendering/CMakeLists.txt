@@ -135,11 +135,13 @@ if(WIN32)
   add_executable(skate3_hud_colour_check hud_colour_check.cpp)
   target_link_libraries(skate3_hud_colour_check PRIVATE skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm)
   target_compile_definitions(skate3_hud_colour_check PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_compile_options(skate3_hud_colour_check PRIVATE /bigobj) # one large test file: past the object format's 65,279 sections
 endif()
 if(WIN32)
   add_executable(skate3_hud_colour_dump hud_colour_dump.cpp)
   target_link_libraries(skate3_hud_colour_dump PRIVATE skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm)
   target_compile_definitions(skate3_hud_colour_dump PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_compile_options(skate3_hud_colour_dump PRIVATE /bigobj) # one large test file: past the object format's 65,279 sections
 endif()
 if(WIN32)
   # HOST mod: Video Settings' lighting / sky rows, the HDRI decoders (.hdr, .exr with PIZ) and the sky's light. Needs no game

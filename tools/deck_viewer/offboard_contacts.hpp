@@ -1262,6 +1262,7 @@ struct QueryMetadata {
     // Explicit level query edges; triangulation diagonals are not query edges.
     std::vector<EdgeSegment> static_edges;
     std::uint32_t island_flags{};
+    std::vector<std::uint32_t> invisible_walls; // ==== no invisible walls ==== HOST: skate3::invisible_wall_triangles, ascending
 };
 // The static world triangle as the queries read it (WorldTriangle.triangle.vertices and its
 // tag; static triangles are built with fatness 0).
@@ -1293,6 +1294,11 @@ public:
     std::vector<std::size_t> line_candidates_mesh_walk(const Vector3& start, const Vector3& end, float radius) const;
     // ZIP hierarchy results in canonical mesh order.
     std::vector<std::size_t> candidate_mesh_indices(const std::optional<Bounds>& bounds) const;
+    // ==== no invisible walls ==== HOST: triangle `index` is a map-edge wall the player switched off (the queries leave it out)
+    bool switched_off(std::size_t index) const {
+        return !metadata_.invisible_walls.empty() && invisible_walls_off.load(std::memory_order_relaxed) &&
+               std::binary_search(metadata_.invisible_walls.begin(), metadata_.invisible_walls.end(), static_cast<std::uint32_t>(index));
+    }
     float maximum_triangle_margin() const { return maximum_triangle_margin_; }
     // ==== drop-in ==== TU3's level edges are its grind primitives: the toolkit (82D81610), the Ground geometry search
     // (82D32808, which feeds the MotionGraph's DistToEdge through OffBoard 116) and the respawn edge test (82BFB6F8) all call

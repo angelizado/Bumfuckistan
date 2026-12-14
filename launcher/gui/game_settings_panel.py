@@ -46,7 +46,8 @@ HIDDEN_KEYS = {"online", "road_camera"}
 
 # Names for keys whose comment does not start with one ("Frame-rate cap (frames per second). 0 = ..."): else the key as words.
 TITLES = {"max_fps": "Frame-rate cap", "fps_counter": "FPS counter", "exposure_ev": "Brightness", "ps3_files": "PS3 game files",
-          "skate_barrier_break": "S.K.A.T.E. barrier break", "skate_out_of_bounds": "Skate out of bounds"}
+          "skate_barrier_break": "S.K.A.T.E. barrier break", "skate_out_of_bounds": "Skate out of bounds",
+          "no_invisible_walls": "No invisible walls"}
 
 
 def _without_title(text: str, title: str) -> str:
