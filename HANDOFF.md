@@ -24,8 +24,15 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   renderer/tools/shader_seal.cpp; the TAS lock's AES-256-GCM, key = SHA-256 of a domain string + big/shaders_final.big), opened
   at first use with the shaders_final.big skate3::game_files finds. 0 px at the DownTown spawn; a changed shaders_final.big ends
   the game with a plain ERROR line. Open: no stand-in for a player whose file differs; not tried as a playtest package / ISO.
-- Next (SHADER_LEAN.md 7): per-program compiles for first boot, then Skate 2's and Skate 1's programs (into the same bundle).
-  The user moved this work to the session "performance bugs" (local_6fce0b62) on 2026-12-14.
+- The user moved this work to the session "performance bugs" (local_6fce0b62) on 2026-12-14.
+- Built (SHADER_LEAN.md 9; the boot-time want): first boot on a stand-in set. The start-up compile takes the whole base set from
+  the cache (any start after the first: ~0.1 s), else the base set with map.frag OFF_PROGRAMS in its fragment specialisation (no
+  translated program: Performance Mode's shading); the frame's own variant compiles first, then the whole base set
+  (map_variant_pending off 0), each swapped in. Cold DownTown: the load's shader wait 64.9 s -> 0.84 s, the real look 20 s after
+  the load, the whole base 69 s after that; 0 px warm and 0 px after the swap against b2e3e712; 0 validation messages.
+  SKATE3_BOOT_STAND_IN=0 = before; SKATE3_SHADER_SALT=n = a cold compile without clearing the driver's cache (measuring).
+- Next: per-program world pipelines during the stand-in (real look in ~4-8 s instead of ~20 s; optional), then Skate 2's and
+  Skate 1's programs (into the same sealed bundle).
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

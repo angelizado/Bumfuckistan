@@ -131,7 +131,8 @@ only the programs a map names are needed. The character library (28 programs, 21
 
 Not built:
 
-1. Per-program compiles for first boot: a fragment library a program (the constant above), compiled in parallel for the
+1. ~~The first boot's wait~~: built as a stand-in set instead (section 9: the load waits 0.84 s, the real look 20 s later).
+   Per-program compiles for first boot (not built; would bring the real look in sooner): a fragment library a program (the constant above), compiled in parallel for the
    programs a map names, Performance Mode's shading until each is ready; the world pass binds by program (clusters are one
    material each; `split_class` already splits ranges by class). The materials whose program a frame picks (the DMO /
    skate.Park techniques, map.frag dmo_program / park_technique) and the blend, foreground, ghost, reflection and glow
@@ -167,3 +168,48 @@ Skate 1 / 2's programs go into it when they exist.
 Not checked: the user's own settings and other Skate 3 maps for the timings (DownTown at the default settings only), AMD /
 Intel drivers (their compilers may fold less, so the fold may gain more there), the variant sets (only the base set), the
 sealed build as a playtest package (tools/make_playtest.py) and with the disc image read in place.
+
+## 9. First boot on a stand-in set (built 2026-12-14, session "performance bugs")
+
+The user's want for section 7's step 1: "thats enough saving for me with the boot time". Measured first (DownTown, cold, b2e3e712):
+the load waited **64.9 s** for the start-up compile (world library 67.9 s, character 21.2 s). The game starts on a set with no
+translated program and compiles the real ones behind it, so the load no longer waits for them.
+
+- `start_map_pipelines`: the whole base set cache-only first (`compile_map_pipelines(..., cache_only)`, every start after the
+  first: milliseconds; the driver's own cache counts too). Missing: the **stand-in set**, `compile_map_pipelines(..., stand_in)`
+  = the base set with map.frag's `OFF_PROGRAMS` in the fragment specialisation only (Performance Mode's shading for the world and
+  the characters; map_world.vert, map_depth.frag, the pre-pass and every block as the base set). `map_base_stand_in`.
+- `select_map_variant`: while the base is the stand-in, the frame's own variant compiles first (as before: after 90 settled
+  frames; its look, and the faster set), then the whole base set (`map_variant_pending` with off 0, `whole_base`, below normal
+  priority), swapped in when ready (`vkDeviceWaitIdle`, stand-in pipelines destroyed). Not while the frame is Performance Mode's
+  (the stand-in is its look; its own small set comes first). With `SKATE3_MAP_VARIANTS=0` the whole base set alone.
+- `SKATE3_BOOT_STAND_IN=0`: the start-up compile waits for the whole set, as before. Without
+  `pipelineCreationCacheControl` (a cache-only try would compile): as before.
+- Measured (RTX 4070 Ti SUPER, 28 threads, DownTown spawn 2560x1440 hidden, `--mods off --no-aa`, cold: salted, below):
+
+| | before (b2e3e712) | stand-in boot |
+|---|---|---|
+| the load waits for the map shaders | **64.9 s** | **0.84 s** |
+| first set drawn | the whole base set | the stand-in (libraries cold: character 2.6 s, world 3.8 s) |
+| the real look | at the load (65 s), on the base set | the frame's own set (0x3807fd) 20.1 s after the load |
+| the frame's own set (faster than the base set) | ~20 s after the load (not timed: that run had variants off) | as above |
+| the whole base set (the fallback for other masks, glow cards) | at the load | 68.7 s after the frame's set |
+| validation messages / shutdown | | 0 / clean, both swaps |
+
+  On a start after the first (or after a driver that already has the shaders), the cache-only try returns the whole set in
+  ~0.1 s and nothing changes. Before the frame's-set-first order the whole base came first (68.6 s) and the real look with it.
+- Measurement switch `SKATE3_SHADER_SALT=1..15`: bits no map shader reads (s3_frame_off 27-30) in every map fragment
+  specialisation, so neither the app's nor the driver's cache has the pipelines: a cold compile without clearing
+  %LOCALAPPDATA%\NVIDIA\DXCache (shared with every other game). `__GL_SHADER_DISK_CACHE=0` is not honoured on Windows.
+- Pictures (3,686,400 px; tick-paced stills at the spawn, `--script-live`): warm, the new build against b2e3e712 at frame 200:
+  **0 px** (the cache-only path is the old set). Cold, after the frame's own set swapped in (frame 3000 at `--max-frame-rate 90`,
+  script `9999 end` so the frame limit takes the shot; a script that ends first writes no screenshot): **0 px** against
+  b2e3e712 warm. The stand-in itself: Performance Mode's look (87 % of the pixels differ; side by side in the session notes
+  folder, `stand-in-vs-real-downtown.jpg`).
+- Not checked: other maps (Skate 1 / 2 worlds included), the user's settings (a larger variant: its world library takes
+  longer than 0x3807fd's 20 s), AMD / Intel (whole pipelines, no libraries: the stand-in is the same specialisation), a 4-core
+  PC, Performance Mode on at the first start, a map change while the whole base still compiles. No on-screen note says the
+  shaders are still being prepared (the look changes ~20 s in, on the first start after a shader change only).
+- Next, if wanted: per-program world pipelines during the stand-in (section 7 step 1's design) would bring the world's real
+  look in after ~4-8 s instead of ~20 s here (more on a slow PC, where the frame's set takes minutes); the characters would
+  still wait for their set.
