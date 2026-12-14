@@ -71,7 +71,10 @@ SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_
                    'baseincandescent_defaultPS', 'baseenvironment_defaultPS', 'decalenvironment_defaultPS',
                    'vertexanimate_defaultPS', 'advertisement_defaultPS', 'decalzbias_defaultPS', 'transparentenvironment_defaultPS',
                    'scrollincandescent_defaultPS', 'zbiasincandescent_defaultPS', 'zbiasincandescentbacklit_defaultPS',
-                   'transparentincandescent_defaultPS', 'building_ceiling_worldspace_defaultPS', 'baseterrain_defaultPS']
+                   'transparentincandescent_defaultPS', 'building_ceiling_worldspace_defaultPS', 'baseterrain_defaultPS',
+                   'ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS', 'videoscreen_defaultPS']
+# Skate 2's water programs: Performance Mode keeps them as it keeps Skate 3's (map.frag s3_performance_keeps).
+SKATE2_WATER = ['ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS']
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',
@@ -251,6 +254,11 @@ def main():
     switch+='\n'.join(f'case {program_id(n)}u:return s3_world_{n}(profile,material,inputs);' for n in PROGRAMS)+'\n'
     switch+=''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in skate2)+'}return vec4(1,0,1,1);}\n'
     switch+='vec4 s3_native_world(uint profile,uint material,vec4 inputs[16]){return s3_native_world_program(s3_world_word(profile,material,24),profile,material,inputs);}\n'
+    water=[n for n in skate2 if n in SKATE2_WATER]
+    if water:
+        switch+='#define S3_SKATE2_WATER\nbool s3_skate2_water(uint program){return '+'||'.join(f'program=={program_id("skate2/"+n)}u' for n in water)+';}\n'
+        switch+='vec4 s3_skate2_water_program(uint program,uint profile,uint material,vec4 inputs[16]){switch(program){\n'
+        switch+=''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in water)+'}return vec4(1,0,1,1);}\n'
     switch+='uint s3_world_foreground_program(uint program){switch(program){\n'
     switch+='\n'.join(f'case {program_id(d)}u:return {program_id(f)}u;' for d,f in FOREGROUND.items())+'\n}return program;}\n'
     switch+='uint s3_world_technique_program(uint program,uint technique){switch(program){\n'

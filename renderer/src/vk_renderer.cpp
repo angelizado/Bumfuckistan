@@ -1187,6 +1187,12 @@ struct VulkanRenderer::Impl {
         std::shared_ptr<const assets::SkateTexture> uploaded;
     };
     std::map<TextureCacheKey, AnimatedDecal> animated_decals;
+    // ==== video screen ==== (research/SHADER_LEAN.md 16) the map texture "__video_screen" (viewer/src/retail_world.cpp
+    // apply_skate2_programs): Skate 2's `videoscreen` materials sample PostFX's main render target (cModelInstance::Resolve
+    // 0x82853de8: the frame before, graded, without the HUD). record_video_screen blits each finished frame into it; the next
+    // frame's scene pass samples it. 0: the map has none.
+    std::uint32_t video_screen = 0;
+    Extent video_screen_size{};
     std::array<Buffer, frames_in_flight> animated_staging{};
     // ==== skate 2 world ==== FrameParams::colour_lut_update: the texels last copied into the colour LUT, and each frame slot's staging.
     std::array<Buffer, frames_in_flight> colour_lut_staging{};
@@ -7347,6 +7353,7 @@ struct VulkanRenderer::Impl {
         map_set = VK_NULL_HANDLE;
         map_sets.fill(VK_NULL_HANDLE);
         animated_decals.clear();
+        video_screen = 0;
         for (auto& staging : animated_staging) destroy(staging);
         destroy_streamed_textures(); // callers waited for the device
         map_texture_bytes = 0;
@@ -8033,10 +8040,16 @@ struct VulkanRenderer::Impl {
         stats.opaque_triangles = data.opaque_indices.size() / 3;
         stats.blend_triangles = (data.blend_indices.size()+data.hair_indices.size()) / 3;
         stats.texture_bytes = upload_textures(source,false,false,nullptr,progress);
+        video_screen = 0; // ==== video screen ====
         for (std::size_t i = 0; i < source.size(); ++i) {
             const auto& t = source[i];
             if (!t.original && t.width && t.height && assets::plays_as_cas_video(t.name))
                 animated_decals[{t.name, t.width, t.height}].slots.push_back(static_cast<std::uint32_t>(i + 1));
+            // ==== video screen ==== an RGBA entry: R8G8B8A8_UNORM with its mip chain and both transfer usages (upload_textures)
+            if (t.name == "__video_screen" && !t.original && t.width && t.height && i + 1 < textures.size() && textures[i + 1].image) {
+                video_screen = static_cast<std::uint32_t>(i + 1);
+                video_screen_size = {t.width, t.height};
+            }
         }
         map_texture_bytes = stats.texture_bytes;
         stage("environment cubes");
@@ -9254,8 +9267,9 @@ struct VulkanRenderer::Impl {
         });
     }
 
+    // (`from`: mip 0 is blitted from `from_image`, which is in TRANSFER_SRC_OPTIMAL, instead of copied from the staging buffer)
     static void record_rgba_update(VkCommandBuffer cb, VkBuffer staging, VkDeviceSize offset, VkImage image,
-                                   std::uint32_t width, std::uint32_t height) {
+                                   std::uint32_t width, std::uint32_t height, const VkImageBlit* from = nullptr, VkImage from_image = VK_NULL_HANDLE) {
             const auto levels=mip_count(width,height);
             auto barrier=[&](std::uint32_t first,std::uint32_t count,VkImageLayout old,VkImageLayout next,VkPipelineStageFlags2 ss,VkAccessFlags2 sa,VkPipelineStageFlags2 ds,VkAccessFlags2 da){
                 VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};b.srcStageMask=ss;b.srcAccessMask=sa;b.dstStageMask=ds;b.dstAccessMask=da;b.oldLayout=old;b.newLayout=next;
@@ -9263,7 +9277,8 @@ struct VulkanRenderer::Impl {
             };
             const auto t=VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
             barrier(0,levels,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,t,VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            VkBufferImageCopy copy{};copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={width,height,1};vkCmdCopyBufferToImage(cb,staging,image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+            if(from)vkCmdBlitImage(cb,from_image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,from,VK_FILTER_LINEAR);
+            else{VkBufferImageCopy copy{};copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={width,height,1};vkCmdCopyBufferToImage(cb,staging,image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);}
             std::int32_t w=static_cast<std::int32_t>(width),h=static_cast<std::int32_t>(height);
             for(std::uint32_t level=1;level<levels;++level){
                 barrier(level-1,1,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,t,VK_ACCESS_2_TRANSFER_WRITE_BIT,t,VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -9294,6 +9309,25 @@ struct VulkanRenderer::Impl {
         colour_lut_uploaded = texels;
     }
 
+    // ==== video screen ==== the finished game picture (colour_image after the post effects, before the UI) into the map's video
+    // screen texture, mips rebuilt. The frame's central 16:9 view: the view the original draws into its 1152 x 640 main target
+    // (HOST: other window shapes show more around it). Rows flipped: a map texture's rows are stored bottom-up.
+    void record_video_screen(VkCommandBuffer cb) {
+        if (!video_screen || video_screen >= textures.size() || !textures[video_screen].image) return;
+        const auto w = static_cast<std::int32_t>(render_size.width), h = static_cast<std::int32_t>(render_size.height);
+        const std::int32_t cw = std::min(w, h * 16 / 9), ch = std::min(h, w * 9 / 16), x = (w - cw) / 2, y = (h - ch) / 2;
+        const auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        image_barrier(cb, colour_image, VK_IMAGE_ASPECT_COLOR_BIT, colour, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        VkImageBlit blit{};
+        blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        blit.srcOffsets[0] = {x, y + ch, 0};
+        blit.srcOffsets[1] = {x + cw, y, 1};
+        blit.dstOffsets[1] = {static_cast<std::int32_t>(video_screen_size.width), static_cast<std::int32_t>(video_screen_size.height), 1};
+        record_rgba_update(cb, VK_NULL_HANDLE, 0, textures[video_screen].image, video_screen_size.width, video_screen_size.height, &blit, colour_image);
+        image_barrier(cb, colour_image, VK_IMAGE_ASPECT_COLOR_BIT, transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                      colour, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    }
     void record_animated_decals(VkCommandBuffer cb) {
         std::vector<AnimatedDecal*> updates;
         VkDeviceSize bytes = 0;
@@ -11291,6 +11325,7 @@ struct VulkanRenderer::Impl {
         } else if((p.bloom.enabled||p.bloom.native_output)&&p.map_view==MapView::lit)record_bloom(cb,p);
         checkpoint(21); // (the post effects' own marks, numbered after 20: GPU_PASSES orders the marks by time)
         if (paint_bloom) record_paint_bloom(cb);
+        if (!offscreen) record_video_screen(cb); // ==== video screen ==== after the post effects, before the lens / replay looks and the UI
         checkpoint(22);
         if (p.lens.enabled && fisheye_pipeline && fisheye_scene_written && !vignette_textures.empty()) {
             // TU3's fisheye final pass (PostFX sub_827EE180, postfx_basictex_fisheyePS): the scene is copied and drawn back warped

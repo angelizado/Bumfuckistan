@@ -76,9 +76,16 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
 - TEST FOLDER refreshed to build 856365 from c401d7a5 (17 programs, 42,400 materials, the exposure; smoke run clean).
 - Tried and taken out (SHADER_LEAN.md 14): videoscreen (shows Skate 2's "JUMBO TRON TEMP" placeholder: needs the video)
   and decalterrain (no patch could be put on screen to check). The log now says where each wired shader is.
-- Next: Skate 2's water (ocean 85, water 14, flowingwater 13): its wave tables are byte-identical to TU3's, already in
-  the frame; the plan is in SHADER_LEAN.md 14 "Water". Then the sky, then Skate 1's 107 programs (a small reader change
-  first, SHADER_LEAN.md 6). Optional: per-program world pipelines during the first-boot stand-in.
+- Built (SHADER_LEAN.md 15): Skate 2's water: ocean, water, flowingwater on its own programs (its PCA wave tables are
+  byte-identical to TU3's, already in the frame). The sea was flat grey on Skate 3's program with mods off; now blue with
+  its waves. Performance Mode keeps them (generated s3_skate2_water).
+- Built (SHADER_LEAN.md 16; user: "implement the jumbotron board its meant to, show like the players camera implement
+  from retail"): the arena's video screens show the frame before, graded, without the HUD, as retail binds PostFX's main
+  render target to the `videoscreen` effect. One map texture `__video_screen` (1152 x 640) the renderer refills each
+  frame (vk_renderer.cpp record_video_screen).
+- Next: the sky (same math as the port's hand copy), decalterrain 15 (find one on screen first), then Skate 1's 107
+  programs (a small reader change first, SHADER_LEAN.md 6). Optional: per-program world pipelines during the first-boot
+  stand-in; the video screens in Performance Mode; TU3's videoscreen effect.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

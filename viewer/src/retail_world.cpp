@@ -746,8 +746,12 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
     // normal is the vertex normal) and layout 13's normal is the port's face-averaged one.
     // F: building_ceiling_worldspace's i_diffuse2 (bank 45) and its floor scalars i_floorHeightMeters / i_floorCount (60 / 92). Its VS is
     // baseenvironment's with the three scalars moved to o7, which its pixel program does not read: layout 11.
-    enum:unsigned{N=1,S=2,D=4,C=8,E=16,F=32};
-    struct Spec{std::uint32_t layout;bool params;unsigned needs;};
+    // Skate 2's water (ocean / water / flowingwater: their wave tables are TU3's, byte for byte, so the frame's serve them): W
+    // i_normal2 (bank 40), M i_macrooverlay with i_macroOverlayUVScale alone (bank 20: ocean_defaultVS o4.x, layout 16), X no i_diffuse;
+    // `rows` m_params rows (bank 0, 48, 52, 56). All three are opaque in their effect (no blend, no alpha test).
+    // V: videoscreen's i_diffuse is the map texture "__video_screen" (bank 32), not the material's own (below).
+    enum:unsigned{N=1,S=2,D=4,C=8,E=16,F=32,W=64,M=128,X=256,V=512};
+    struct Spec{std::uint32_t layout;bool params;unsigned needs;unsigned rows=1;};
     static const std::map<std::string,Spec,std::less<>> layouts{
         {"defaultenvironment",{9u,true,0}},{"alphatestdefaultenvironment",{9u,true,0}},{"tree",{10u,true,0}},{"treeanimate",{10u,false,0}},
         {"vertexanimate",{10u,false,0}},{"baseincandescent",{10u,true,0}},{"baseenvironment",{11u,true,N|S|D|E}},
@@ -755,9 +759,9 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         {"transparentenvironment",{13u,true,S|E}},
         // the incandescent variants: baseincandescent's interpolators (their VS listings) and math, with oC0.w written
         {"scrollincandescent",{10u,true,0}},{"zbiasincandescent",{10u,true,0}},{"zbiasincandescentbacklit",{10u,true,0}},
-        {"transparentincandescent",{10u,true,0}},{"building_ceiling_worldspace",{11u,true,N|S|E|F}}};
-    // Not wired: videoscreen (2 materials, baseincandescent's VS). Its i_diffuse is the placeholder "JUMBO TRON TEMP" the game
-    // replaces with a video at run time; on its own program (unlit, m_params (0, 1)) the arena showed that placeholder.
+        {"transparentincandescent",{10u,true,0}},{"building_ceiling_worldspace",{11u,true,N|S|E|F}},
+        {"ocean",{16u,true,N|W|M|E|X,3}},{"water",{9u,true,N|W|S|E,4}},{"flowingwater",{11u,true,N|S|E,4}},
+        {"videoscreen",{10u,true,X|V}}}; // (videoscreen_defaultVS is baseincandescent's; opaque, unlit: m_params (0, 1))
     std::shared_ptr<const assets::AttribDatabase> vault;
     try{vault=assets::skate2_vault(skate2_data);}catch(const std::exception& e){std::cout<<"SKATE2_PROGRAMS off: "<<e.what()<<'\n';return 0;}
     std::uint32_t bank_id=0;
@@ -777,6 +781,14 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
                      <<" response "<<lighting->response[0]<<','<<lighting->response[1]<<" y "<<lighting->view_y<<" z "<<lighting->view_z<<'\n';
         }else std::cout<<"SKATE2_PROGRAMS g_ViewDotLight: Skate 2's rendering/default lacks a field (Skate 3's kept)\n";
     }
+    // ==== video screen ==== (research/SHADER_LEAN.md 16) RECOVERED (the Rust port's gpu_renderer/main_target.rs): cModelInstance::Resolve
+    // 0x82853de8 gives every `videoscreen_default` scope PostFX's main render target (m_mainRt's colour texture, 1152 x 640:
+    // PostFX::Init 0x8284a908) as its i_diffuse, whatever the material binds (the arena's screens bind a placeholder, "JUMBO TRON
+    // TEMP"). ApplyFastUber 0x828469b8 renders the graded frame back into that target before the HUD, so the screens show the
+    // frame before: the player's own view. Here: one more map texture of that size, which the renderer finds by its name and
+    // refills each frame (vk_renderer.cpp record_video_screen). Taken out again below when no material uses it.
+    {assets::SkateTexture screen;screen.name="__video_screen";screen.width=1152;screen.height=640;screen.rgba.assign(1152u*640u*4u,0);map.textures.push_back(std::move(screen));}
+    const auto video_screen=static_cast<std::uint32_t>(map.textures.size());bool video_used=false;
     auto& bank=map.textures[bank_id-1];
     if(bank.rgba.size()<map.materials.size()*words_per_material*4)throw std::runtime_error("skate 2 programs: the material bank is smaller than the map's materials");
     auto word=[&](std::size_t row,unsigned index,std::uint32_t value){
@@ -801,7 +813,10 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         if(!m.retail)continue;
         const auto& r=*m.retail;
         const auto* channel=r.parameter(assets::kSkate2LightmapChannel);
-        if(!channel||channel->values.empty()||channel->values.front().size()!=1||channel->values.front()[0]<'0'||channel->values.front()[0]>'3')continue;
+        const bool lightmapped=channel&&!channel->values.empty()&&channel->values.front().size()==1&&channel->values.front()[0]>='0'&&channel->values.front()[0]<='3';
+        // (HOST: two of San Vanelona's open-sea materials have no lightmap. They go on Skate 2's ocean program with the rest of the sea,
+        // lit white (texture 0, the grey channel vector), the choice their Skate 3 rows had: load_retail_world_materials.)
+        if(!lightmapped&&!r.shader.starts_with("ocean."))continue;
         if(!resolved.contains(r.shader))resolved[r.shader]=assets::resolve_material(*vault,r.shader);
         const auto& material=resolved[r.shader];
         if(!material||!material->effect)continue;
@@ -834,13 +849,17 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         if(layout==layouts.end()||skip.find(','+*material->effect+',')!=std::string::npos)continue;
         const auto texture=[&](const char* role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
         const Spec spec=layout->second;
-        if(!texture("diffuse")||!texture("lightmap")||!texture("chromaticity")){++skipped["a texture missing"];continue;}
+        if(!(spec.needs&X)&&(!texture("diffuse")||!texture("lightmap")||!texture("chromaticity"))){++skipped["a texture missing"];continue;}
         // base / decal (11 / 12) also sample i_normal, i_specular, i_detail, i_macrooverlay (+ i_decal) and the i_environment cube
         // (a strip of six faces, visual_map's cube slot), and their VS take the three scalars below (bank 20 / 21 / 22, as Skate 3's)
         const bool lit=(spec.needs&D)!=0u;
         float scalars[3]{};
         if(((spec.needs&N)&&!texture("normal"))||((spec.needs&S)&&!texture("specular"))||((spec.needs&D)&&(!texture("detail")||!texture("macrooverlay")))||
-           ((spec.needs&C)&&!texture("decal"))){++skipped["a texture missing"];continue;}
+           ((spec.needs&C)&&!texture("decal"))||((spec.needs&W)&&!texture("normal2"))||((spec.needs&M)&&!texture("macrooverlay"))){++skipped["a texture missing"];continue;}
+        float overlay_scale=0.f;
+        if(spec.needs&M){const auto* p=r.parameter("macroOverlayUVScale");bool ok=p&&!p->values.empty();
+            if(ok)try{overlay_scale=std::stof(p->values.front());}catch(const std::exception&){ok=false;}
+            if(!ok){++skipped["a VS scalar missing"];continue;}}
         if(spec.needs&E){
             const auto env=texture("environment");
             if(!env||env>map.textures.size()||!map.textures[env-1].width||map.textures[env-1].height!=6*map.textures[env-1].width){++skipped["no environment cube"];continue;}
@@ -858,18 +877,22 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
                 if(!p||p->values.empty()){scalars_ok=false;break;}try{scalars[k++]=std::stof(p->values.front());}catch(const std::exception&){scalars_ok=false;break;}}
             if(!scalars_ok){++skipped["a VS scalar missing"];continue;}
         }
-        if(spec.params&&material->m_params.empty()){++skipped["no m_params in skater.vlt"];continue;}
+        if(spec.params&&material->m_params.size()<spec.rows){++skipped["no m_params in skater.vlt"];continue;}
         if(spec.params)four(i,0,material->m_params[0]);
+        for(unsigned row=1;row<spec.rows;++row)four(i,44+row*4,material->m_params[row]);
+        if(spec.needs&M)word(i,20,std::bit_cast<std::uint32_t>(overlay_scale));
+        if(spec.needs&W)word(i,40,texture("normal2"));
         four(i,4,{1.f,0.f,0.f,0.f});
         word(i,24,program_id("skate2/"+*material->effect+"_defaultPS"));word(i,25,spec.layout);word(i,26,0);word(i,27,0);word(i,31,signature);
         word(i,32,texture("diffuse"));word(i,33,texture("lightmap"));word(i,44,texture("chromaticity"));
+        if(spec.needs&V){word(i,32,video_screen);video_used=true;}
         if(spec.needs){word(i,34,texture("normal"));word(i,35,texture("specular"));word(i,36,texture("decal"));word(i,37,texture("detail"));word(i,38,texture("macrooverlay"));}
         if(spec.needs&F){word(i,45,texture("diffuse2"));four(i,60,{floors[0],0.f,0.f,0.f});four(i,92,{floors[1],0.f,0.f,0.f});}
         if(lit){
             word(i,20,std::bit_cast<std::uint32_t>(scalars[0]));word(i,21,std::bit_cast<std::uint32_t>(scalars[1]));word(i,22,std::bit_cast<std::uint32_t>(scalars[2]));
             word(i,23,0);
         }
-        const unsigned c=static_cast<unsigned>(channel->values.front()[0]-'0');
+        const unsigned c=lightmapped?static_cast<unsigned>(channel->values.front()[0]-'0'):3u;
         four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
         // tree / treeanimate / vertexanimate / alphatestdefaultenvironment output the i_diffuse texel's alpha alone (map.frag
         // s3_diffuse_alpha_program)
@@ -885,6 +908,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         // building_ceiling_worldspace names no blend and no alpha test and writes oC0.w = 0: opaque. (The reader's guess from the
         // material's parameters made it see-through: with its own program's alpha the glass was not drawn at all.)
         else if(spec.needs&F){if(m.alpha_mode!=0u)++reader_alpha;m.alpha_mode=0;}
+        else if(spec.rows>1)m.alpha_mode=0; // Skate 2's water: opaque in its effect
         m.native_diffuse_alpha=*material->effect=="tree"||*material->effect=="treeanimate"||*material->effect=="vertexanimate"||
                                *material->effect=="alphatestdefaultenvironment";
         // (one line a material shader: its authored inputs, for checking a look against Skate 2's)
@@ -915,6 +939,8 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         if(first)std::cout<<"SKATE2_PROGRAMS nearest the spawn, "<<(ceilings?"building ceiling: ":"ONE / ONE or depth-biased: ")<<map.materials[first-1].retail->shader<<" mesh "<<map.materials[first-1].name
                           <<" bounds "<<lo[0]<<','<<lo[1]<<','<<lo[2]<<" .. "<<hi[0]<<','<<hi[1]<<','<<hi[2]<<" ("<<std::sqrt(best)<<" m)\n";
     }
+    if(!video_used)map.textures.pop_back(); // (the last one: `bank` stays where it is)
+    else std::cout<<"SKATE2_PROGRAMS video screens: "<<applied["videoscreen"]<<" materials show the frame before (map texture "<<video_screen<<", 1152 x 640)\n";
     std::cout<<"SKATE2_PROGRAMS "<<total<<" materials on Skate 2's own programs:";
     for(const auto& [effect,count]:applied)std::cout<<' '<<effect<<' '<<count;
     for(const auto& [why,count]:skipped)std::cout<<"; "<<count<<' '<<why;

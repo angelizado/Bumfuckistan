@@ -452,10 +452,16 @@ float s3_environment_csm(vec3 p);
 // (TU3's effect hashes, as bank word 24 names them; the plain path has neither a sky nor water). Its variant calls no other program,
 // so the rest are compiled out of it.
 bool s3_performance_keeps(uint program) {
+#ifdef S3_SKATE2_WATER
+    if (s3_skate2_water(program)) return true; // ==== skate 2 programs ==== Skate 2's ocean / water / flowingwater (generated)
+#endif
     return program == S3_SKY_PROGRAM || program == 819743987u || program == 149104545u || program == 3591675471u || program == 2674993353u ||
            program == 2923100098u || program == 2381913163u;
 }
 vec4 s3_performance_world_program(uint program, uint profile, uint material, vec4 inputs[16]) {
+#ifdef S3_SKATE2_WATER
+    if (s3_skate2_water(program)) return s3_skate2_water_program(program, profile, material, inputs);
+#endif
     switch (program) {
     case 819743987u: return s3_world_water_defaultPS(profile, material, inputs);
     case 149104545u: return s3_world_flowingwater_defaultPS(profile, material, inputs);
@@ -2304,7 +2310,9 @@ void main() {
         // Their fog interpolator: Skate 2's own vertex fog (s2_fog: the same f = saturate(d x g_FogK1.x + .y)^.z, g_FogColour x f, w + 1 as
         // their VS listings) while the frame has Skate 2's fog (San Vanelona), evaluated per pixel as the stand-in path's; else off.
         const vec4 s2_program_fog=s3_frame.skate2_environment[0].w!=0.0?s2_fog(world_position,pc.camera_position.xyz):vec4(0,0,0,1);
-        if(park_vs==9u){inputs[1]=vec4(world_position,1);inputs[2]=s2_program_fog;inputs[3]=s3_world_four(m3.w,material,88);for(int i=4;i<7;++i)inputs[i]=vec4(0);}
+        // 16 = ocean_defaultVS (Skate 2's): 9 with o4.x = i_macroOverlayUVScale (bank 20); water_defaultVS is 9, flowingwater_defaultVS 11
+        if(park_vs==9u||park_vs==16u){inputs[1]=vec4(world_position,1);inputs[2]=s2_program_fog;inputs[3]=s3_world_four(m3.w,material,88);for(int i=4;i<7;++i)inputs[i]=vec4(0);
+            if(park_vs==16u)inputs[4].x=uintBitsToFloat(s3_world_word(m3.w,material,20));}
         if(park_vs==10u){inputs[1]=s2_program_fog;inputs[2]=s3_world_four(m3.w,material,88);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
         // 11 = baseenvironment_defaultVS: o1 (N, i_macroOverlayUVScale), o2 (T, i_macroOverlayOpacity), o3 (B, i_detailNormalUVScale) as
         // Skate 3's (bank 20 / 22 / 21), o4 position, o5 fog, o6 i_monoLightmap_Dot; 12 = decalenvironment_defaultVS: the same with o5
@@ -2355,7 +2363,7 @@ void main() {
         // postfx gain once more than a program's output does (x 1.41 there and again in bloom.frag). The same gain here, so Skate 2's
         // programs sit with the materials still on those paths, until its exposure is ported (then both go).
         // With Skate 2's exposure (skate2_environment[4].y: its tone on those paths, no gain there) the programs' output is the game's.
-        if(!performance_world&&park_vs>=9u&&park_vs<=14u&&s3_frame.skate2_environment[4].y==0.0)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
+        if(!performance_world&&park_vs>=9u&&park_vs<=16u&&s3_frame.skate2_environment[4].y==0.0)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
         lit=result.rgb;native_alpha=result.a;character=true;
     }else
 #endif

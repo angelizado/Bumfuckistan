@@ -447,9 +447,8 @@ which has no lighting from the normal maps and no specular.
   (Waterfront start); skipped against on 10.3 % of the pixels at the park, 0 at the Pure park (no terrain in view);
   **Performance Mode with the program wired against skipped: 0 px** at the park (the hand-written row is untouched);
   0 validation messages; ctest 258 / 258.
-- **Tried and taken out again (2026-12-14):** `videoscreen` (2 materials, baseincandescent's VS): its i_diffuse is the
-  placeholder picture "JUMBO TRON TEMP" that Skate 2 replaces with a video at run time; on its own program the arena's
-  big screen showed that placeholder (the stand-in path leaves the screen dark). It needs the video first. `decalterrain`
+- **Tried and taken out again (2026-12-14):** `videoscreen` showed its placeholder picture until section 16 gave it its
+  real one. `decalterrain`
   (15 materials; decalenvironment's VS with baseterrain's o4.w, a layout 15 = 12 + bank 23, i_decal in place of
   i_specular2): it compiled and ran, but none of its patches could be put on screen from three cameras at its first vertex
   (1133.2, 175, -1078.3; on against skipped 0 px each time), so it stays on the hand-written path until one is found.
@@ -461,5 +460,54 @@ which has no lighting from the normal maps and no specular.
   Skate 3's vault values (same collection names). To do with it: Performance Mode keeps water programs by id
   (`s3_performance_keeps`, `s3_performance_world_program`), the district reader gives water / ocean materials no lightmap
   slot, and m_params rows 1..3 go to bank 48 / 52 / 56.
-- **Left:** ocean 85, water 14 + flowingwater 13 (above), decalterrain 15 and videoscreen 2 (above), the sky (the port's
-  hand copy of sky_defaultPS is the same math). Then Skate 1.
+- **Left:** decalterrain 15 (above), the sky (the port's hand copy of sky_defaultPS is the same math). Water: section 15;
+  the video screens: section 16. Then Skate 1.
+
+## 15. Skate 2's water (built 2026-12-14, session "performance bugs")
+
+`ocean` (85 materials), `water` (14) and `flowingwater` (13) run Skate 2's own pixel programs. Until now San Vanelona's sea,
+ponds and falls ran **Skate 3's** ocean / water programs with Skate 3's vault values (the collections share their names).
+
+- **Wave tables.** Skate 2's cPCAWaterAnimationData tables (30 frame means + 30 x 24 weights; the Rust port's
+  render_water_constants.rs, exact bits from its executable) are byte-identical to TU3's, which the port already loads
+  (retail-water.s3water, 3,240 bytes compared), so `s3_frame.water_pca` serves these programs as it is.
+- **Inputs.** Vertex programs: ocean = layout 9 plus o4.x = i_macroOverlayUVScale (**layout 16**, bank 20); water = layout 9;
+  flowingwater = layout 11. m_params rows 1..3 at bank 48 / 52 / 56 (ocean 3 rows, the others 4); i_normal2 bank 40; the
+  environment cube; g_fAnimationTime and g_vViewPos as Skate 3's programs take them. All three are opaque in their effect.
+- **The two sea materials without a lightmap** (HOST): on Skate 2's ocean too, lit white (texture 0, the grey channel
+  vector), the choice their Skate 3 rows had; the sea is one program.
+- **Performance Mode** keeps water programs by id: the generator emits `S3_SKATE2_WATER`, `s3_skate2_water()` and
+  `s3_skate2_water_program()` for map.frag's `s3_performance_keeps` / `s3_performance_world_program`.
+- **Seen** (2560x1440 hidden, `--mods off`): the bay from above the Waterfront (fixed camera 786, 20, 882 looking at 1300,
+  -60, 1300): Skate 3's program drew the sea a flat grey-brown; Skate 2's is blue with its wave normals, paler toward the
+  horizon (exposure settles at 0.89 in that bright view). A fountain (camera -97, -23, 644 looking at -105.5, -27.8, 636.3):
+  both are blue water; Skate 2's pool is lighter with stronger highlights, its falling sheets darker. Performance Mode at
+  the fountain draws the same water (seen). With the mods at their defaults (the Water Shader mod draws the sea itself)
+  skipped against on differs in 0.15 % of the pixels of the bay view.
+- **Checked** (exposure off): `SKATE3_SKATE2_SKIP=ocean,water,flowingwater,videoscreen` against the commit before **0 px**
+  (Waterfront start); 0 validation messages (mods off and default); ctest 258 / 258.
+- **Not checked:** against retail Skate 2 pictures; the stream at 1169.6, 173.9, -1064.9 only as a number (1.2 % of the
+  pixels changed, not looked at closely).
+
+## 16. The arena's video screens (built 2026-12-14; user: "implement the jumbotron board its meant to, show like the players camera implement from retail")
+
+Skate 2's `videoscreen` effect (2 materials: the big event arena's screens) draws the player's own view.
+
+- **Retail** (RECOVERED through the Rust port, apps\skate2-pc\src\gpu_renderer\main_target.rs): cModelInstance::Resolve
+  0x82853de8 gives every effect scope named `videoscreen_default` PostFX's main render target (m_mainRt's colour texture) as
+  its i_diffuse (0x82853f90..0x82854028), whatever the material binds (the arena's screens bind a placeholder, "JUMBO TRON
+  TEMP"). ApplyFastUber 0x828469b8 renders the graded frame back into that target and resolves it before the HUD, so the
+  screens show **the frame before, graded, without the HUD**. The target is 1152 x 640 (PostFX::Init 0x8284a908).
+- **Port.** `apply_skate2_programs` adds one map texture `__video_screen` (1152 x 640, black) and puts its id in the
+  videoscreen materials' bank word 32; they run Skate 2's videoscreen program (baseincandescent's interpolators, layout 10;
+  unlit, m_params (0, 1)). The renderer finds the texture by its name at map load (`video_screen`) and
+  `record_video_screen` blits the finished game picture into it once a frame, after the post effects and before the lens /
+  replay looks and the UI, then rebuilds its mips (`record_rgba_update` with a blit for mip 0). The next frame's scene samples
+  it. HOST: the frame's central 16:9 view (other window shapes show more around it); rows flipped, a map texture's rows
+  being stored bottom-up. Not written for a photo's off-screen picture. The texture is dropped again when no material uses it.
+- **Seen** (fixed camera -42.7, 27.7, -2078.9 looking at -54.7, 25.7, -2090.9): the screen shows the camera's own picture of
+  the arena, upright and unmirrored, a little brighter than the scene (the program squares it and the frame's exposure and
+  post effects apply once more, as in retail). It was dark on the stand-in path.
+- **Checked:** 0 validation messages (anti-aliasing on, at the arena); University has no such texture (no log line).
+- **Not done:** Performance Mode and the first-boot stand-in leave the screens dark (their plain path, as before). TU3 has a
+  `videoscreen` effect too (incandescent.videoscreen): not looked at here.
