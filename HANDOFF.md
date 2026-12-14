@@ -219,6 +219,30 @@ NO OBJECT DROPPER IN PARTY PLAY (2026-12-13, branch `pp-no-dropper` from CE main
 - State: MERGED into CE main 92d1fe80 on the user's word ("merge into main after main sessions done with playtest this can go in
   the next build", 2026-12-13), after playtest 744847. Not pushed; not in a playtest yet.
 
+GRAPHICS OVERHAUL: GOD RAYS (2026-12-14, branch `claude/festive-payne-b078ae` on top of `sun-rays`; user: "i also want like godrays
+  peaking through like trees or something", "make the rays change with the atmospheric colour", "push to main when done"). Details and
+  costs: research/modding/ATMOSPHERE.md "God Rays".
+- Sky & Fog: God Rays (Off by default), God Ray Strength 1..10 (5). Shafts in the air past trees and buildings, also with the sun off
+  the screen: a half-size march through a sun shadow map of its own (retail shadow passes untouched); the colour follows the atmosphere.
+- Checks: build/game Release; ctest -E world_query_candidate 257/257; hidden University shots with the user's sky and fog; off = no pass,
+  picture within the run-to-run noise of the parent build; on 0.51..0.62 ms at 1440p on the 3070.
+- Not checked: by hand or in motion (the shadow map's redraw as the camera crosses an 8 m cell), the retail sky, a night sky, MSAA on,
+  the replay editor (offscreen renders have no rays, as Sun Rays). Map casters only: no skater, props or Christmas trees. Faint where
+  the sky is overcast and away from the sun.
+- State: merged into CE main and pushed 2026-12-14 (user: "push to main when done"), with Sun Rays. No test folder.
+
+GRAPHICS OVERHAUL: SUN RAYS (2026-12-14, branch `sun-rays` from local main 491e7fb0, worktree .CLAUDE WORKSPACES/skate3-ce-gfx2; user:
+  "only sun rays get to it dont push anything yet", then "make the rays change with the atmospheric colour"). Details:
+  research/modding/ATMOSPHERE.md "Sun Rays".
+- Sky & Fog: Sun Rays (Off by default), Ray Strength 1..10 (5); saved in storage.txt and, as optional keys, in presets. Screen-space
+  shafts from the sun while it is in or near the picture; the colour is the sky's own there x Sun Temperature x Fog Colour.
+- Shares the Depth of Field's half-size targets and passes (record_half_post). About 0.3 ms at 1440p on the 3070 (noisy clocks); off: no pass.
+- Checks: build/game Release; ctest -E world_query_candidate 257/257 (then only Ray Strength's scale went 5 -> 7); hidden University shots with
+  the user's sky, five tints, the retail sky, MSAA 4x + DOF (0 validation messages). Not checked: by hand, in motion, a clear-sun HDRI,
+  a night sky, the weather's fade, the replay editor. Faint through a dense tree under the retail sky.
+- State: merged and pushed with God Rays 2026-12-14 (user: "push to main when done"), no test folder. God rays (shafts with the sun off screen) are a separate branch on top of
+  it, `claude/festive-payne-b078ae` (entry above).
+
 DEC13-FIXES MERGED: the six entries below (DLC level-2 tables, Water Shader off sea, stretched limbs log, Skate 2 timer cut, grip,
   dark landing) are all in CE main 328026a6.
 - State: MERGED into CE main 328026a6 (the whole dec13-fixes branch, with CE main 873c2eeb merged into it first: build OK,
