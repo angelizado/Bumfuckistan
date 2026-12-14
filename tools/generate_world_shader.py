@@ -69,7 +69,9 @@ PROGRAMS += [effect + '_skateparkPS' for effect in SKATEPARK_ENVIRONMENT]
 # (viewer/src/retail_world.cpp apply_skate2_programs). Function s3_world_skate2_<name>, id program_id('skate2/' + name).
 SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_defaultPS', 'tree_defaultPS', 'treeanimate_defaultPS',
                    'baseincandescent_defaultPS', 'baseenvironment_defaultPS', 'decalenvironment_defaultPS',
-                   'vertexanimate_defaultPS', 'advertisement_defaultPS', 'decalzbias_defaultPS', 'transparentenvironment_defaultPS']
+                   'vertexanimate_defaultPS', 'advertisement_defaultPS', 'decalzbias_defaultPS', 'transparentenvironment_defaultPS',
+                   'scrollincandescent_defaultPS', 'zbiasincandescent_defaultPS', 'zbiasincandescentbacklit_defaultPS',
+                   'transparentincandescent_defaultPS']
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',

@@ -363,3 +363,39 @@ about what an exposure of 1.9 does to a shaded surface (sqrt(1.9) = 1.38) and fa
   Skate 2's own sky math at the exposure its meter rule gives for the port's picture; if the port's shaded ground is darker
   than retail's, retail's exposure there is lower and its sky less white. Skate 2's DLC worlds. The bloom's own per-area
   sets (WorldPainter layer 18, `rendering_bloom`) are not read: the bloom keeps the port's values.
+
+## 12. Skate 2's lit-sign variants (built 2026-12-14, session "performance bugs")
+
+Four more of section 10's programs: `scrollincandescent` (38 materials, incandescent.backlituvscroll), `zbiasincandescent`
+(151, incandescent.incandescentzbias), `zbiasincandescentbacklit` (99, incandescent.backlitzbias), `transparentincandescent`
+(5, incandescent.transparent). 15 programs, **41,227 materials** on Skate 2's own programs.
+
+- Their pixel programs are baseincandescent's math (diffuse^2 x (light x m_params.x + 1) x m_params.y, fog, tone) with oC0.w
+  written; their vertex programs give baseincandescent's interpolators (layout 10). scrollincandescent's UV scroll was already
+  map.vert's (bank words 28 / 29).
+- **Render states** (RECOVERED, each effect's .xml in render.big), set by `apply_skate2_programs` on the material:
+  zbiasincandescent and transparentincandescent blend ONE / ONE with no alpha test (`SkateMaterial::skate2_additive` ->
+  alpha_mode 2, HOST family 43 `host_family_additive`: drawn with the glow cards' ONE / ONE pipeline after the sorted blend
+  list); zbiasincandescentbacklit is opaque with ALPHATEST >= 16 (alpha_mode 1, cutoff 16 / 255); both zbias effects DEPTHBIAS
+  -0.0001 (`skate2_zbias` -> the decals' pull, visual_material_flags::skate2_decal; map.frag's 16 / 255 decal discard skips
+  family 43).
+- **Culling by the effect** (`skate2_culls_back`): every wired Skate 2 effect names CULLMODE FRONT (the port's culls_back)
+  but tree / treeanimate / vertexanimate. The renderer's list goes by Skate 3's collection names, which lack Skate 2's
+  decal.default, incandescent.incandescentzbias and incandescent.backlitzbias, so those drew two-sided. Found on the first
+  still: the ONE / ONE sign added its own mirrored back face over the lettering.
+- **Seen** (the "FITNESS & RACQUET" sign by the Waterfront start, fixed camera 781.5, -55, 900 looking at 773.5, -55.2, 900;
+  `SKATE2_PROGRAMS nearest the spawn` logs such a mesh's bounds): on the stand-in a black card with dim blue letters; now
+  bright cyan-white neon letters and no card (m_params (0, 10, 0, 0): ten times the squared texel, added).
+- **Checked** (exposure off for exact compares, section 11's trap): the four effects skipped
+  (`SKATE3_SKATE2_SKIP=scrollincandescent,zbiasincandescent,zbiasincandescentbacklit,transparentincandescent`) against the
+  commit before **0 px**, also with the culling by effect on every program (Waterfront start); skipped against on 4.1 % of the
+  pixels there (the signs and their glow). 0 validation messages with and without anti-aliasing; ctest 258 / 258.
+- **Changed for Performance Mode and the first-boot stand-in too:** those materials keep the stand-in shading there but now
+  with these blend states (the sign: dim blue letters, no black card; seen).
+- **Trap (measuring):** one Performance Mode run adds its set (0x3ffffd) to the scratch folder's `local\cache\map-variants.txt`,
+  so every later start compiles it ahead, and with `--validation` its depth pre-pass pipeline (map.vert + depth_only.frag:
+  the `material` output at location 2 has no fragment input, "not invalid") reports one message on any map. Section 11's
+  Performance Mode message is the same one. Remove the line to measure the default set alone.
+- **Left:** building_ceiling_worldspace 375 (baseenvironment's VS with the three scalars in o7; needs i_floorHeightMeters,
+  i_floorCount, i_diffuse2), ocean 85, water 14 + flowingwater 13, videoscreen 2, terrain (the port's own path), the sky,
+  characters and vehicles; then Skate 1.

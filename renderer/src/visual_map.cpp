@@ -326,6 +326,11 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             v.family = m.retail->shader == "glare.default" ? host_family_glare : host_family_godray;
             v.alpha_mode = 2;
         }
+        // ==== skate 2 programs ==== the incandescent variants' render states (viewer/src/retail_world.cpp apply_skate2_programs set
+        // alpha_mode / alpha_cutoff): ONE / ONE with the glow cards, and the decals' depth pull
+        if (m.skate2_additive) v.family = host_family_additive;
+        if (m.skate2_zbias) v.flags |= visual_material_flags::skate2_decal;
+        if (m.skate2_culls_back) v.flags |= visual_material_flags::culls_back;
         // Only complete height = 6 x width strips become cubes; a legacy single
         // face is never repeated into a fake cube. Shared cubes are bound once.
         // (==== skate 2 programs ==== a material on Skate 2's own program: its base / decal programs sample the cube)
@@ -646,7 +651,8 @@ std::vector<BlendTriangle> build_blend_triangles(const VisualMapData& data) {
             t.centre.x += p[0] / 3.f, t.centre.y += p[1] / 3.f, t.centre.z += p[2] / 3.f;
         }
         if (const auto m = data.vertices[t.indices[0]].material; m < data.materials.size())
-            t.additive = data.materials[m].family == host_family_glare || data.materials[m].family == host_family_godray;
+            t.additive = data.materials[m].family == host_family_glare || data.materials[m].family == host_family_godray ||
+                         data.materials[m].family == host_family_additive;
         out.push_back(t);
     }
     return out;

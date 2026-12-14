@@ -750,7 +750,10 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         {"defaultenvironment",{9u,true,0}},{"alphatestdefaultenvironment",{9u,true,0}},{"tree",{10u,true,0}},{"treeanimate",{10u,false,0}},
         {"vertexanimate",{10u,false,0}},{"baseincandescent",{10u,true,0}},{"baseenvironment",{11u,true,N|S|D|E}},
         {"decalenvironment",{12u,true,N|S|D|C|E}},{"decalzbias",{11u,true,N|S}},{"advertisement",{13u,true,0}},
-        {"transparentenvironment",{13u,true,S|E}}};
+        {"transparentenvironment",{13u,true,S|E}},
+        // the incandescent variants: baseincandescent's interpolators (their VS listings) and math, with oC0.w written
+        {"scrollincandescent",{10u,true,0}},{"zbiasincandescent",{10u,true,0}},{"zbiasincandescentbacklit",{10u,true,0}},
+        {"transparentincandescent",{10u,true,0}}};
     std::shared_ptr<const assets::AttribDatabase> vault;
     try{vault=assets::skate2_vault(skate2_data);}catch(const std::exception& e){std::cout<<"SKATE2_PROGRAMS off: "<<e.what()<<'\n';return 0;}
     std::uint32_t bank_id=0;
@@ -830,16 +833,37 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         // tree / treeanimate / vertexanimate / alphatestdefaultenvironment output the i_diffuse texel's alpha alone (map.frag
         // s3_diffuse_alpha_program)
         m.native_world_params=bank_id;m.skate2_program=true;
+        // The incandescent variants' render states (RECOVERED, their effect .xml in render.big): zbiasincandescent and
+        // transparentincandescent blend ONE / ONE (no alpha test); zbiasincandescentbacklit is opaque with ALPHATEST >= 16;
+        // both zbias effects DEPTHBIAS -0.0001. (scrollincandescent: opaque; its VS's UV scroll is map.vert's, bank 28 / 29.)
+        m.skate2_additive=*material->effect=="zbiasincandescent"||*material->effect=="transparentincandescent";
+        m.skate2_zbias=*material->effect=="zbiasincandescent"||*material->effect=="zbiasincandescentbacklit";
+        m.skate2_culls_back=*material->effect!="tree"&&*material->effect!="treeanimate"&&*material->effect!="vertexanimate";
+        if(m.skate2_additive)m.alpha_mode=2;
+        else if(m.skate2_zbias){m.alpha_mode=1;m.alpha_cutoff=16.f/255.f;}
         m.native_diffuse_alpha=*material->effect=="tree"||*material->effect=="treeanimate"||*material->effect=="vertexanimate"||
                                *material->effect=="alphatestdefaultenvironment";
         // (one line a material shader: its authored inputs, for checking a look against Skate 2's)
-        if(logged.insert(r.shader).second&&logged.size()<=24){
+        if(logged.insert(r.shader).second&&logged.size()<=40){
             std::cout<<"SKATE2_PROGRAMS "<<r.shader<<" ("<<*material->effect<<") m_params";
             for(const auto& row:material->m_params)std::cout<<" ["<<row[0]<<','<<row[1]<<','<<row[2]<<','<<row[3]<<']';
             if(lit)std::cout<<" overlay x"<<scalars[0]<<" detail x"<<scalars[1]<<" overlay contrast "<<scalars[2];
             std::cout<<" lightmap channel "<<c<<'\n';
         }
         ++applied[*material->effect];++total;
+    }
+    // The ONE / ONE or depth-biased mesh nearest the map's spawn: its bounds (a fixed camera for checks, as TREE_ANIMATION's).
+    // Vertex material ids are one-based; a mesh's distance = its nearest vertex's.
+    {
+        std::uint32_t first=0;float best=1e30f;
+        for(const auto& v:map.geometry.vertices)if(v.material&&v.material<=map.materials.size()&&(map.materials[v.material-1].skate2_additive||map.materials[v.material-1].skate2_zbias)){
+            const float dx=v.position[0]-map.spawn[0],dy=v.position[1]-map.spawn[1],dz=v.position[2]-map.spawn[2],d=dx*dx+dy*dy+dz*dz;
+            if(d<best){best=d;first=v.material;}
+        }
+        std::array<float,3> lo{1e30f,1e30f,1e30f},hi{-1e30f,-1e30f,-1e30f};
+        for(const auto& v:map.geometry.vertices)if(first&&v.material==first)for(unsigned k=0;k<3;++k){lo[k]=std::min(lo[k],v.position[k]);hi[k]=std::max(hi[k],v.position[k]);}
+        if(first)std::cout<<"SKATE2_PROGRAMS nearest the spawn, ONE / ONE or depth-biased: "<<map.materials[first-1].retail->shader<<" mesh "<<map.materials[first-1].name
+                          <<" bounds "<<lo[0]<<','<<lo[1]<<','<<lo[2]<<" .. "<<hi[0]<<','<<hi[1]<<','<<hi[2]<<" ("<<std::sqrt(best)<<" m)\n";
     }
     std::cout<<"SKATE2_PROGRAMS "<<total<<" materials on Skate 2's own programs:";
     for(const auto& [effect,count]:applied)std::cout<<' '<<effect<<' '<<count;

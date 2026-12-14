@@ -58,9 +58,16 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   programs' x 1.41 is gone. City Hall's marble shows its pattern again (settled exposure 1.13), downtown 1.38, the shaded
   Waterfront start 1.9 (its max: ground as before, the sky around the sun now white). SKATE3_SKATE2_EXPOSURE=0 = before
   (0 px); SKATE3_EXPOSURE_TRACE=1 logs it. Not checked against retail Skate 2 pictures (none here): the user judges.
-- Next: the rest of Skate 2's programs (SHADER_LEAN.md 10 "Left": building ceilings, the additive incandescents, the sky,
-  characters), then Skate 1's 107 programs. Optional: per-program world pipelines during the first-boot stand-in. The test
-  folder is still build 539022 (11 programs, no exposure): refresh it when handing over.
+- Built (SHADER_LEAN.md 12): Skate 2's lit-sign variants: scrollincandescent, zbiasincandescent, zbiasincandescentbacklit,
+  transparentincandescent = 15 programs, 41,227 materials. Their render states come from the effect's own .xml: ONE / ONE
+  for two of them (SkateMaterial::skate2_additive, drawn with the glow cards' pipeline), ALPHATEST >= 16 for the backlit
+  one, the decals' depth pull for both zbias ones, and back-face culling by the effect for every Skate 2 program
+  (skate2_culls_back: the renderer's list knew only Skate 3's names, so an additive sign added its mirrored back face).
+  The neon sign by the Waterfront start is now glowing letters, no black card. Skipped = 0 px against the commit before.
+- Next: building_ceiling_worldspace (375: baseenvironment's VS with the scalars in o7; i_floorHeightMeters, i_floorCount,
+  i_diffuse2), ocean / water, the sky, characters, then Skate 1's 107 programs. Optional: per-program world pipelines
+  during the first-boot stand-in. The test folder is still build 539022 (11 programs, no exposure): refresh it when
+  handing over.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

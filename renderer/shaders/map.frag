@@ -2579,7 +2579,8 @@ void main() {
     // ==== performance mode ==== hair (vk_renderer.cpp hair_passes, pc.mode.w 3): one opaque pass, the strands cut at alpha 0.5
     if (!native_character && pc.mode.w == 3u && albedo.a < 0.5) discard;
     // ==== skate 2 world ==== decalzbias ALPHATEST GREATEREQUAL 16 (on its own program: the alpha it writes, its diffuse's)
-    if ((m2.w & FLAG_SKATE2_DECAL) != 0u && (native_world ? native_alpha : albedo.a) < 16.0 / 255.0) discard;
+    // (not zbiasincandescent: ONE / ONE with no alpha test, HOST family 43; its flag is for map.vert's depth pull alone)
+    if ((m2.w & FLAG_SKATE2_DECAL) != 0u && m3.x != 43u && (native_world ? native_alpha : albedo.a) < 16.0 / 255.0) discard;
     if (look_slot != 0u) {
         // The instance opacity (i_params.x, cLivingWorldPresEntity::Update's distance fade). HOST: a 4x4 ordered dither in
         // the opaque pass instead of the game's transparent technique (no sorting).

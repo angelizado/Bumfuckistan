@@ -41,6 +41,9 @@ static_assert(sizeof(VisualMaterial) == 48);
 // the diffuse texel added ONE / ONE) and godray.spotlight (godrayspotlight: diffuse^2 x |dot(normal, view)| added). visual_map.cpp.
 inline constexpr std::uint32_t host_family_glare = 41u;
 inline constexpr std::uint32_t host_family_godray = 42u;
+// ==== skate 2 programs ==== a material whose Skate 2 effect blends ONE / ONE (SkateMaterial::skate2_additive: zbiasincandescent,
+// transparentincandescent): drawn with the glow cards' pipeline after the sorted blend list; shaded by its own program
+inline constexpr std::uint32_t host_family_additive = 43u;
 
 namespace visual_material_flags {
 inline constexpr std::uint32_t decal_clamp = 1u << 0;   // INFERRED by the Rust writer (non-tileable decals)
