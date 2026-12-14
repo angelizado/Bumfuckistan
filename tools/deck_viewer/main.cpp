@@ -6584,6 +6584,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::optional<WeatherStrikeArg> weather_strike=weather_strike_arg;
         double weather_clock=0.0;
         float weather_time=0.f; // the shaders' clock (s): the tick on screen (set late in the frame, see "the clock every weather shader")
+        float weather_time_last=0.f; // (its value at the last frame's weather update)
+        skate3::render::WeatherReplayInputs weather_inputs; // each history tick's board and feet, for the Replay Editor
         assets::set_weather_override(weather_arg);
         // the Weather pack (a plain .sce mod: the drops' and the bolt's shaders, the recordings), found once a process
         const auto& weather_pack=viewer::weather_pack::load(viewer::weather_pack::roots(weather_dirs,playtest_layout::executable_path().parent_path()));
@@ -17786,7 +17788,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
               // renderer (render::set_host_weather_frame); the thunder due now and the rain's level to the sound. Presentation only.
                 auto setting=skate3::render::published_host_lighting().weather;
                 if(skate3::render::host_performance_mode())setting.off=true; // Performance Mode draws no weather (at once, as the overhaul off): none heard either
-                const double weather_step=options.screenshot?1.0/60.0:frame_seconds;
+                // (the Replay Editor: as far as its playhead moved, so a paused replay's spray hangs still and makes no more)
+                const bool weather_replay=menu&&menu->replay_active();
+                const float weather_moved=std::remainder(weather_time-weather_time_last,1200.f);weather_time_last=weather_time;
+                const double weather_step=options.screenshot?1.0/60.0:weather_replay?std::clamp(static_cast<double>(weather_moved),0.0,0.25):frame_seconds;
                 weather_clock+=weather_step;
                 const auto weather_cam=viewer.camera();
                 if(weather_strike&&weather_clock>=weather_strike->at){ // its bearing from the camera's view (0 = straight ahead)
@@ -17807,7 +17812,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         wheels.velocity={word(deck[8]),word(deck[9]),word(deck[10])};
                         if(profile.board&&profile.board->wheel_radius>0.f)wheels.radius=profile.board->wheel_radius; // (the ground a radius below the centres: map.frag buries the wheels in lying snow)
                         wheels.valid=std::all_of(wheels.position.begin(),wheels.position.end(),[](const auto& p){return std::isfinite(p[0])&&std::isfinite(p[1])&&std::isfinite(p[2]);});}
-                    weather_system.board(wheels);
                     // the feet while off the board on them (BipedGround / OffBoardPushing): the solved pose's toe (15 left, 19 right) and
                     // foot (16, 20) parts, world (the last tick's: footprints need no more). Read only.
                     skate3::render::HostWeatherFeet feet;
@@ -17829,6 +17833,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                              <<" L toe "<<feet.toe[0][0]<<','<<feet.toe[0][1]<<','<<feet.toe[0][2]<<" ankle "<<feet.heel[0][0]<<','<<feet.heel[0][1]<<','<<feet.heel[0][2]
                                              <<" R toe "<<feet.toe[1][0]<<','<<feet.toe[1][1]<<','<<feet.toe[1][2]<<" ankle "<<feet.heel[1][0]<<','<<feet.heel[1][1]<<','<<feet.heel[1][2]<<'\n';}
 #endif
+                    // (user, 2026-12-14: "The water/snow effects off the wheels and feet don't show up in replay editor") each history
+                    // tick's board and feet are kept as the recording keeps its frames (stamped as it is); the editor gives the weather
+                    // the ones of the tick on screen, not the held game's
+                    if(weather_replay){const auto shown=weather_inputs.at(menu->replay_editor().shown_at());wheels=shown.wheels;feet=shown.feet;}
+                    else if(menu)weather_inputs.keep(demo_tick?demo_tick-1:0,{wheels,feet},menu->replay_editor().recorder.capacity());
+                    static const bool spray_log=[]{char* v=nullptr;std::size_t n=0;const bool on=_dupenv_s(&v,&n,"SKATE3_WEATHER_SPRAY")==0&&v&&*v=='1';std::free(v);return on;}();
+                    if(spray_log)std::cout<<"WEATHER_SPRAY replay "<<weather_replay<<" tick "<<(weather_replay?menu->replay_editor().shown_at():static_cast<double>(demo_tick))
+                                          <<" step "<<weather_step<<" wheels "<<wheels.valid<<" down "<<wheels.down[0]<<wheels.down[1]<<wheels.down[2]<<wheels.down[3]
+                                          <<" at "<<wheels.position[0][0]<<','<<wheels.position[0][2]<<" speed "<<std::hypot(wheels.velocity[0],wheels.velocity[2])
+                                          <<" drops "<<weather_system.splash_count()<<'\n'; // diagnostic SKATE3_WEATHER_SPRAY=1 (before this frame's update)
+                    weather_system.board(wheels);
                     weather_system.feet(feet);
                 }
                 weather_system.clock(weather_time); // the lightning's: the tick on screen (2026-12-13: so replays show it)

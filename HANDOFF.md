@@ -43,6 +43,18 @@ WATER SHADER OFF: THE SEA WHITE AFTER A MAP SWITCH; CLOTH AND PROPS AFTER A JUMP
 - State: MERGED into CE main d44d0441 on the user's word after testing build 962237 ("works now merge it", 2026-12-13); CE main
   merged into the branch first (7e29f027), ctest 258/258. Not pushed.
 
+SPRAY, SPLASHES, TRACKS AND PRINTS IN THE REPLAY EDITOR (2026-12-14, branch `weather-tick` fast-forwarded to CE main 0b0bd296,
+  worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "The water/snow effects off the wheels and feet don't show up in
+  replay editor"). Details: research/modding/WEATHER.md "The board and feet too".
+- The editor gave the weather the held game's board and feet. Now main.cpp keeps each history tick's wheels and feet
+  (render::WeatherReplayInputs, stamped like the recording, as many ticks as it keeps) and the editor feeds the tick on screen's
+  (EditorHost::shown_at) to WeatherSystem::board / feet; the editor's weather step is the playhead's move (paused: the spray holds).
+- Not for a loaded demo's track (nothing kept for it). The drops themselves are random, not per tick.
+- Checked: ctest weather_system (new: replay inputs blend / gaps / nearer flags / re-run / cap; paused spray holds). Hidden rain 10
+  University, two pushes, Instant Replay LT back / RT forward / paused, SKATE3_WEATHER_SPRAY=1: the replayed wheels every editor
+  frame, up to ~260 drops playing forward, drops unchanged over 293 paused frames; validation 0. Not looked at by eye.
+- State: on branch `weather-tick`, NOT merged.
+
 LIGHTNING IN REPLAYS: THE STRIKES FOLLOW THE TICK ON SCREEN TOO (2026-12-13, branch `weather-tick` fast-forwarded to CE main
   c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "the random like thunderbolts in the sky dont show up in
   replays"). Details: research/modding/WEATHER.md "The clock is the tick on screen".

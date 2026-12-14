@@ -536,6 +536,45 @@ int main() {
         }
         check(w.frame().snow == 0.f && !w.frame().ground.valid, "snow ground: none once the snow has gone");
     }
+    { // the board and feet of each tick for the Replay Editor (2026-12-14): blended between ticks in a row, the nearer one's flags,
+      // none outside them; a re-run from an earlier tick drops the later ones; a paused replay (no time) makes no spray
+        using skate3::render::WeatherReplayInputs;
+        const auto board = [](float x, bool down, bool walking) {
+            WeatherReplayInputs::Inputs in;
+            for (std::size_t i = 0; i < 4; ++i) in.wheels.position[i] = {x, 0.03f, static_cast<float>(i)};
+            in.wheels.down.fill(down);
+            in.wheels.velocity = {6.f, 0.f, 0.f};
+            in.wheels.valid = true;
+            in.feet.walking = walking;
+            in.feet.toe[0] = {x, 0.f, 0.f};
+            return in;
+        };
+        WeatherReplayInputs r;
+        for (int t = 10; t <= 12; ++t) r.keep(static_cast<std::uint64_t>(t), board(static_cast<float>(t), t != 11, false), 100);
+        auto a = r.at(10.25);
+        check(a.wheels.valid && std::abs(a.wheels.position[2][0] - 10.25f) < 1e-5f && a.wheels.down[0], "replay inputs: blended, the nearer tick's contacts");
+        check(!r.at(10.75).wheels.down[0] && r.at(11.75).wheels.down[0], "replay inputs: on the ground as the nearer tick");
+        check(!r.at(9.5).wheels.valid && !r.at(12.5).wheels.valid, "replay inputs: none outside the kept ticks");
+        r.keep(11, board(50.f, true, true), 100); // a re-run from tick 11
+        check(!r.at(12.0).wheels.valid && r.at(11.0).feet.walking && r.at(11.0).wheels.position[0][0] == 50.f, "replay inputs: a re-run drops the later ticks");
+        WeatherReplayInputs gaps; // a frame that ran two ticks keeps only its last: blended across; a long gap (a jump): the nearer
+        gaps.keep(20, board(20.f, true, false), 100);
+        gaps.keep(22, board(22.f, true, false), 100);
+        gaps.keep(40, board(40.f, true, false), 100);
+        check(std::abs(gaps.at(21.0).wheels.position[0][0] - 21.f) < 1e-5f && gaps.at(30.0).wheels.position[0][0] == 22.f &&
+                  gaps.at(32.0).wheels.position[0][0] == 40.f,
+              "replay inputs: blended across a two-tick gap, the nearer across a long one");
+        WeatherReplayInputs most;
+        for (int t = 0; t < 10; ++t) most.keep(static_cast<std::uint64_t>(t), board(0.f, true, false), 4);
+        check(!most.at(5.0).wheels.valid && most.at(6.0).wheels.valid, "replay inputs: at most `most` ticks");
+        // the editor paused: the wet board's spray hangs still (step 0), then plays on
+        WeatherSystem w(3);
+        for (int i = 0; i < 120; ++i) { w.board(board(static_cast<float>(i) * 0.1f, true, false).wheels); w.update(step, weather(2, 1.f), camera); }
+        const auto before = w.frame().splashes;
+        for (int i = 0; i < 30; ++i) w.update(0.0, weather(2, 1.f), camera);
+        const auto held = w.frame().splashes;
+        check(!before.empty() && held.size() == before.size() && held.front().position == before.front().position, "replay: paused, the spray hangs still");
+    }
     std::printf(failures ? "weather tests: %d failed\n" : "weather tests: all passed\n", failures);
     return failures ? 1 : 0;
 }

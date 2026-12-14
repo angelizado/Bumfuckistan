@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <random>
 #include <utility>
@@ -587,6 +588,61 @@ private:
     std::optional<std::array<float, 2>> walk_from_;
     float walk_speed_ = 0.f;                       // m/s, smoothed
     std::uint32_t footprint_id_ = 0;
+};
+
+// ---- the board and feet of each tick, for replays (user, 2026-12-14: "The water/snow effects off the wheels and feet don't show up in
+// replay editor"). main.cpp keeps the player's (what it gives WeatherSystem::board / feet) under the history tick they show, as the
+// replay recording keeps its frames; in the Replay Editor it gives the weather the ones of the tick on screen instead of the held
+// game's, so the spray, the splashes, the tracks and the prints follow the replayed skater. Positions and the board's velocity are
+// blended between the two kept ticks around (up to 8 apart: a frame that ran several ticks keeps only its last, as the recording
+// does); on the ground, walking and valid are the nearer tick's.
+class WeatherReplayInputs {
+public:
+    struct Inputs {
+        HostWeatherWheels wheels;
+        HostWeatherFeet feet;
+    };
+    // A tick's inputs, at most `most` ticks kept. A tick kept already or later ones (the same tick again, a re-run from an earlier
+    // one: a TAS rewind, a new history) are dropped first.
+    void keep(std::uint64_t tick, const Inputs& inputs, std::size_t most) {
+        while (!ticks_.empty() && ticks_.back().tick >= tick) ticks_.pop_back();
+        ticks_.push_back({tick, inputs});
+        while (ticks_.size() > std::max<std::size_t>(most, 2)) ticks_.pop_front();
+    }
+    // At a fractional history tick; none (no board, not walking) outside the kept ticks.
+    Inputs at(double tick) const {
+        if (ticks_.empty() || !(tick >= static_cast<double>(ticks_.front().tick)) || tick > static_cast<double>(ticks_.back().tick)) return {};
+        const auto b = std::lower_bound(ticks_.begin(), ticks_.end(), tick, [](const Tick& k, double t) { return static_cast<double>(k.tick) < t; });
+        if (b == ticks_.begin()) return b->inputs;
+        const auto a = b - 1;
+        const double from_a = tick - static_cast<double>(a->tick), to_b = static_cast<double>(b->tick) - tick;
+        Inputs out = from_a < to_b ? a->inputs : b->inputs;
+        const double gap = static_cast<double>(b->tick - a->tick);
+        if (gap > 8.0) return out; // (a long gap, a jump: the nearer, no sweep across it)
+        const float f = static_cast<float>(from_a / gap);
+        const auto mix = [f](std::array<float, 3>& o, const std::array<float, 3>& x, const std::array<float, 3>& y) {
+            for (std::size_t k = 0; k < 3; ++k) o[k] = x[k] + (y[k] - x[k]) * f;
+        };
+        const auto &wa = a->inputs.wheels, &wb = b->inputs.wheels;
+        if (wa.valid && wb.valid) {
+            for (std::size_t i = 0; i < 4; ++i) mix(out.wheels.position[i], wa.position[i], wb.position[i]);
+            mix(out.wheels.velocity, wa.velocity, wb.velocity);
+        }
+        const auto &fa = a->inputs.feet, &fb = b->inputs.feet;
+        if (fa.walking && fb.walking)
+            for (std::size_t i = 0; i < 2; ++i) {
+                mix(out.feet.toe[i], fa.toe[i], fb.toe[i]);
+                mix(out.feet.heel[i], fa.heel[i], fb.heel[i]);
+            }
+        return out;
+    }
+
+private:
+    struct Tick {
+        std::uint64_t tick;
+        Inputs inputs;
+    };
+    std::deque<Tick> ticks_;
 };
 
 // ---- the wheels' tracks and the footprints in lying snow (the renderer: map binding 23, map.frag's snow). A square of `size` x `size`
