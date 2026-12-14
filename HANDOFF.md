@@ -83,9 +83,15 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   from retail"): the arena's video screens show the frame before, graded, without the HUD, as retail binds PostFX's main
   render target to the `videoscreen` effect. One map texture `__video_screen` (1152 x 640) the renderer refills each
   frame (vk_renderer.cpp record_video_screen).
-- Next: the sky (same math as the port's hand copy), decalterrain 15 (find one on screen first), then Skate 1's 107
-  programs (a small reader change first, SHADER_LEAN.md 6). Optional: per-program world pipelines during the first-boot
-  stand-in; the video screens in Performance Mode; TU3's videoscreen effect.
+- TEST FOLDER refreshed to build 661055 from 0cdee76e (water + the jumbotron; smoke run clean).
+- Built (SHADER_LEAN.md 17): Skate 2's sky on its own sky_defaultPS (within 3 levels of the hand copy, which stays as
+  the fallback for a build without Skate 2's programs). 22 Skate 2 programs.
+- Next: Skate 1's 107 programs. Groundwork (2026-12-14): they are in the disc's big/render.big under
+  data\render\shaders\final\<stem>.psh.o / .vsh.o (same microcode container, header word +12 = 0, no debug path: accept
+  it in assets/src/xenos_shader.cpp, name from the entry); a material's effect is the first technique's effectName in
+  Skate 1's attribute database (read_skate1_material_rules); Skate 1 maps already get the material bank; the reader keeps
+  no tangents or vertex colour for Skate 1. Also open: decalterrain 15, the video screens in Performance Mode, TU3's
+  videoscreen effect, per-program world pipelines during the first-boot stand-in.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

@@ -2701,6 +2701,21 @@ void main() {
         const vec4 P0 = painted ? s3_frame.skate2_environment[2] : vec4(0.75, 1.6, 0.0, 0.0);
         const vec4 P1 = painted ? s3_frame.skate2_environment[3] : vec4(1.0, 1.0, 1.0, 1.0);
         const vec2 suv = vec2(uv.x, clamp(uv.y, 0.0, 1.0)); // sky.xml: WRAP-U, CLAMP-V
+        // ==== skate 2 programs ==== (research/SHADER_LEAN.md 17) Skate 2's own sky_defaultPS when the build has it (generated: the
+        // frame's m_params and sun as below), on the sky row's textures (bank 32 / 35 / 37). sky_defaultVS: o0 the uv, o1 the dome's
+        // own position. The lines after it are the hand copy, for a build without Skate 2's programs.
+        bool sky_by_program = false;
+#ifdef S3_SKATE2_SKY
+        if (m3.w != 0u && s3_world_word(m3.w, material, 32) != 0u) {
+            vec4 sky_inputs[16];
+            for (int i = 0; i < 16; ++i) sky_inputs[i] = vec4(0.0);
+            sky_inputs[0] = vec4(suv.x, 1.0 - suv.y, 0.0, 0.0);
+            sky_inputs[1] = vec4(world_position, 0.0);
+            colour = s3_world_skate2_sky_defaultPS(m3.w, material, sky_inputs).rgb;
+            sky_by_program = true;
+        }
+#endif
+        if (!sky_by_program) {
         const vec3 gradient = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb;
         const vec3 detail = m2.x != 0u ? texture(sampler2D(textures[nonuniformEXT(m2.x)], samplers[0]), suv).rgb : vec3(0.5);
         const float grey = dot(vec3(0.3, 0.59, 0.11), gradient);
@@ -2719,6 +2734,7 @@ void main() {
         const vec3 x = (sky + sun.rgb / clamp(sun.a + 0.01, 0.0, 1.0)) * P0.y * uintBitsToFloat(pc.extra.z);
         const vec3 c1 = clamp(1.0 - x, 0.0, 1.0);
         colour = sqrt(max((max(0.25 * x + 0.75, vec3(1.0)) - c1 * c1) * 0.5, vec3(0.0)));
+        }
     }
     // skate.Park item state 1 (`highlight` 0xBD398D6F, environmentpark*_highlightPS): the default program's output plus
     // i_params[1] (`add oC0, r0, c20` after the sqrt), RECOVERED; the w lane (+528.w, never written by 0x82869008) is not added.

@@ -511,3 +511,20 @@ Skate 2's `videoscreen` effect (2 materials: the big event arena's screens) draw
 - **Checked:** 0 validation messages (anti-aliasing on, at the arena); University has no such texture (no log line).
 - **Not done:** Performance Mode and the first-boot stand-in leave the screens dark (their plain path, as before). TU3 has a
   `videoscreen` effect too (incandescent.videoscreen): not looked at here.
+
+## 17. Skate 2's sky (built 2026-12-14, session "performance bugs")
+
+Skate 2's own `sky_defaultPS` draws the dome in place of map.frag's hand copy of it. 22 Skate 2 programs.
+
+- The generator gives this program the frame's inputs: m_params = the WorldPainter sky blend (`skate2_environment[2]` / `[3]`,
+  material_sky/default's while the frame has none), the sun the sky step used (the host sun, never flipped below the
+  horizon, else the row's), the exposure the frame's alone. It emits `S3_SKATE2_SKY`.
+- map.frag's Skate 2 sky step calls it with sky_defaultVS's interpolators (o0 the uv, v clamped as sky.xml's CLAMP-V; o1 the
+  dome's own position) on the sky row's textures (bank 32 gradient, 35 sun table, 37 clouds: the row the Skate 3 fill
+  already wrote). The hand copy stays behind it for a build without Skate 2's programs. No C++ change.
+- **Checked** (exposure off) against the hand copy: the bay view 0.5 % of the pixels, the Pure park 0.2 %, the Waterfront start
+  0.3 %, each **<= 3 levels** (the sun table's and the tone's rounding); 0 validation messages; ctest 258 / 258.
+  (At the Waterfront start a thin strip along the kerb changed by more: that is the sea of section 15, its two
+  lightmap-less materials, seen under the kerb; with `SKATE3_SKATE2_SKIP=ocean` the picture is within 3 levels.)
+- **Left in Skate 2's world:** decalterrain 15 (section 14), the video screens in Performance Mode (section 16). Its
+  character and vehicle programs draw nothing in the port. Next: Skate 1.

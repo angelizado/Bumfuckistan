@@ -72,7 +72,8 @@ SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_
                    'vertexanimate_defaultPS', 'advertisement_defaultPS', 'decalzbias_defaultPS', 'transparentenvironment_defaultPS',
                    'scrollincandescent_defaultPS', 'zbiasincandescent_defaultPS', 'zbiasincandescentbacklit_defaultPS',
                    'transparentincandescent_defaultPS', 'building_ceiling_worldspace_defaultPS', 'baseterrain_defaultPS',
-                   'ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS', 'videoscreen_defaultPS']
+                   'ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS', 'videoscreen_defaultPS',
+                   'sky_defaultPS']
 # Skate 2's water programs: Performance Mode keeps them as it keeps Skate 3's (map.frag s3_performance_keeps).
 SKATE2_WATER = ['ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS']
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
@@ -215,6 +216,13 @@ def adapt(name,meta,source,game=''):
     if game: dynamic['g_vLightDir']='s2_world_light_dir(profile,material)'
     # ==== skate 2 programs ==== baseterrain shares its bank row with the hand-written terrain path (apply_skate2_terrain, 'S2TR',
     # which Performance Mode still draws): m_params[1] at 0, m_params[0] at 4 there. g_envattributes[2]: only .x is read (below).
+    # ==== skate 2 programs ==== its sky (map.frag's Skate 2 sky step calls it): m_params are the frame's (the WorldPainter eSky blend:
+    # skate2_environment[2] / [3], material_sky/default's while the frame has none), the sun the sky step's own (no flip below the
+    # horizon), the exposure the frame's alone (below)
+    if game and name=='sky_defaultPS':
+        dynamic.update({'m_params[0]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[2]:vec4(0.75,1.6,0.0,0.0))',
+                        'm_params[1]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[3]:vec4(1.0))',
+                        'g_vLightDir':'vec4(s3_frame.host_sun.w!=0.0?s3_frame.host_sun.xyz:normalize(s3_world_four(profile,material,8).xyz),0.0)'})
     if game and name.startswith('baseterrain'):
         dynamic.update({'m_params[0]':'s3_world_four(profile,material,4)','m_params[1]':'s3_world_four(profile,material,0)',
                         'g_envattributes[2]':'vec4(1,0,0,0)'})
@@ -228,7 +236,7 @@ def adapt(name,meta,source,game=''):
     for c in meta['float_constants']:
         expr='uintBitsToFloat(uvec4('+','.join('0x'+w+'u' for w in c['literal_words'])+'))' if 'literal_words' in c else dynamic[c['name']]
         setup.append(f'c[{c["packed"]}]={expr};')
-        if c['name']=='g_envattributes[2]':setup.append(f'c[{c["packed"]}].x=uintBitsToFloat(pc.extra.z)*uintBitsToFloat(pc.extra.y);')
+        if c['name']=='g_envattributes[2]':setup.append(f'c[{c["packed"]}].x=uintBitsToFloat(pc.extra.z)'+('' if game and name=='sky_defaultPS' else '*uintBitsToFloat(pc.extra.y)')+';')
     for tf,role in bindings.items():
         index,component=divmod(tf*6+2,4)
         extent='uint(size.x-1)' if name=='sky_defaultPS' and role=='i_specular' else 'uint(size.x-1)|(uint(size.y-1)<<13)'
@@ -254,6 +262,7 @@ def main():
     switch+='\n'.join(f'case {program_id(n)}u:return s3_world_{n}(profile,material,inputs);' for n in PROGRAMS)+'\n'
     switch+=''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in skate2)+'}return vec4(1,0,1,1);}\n'
     switch+='vec4 s3_native_world(uint profile,uint material,vec4 inputs[16]){return s3_native_world_program(s3_world_word(profile,material,24),profile,material,inputs);}\n'
+    if 'sky_defaultPS' in skate2: switch+='#define S3_SKATE2_SKY\n'
     water=[n for n in skate2 if n in SKATE2_WATER]
     if water:
         switch+='#define S3_SKATE2_WATER\nbool s3_skate2_water(uint program){return '+'||'.join(f'program=={program_id("skate2/"+n)}u' for n in water)+';}\n'
