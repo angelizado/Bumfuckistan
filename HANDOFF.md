@@ -1,12 +1,25 @@
-GOD RAYS: UNFINISHED, STOPPED ON THE USER'S WORD (2026-12-14, local branch `claude/god-rays-trees-32e3d2`, on top of the `sun-rays`
-  WIP 758b22e4; user: "i also want like godrays peaking through like trees or something", then "stop it and do it later in annother chat").
-- Written: renderer/shaders/god_rays.frag (half-size march, depth-aware blur, composite); vk_renderer.cpp fit_god_ray_frame /
-  record_god_ray_shadow (own 2048 sun shadow map, 60 m half, 8 m snap, leaves cut out, retail shadow passes untouched); God Rays
-  toggle + God Ray Strength (Sky & Fog, off by default); mods_check rows.
-- NOT checked: never compiled to the end, no ctest, no captures, no GPU cost, look untuned, research/modding/ATMOSPHERE.md not updated.
-- Next: build (the worktree needs `.deps` and `local` junctions made with PowerShell New-Item, not `cmd /c mklink` from Git Bash),
-  ctest, before / after captures at University near (293, 75, -408). Map casters only: no skater, props or Christmas trees.
-- Not pushed, not merged.
+GRAPHICS OVERHAUL: GOD RAYS (2026-12-14, branch `claude/festive-payne-b078ae` on top of `sun-rays`; user: "i also want like godrays
+  peaking through like trees or something", "make the rays change with the atmospheric colour", "push to main when done"). Details and
+  costs: research/modding/ATMOSPHERE.md "God Rays".
+- Sky & Fog: God Rays (Off by default), God Ray Strength 1..10 (5). Shafts in the air past trees and buildings, also with the sun off
+  the screen: a half-size march through a sun shadow map of its own (retail shadow passes untouched); the colour follows the atmosphere.
+- Checks: build/game Release; ctest -E world_query_candidate 257/257; hidden University shots with the user's sky and fog; off = no pass,
+  picture within the run-to-run noise of the parent build; on 0.51..0.62 ms at 1440p on the 3070.
+- Not checked: by hand or in motion (the shadow map's redraw as the camera crosses an 8 m cell), the retail sky, a night sky, MSAA on,
+  the replay editor (offscreen renders have no rays, as Sun Rays). Map casters only: no skater, props or Christmas trees. Faint where
+  the sky is overcast and away from the sun.
+
+GRAPHICS OVERHAUL: SUN RAYS (2026-12-14, branch `sun-rays` from local main 491e7fb0, worktree .CLAUDE WORKSPACES/skate3-ce-gfx2; user:
+  "only sun rays get to it dont push anything yet", then "make the rays change with the atmospheric colour"). Details:
+  research/modding/ATMOSPHERE.md "Sun Rays".
+- Sky & Fog: Sun Rays (Off by default), Ray Strength 1..10 (5); saved in storage.txt and, as optional keys, in presets. Screen-space
+  shafts from the sun while it is in or near the picture; the colour is the sky's own there x Sun Temperature x Fog Colour.
+- Shares the Depth of Field's half-size targets and passes (record_half_post). About 0.3 ms at 1440p on the 3070 (noisy clocks); off: no pass.
+- Checks: build/game Release; ctest -E world_query_candidate 257/257 (then only Ray Strength's scale went 5 -> 7); hidden University shots with
+  the user's sky, five tints, the retail sky, MSAA 4x + DOF (0 validation messages). Not checked: by hand, in motion, a clear-sun HDRI,
+  a night sky, the weather's fade, the replay editor. Faint through a dense tree under the retail sky.
+- State: merged and pushed with God Rays 2026-12-14 (user: "push to main when done"), no test folder. God rays (shafts with the sun off screen) are a separate branch on top of
+  it, `claude/festive-payne-b078ae` (entry above).
 
 SCORING BOXES TAKE THE HUD COLOUR (2026-12-11, branch `hud-scoring-boxes` from GitHub main 2f2d3ac5, worktree
   .claude/worktrees/hud-scoring-boxes; asked through the CE main session, user: "can u make it so the scoring boxes change colour with

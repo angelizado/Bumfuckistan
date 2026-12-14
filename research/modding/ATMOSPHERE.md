@@ -116,3 +116,34 @@ no AA), hidden runs, `SKATE3_GPU_PASSES` medians over 1500 frames.
   turns the resolve on). Off: no pass, no images used.
 - Cost: +0.15..0.21 ms (base 4.63 -> Strength 2 4.81, 4 4.83, 7 4.84, 10 4.85; Focus Distance 4.78; Blur In Front 4.79), about 4 %.
   Strength costs nothing extra (the same taps, wider apart).
+
+## Sun Rays (2026-12-14, branch `sun-rays`)
+
+All HOST display choices (not TU3). `HostLighting::sun_rays` (0 off, Ray Strength / 5 else); vk_renderer.cpp `sun_rays_for` (the sun and
+the numbers), `record_half_post` (the passes, shared with the Depth of Field), sun_rays.frag (the stages).
+
+- The sun: with a custom sky `sky_sun_seen`, its clear sun at the elevation the picture shows, else its brightest region when that is >= 2.5 x
+  the sky's median (`kRayRegionRatio`; citrus_orchard_puresky has no clear sun, ratio 3.05); none = no rays. Retail sky: the world's sun, which is
+  where the drawn sun stands.
+- Half size: the open, bright sky round the sun (reach 0.9 picture heights, cubed), then averaged toward the sun in 16 x 16 steps. The sky dome
+  stands at reverse-Z 1e-7, not 0.
+- Full size, alpha at most 0.55: x 0.12 over the sky, less on what is near, x 0.2 when the sky right round the sun is open (that gives an even
+  haze, not shafts). Fades as the sun leaves the picture (1.0..1.6 of its half size), with a dark sky and with the weather's overcast.
+- Colour: the sky's own where the light comes through (saturation x 1.6), x the hue of Sun Temperature and, with fog on, of Fog Colour.
+- Cost: about 0.3 ms of 5.4 at 2560 x 1440 (RTX 3070, 6 %; the GPU's clock moved during the runs). Off: no pass.
+
+## God Rays (2026-12-14; user: "i also want like godrays peaking through like trees or something")
+
+A HOST display choice, Sky & Fog page: God Rays (off by default), God Ray Strength 1..10 (5); storage.txt and optional preset keys
+`god_rays`, `god_ray_strength`. Unlike Sun Rays (screen space, needs the sun on screen) these are marched in the air.
+
+- Shadow map: its own 2048 x 2048 depth map from the sun, 60 m half, the camera snapped to 8 m cells; redrawn only when the cell, the
+  sun or the drawn casters change (map geometry only, alpha-tested leaves cut out). No retail shadow map or pass is touched; made when
+  first on (`fit_god_ray_frame`, `record_god_ray_shadow`, vk_renderer.cpp).
+- god_rays.frag: half size, 14 jittered steps up to 50 m; air counts where the sun reaches it and air 1.2 / 3.5 m beside it is shaded;
+  depth-aware blur; full size alpha blend (at most 0.55, x 0.35 on the sky), stronger toward the sun (Henyey-Greenstein 0.45).
+- Colour: the haze toward the sun (the custom sky's SH as map.frag `host_fog_colour_base`, else the retail fog grey), saturation x 1.6 at
+  full brightness, x the hue of Sun Temperature and, with fog on, of Fog Colour. Strength: none under a night sky, less when overcast.
+- Cost (RTX 3070, 2560 x 1440, University (310, 75, -408), the user's overhaul settings, `SKATE3_GPU_PASSES=1`,
+  `SKATE3_HIDDEN_UNCAPPED=1`): mark 17 0.51..0.54 ms on a quiet GPU, 0.57..0.62 on a busy one; off: 0.000 (no pass, no shadow map).
+  The redraw on a new cell (34 draws, 63k triangles) was not measured.
