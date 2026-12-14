@@ -25,6 +25,7 @@ from . import ui_scale
 from .controllers_page import ControllersPage, input_configs_for
 from .cosmetic_builder_page import CosmeticBuilderPage
 from .export_assets_page import ExportAssetsPage
+from .cfss_importer_page import CfssImporterPage
 from .game_settings_panel import GameSettingsPanel
 from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
 from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, ROLE_BADGE, ROLE_GROUP, ROLE_PICTURE, ROLE_SUBTITLE, ROLE_SUMMARY, TEXT_HEIGHT, ModCardDelegate,
@@ -187,7 +188,8 @@ class MainWindow(QMainWindow):
 
     def _connect(self) -> None:
         self.nav = [(self.ui.homeButton, 0), (self.ui.modsButton, 1), (self.ui.profilesButton, 2), (self.ui.settingsButton, self.SETTINGS_PAGE), (self.ui.controllersButton, self.CONTROLLERS_PAGE),
-                    (self.cosmetic_builder_button, self.COSMETIC_BUILDER_PAGE), (self.export_assets_button, self.EXPORT_ASSETS_PAGE)]
+                    (self.cosmetic_builder_button, self.COSMETIC_BUILDER_PAGE), (self.export_assets_button, self.EXPORT_ASSETS_PAGE),
+                    (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE)]
         for button, page in self.nav:
             button.setCheckable(True); button.clicked.connect(lambda _=False, i=page: self.navigate(i))
         self.ui.manageProfilesButton.clicked.connect(lambda: self.navigate(2)); self.ui.playButton.clicked.connect(self.launch_game)
@@ -356,6 +358,12 @@ class MainWindow(QMainWindow):
         self.EXPORT_ASSETS_PAGE = self.ui.pages.addWidget(self.export_assets)
         self.export_assets_button = QPushButton("⇩  Export Assets")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cosmetic_builder_button) + 1, self.export_assets_button)
+        # ==== CFSS Importer ==== (every player, not developer mode) an RPCS3 .cfss skater package as a cosmetics pack + a Swap Skater
+        self.cfss_importer = CfssImporterPage(lambda: str(self.services.settings.get("game.executable") or ""), self._install_built_pack,
+                                              self.services.paths.data / "cfss_import")
+        self.CFSS_IMPORTER_PAGE = self.ui.pages.addWidget(self.cfss_importer)
+        self.cfss_importer_button = QPushButton("⇪  CFSS Importer")
+        self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.export_assets_button) + 1, self.cfss_importer_button)
         developer = QWidget(); layout = QVBoxLayout(developer); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
         self.developer_mode_box = ToggleSwitch(bool(self.services.settings.load()["ui"].get("developer_mode", False)))
         layout.addWidget(section_title("Tools"))

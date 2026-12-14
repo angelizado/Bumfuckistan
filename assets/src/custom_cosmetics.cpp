@@ -436,6 +436,11 @@ std::uint32_t pow2_floor(std::uint32_t v, std::uint32_t cap) {
 
 } // namespace
 
+std::uint64_t custom_cosmetic_material_id(std::string_view pack, std::string_view key, std::uint64_t model) {
+    return custom_cosmetic_material_tag |
+           (fnv1a64(std::string(pack) + '\n' + std::string(key) + '\n' + hex16(model)) & 0x0000FFFFFFFFFFFFull);
+}
+
 // ------------------------------------------------------------------ packs
 CustomCosmeticMaps find_custom_cosmetic_maps(const std::filesystem::path& image) {
     CustomCosmeticMaps maps;
@@ -841,8 +846,8 @@ std::size_t apply_packs(CasDb& db, std::span<const CustomCosmeticPack> packs, st
             }
             const auto base_mat = db.materials.find(base);
             if (base_mat == db.materials.end() || !has_diffuse(base_mat->second)) { say(where + "variant " + hex16(base) + " has no diffuse map"); continue; }
-            const auto low = fnv1a64(pack.id + '\n' + item.key + '\n' + hex16(model_id)) & 0x0000FFFFFFFFFFFFull;
-            const std::uint64_t material = custom_cosmetic_material_tag | low, texture = custom_cosmetic_texture_tag | low;
+            const std::uint64_t material = custom_cosmetic_material_id(pack.id, item.key, model_id),
+                                texture = custom_cosmetic_texture_tag | (material & 0x0000FFFFFFFFFFFFull);
             if (db.materials.contains(material)) { say(where + "is the same item as one already loaded (same pack id, image and model)"); continue; }
             CasDbMaterial clone = base_mat->second;
             for (auto& [channel, id] : clone.textures) if (channel == "diffuse") id = texture;

@@ -1,3 +1,31 @@
+CFSS IMPORTER (2026-12-14, branch `cfss-importer` from CE main b3989fe4, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "launcher
+  mod this time, have a new tab call it cfss importer ... reads all the textures in this, make them into custom cosmetics, and then make
+  swap skater that is the skater in the save file with the same name as the cfss file"; "always do player 1"; "some are dxt 1").
+- A .cfss (the user's old RPCS3 skater package) is a zip: config.json, skater.png, ALIAS_SKATER/SKATER.P (PS3 profile save),
+  CHARACTER_TEXTURES/0x<id>.psg (PS3 RW4 textures named by the Create-A-Skater texture id they replace).
+- Launcher: CFSS Importer tab for every player (gui/cfss_importer_page.py, backend/cfss.py): unzips (size cap, zipfile's path cleaning),
+  runs `skate 3.exe --hidden --import-cfss FOLDER NAME PACK_OUT --export-report FILE`, adds config.json's desc to the pack, installs
+  and enables it (_install_built_pack). Test: launcher/tests/test_cfss.py.
+- Game: assets/cfss_import.cpp. Textures via decode_rps3_textures (DXT1/3/5, linear A8R8G8B8; swizzled ARGB not read); each on the
+  items whose LOD 0 variant has it as the diffuse map, the one player 1 wears (else the first listed); pack id cfss_<name>, item key
+  0x<texture>_0x<model>. Player 1 (CAC slot 0, as read by ProfileSave: PS3 saves read as they are) -> setup <name> in
+  <profile>\Skater Setups (same name replaced), worn parts + their tints / graphics switched to the items' materials
+  (custom_cosmetic_material_id, now shared with apply_custom_cosmetics). A worn shop variant matches through its AlternateMaterialName
+  partner (the variant the game draws): the user's deck is black1 (0x000044e1...) drawn as black_dirty1 (0x000044e2...), whose
+  texture the cfss replaces. Self-check: the written pack is run through the game's own reader + apply_custom_cosmetics and every
+  setup material must resolve.
+- Checked with the user's SKATE.cfss (dev exe, scratch profile / cosmetics): "2 item(s) from 2 texture(s) in pack cfss_skate; Swap
+  Skater 'SKATE' (setup_001) wearing 2 of them" (skateboard_stampable, sweater_pullover_male); a second import replaced setup_001.
+  Both PNGs match the retail templates' layouts. Hidden Swap Skater run: pack loaded, setup previewed (yellow sweater, circle logo on
+  the front, as the cfss's skater.png) and swapped in. --cosmetic-preview: the deck item draws blue (the cfss graphic; retail black).
+  Launcher pytest 269. NOT checked: the launcher tab clicked by hand with a built launcher.exe, the deck on the swapped skater in
+  the world, --cosmetic-thumbnail (drew nothing for both items in the dev run).
+- Side effect of the swap check: a dev run's swap writes private/cas/custom.* and record.txt, and this worktree's private/ is the CE
+  checkout's (junction): those now hold the SKATE skater. custom.* rebuild from the untouched dev profile on the next dev start;
+  record.txt's overlay only adds stacked rings / necklaces and matching colours, so the dev skater loads as its save; the old
+  record.txt's own extras are lost. Test swaps in a test folder, not a dev run.
+- State: committed on branch cfss-importer (tests: custom_cosmetics, skater_setups_tests, launcher pytest 269). Not merged; full ctest not run.
+
 DEC14 FIXES: SKATE 2 ROUND NEVER ENDS; RANDOM MAP "SOMEWHERE THIS GAME DOES NOT HAVE"; BACKPACK CRASH (2026-12-14, branch
   `dec14-fixes` from CE main 0b0bd296, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 875419).
 - Skate 2 round never finishes ("sometimes at the end of your skate 2 round, your round just doesnt finish"): 060c0abf's timer cut

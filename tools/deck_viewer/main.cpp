@@ -177,6 +177,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #if defined(SKATE3_HAS_CHALLENGE)
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/asset_export.hpp" // ==== Export Assets ==== --export-asset
+#include "skate3/assets/cfss_import.hpp" // ==== CFSS Importer ==== --import-cfss
 #include "skate3/assets/challenge_db.hpp"
 #include "skate3/challenge/retail_catalog.hpp"
 // ==== career story ==== the challenge database (db.big + the DLC packs' vaults) and the mission catalogue, built once per
@@ -26247,6 +26248,31 @@ static int deck_viewer_main(int argc,char** argv){
             code=0;
         }catch(const std::exception& e){line=std::string("failed: ")+e.what();}
         std::cout<<"EXPORT_ASSET "<<line<<'\n'<<std::flush;
+        if(report){std::error_code ec;if(report->has_parent_path())skate3::io::create_directories(report->parent_path(),ec);
+            skate3::io::ofstream file(*report,std::ios::trunc);file<<line<<'\n';}
+        return code;
+    }
+    // ==== CFSS Importer ==== (assets/cfss_import.hpp; the launcher's CFSS Importer tab) --import-cfss FOLDER NAME PACK_OUT
+    // [--export-report FILE]: an unpacked .cfss's textures as the cosmetics pack PACK_OUT (the launcher installs it), its player 1 as
+    // the Swap Skater setup NAME beside the profile save (--profile-dir), then exit. The result line goes to the log and to FILE.
+    for(std::size_t i=1;i+3<arguments.size();++i)if(arguments[i]=="--import-cfss"){
+        std::optional<std::filesystem::path> big,report;std::filesystem::path profile=local_or_private("profile");
+        for(std::size_t k=1;k+1<arguments.size();++k){
+            if(arguments[k]=="--game-data")big=arguments[k+1];
+            if(arguments[k]=="--dlc-dir")assets::set_dlc_root(arguments[k+1]);
+            if(arguments[k]=="--profile-dir")profile=arguments[k+1];
+            if(arguments[k]=="--export-report")report=arguments[k+1];}
+        if(!big)big=default_game_big_dir();
+        if(big){assets::set_cas_createacharacter(assets::find_createacharacter_big(*big));assets::set_cas_game_data(*big);}
+        std::string line;int code=1;
+        try{
+            const auto sources=assets::cas_sources();
+            if(!sources||!sources->db)throw std::runtime_error("the game's Create-A-Skater data (createacharacter.big) was not found");
+            line="imported "+assets::import_cfss(*sources->db,arguments[i+1],arguments[i+2],arguments[i+3],
+                                                 viewer::host::resolve_demo_asset(profile)/"Skater Setups").summary();
+            code=0;
+        }catch(const std::exception& e){line=std::string("failed: ")+e.what();}
+        std::cout<<"IMPORT_CFSS "<<line<<'\n'<<std::flush;
         if(report){std::error_code ec;if(report->has_parent_path())skate3::io::create_directories(report->parent_path(),ec);
             skate3::io::ofstream file(*report,std::ios::trunc);file<<line<<'\n';}
         return code;
