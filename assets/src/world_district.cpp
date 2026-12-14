@@ -1259,10 +1259,16 @@ District load_skate1_district(const std::filesystem::path& data_dir, const Distr
             district.map.textures.push_back(std::move(t));
             return ramp_textures[alpha] = static_cast<std::uint32_t>(district.map.textures.size());
         };
+        std::map<std::string, std::size_t> effects; // ==== skate 1 programs ==== the census (logged below)
         for (auto& m : district.map.materials) {
             if (!m.retail) continue;
             const auto rule = std::find_if(rules.begin(), rules.end(), [&](const auto& r) { return r.first == m.retail->shader; });
             if (rule == rules.end()) { ++cull_unknown; continue; }
+            // ==== skate 1 programs ==== the effect (its pixel program's stem: research/SHADER_LEAN.md 18), for the viewer's bank rows
+            if (!rule->second.effect.empty()) {
+                m.retail->parameters.push_back({"__skate1_effect", {rule->second.effect}});
+                ++effects[rule->second.effect];
+            }
             if (rule->second.diffuse_scale[0] > 0.f && std::any_of(m.retail->parameters.begin(), m.retail->parameters.end(), [](const auto& q) { return q.name == "__skate1_lightmap"; }))
                 if (const auto id = ramp_texture(rule->second.diffuse_scale[0])) {
                     m.retail->parameters.push_back({"__skate1_ramp", {std::to_string(id)}});
@@ -1306,6 +1312,9 @@ District load_skate1_district(const std::filesystem::path& data_dir, const Distr
                 note += " " + shader + (rule.decal ? " decal" : "") +
                         (rule.uv_speed[0] != 0.f || rule.uv_speed[1] != 0.f ? " scroll " + python_repr(double(rule.uv_speed[0])) + "," + python_repr(double(rule.uv_speed[1])) : std::string());
         district.notes.push_back(std::move(note));
+        std::string census = "SKATE1_EFFECTS"; // ==== skate 1 programs ==== materials by effect
+        for (const auto& [effect, count] : effects) census += ' ' + effect + ' ' + std::to_string(count);
+        district.notes.push_back(std::move(census));
     } catch (const std::exception& e) {
         district.notes.push_back(std::string("Skate 1 material rules unavailable: ") + e.what());
     }

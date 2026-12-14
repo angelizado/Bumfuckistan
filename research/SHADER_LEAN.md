@@ -528,3 +528,38 @@ Skate 2's own `sky_defaultPS` draws the dome in place of map.frag's hand copy of
   lightmap-less materials, seen under the kerb; with `SKATE3_SKATE2_SKIP=ocean` the picture is within 3 levels.)
 - **Left in Skate 2's world:** decalterrain 15 (section 14), the video screens in Performance Mode (section 16). Its
   character and vehicle programs draw nothing in the port. Next: Skate 1.
+
+## 18. Skate 1: groundwork (2026-12-14, session "performance bugs")
+
+Nothing of Skate 1's draws differently yet. What is in place and what was found:
+
+- **Its programs translate.** The disc's `big/render.big` (BIG4, RefPack; ISO byte 34,385,920, 2,106,338 bytes; a copy
+  extracted to `<Native build>\skate 1 data\data\big\render.big`) holds `data\render\shaders\final\<stem>.psh.o` (107) and
+  `.vsh.o` (59) and 134 effect files `data\render\<effect>.fxml`. The objects are Skate 2 / 3's container with header word
+  +12 = 0 in place of 0x24: no debug path block, the constant table starts at 0x24. `assets/src/xenos_shader.cpp` accepts
+  that (name left empty) and `skate3_xenos_translate` takes `.psh.o` / `.vsh.o` entries and names them `<stem>_psh` /
+  `<stem>_vsh`. All 166 translate (`skate3_xenos_translate <render.big> --all --out DIR --disasm`).
+- **Which effect a material runs.** `load_skate1_district` now gives each material `__skate1_effect` (the first technique's
+  effectName from Skate 1's attribute database, `read_skate1_material_rules`) and logs `SKATE1_EFFECTS`. An effect's .fxml
+  names its vertex and pixel program and its blend / depth / rasterizer / sampler states.
+- **Census** (San Van, 33,0xx materials, 57 effects; `stencil*` effects share the plain effect's programs): by pixel
+  program: lightmap 11,341, specnormalmap 4,680, environmentmap 3,565, d3s1n2uv3 2,264, tree 2,026, environmentsimplemap
+  1,559, decalground 1,438, transparentlightmap 775, detaillightmap 645, detailspeclightmap 642, diffusezclip 486,
+  groundlayereddiffuse 383, decal 354, decalspec 348, decalterrain 337, specmap 329, environmenttransmap 270, diffuse 235,
+  detailnormallightmap 198, terrain 196, decallightmap 142, specnormaltransmap 141, decalenvironmentmap 112, incandescent
+  105, trafficlightmaterial 104, glare 101, and 16 smaller ones. By vertex program the first group needs no tangent frame:
+  `vtx_uv_lm_pos` / `vtx_uv_lm` (lightmap, transparentlightmap, tree: 14,142 materials); `vtx_n_uv_lm_pos` needs the
+  normal (environmentsimplemap, specmap); `vtx_tbn_uv_lm` / `vtx_decal_tbn` need the tangent frame, which the district
+  reader does not keep for Skate 1 (nor a vertex colour).
+- **What `lightmap` computes** (its source, `skate 1 codebase\Skate 1 Shaders\Source\xbox2`; the compiled object has
+  SHADOWMAPNEW on): lm = dot(four lightmap taps, monoLightmap_Dot) / 4; under the cascade shadow lm = lerp(min(lm,
+  shadow_color.x / 2), lm, lit); colour = ambient_color + diffuse x palette x lightmapLUT(lm) x diffuse_scale; fog
+  (fog_near_taper_max, fog_colour); x exposure.x; alpha = a bloom brightness. No sqrt tone: Skate 1 writes display values, so
+  a translated program's colour is divided by the 1.41 this port's last pass multiplies in (as the stand-in is).
+  CSM_ShadowMap_PS takes (depth, strength) from its atlas and returns 1 - strength x fade when the depth test fails: the
+  bridge of section 10 (depth -1e30, strength 1 - the port's lit fraction, the fade off through shadow_bias) fits it.
+- **Checked:** San Vanelona (Skate 2) still against the sky commit **0 px**; Skate 1's world loads as before (0 validation
+  messages); ctest 258 / 258.
+- **Next:** the bank rows and layouts for lightmap / transparentlightmap / tree (CMake `SKATE1_RENDER_BIG`, generator
+  `SKATE1_PROGRAMS`, `apply_skate1_programs`), the values of ambient_color, shadow_color, the fog and the palette from Skate
+  1's `rendering` / `material_model` collections (field names are hashes there: to match by hashing the names).

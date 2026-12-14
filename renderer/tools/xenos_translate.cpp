@@ -326,9 +326,18 @@ int main(int argc, char** argv) {
             if (archive) {
                 std::string p = e.path;
                 std::replace(p.begin(), p.end(), '\\', '/');
-                if (p.find("/shaders/final/") == std::string::npos || !(p.ends_with(".fpo") || p.ends_with(".vpo"))) continue;
+                if (p.find("/shaders/final/") == std::string::npos ||
+                    !(p.ends_with(".fpo") || p.ends_with(".vpo") || p.ends_with(".psh.o") || p.ends_with(".vsh.o"))) continue;
             }
             XenosShader s = parse_xenos_shader(big.read(e));
+            // Skate 1's objects (<stem>.psh.o / <stem>.vsh.o) carry no debug path to name them: <stem>_psh / <stem>_vsh
+            if (s.name.empty()) {
+                std::string p = e.path;
+                std::replace(p.begin(), p.end(), '\\', '/');
+                p = p.substr(p.find_last_of('/') + 1);
+                const auto dot = p.find('.');
+                s.name = p.substr(0, dot) + (p.ends_with(".vsh.o") ? "_vsh" : "_psh");
+            }
             std::string name = s.name;
             programs.emplace(std::move(name), std::move(s));
         }
