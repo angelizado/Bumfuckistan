@@ -242,7 +242,7 @@ public:
     // meanwhile). False (and `error`) when the challenge cannot run here.
     bool load(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::filesystem::path& content_dir, const std::string& challenge) {
         skate1_waiting_.clear();
-        skate2_own_ = false;
+        skate2_own_ = false; cut_.reset();
         try {
             db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
             const auto found = db_->challenge(challenge);
@@ -300,7 +300,7 @@ public:
     // volumes and locators (skate1::spatial). scene_length stays unset: the flythrough is not waited out.
     bool load_skate1(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::string& challenge) {
         skate1_waiting_.clear();
-        skate2_own_ = false;
+        skate2_own_ = false; cut_.reset();
         try {
             if (!challenge.starts_with(party_play::skate1::prefix)) {
                 error = challenge + " is not a Skate 1 Spot Battle";
@@ -368,7 +368,7 @@ public:
     // locators first). False (and `error`) when it cannot run here.
     bool load_skate2_own(std::shared_ptr<const sm::Skate2Database> skate2, const std::filesystem::path& skate2_data, const std::string& challenge) {
         skate1_waiting_.clear();
-        skate2_own_ = true; // ==== Skate 2 timer cut ==== (local_frame)
+        skate2_own_ = true; cut_.reset(); // ==== Skate 2 timer cut ==== (local_frame)
         try {
             std::string why;
             auto built = sm::build_skate2_own_challenge(std::move(skate2), challenge, &why);
@@ -997,6 +997,7 @@ public:
     void pin_player(int id, bool pin) override {
         if (id != local_ || pinned_ == pin) return;
         pinned_ = pin;
+        cut_.reset(); // ==== Skate 2 timer cut ==== a new stretch of skating
         if (!pin) { ran_ = true; finished_free_ = false; } // ==== Skate 2 finished ==== (finished_free)
         else if (skate2_graph_ && !turn_based_ && ran_) {
             finished_free_ = true;
@@ -1170,6 +1171,7 @@ private:
     // here; it always reports the teleport finished, also for a location this game does not know (Rust: "unknown location").
     void teleport_player_skate2(sm::ChallengeRuntime& rt, int id, const std::string& locator, int pos, double seconds, bool set_local) {
         if (id >= 0 && id < player_count() && id < 8) seats_[static_cast<std::size_t>(id)].teleporting = true;
+        if (id == local_) cut_.reset(); // ==== Skate 2 timer cut ==== moved by the round: its run is over, the teleport's facts go out
         if (id == local_ && finished_free_) { // ==== Skate 2 finished ==== the script moves it: held again, its facts its own (the teleport's)
             finished_free_ = ran_ = false;
             log.push_back("ONLINE_CHALLENGE local skater moved by the round: no longer skating freely");
@@ -1471,7 +1473,7 @@ private:
         // frame since, without events): no trick, bail or trigger of the free skating reaches the round
         // ==== Skate 2 timer cut ==== (party_play::run_timer_ran_out) a Skate 2 challenge's run past its timer: held the same way, so no
         // game of the round scores what it does in the wait after the timer
-        const bool cut = skate2_own_ && !pinned_ && context_ && runtime_ && party_play::run_timer_ran_out(*context_, *runtime_);
+        const bool cut = skate2_own_ && context_ && runtime_ && cut_.update(*context_, *runtime_, pinned_);
         if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("ONLINE_CHALLENGE the local skater's run timer ran out: nothing more it does scores (a Skate 2 challenge)");
         if (finished_free_ || cut) {
             if (!held_facts_) held_facts_ = frame;
@@ -1926,6 +1928,7 @@ private:
     std::string sync_location_;               // its location (each game's skater goes to its spawn point there when released)
     std::string skate1_waiting_;              // ==== Skate 1 Spot Battles ==== the battle's waiting locator (resume_sync), else empty
     bool skate2_own_ = false, timer_cut_ = false; // ==== Skate 2 timer cut ==== a Skate 2 map challenge (load_skate2_own); the cut's log
+    party_play::RunTimerCut cut_;                 // ==== Skate 2 timer cut ====
     bool sync_told_ = false;
     std::set<std::uint32_t> released_;
     int waiting_ = 0;

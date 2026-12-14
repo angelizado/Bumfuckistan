@@ -2571,7 +2571,8 @@ private:
             // another district is travelled to, the game kept (take_travel); anything else this build does not have.
             const std::string to = map_of(m.challenge_type, m.challenge_key);
             if (to.empty()) {
-                say("The host moved the game somewhere this game does not have");
+                say("The host moved the game to a challenge this game does not have (a challenge pack, custom map or DLC it lacks)");
+                std::cout << "ONLINE (the move was to type " << int(m.challenge_type) << " key " << m.challenge_key << ")\n";
                 leave_game();
                 wish_ = Wish();
                 break;

@@ -157,12 +157,8 @@ inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(
 // cut the points off at the end of the timer") the run timer the HUD shows (HUD2.StartTimer) has run out (or was taken away). TU3's
 // Spot Battle graph gives a run 2 s past it (EndRunTimerID) in which a line still scores, Skate 2's own scripts their end_turn wait; in
 // a Skate 2 game nothing the skater does scores from here (gameplay below, online_challenge.hpp local_frame). The wait itself is kept,
-// so the round's pace (and every other game of an online round) is unchanged.
-inline bool run_timer_ran_out(const sm::ChallengeContext& c, const sm::ChallengeRuntime& rt) {
-    if (!c.hud.timer.on || c.hud.timer.timer_id < 0) return false;
-    const auto left = rt.timer_seconds_left(c.hud.timer.timer_id);
-    return !left || *left <= 0.;
-}
+// so the round's pace (and every other game of an online round) is unchanged. Only that run: party_play_tweaks.hpp RunTimerCut.
+using tweaks::RunTimerCut;
 
 // One 60 Hz game tick, as main.cpp's scoring block sees it.
 struct Tick {
@@ -567,6 +563,7 @@ public:
         pending_done_ = {};
         presentation_events_.clear();
         pinned_ = false;
+        cut_.reset();
         indicator_groups_.clear();
         finished_reported_ = false;
         for (auto& p : players_) p.teleport_entry = ~0ull; // the new runtime counts its state entries from 0
@@ -987,6 +984,7 @@ public:
     void pin_player(int id, bool pin) override {
         if (id < 0 || id >= player_count() || pinned_ == pin) return;
         pinned_ = pin;
+        cut_.reset(); // ==== Skate 2 timer cut ==== a new stretch of skating
         log.push_back(std::string("PARTY_PLAY ") + (pin ? "pinned" : "unpinned") + " (player " + std::to_string(id + 1) + ")");
     }
     // cChallengePresentationDirector::StartPresentation 0x82DBACA0 / sub_82DBADE8: the group's events in order, each waited for, then
@@ -1209,7 +1207,7 @@ private:
             }
         // ScoreModule events -> the challenge messages (PhysOutModule_MissionSystem::GenerateScoringMessages; INFERRED mapping)
         in_air_ = t.in_air;
-        const bool cut = skate2_ && !pinned_ && run_timer_ran_out(*context_, *runtime_); // ==== Skate 2 timer cut ==== (run_timer_ran_out)
+        const bool cut = skate2_ && cut_.update(*context_, *runtime_, pinned_); // ==== Skate 2 timer cut ==== (RunTimerCut)
         if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("PARTY_PLAY the run's timer ran out: nothing more scores (a Skate 2 game)");
         if (t.events && !cut)
             for (const auto& e : *t.events) {
@@ -1326,6 +1324,7 @@ private:
     std::map<int, std::vector<V>> presentation_events_; // ChallengePresentation groups' events
     bool pinned_ = false;
     bool timer_cut_ = false; // ==== Skate 2 timer cut ==== (log only)
+    RunTimerCut cut_;        // ==== Skate 2 timer cut ====
     bool marker_spawn_request_ = false, marker_set_request_ = false, marker_clear_request_ = false; // ==== session marker ====
     std::map<int, std::map<std::string, Indicator>> indicator_groups_; // VisualIndicators groups by CreateGroup id
     int shown_ = -1, input_ = 0;

@@ -36,6 +36,23 @@ namespace sm = skate3::missions;
 
 inline bool is_1up(const sm::ChallengeContext& ctx) { return ctx.challenge_type == 32; }
 
+// ==== Skate 2 timer cut ==== (party_play_host.hpp, online_challenge.hpp; HOST, user 2026-12-13: "just make skate 2 challenges cut the
+// points off at the end of the timer") on once the run timer the HUD shows (HUD2.StartTimer) has run out or was taken away after it
+// was seen running in this stretch of skating. Only that run (user 2026-12-14: "sometimes at the end of your skate 2 round, your round
+// just doesnt finish"): hud.timer keeps the removed timer's id for the rest of the game, so every later unpinned stretch (the vote, the
+// next round's teleport) was cut too and online sent no vote and no teleport-finished. reset() when the skater is pinned or moved.
+struct RunTimerCut {
+    bool running = false, on = false;
+    bool update(const sm::ChallengeContext& c, const sm::ChallengeRuntime& rt, bool pinned) {
+        if (pinned) { reset(); return false; }
+        const auto left = c.hud.timer.on && c.hud.timer.timer_id >= 0 ? rt.timer_seconds_left(c.hud.timer.timer_id) : std::nullopt;
+        if (left && *left > 0.) running = true, on = false;
+        else if (running) on = true;
+        return on;
+    }
+    void reset() { running = on = false; }
+};
+
 // ==== Better Party Play ==== tunables: GO! stays up (the skater held) this long at a run's start; after a round reset (LB + D-pad
 // Up / Down, a restart) the hold is longer so the skater has spawned in fully before the timer starts. The reset itself stays instant.
 inline constexpr double kGoHoldSeconds = 0.5;

@@ -115,6 +115,24 @@ Hook skip_hook() {
 
 int main(int argc, char** argv) {
     if (argc < 2) { std::cerr << "usage: skate3_party_tweaks_tests <db.big> [--trace]\n"; return 2; }
+    { // ==== Skate 2 timer cut ==== (tw::RunTimerCut) only the run whose timer was seen running is cut; the timer id the HUD keeps
+      // after the run must not cut the vote / teleport stretch that follows (user 2026-12-14: the round "just doesnt finish")
+        ChallengeRuntime rt(ChallengeGraphCode{}, nullptr, 0);
+        ChallengeContext c;
+        tw::RunTimerCut cut;
+        c.hud.timer.on = true;
+        c.hud.timer.timer_id = rt.add_timer(0.05); // 3 frames
+        bool ok = !cut.update(c, rt, false);       // running: scores
+        for (int i = 0; i < 5; ++i) rt.advance_timers();
+        ok = ok && cut.update(c, rt, false);       // ran out: cut
+        rt.remove_timer(c.hud.timer.timer_id);
+        ok = ok && cut.update(c, rt, false);       // taken away after it ran: still cut
+        ok = ok && !cut.update(c, rt, true);       // pinned: the run is over
+        ok = ok && !cut.update(c, rt, false);      // free again, the old id still on the HUD: not cut
+        c.hud.timer.timer_id = rt.add_timer(1.0);
+        ok = ok && !cut.update(c, rt, false);      // the next run's timer: scores
+        check(ok, "Skate 2 timer cut: only the run whose timer ran out, not the stretch after it (vote, teleport)");
+    }
     std::string only;
     int only_players = 2; // --players N: the traced game's player count
     for (int i = 2; i < argc; ++i) {

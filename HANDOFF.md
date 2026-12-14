@@ -1,3 +1,21 @@
+DEC14 FIXES: SKATE 2 ROUND NEVER ENDS; RANDOM MAP "SOMEWHERE THIS GAME DOES NOT HAVE"; BACKPACK CRASH (2026-12-14, branch
+  `dec14-fixes` from CE main 0b0bd296, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user on playtest 875419).
+- Skate 2 round never finishes ("sometimes at the end of your skate 2 round, your round just doesnt finish"): 060c0abf's timer cut
+  (run_timer_ran_out) read hud.timer, which StartTimer sets and nothing clears, so once a run's timer was removed every later
+  unpinned stretch of that game counted as "past the timer". Online, local_frame then sent the held standing frame (no vote, no
+  teleport-finished: standing_frame clears both) and the round waited for them. Now party_play::RunTimerCut: a cut only after the
+  timer was seen running in this stretch; reset on pin / unpin, on the round's teleport of the local skater and on each load
+  (online_challenge.hpp, party_play_host.hpp). party_spawn_tests checks it. Not seen in a log: no stuck round's log was at hand.
+- Random map (user: "moved to a map where you dont have it but the user does have it seems to be limited to skate 2"): the user's own
+  log has Select Random picking cc_s2cv_battery_bowl (Challenge Packs, at Skate 2 DLC Community Center); a pack / custom map game's
+  key holds the pack, so a player without that pack gets "The host moved the game somewhere this game does not have" while having
+  the map (the tester's log: no packs). Now the host's Move to Challenge random leaves out Challenge Packs and Custom Maps games
+  while others are in the session (main.cpp online:random:); the joiner's line names packs / custom maps / DLC and logs the key.
+- Backpack crash ("when selecting backpack, it crashed a guys game"): NOT reproduced. Hidden Edit Skater runs wore Mike's backpack
+  on male, female, Skate 2 body, Skate 1 body, with the CE props pack and the wired earbuds: no crash. foreign_cosmetics_tests now
+  fits the backpack on every top / undershirt / arm (241): no crash, no part with indices past its points. Needs that player's
+  last_run.log taken right after the crash (the next start overwrites it) and their skater's setup.
+
 PLAYTEST 875419 (2026-12-13, user: "it works merge it all into main then rebuild playtest", relayed by the Edit Skater session and
   checked in its transcript): rebuilt in place from CE main 3b559593 (main-checkout ctest 259/259; .sig verified; smoke clean).
   Discord notes build-dist\discord-875419.md, changes since 645622 (v.0.2.5). NOT pushed: GitHub main is still 1bc7ae2d.
