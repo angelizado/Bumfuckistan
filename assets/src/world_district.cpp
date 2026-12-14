@@ -611,7 +611,11 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
         // EnvironmentEffect::channels; viewer/src/retail_world.cpp apply_skate2_terrain): bound for Skate 2's own materials only, so a
         // Skate 3 district reads as before
         if (std::any_of(params.begin(), params.end(), [](const RetailParameter& p) { return p.name == kSkate2LightmapChannel; }))
+        {
             if (const std::string name = converter_material_texture(first_value(params, "diffuse2")); !name.empty()) roles["diffuse2"] = name;
+            // (and the second layer's i_specular2, which baseterrain's own pixel program samples: apply_skate2_programs)
+            if (const std::string name = converter_material_texture(first_value(params, "specular2")); !name.empty()) roles["specular2"] = name;
+        }
         std::string albedo_value = first_value(params, "diffuse");
         if (albedo_value.empty()) albedo_value = first_value(params, "transparent");
         const std::string albedo = converter_material_texture(albedo_value);

@@ -425,3 +425,27 @@ ray, the floor height and the floor count. 16 programs, **41,602 materials** on 
   the port's hand-written two-layer path), ocean 85, water 14 + flowingwater 13 (the PCA wave inputs), videoscreen 2, the sky.
   Skate 2's character and vehicle programs draw nothing in the port (its skater is Skate 3's; the living world is removed).
   Then Skate 1.
+
+## 14. Skate 2's terrain (built 2026-12-14, session "performance bugs")
+
+`baseterrain` (798 materials: the parks' grass, hills and rock) runs Skate 2's own pixel program. 17 programs, **42,400
+materials** on Skate 2's own programs. Until now it drew on the port's hand-written two-layer blend (SKATE2_WORLD.md 3d),
+which has no lighting from the normal maps and no specular.
+
+- Its vertex program is baseenvironment's plus o4.w = i_diffuse2UVScale: **layout 14** (11 with bank word 23 in inputs[4].w).
+  New input `i_specular2` (ROLES, bank word 46; the district reader binds a Skate 2 material's `specular2` like its
+  `diffuse2`). It samples ten textures: both layers' diffuse / normal / specular, the macro overlay, lightmap, chromaticity
+  and the cascade bridge.
+- **One bank row for two paths.** The hand-written path's row (`apply_skate2_terrain`, 'S2TR' in word 31, words 0..14) stays
+  as it is, because Performance Mode and the first-boot stand-in still draw from it; the program's words go beside it (20..27,
+  32..46, 88..91), and the generator reads this one program's m_params[1] / m_params[0] where that row already has them (0 /
+  4) (`g_envattributes[2]` is a constant: only its .x, the frame's exposure, is used). map.frag skips the hand-written blend
+  while the program draws.
+- **Seen** (the park, `--spawn 517,-27,197`): the hill behind the lamp had a smooth mottled green; now it has the grass and
+  dirt relief of its normal maps under the sun, darker in the hollows.
+- **Checked** (exposure off): terrain skipped (`SKATE3_SKATE2_SKIP=baseterrain`) against the commit before **0 px**
+  (Waterfront start); skipped against on 10.3 % of the pixels at the park, 0 at the Pure park (no terrain in view);
+  **Performance Mode with the program wired against skipped: 0 px** at the park (the hand-written row is untouched);
+  0 validation messages; ctest 258 / 258.
+- **Left:** decalterrain 15 (its own VS: the decal's uv), ocean 85, water 14 + flowingwater 13 (the PCA wave inputs),
+  videoscreen 2, the sky (the port's hand copy of sky_defaultPS is the same math). Then Skate 1.

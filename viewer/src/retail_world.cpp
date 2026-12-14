@@ -792,13 +792,36 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
     std::size_t total=0,reader_alpha=0;
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];
-        if(!m.retail||m.skate2_terrain_params)continue;
+        if(!m.retail)continue;
         const auto& r=*m.retail;
         const auto* channel=r.parameter(assets::kSkate2LightmapChannel);
         if(!channel||channel->values.empty()||channel->values.front().size()!=1||channel->values.front()[0]<'0'||channel->values.front()[0]>'3')continue;
         if(!resolved.contains(r.shader))resolved[r.shader]=assets::resolve_material(*vault,r.shader);
         const auto& material=resolved[r.shader];
         if(!material||!material->effect)continue;
+        if(m.skate2_terrain_params){
+            // baseterrain on its own program, beside the hand-written row (apply_skate2_terrain, 'S2TR' in word 31, words 0..14: the
+            // plain path of Performance Mode still draws from it). The generator reads this program's m_params[1] / [0] where that
+            // row has them (0 / 4). Its VS is baseenvironment's plus o4.w = i_diffuse2UVScale: layout 14 (bank 23). The scalars are
+            // the ones that row required; i_detailNormalUVScale (o3.w) is not read by the pixel program. decalterrain (15
+            // materials: another VS) stays on the hand path.
+            if(*material->effect!="baseterrain"||m.skate2_terrain_params!=bank_id||skip.find(",baseterrain,")!=std::string::npos)continue;
+            const auto id=[&](const char* role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
+            const auto scalar=[&](const char* name){const auto* p=r.parameter(name);float v=0.f;
+                if(p&&!p->values.empty())try{v=std::stof(p->values.front());}catch(const std::exception&){}return std::bit_cast<std::uint32_t>(v);};
+            bool complete=true;
+            for(const char* role:{"diffuse","lightmap","chromaticity","normal","normal2","specular","specular2","diffuse2","macrooverlay"})complete=complete&&id(role)!=0u;
+            if(!complete){++skipped["a terrain texture missing"];continue;}
+            word(i,20,scalar("macroOverlayUVScale"));word(i,21,scalar("detailNormalUVScale"));word(i,22,scalar("macroOverlayOpacity"));word(i,23,scalar("diffuse2UVScale"));
+            word(i,24,program_id("skate2/baseterrain_defaultPS"));word(i,25,14u);word(i,26,0);word(i,27,0);
+            word(i,32,id("diffuse"));word(i,33,id("lightmap"));word(i,34,id("normal"));word(i,35,id("specular"));word(i,38,id("macrooverlay"));
+            word(i,40,id("normal2"));word(i,44,id("chromaticity"));word(i,45,id("diffuse2"));word(i,46,id("specular2"));
+            const unsigned c=static_cast<unsigned>(channel->values.front()[0]-'0');
+            four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
+            m.native_world_params=bank_id;m.skate2_program=true;m.skate2_culls_back=true;
+            ++applied["baseterrain"];++total;
+            continue;
+        }
         const auto layout=layouts.find(*material->effect);
         if(layout==layouts.end()||skip.find(','+*material->effect+',')!=std::string::npos)continue;
         const auto texture=[&](const char* role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
@@ -866,14 +889,14 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         }
         ++applied[*material->effect];++total;
     }
-    // The ONE / ONE or depth-biased mesh, and the building ceiling mesh (its row's word 45, i_diffuse2, is set), nearest the map's
+    // The ONE / ONE or depth-biased mesh, and the building ceiling mesh (its row's word 60, the floor height, is set), nearest the map's
     // spawn: their bounds (a fixed camera for checks, as TREE_ANIMATION's). Vertex material ids are one-based; a mesh's distance =
     // its nearest vertex's.
     for(const bool ceilings:{false,true}){
         const auto wanted=[&](std::size_t m){const auto& x=map.materials[m];
             if(!x.skate2_program)return false;
             if(!ceilings)return x.skate2_additive||x.skate2_zbias;
-            const auto* p=bank.rgba.data()+(m*words_per_material+45)*4;return (p[0]|p[1]|p[2]|p[3])!=0;};
+            const auto* p=bank.rgba.data()+(m*words_per_material+60)*4;return (p[0]|p[1]|p[2]|p[3])!=0;};
         std::uint32_t first=0;float best=1e30f;
         for(const auto& v:map.geometry.vertices)if(v.material&&v.material<=map.materials.size()&&wanted(v.material-1)){
             const float dx=v.position[0]-map.spawn[0],dy=v.position[1]-map.spawn[1],dz=v.position[2]-map.spawn[2],d=dx*dx+dy*dy+dz*dz;

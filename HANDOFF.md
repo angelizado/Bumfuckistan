@@ -69,10 +69,13 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   41,602 materials. Layout 11; i_diffuse2 (bank 45), i_floorHeightMeters / i_floorCount (bank 60 / 92, the district
   reader keeps the two float parameters). Made opaque as its effect states (the reader's guess had it see-through: with
   the program's alpha 0 the glass vanished). The gym's windows by the Waterfront start show ceilings with light strips.
-- Next: Skate 2's terrain programs (baseterrain 798 + decalterrain 15: i_specular2, i_diffuse2UVScale, two m_params
-  rows; replaces the hand-written two-layer path), ocean / water / flowingwater (PCA wave inputs), videoscreen 2, the
-  sky, then Skate 1's 107 programs. Optional: per-program world pipelines during the first-boot stand-in. The test
-  folder (457173) lacks the building interiors: refresh it when handing over.
+- Built (SHADER_LEAN.md 14): baseterrain (798 materials: the parks' grass, hills, rock) on Skate 2's own program = 17
+  programs, 42,400 materials. Layout 14 (11 + i_diffuse2UVScale in o4.w, bank 23), i_specular2 (bank 46). Its words sit
+  beside the hand-written terrain row ('S2TR'), which Performance Mode still draws from (0 px there); the generator reads
+  this program's m_params where that row has them.
+- Next: decalterrain 15, ocean / water / flowingwater (PCA wave inputs), videoscreen 2, the sky, then Skate 1's 107
+  programs (a small reader change first, SHADER_LEAN.md 6). Optional: per-program world pipelines during the first-boot
+  stand-in.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

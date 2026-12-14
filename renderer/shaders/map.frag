@@ -2053,7 +2053,8 @@ void main() {
     // decal, the Skate 2 lightmap and the shadow below apply as for the other Skate 2 materials. PROVISIONAL (HOST): the tangent frame
     // is the uv derivative frame (no TANGENT stream in this port's vertex; B along the original v, this port's uv.y being 1 - v);
     // tangent_light's kd and the specular term are not ported, as for the other Skate 2 materials.
-    if ((m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u && m3.w != 0u &&
+    // (not while the terrain's own program draws it, apply_skate2_programs: this path is then Performance Mode's alone)
+    if (!native_world && (m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u && m3.w != 0u &&
         s2_bank_word(m3.w, material, 31u) == SKATE2_TERRAIN_SIGNATURE) {
         const uint bank = m3.w;
         const vec4 p1 = vec4(s2_bank_float(bank, material, 0u), s2_bank_float(bank, material, 1u), s2_bank_float(bank, material, 2u),
@@ -2312,9 +2313,10 @@ void main() {
         // i_monoLightmap_Dot
         if(park_vs==13u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,0);inputs[3]=s2_program_fog;inputs[4]=s3_world_four(m3.w,material,88);inputs[5]=vec4(0);inputs[6]=vec4(0);}
         // (11 is decalzbias_defaultVS's too: o1 N, o2 T, o3 B without the scalars, o4 position, o5 fog, o6 i_monoLightmap_Dot)
-        if(park_vs==11u||park_vs==12u){
-            inputs[4]=vec4(world_position,0);
-            if(park_vs==11u){inputs[5]=s2_program_fog;inputs[6]=s3_world_four(m3.w,material,88);}
+        // 14 = baseterrain_defaultVS: 11 with o4.w = i_diffuse2UVScale (bank 23)
+        if(park_vs==11u||park_vs==12u||park_vs==14u){
+            inputs[4]=vec4(world_position,park_vs==14u?uintBitsToFloat(s3_world_word(m3.w,material,23)):0.0);
+            if(park_vs!=12u){inputs[5]=s2_program_fog;inputs[6]=s3_world_four(m3.w,material,88);}
             else{inputs[5]=vec4(decal_uv.x,1.0-decal_uv.y,0,0);inputs[6]=s2_program_fog;inputs[7]=s3_world_four(m3.w,material,88);}
         }
         if(park_vs>=2u&&park_vs<=4u){
@@ -2353,7 +2355,7 @@ void main() {
         // postfx gain once more than a program's output does (x 1.41 there and again in bloom.frag). The same gain here, so Skate 2's
         // programs sit with the materials still on those paths, until its exposure is ported (then both go).
         // With Skate 2's exposure (skate2_environment[4].y: its tone on those paths, no gain there) the programs' output is the game's.
-        if(!performance_world&&park_vs>=9u&&park_vs<=13u&&s3_frame.skate2_environment[4].y==0.0)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
+        if(!performance_world&&park_vs>=9u&&park_vs<=14u&&s3_frame.skate2_environment[4].y==0.0)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
         lit=result.rgb;native_alpha=result.a;character=true;
     }else
 #endif

@@ -71,7 +71,7 @@ SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_
                    'baseincandescent_defaultPS', 'baseenvironment_defaultPS', 'decalenvironment_defaultPS',
                    'vertexanimate_defaultPS', 'advertisement_defaultPS', 'decalzbias_defaultPS', 'transparentenvironment_defaultPS',
                    'scrollincandescent_defaultPS', 'zbiasincandescent_defaultPS', 'zbiasincandescentbacklit_defaultPS',
-                   'transparentincandescent_defaultPS', 'building_ceiling_worldspace_defaultPS']
+                   'transparentincandescent_defaultPS', 'building_ceiling_worldspace_defaultPS', 'baseterrain_defaultPS']
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',
@@ -101,7 +101,9 @@ ROLES = ['i_diffuse','i_lightmap','i_normal','i_specular','i_decal','i_detail','
          # ==== skate 2 programs ==== i_chromaticity (44): the colour of Skate 2's four grey lightmaps (research/SKATE2_WORLD.md 3)
          'i_chromaticity',
          # i_diffuse2 (45): building_ceiling_worldspace's second picture
-         'i_diffuse2']
+         'i_diffuse2',
+         # i_specular2 (46): baseterrain's second layer
+         'i_specular2']
 
 def program_id(name):
     value=2166136261
@@ -208,6 +210,11 @@ def adapt(name,meta,source,game=''):
       **{f'g_fPcaWeights{ch}_{i}':f's3_frame.water_pca[{1+2*j+i}]' for j,ch in enumerate('RGB') for i in range(2)}}
     # ==== skate 2 programs ==== g_vLightDir: Skate 2's own sun of the frame (map.frag s2_world_light_dir; research/SKATE2_WORLD.md 3e)
     if game: dynamic['g_vLightDir']='s2_world_light_dir(profile,material)'
+    # ==== skate 2 programs ==== baseterrain shares its bank row with the hand-written terrain path (apply_skate2_terrain, 'S2TR',
+    # which Performance Mode still draws): m_params[1] at 0, m_params[0] at 4 there. g_envattributes[2]: only .x is read (below).
+    if game and name.startswith('baseterrain'):
+        dynamic.update({'m_params[0]':'s3_world_four(profile,material,4)','m_params[1]':'s3_world_four(profile,material,0)',
+                        'g_envattributes[2]':'vec4(1,0,0,0)'})
     # ==== skate 2 programs ==== Skate 2's cascades are not Skate 3's (two cascade transforms, its own atlas offsets and depth row:
     # translated listings), and the port renders Skate 3's atlas: its shadowTexture_CSM0 fetch returns the port's own lit fraction
     # instead (map.frag s3_world_s2csm_grad; every Skate 2 program here takes saturate(1 - .y + [.x >= depth])), with its rows zero
