@@ -42,6 +42,7 @@ struct HostGraphics {
     // Fog's look and depth of field (render/host_sky.hpp HostLighting::FogLook / DepthOfField; the defaults = the fog as before, no DOF)
     render::HostLighting::FogLook fog_look;
     render::HostLighting::DepthOfField dof;
+    float sun_rays = 0.f;          // light shafts from the sun: 0 off, 1 default, up to 2 (render/host_sky.hpp HostLighting::sun_rays)
     bool subsurface_skin = false;  // the skater's skin scatters light (render/host_sky.hpp HostLighting::skin_scatter)
     bool surface_detail = false;   // custom maps' normal, mask and height maps (render/host_sky.hpp HostLighting::surface_detail)
     bool ambient_occlusion = false; // the Skater XL maps' screen-space ambient occlusion (render/host_sky.hpp HostLighting::ambient_occlusion)

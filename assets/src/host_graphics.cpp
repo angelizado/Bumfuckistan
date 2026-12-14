@@ -16,6 +16,7 @@
 #include <future>
 #include <limits>
 #include <map>
+#include <iostream>
 #include <numbers>
 #include <sstream>
 #include <stdexcept>
@@ -34,7 +35,7 @@ constexpr std::uint32_t kGpuWidth = 4096, kLightWidth = 256;
 // >= 15 degrees. Measured on four Poly Haven skies: kloofendal (day) sun 4.1, region 233 at 48 degrees; belfast sunset region 11,
 // qwantani night (exposed like a day sky) sun 0.1 (its moon), region 19, satara night region 125 (city glow): the three regions all
 // on the horizon row (8 degrees). Only kloofendal gets a direction; the others keep the game's sun.
-constexpr float kSunRatio = 0.5f, kRegionRatio = 30.f, kRegionMinY = 0.26f;
+constexpr float kSunRatio = 0.5f, kRegionRatio = 30.f, kRegionMinY = 0.26f, kRayRegionRatio = 2.5f;
 constexpr float kSkyLevel = 0.35f; // the linear level tone_out shows like the retail sky's brightness (display ~0.76)
 
 std::string lower(std::string s) {
@@ -418,6 +419,7 @@ void publish() {
     l.dof.distance = std::clamp(g.dof.distance, 0.5f, 500.f);
     l.dof.strength = std::clamp(g.dof.strength, 0.f, 2.f);
     l.dof.range = std::clamp(g.dof.range, 0.f, 100.f);
+    l.sun_rays = std::clamp(g.sun_rays, 0.f, 2.f);
     l.skin_scatter = g.subsurface_skin ? 1.f : 0.f;
     l.surface_detail = g.surface_detail;
     l.ambient_occlusion = g.ambient_occlusion;
@@ -451,6 +453,12 @@ void publish() {
         l.sky_scale = s.auto_scale * std::exp2(static_cast<float>(g.sky_brightness)); // 1 EV a step, 0 = automatic
         l.sky_sun = s.sun;
         l.sky_median = s.median;
+        // Sun Rays: the clear sun, else (a cloudy day) the brightest break in the clouds, where the shafts of such a sky come from.
+        if (s.has_light_dir || s.region_ratio >= kRayRegionRatio) { // image -> world, as below, at the elevation the picture shows
+            const float c = std::cos(l.sky_rotation), si = std::sin(l.sky_rotation);
+            const auto& d = s.has_light_dir ? s.light_dir : s.region_dir;
+            l.sky_sun_seen = {c * d[0] - si * d[2], d[1], si * d[0] + c * d[2]};
+        }
         if (g.dynamic_lighting && g.sky_lighting && s.has_light_dir) {
             // image -> world: the inverse of map.frag host_sky_rotate (world -> image); the elevation is kept at >= 15 degrees so a
             // low sun still gives usable shadows.

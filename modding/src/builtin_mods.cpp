@@ -475,6 +475,9 @@ class GraphicsOverhaul final : public Mod {
         int fog_tint = 0;
         // Depth of Field (HostLighting::DepthOfField): off by default; focus 0 the skater, 1 a distance; strength 1..10 (x 0.15 of 1 % of
         // the picture's height); sharp range in metres; near: things in front of the focus blur too.
+        // Sun Rays (HostLighting::sun_rays): off by default; strength 1..10, 5 = the default
+        bool sun_rays = false;
+        double sun_ray_strength = 5;
         bool dof = false, dof_near = false;
         int dof_focus = 0;
         double dof_distance = 10, dof_strength = 4, dof_range = 4;
@@ -641,6 +644,7 @@ class GraphicsOverhaul final : public Mod {
         // (optional in a preset, as water_shader: one saved before them loads with the fog's own look)
         file.set("fog_density", cfg_.fog_density); file.set("fog_start", cfg_.fog_start); file.set("fog_brightness", cfg_.fog_brightness);
         file.set("fog_tint", static_cast<double>(cfg_.fog_tint));
+        file.set("sun_rays", cfg_.sun_rays); file.set("sun_ray_strength", cfg_.sun_ray_strength); // (optional too)
         file.set("subsurface_skin", cfg_.skin);
         file.set("neon_indicators", cfg_.neon);
         file.set("scene_refinements", cfg_.scene_refinements);
@@ -672,6 +676,8 @@ class GraphicsOverhaul final : public Mod {
         cfg_.fog_start = std::clamp(number("fog_start", 60), 0.0, 500.0);
         cfg_.fog_brightness = std::clamp(number("fog_brightness", 100), 0.0, 200.0);
         cfg_.fog_tint = std::clamp(static_cast<int>(std::lround(number("fog_tint", 0))), 0, render::host_fog_tint_count - 1);
+        cfg_.sun_rays = file.flag("sun_rays", false);
+        cfg_.sun_ray_strength = std::clamp(number("sun_ray_strength", 5), 1.0, 10.0);
         cfg_.skin = file.flag("subsurface_skin", true);
         cfg_.neon = file.flag("neon_indicators", true);
         cfg_.scene_refinements = file.flag("scene_refinements", true);
@@ -805,7 +811,7 @@ class GraphicsOverhaul final : public Mod {
         write_appearance(expected);
         if (preset.number("format", 0.0) != 1.0 ||
             !std::all_of(expected.values.begin(), expected.values.end(), [&](const auto& entry) {
-                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr;
+                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || entry.first.rfind("sun_ray", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr;
             })) {
             preset_status_ = "Invalid preset";
             return;
@@ -865,6 +871,7 @@ class GraphicsOverhaul final : public Mod {
         g.fog_look.start = static_cast<float>(cfg_.fog_start);
         g.fog_look.brightness = static_cast<float>(cfg_.fog_brightness / 100.0);
         g.fog_look.tint = cfg_.fog_tint;
+        g.sun_rays = cfg_.sun_rays ? static_cast<float>(cfg_.sun_ray_strength / 5.0) : 0.f;
         g.dof.on = cfg_.dof;
         g.dof.focus = cfg_.dof_focus;
         g.dof.distance = static_cast<float>(cfg_.dof_distance);
@@ -1965,6 +1972,8 @@ public:
             selector_row("Fog Colour", [] { std::vector<std::string> v; for (const auto& t : render::host_fog_tints) v.push_back(t.name); return v; },
                          [this] { return cfg_.fog_tint + 1; },
                          [this](int i) { cfg_.fog_tint = std::clamp(i - 1, 0, render::host_fog_tint_count - 1); save(); apply(); }),
+            toggle("Sun Rays", &Settings::sun_rays),
+            slider_row("Ray Strength", 1, 10, 1, [this] { return cfg_.sun_ray_strength; }, [this](double n) { cfg_.sun_ray_strength = n; save(); apply(); }),
         }));
         // Depth of Field (user 2026-12-11: "could u add dof settings"): off by default. Focus Skater follows the player (the replay camera
         // too); Focus Distance is used with Focus Distance chosen.
@@ -2034,7 +2043,7 @@ public:
         g.sun_temperature_kelvin = retail.sun_temperature_kelvin; g.lamp_temperature_kelvin = retail.lamp_temperature_kelvin;
         g.live_reflections = retail.live_reflections; g.subsurface_skin = retail.subsurface_skin; g.neon_indicators = retail.neon_indicators;
         g.surface_detail = retail.surface_detail; g.ambient_occlusion = retail.ambient_occlusion;
-        g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof;
+        g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof; g.sun_rays = retail.sun_rays;
         g.weather_off = true; // ==== weather ==== the Weather mod draws nothing without the overhaul (none left drying or melting either)
         g.scene_refinements = retail.scene_refinements; g.foliage_season = retail.foliage_season;
         g.debug_camera = false;
