@@ -182,14 +182,15 @@ def export_program(out, metadata_path, tools):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("data", type=Path, help="owned data root containing big/shaders_final.big")
+    parser.add_argument("data", type=Path, help="owned data root containing big/shaders_final.big, or an archive itself "
+                        "(Skate 2's big/render.big: its shaders\\final programs)")
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--program", action="append", help="exact program name; repeat for multiple programs")
     selection.add_argument("--all", action="store_true")
     parser.add_argument("--out", type=Path, help="NEW directory outside this repository; default is timestamped system temp")
     parser.add_argument("--translator", type=Path)
     args = parser.parse_args()
-    archive = args.data.resolve() / "big/shaders_final.big"
+    archive = args.data.resolve() if args.data.is_file() else args.data.resolve() / "big/shaders_final.big"
     if not archive.is_file():
         raise ValueError(f"Missing owned archive: {archive}")
     translator = args.translator or REPO / "build-vulkan-debug/viewer/renderer/Release/skate3_xenos_translate.exe"

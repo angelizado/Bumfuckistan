@@ -47,12 +47,28 @@ if(SKATE3_HAVE_GAME_FILES AND SKATE3_PYTHON)
   set(SKATE3_NATIVE_SHADOW_INC "${SKATE3_NATIVE_SHADER_DIR}/shadow_native.glsl")
   set(SKATE3_NATIVE_CHARACTER_INC "${SKATE3_NATIVE_SHADER_DIR}/character_native.glsl")
   set(_skate3_native_tools "${CMAKE_CURRENT_SOURCE_DIR}/../tools")
+  # ==== skate 2 programs ==== (research/SHADER_LEAN.md 10) Skate 2's own world programs from its big/render.big, when given
+  # (default: the extracted "skate 2 data" folder beside "skate 3 cpp"); none: San Vanelona keeps map.frag's stand-in paths.
+  get_filename_component(_skate3_files_parent "${SKATE3_FILES}" DIRECTORY)
+  get_filename_component(_skate3_native_build "${_skate3_files_parent}" DIRECTORY)
+  set(_skate2_render_default "${_skate3_native_build}/skate 2 data/data/big/render.big")
+  if(NOT EXISTS "${_skate2_render_default}")
+    set(_skate2_render_default "")
+  endif()
+  set(SKATE2_RENDER_BIG "${_skate2_render_default}" CACHE FILEPATH "Skate 2's data/big/render.big (its world shader programs); empty: none")
+  set(_skate2_render_depends)
+  if(SKATE2_RENDER_BIG AND EXISTS "${SKATE2_RENDER_BIG}")
+    set(_skate2_render_depends "${SKATE2_RENDER_BIG}")
+    set(SKATE3_HAVE_SKATE2_PROGRAMS ON)
+  else()
+    set(SKATE3_HAVE_SKATE2_PROGRAMS OFF)
+  endif()
   add_custom_command(
     OUTPUT "${SKATE3_NATIVE_WORLD_INC}" "${SKATE3_NATIVE_SHADER_DIR}/world_native.json"
            "${SKATE3_NATIVE_SHADOW_INC}" "${SKATE3_NATIVE_SHADER_DIR}/shadow_native.json" "${SKATE3_NATIVE_CHARACTER_INC}"
     COMMAND "${SKATE3_PYTHON}" -B "${_skate3_native_tools}/setup/generate_native_shaders.py"
-            "${SKATE3_RETAIL_DATA_DIR}" $<TARGET_FILE:skate3_xenos_translate> "${SKATE3_NATIVE_SHADER_DIR}"
-    DEPENDS skate3_xenos_translate "${SKATE3_RETAIL_DATA_DIR}/big/shaders_final.big"
+            "${SKATE3_RETAIL_DATA_DIR}" $<TARGET_FILE:skate3_xenos_translate> "${SKATE3_NATIVE_SHADER_DIR}" "${_skate2_render_depends}"
+    DEPENDS skate3_xenos_translate "${SKATE3_RETAIL_DATA_DIR}/big/shaders_final.big" ${_skate2_render_depends}
             "${_skate3_native_tools}/setup/generate_native_shaders.py" "${_skate3_native_tools}/shader_math.py" "${_skate3_native_tools}/shader_fold.py"
             "${_skate3_native_tools}/generate_world_shader.py" "${_skate3_native_tools}/generate_shadow_shader.py"
             "${_skate3_native_tools}/generate_character_shader.py"
@@ -249,6 +265,9 @@ else()
 endif()
 if(_skate3_native_world)
   target_compile_definitions(skate3_renderer PUBLIC SKATE3_HAS_NATIVE_WORLD=1)
+  if(SKATE3_HAVE_SKATE2_PROGRAMS)
+    target_compile_definitions(skate3_renderer PUBLIC SKATE3_HAS_SKATE2_PROGRAMS=1) # ==== skate 2 programs ====
+  endif()
 else()
   target_compile_definitions(skate3_renderer PUBLIC SKATE3_HAS_NATIVE_WORLD=0)
 endif()

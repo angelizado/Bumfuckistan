@@ -64,6 +64,11 @@ SKATEPARK_ENVIRONMENT = ['defaultenvironment', 'baseenvironment', 'decalenvironm
                          'decalenvironment_simple', 'decalenvironment_simple_tileable', 'alphatestdefaultenvironment',
                          'baseenvironmentreflective', 'baseenvironmentreflective_simple', 'environmentdiffuse']
 PROGRAMS += [effect + '_skateparkPS' for effect in SKATEPARK_ENVIRONMENT]
+# ==== skate 2 programs ==== (research/SHADER_LEAN.md 10) Skate 2's own world pixel programs (its big/render.big shaders\final;
+# none is byte-identical to Skate 3's of the same name), for San Vanelona's materials by their Skate 2 Vault effect
+# (viewer/src/retail_world.cpp apply_skate2_programs). Function s3_world_skate2_<name>, id program_id('skate2/' + name).
+SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_defaultPS', 'tree_defaultPS', 'treeanimate_defaultPS',
+                   'baseincandescent_defaultPS', 'baseenvironment_defaultPS', 'decalenvironment_defaultPS']
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',
@@ -89,14 +94,16 @@ TECHNIQUES = {**{d:{3:f,4:f} for d,f in FOREGROUND.items()},
 # = the white slot). i_decal2 (43): decal2environment's second decal (viewer/src/retail_world.cpp; sampled with the default wrap sampler,
 # INFERRED: its stains are tiling textures, rsparkstain01tile).
 ROLES = ['i_diffuse','i_lightmap','i_normal','i_specular','i_decal','i_detail','i_macrooverlay','i_noise','i_normal2',
-         'skateparkProjectedLightmap','shadowAtlasExponential','i_decal2']
+         'skateparkProjectedLightmap','shadowAtlasExponential','i_decal2',
+         # ==== skate 2 programs ==== i_chromaticity (44): the colour of Skate 2's four grey lightmaps (research/SKATE2_WORLD.md 3)
+         'i_chromaticity']
 
 def program_id(name):
     value=2166136261
     for b in name.encode(): value=((value^b)*16777619)&0xffffffff
     return value
 
-def adapt(name,meta,source):
+def adapt(name,meta,source,game=''):
     original=extract_body(source);body=original
     bindings={x['fetch']:x['name'] for x in meta['textures']};atlas_rewrites=[]
     substitutions={'xe_uniform_float_constants.float_constants':'c',
@@ -111,8 +118,8 @@ def adapt(name,meta,source):
     # blurred near cascade separately so Dynamic Lighting can replace that
     # shadow at the input without changing the original ALU expressions.
     for tf,role in bindings.items():
-        if role not in ('shadowAtlasBlurred','shadowAtlasDepth','shadowWorld','shadowAtlasExponential'): continue
-        bridge = 'csm' if role == 'shadowAtlasBlurred' else 'atlas'
+        if role not in ('shadowAtlasBlurred','shadowAtlasDepth','shadowWorld','shadowAtlasExponential','shadowTexture_CSM0','shadowTexture_World'): continue
+        bridge = 's2csm' if role=='shadowTexture_CSM0' else 'csm' if role=='shadowAtlasBlurred' else 'atlas'
         for token in dict.fromkeys(re.findall(r'\bxe_texture'+str(tf)+r'_\w+',body)):
             for op in ('grad','lod'):
                 old=f's3_world_{op}(sampler2D({token},'
@@ -125,6 +132,9 @@ def adapt(name,meta,source):
     if recovered!=original: raise ValueError('World equation roundtrip failed '+name)
     bindings={x['fetch']:x['name'] for x in meta['textures']};aliases=[]
     def image(role):
+        # ==== skate 2 programs ==== Skate 2's names for the same two runtime shadow maps (INFERRED: the same RenderMan shadow manager)
+        if role=='shadowTexture_CSM0': role='shadowAtlasBlurred'
+        if role=='shadowTexture_World': role='shadowWorld'
         if role=='shadowAtlasBlurred': return 'shadow_atlas_blurred'
         # The DMO `default` programs (dynamicobject*_defaultPS): shadowAtlasDepth 0x62D9D2F5 = the shadow manager's 1536 x 512 D24S8
         # CSM atlas (+28, research/SHADOWS.md 1-2), the port's per-frame atlas, as for the characters (RECOVERED binding).
@@ -139,6 +149,11 @@ def adapt(name,meta,source):
         if role=='i_environment': return 'environment_maps[nonuniformEXT(materials[3u*material+2u].y)]'
         return f'textures[nonuniformEXT(s3_world_word(profile,material,{32+ROLES.index(role)}))]'
     def sampler(role):
+        if game:
+            # Skate 2's effect files (render.big shaders\final\<effect>.xml): i_lightmap and i_chromaticity CLAMP, the rest wrap
+            if role in ('i_lightmap','i_chromaticity'): return 'samplers[1]'
+            if role=='shadowTexture_CSM0': return 'shadow_border_sampler'
+            if role=='shadowTexture_World': return 'shadow_point_sampler'
         # The static world's `skatepark` programs bind the exponential atlas with the same state 8307E028 (defaultenvironment's
         # skatepark sampler function 0x82CCC910, id 2; RECOVERED round 13); their other fetches as the `default` programs'.
         if name.endswith('_skateparkPS') and role=='shadowAtlasExponential': return 'shadow_exp_sampler'
@@ -184,8 +199,14 @@ def adapt(name,meta,source):
       'CSM_Mat_Row0_Exp[0]':'s3_frame.exp_row0[0]','CSM_Mat_Row0_Exp[1]':'s3_frame.exp_row0[1]',
       'CSM_Mat_Row1_Exp':'s3_frame.exp_row1','CSM_Mat_Row2_Exp':'s3_frame.exp_row2',
       **{f'g_fPcaWeights{ch}_{i}':f's3_frame.water_pca[{1+2*j+i}]' for j,ch in enumerate('RGB') for i in range(2)}}
+    # ==== skate 2 programs ==== g_vLightDir: Skate 2's own sun of the frame (map.frag s2_world_light_dir; research/SKATE2_WORLD.md 3e)
+    if game: dynamic['g_vLightDir']='s2_world_light_dir(profile,material)'
+    # ==== skate 2 programs ==== Skate 2's cascades are not Skate 3's (two cascade transforms, its own atlas offsets and depth row:
+    # translated listings), and the port renders Skate 3's atlas: its shadowTexture_CSM0 fetch returns the port's own lit fraction
+    # instead (map.frag s3_world_s2csm_grad; every Skate 2 program here takes saturate(1 - .y + [.x >= depth])), with its rows zero
+    if game: dynamic.update({k:'vec4(0)' for k in ('CSM_Mat_Row0[0]','CSM_Mat_Row0[1]','CSM_Mat_Row1','CSM_Mat_Row2')})
     count=max(x['packed'] for x in meta['float_constants'])+1
-    setup=[f'vec4 s3_world_{name}(uint profile,uint material,vec4 inputs[16]) {{',f'vec4 c[{count}];vec4 native_out;',
+    setup=[f'vec4 s3_world_{game}{name}(uint profile,uint material,vec4 inputs[16]) {{',f'vec4 c[{count}];vec4 native_out;',
       'uvec4 fetch[48];uvec4 signs[2];for(int i=0;i<48;++i)fetch[i]=uvec4(0);signs[0]=signs[1]=uvec4(0);']
     for c in meta['float_constants']:
         expr='uintBitsToFloat(uvec4('+','.join('0x'+w+'u' for w in c['literal_words'])+'))' if 'literal_words' in c else dynamic[c['name']]
@@ -196,19 +217,25 @@ def adapt(name,meta,source):
         extent='uint(size.x-1)' if name=='sky_defaultPS' and role=='i_specular' else 'uint(size.x-1)|(uint(size.y-1)<<13)'
         kind='samplerCube' if role=='i_environment' else 'sampler2D'
         setup.append(f'{{ivec2 size=textureSize({kind}({image(role)},{sampler(role)}),0);fetch[{index}][{component}]=({extent});}}')
-    return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n')+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':name,'id':program_id(name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
+    return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n')+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':game+name,'id':program_id(('skate2/' if game else '')+name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('bundle',type=Path);p.add_argument('output',type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('bundle',type=Path);p.add_argument('output',type=Path)
+    p.add_argument('--skate2',type=Path,help="Skate 2's translated bundle (SKATE2_PROGRAMS)");a=p.parse_args()
     if a.output.parent.name!='generated':raise ValueError('Output must be an ignored generated folder (generated/ in a build folder, or src/generated)')
     declarations=set();code=[];proof=[]
     for name in PROGRAMS:
         d,c,r=adapt(name,json.loads((a.bundle/(name+'.bindings.json')).read_text()),(a.bundle/(name+'.glsl')).read_text())
         declarations.update(d.splitlines());code.append(c);proof.append(r)
+    skate2=SKATE2_PROGRAMS if a.skate2 else []
+    for name in skate2:
+        d,c,r=adapt(name,json.loads((a.skate2/(name+'.bindings.json')).read_text()),(a.skate2/(name+'.glsl')).read_text(),'skate2_')
+        declarations.update(d.splitlines());code.append(c);proof.append(r)
     # Dispatch by program id (bank word 24 = program_id of the material's program); s3_native_world_program takes an explicit id
     # so map.frag can run another technique's program of the same effect (the park `foreground` programs).
     switch='vec4 s3_native_world_program(uint program,uint profile,uint material,vec4 inputs[16]){switch(program){\n'
-    switch+='\n'.join(f'case {program_id(n)}u:return s3_world_{n}(profile,material,inputs);' for n in PROGRAMS)+'\n}return vec4(1,0,1,1);}\n'
+    switch+='\n'.join(f'case {program_id(n)}u:return s3_world_{n}(profile,material,inputs);' for n in PROGRAMS)+'\n'
+    switch+=''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in skate2)+'}return vec4(1,0,1,1);}\n'
     switch+='vec4 s3_native_world(uint profile,uint material,vec4 inputs[16]){return s3_native_world_program(s3_world_word(profile,material,24),profile,material,inputs);}\n'
     switch+='uint s3_world_foreground_program(uint program){switch(program){\n'
     switch+='\n'.join(f'case {program_id(d)}u:return {program_id(f)}u;' for d,f in FOREGROUND.items())+'\n}return program;}\n'

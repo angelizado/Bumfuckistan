@@ -76,6 +76,9 @@ struct SkateMaterial {
     // texel's alpha alone (tree_defaultPS, treeanimate_defaultPS, alphatestdefaultenvironment_defaultPS: map.frag
     // s3_diffuse_alpha_program), so the world's depth pre-pass takes its alpha test exactly (renderer DrawCluster::alpha_prepass)
     bool native_diffuse_alpha = false;
+    // ==== skate 2 programs ==== HOST attachment, not a wire field (viewer/src/retail_world.cpp apply_skate2_programs): the bank row
+    // runs one of Skate 2's own pixel programs, so the renderer keeps it native (its Skate 2 lightmap flag stays for Performance Mode)
+    bool skate2_program = false;
     // HOST bank attachment, not a wire field: a material of TU3's `scrollincandescent` effect (incandescent.backlituvscroll) whose
     // scrollincandescent_defaultVS UV scroll map.vert runs. The bank (viewer/src/retail_world.cpp) holds i_uAnimationSpeed /
     // i_vAnimationSpeed in words 28 / 29 (research/UV_SCROLL_TICKER.md).

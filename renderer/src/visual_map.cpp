@@ -291,7 +291,8 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
                 if (p.name == assets::kSkate2LightmapChannel && !p.values.empty() && p.values.front().size() == 1 && p.values.front()[0] >= '0' && p.values.front()[0] <= '3') {
                     v.reserved[0] = chroma->texture | std::uint32_t(p.values.front()[0] - '0') << 30;
                     v.flags |= visual_material_flags::skate2_lightmap;
-                    v.flags &= ~visual_material_flags::native_world;
+                    // ==== skate 2 programs ==== on Skate 2's own program: stays native (the flag above: Performance Mode's plain path)
+                    if (!m.skate2_program) v.flags &= ~visual_material_flags::native_world;
                     if (m.retail->shader == "decal.default") v.flags |= visual_material_flags::skate2_decal;
                 }
         }
@@ -327,7 +328,8 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         }
         // Only complete height = 6 x width strips become cubes; a legacy single
         // face is never repeated into a fake cube. Shared cubes are bound once.
-        if (const auto* e = m.retail->binding("environment"); (v.family == 13 || v.family == 5 || v.family == 6 || v.family == 30 || v.family == 33) && e && e->texture &&
+        // (==== skate 2 programs ==== a material on Skate 2's own program: its base / decal programs sample the cube)
+        if (const auto* e = m.retail->binding("environment"); (v.family == 13 || v.family == 5 || v.family == 6 || v.family == 30 || v.family == 33 || m.skate2_program) && e && e->texture &&
                                                                e->texture <= map.textures.size()) {
             const auto& t = map.textures[e->texture - 1];
             if (t.width && t.height == t.width * 6) {

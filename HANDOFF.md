@@ -31,8 +31,21 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   (map_variant_pending off 0), each swapped in. Cold DownTown: the load's shader wait 64.9 s -> 0.84 s, the real look 20 s after
   the load, the whole base 69 s after that; 0 px warm and 0 px after the swap against b2e3e712; 0 validation messages.
   SKATE3_BOOT_STAND_IN=0 = before; SKATE3_SHADER_SALT=n = a cold compile without clearing the driver's cache (measuring).
-- Next: per-program world pipelines during the stand-in (real look in ~4-8 s instead of ~20 s; optional), then Skate 2's and
-  Skate 1's programs (into the same sealed bundle).
+- Built (SHADER_LEAN.md 10; user: "Skate 2 programs next"): Skate 2's own world pixel programs. None of its 190 programs is
+  byte-identical to Skate 3's; all translate. CMake SKATE2_RENDER_BIG (Skate 2's big/render.big; default the extracted "skate 2
+  data" folder) -> tools/generate_world_shader.py SKATE2_PROGRAMS -> s3_world_skate2_<program> in the sealed world module. 7
+  wired (default / alphatest / base / decal environment, tree, treeanimate, baseincandescent): 37,255 materials = 86 % of San
+  Vanelona (viewer/src/retail_world.cpp apply_skate2_programs, map.frag layouts 9..12). The port's inputs where Skate 2's are
+  not run (PROVISIONAL): its lit fraction for the cascade shadow, x 1.41 on the output (the stand-in paths' doubled postfx
+  gain; Skate 2's auto exposure is not ported), the frame's Skate 2 sun and fog. SKATE3_SKATE2_PROGRAMS=0 = before (0 px).
+  Checked: stills at three spots, the alpha pre-pass exact with its tree programs (0 px), 0 validation messages, ctest 258 / 258.
+  Not checked against retail Skate 2 pictures (none here): the user judges the look.
+- User (2026-12-14): foliage / tree PERFORMANCE waits until every game's shaders are converted ("after were done converting
+  the games shaders we can focus on performance, as well have a clean base to work from"). Ideas told: trimmed cards (exact),
+  variable rate shading on foliage, occlusion culling of tree clusters, impostors.
+- Next: Skate 2's remaining programs (SHADER_LEAN.md 10 "Left": transparentenvironment 2,226 first, then decalzbias,
+  advertisement, the building ceilings, the incandescent variants, the sky, characters), Skate 2's exposure, then Skate 1's
+  107 programs. Optional: per-program world pipelines during the first-boot stand-in.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

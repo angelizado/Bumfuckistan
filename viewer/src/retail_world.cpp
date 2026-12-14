@@ -676,6 +676,7 @@ std::size_t apply_skate2_terrain(assets::SkateMap& map,const std::filesystem::pa
     std::set<std::string> logged;
     std::size_t applied=0;
     std::map<std::string,std::size_t> effects; // diagnostic: the Skate 2 materials' effect names
+    std::map<std::string,std::size_t> skate2_effects; // diagnostic: their Skate 2 Vault effects (research/SHADER_LEAN.md 10)
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];
         if(!m.retail)continue;
@@ -685,6 +686,7 @@ std::size_t apply_skate2_terrain(assets::SkateMap& map,const std::filesystem::pa
         // The material's effect (its Vault `effect`): terrain.* materials of Skate 2 use baseterrain or decalterrain
         if(!resolved.contains(r.shader))resolved[r.shader]=assets::resolve_material(*vault,r.shader);
         const auto& material=resolved[r.shader];
+        ++skate2_effects[material&&material->effect?*material->effect:std::string("(none)")];
         if(!material||!material->effect||(*material->effect!="baseterrain"&&*material->effect!="decalterrain"))continue;
         if(m.native_world_params){++skipped["on a native program"];continue;}
         if(material->m_params.size()<2){++skipped["no m_params[0..1] in skater.vlt"];continue;}
@@ -719,6 +721,113 @@ std::size_t apply_skate2_terrain(assets::SkateMap& map,const std::filesystem::pa
     std::cout<<'\n'<<"SKATE2_TERRAIN Skate 2 material effects:";
     for(const auto& [effect,count]:effects)std::cout<<' '<<effect<<' '<<count;
     std::cout<<'\n';
+    std::cout<<"SKATE2_EFFECTS";
+    for(const auto& [effect,count]:skate2_effects)std::cout<<' '<<effect<<' '<<count;
+    std::cout<<'\n';
     return applied;
+}
+
+// ==== skate 2 programs ==== (research/SHADER_LEAN.md 10) Skate 2's own world pixel programs, translated from its big/render.big by the
+// build (tools/generate_world_shader.py SKATE2_PROGRAMS; map.frag switch ids program_id("skate2/<program>")). A San Vanelona material
+// whose Skate 2 Vault effect is one of them gets its bank row (the material's own 96 words of __native_world_inputs): 0..3 m_params[0],
+// 4..7 g_envattributes[2] (x = the frame's exposure, map.frag), 24 the program, 25 the interpolator layout (9: defaultenvironment /
+// alphatestdefaultenvironment_defaultVS o0 uv + lightmap uv, o1 position, o2 fog, o3 i_monoLightmap_Dot; 10: tree / treeanimate /
+// baseincandescent_defaultVS o0, o1 fog, o2 i_monoLightmap_Dot; RECOVERED from the translated listings), 31 'S2PG', 32 i_diffuse,
+// 33 i_lightmap, 44 i_chromaticity, 88..91 i_monoLightmap_Dot (the material's lightmap channel as AddPegasusMaterialToScope's
+// LightMapDot: R, G, B, or (0.33, 0.34, 0.33); research/SKATE2_WORLD.md 3). treeanimate keeps words 0..3 / 48..55 (Skate 3's sway
+// inputs map.vert reads; its pixel program reads no m_params). SKATE3_SKATE2_PROGRAMS=0 (HOST A/B): none.
+std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::path& skate2_data,RetailWorldLighting* lighting){
+    constexpr std::uint32_t words_per_material=96,signature=0x53325047u; // 'S2PG'
+    static const std::map<std::string,std::uint32_t,std::less<>> layouts{{"defaultenvironment",9u},{"alphatestdefaultenvironment",9u},
+                                                                         {"tree",10u},{"treeanimate",10u},{"baseincandescent",10u},
+                                                                         {"baseenvironment",11u},{"decalenvironment",12u}};
+    std::shared_ptr<const assets::AttribDatabase> vault;
+    try{vault=assets::skate2_vault(skate2_data);}catch(const std::exception& e){std::cout<<"SKATE2_PROGRAMS off: "<<e.what()<<'\n';return 0;}
+    std::uint32_t bank_id=0;
+    for(const auto& m:map.materials)if(m.native_world_params){bank_id=m.native_world_params;break;}
+    if(!bank_id||bank_id>map.textures.size()||map.textures[bank_id-1].name!="__native_world_inputs"){std::cout<<"SKATE2_PROGRAMS off: the map has no material bank\n";return 0;}
+    // g_ViewDotLight (the tree programs' light response to the view: x = response.x + response.y x dot(direction, forward), y / z the
+    // floor fields; DebugViewer, RECOVERED 828012D0 for Skate 3) from Skate 2's own rendering/default, the same field hashes as Skate 3's
+    // (load_retail_world_materials): Skate 3's made San Vanelona's palms near black facing the sun. Kept as they were when a field is missing.
+    if(lighting)if(const auto* rendering=vault->find_collection("rendering","default")){
+        const auto raw=[&](std::uint64_t key)->std::optional<std::vector<std::uint8_t>>{const auto f=vault->resolve_field(*rendering,key);
+            if(!f||!f->value)return std::nullopt;return std::vector<std::uint8_t>(f->value->raw.begin(),f->value->raw.end());};
+        const auto direction=raw(0xD900AEF7EA4D75A2ull),response=raw(0x222CBA2D46EA6839ull),view_y=raw(0x9CDB53D164E5DA30ull),view_z=raw(0x0279CCE002B46BC4ull);
+        if(direction&&response&&view_y&&view_z&&direction->size()>=16&&response->size()>=16&&view_y->size()>=4&&view_z->size()>=4){
+            for(unsigned k=0;k<4;++k){lighting->direction[k]=be_float(*direction,k*4);lighting->response[k]=be_float(*response,k*4);}
+            lighting->view_y=be_float(*view_y,0);lighting->view_z=be_float(*view_z,0);
+            std::cout<<"SKATE2_PROGRAMS g_ViewDotLight from Skate 2: direction "<<lighting->direction[0]<<','<<lighting->direction[1]<<','<<lighting->direction[2]
+                     <<" response "<<lighting->response[0]<<','<<lighting->response[1]<<" y "<<lighting->view_y<<" z "<<lighting->view_z<<'\n';
+        }else std::cout<<"SKATE2_PROGRAMS g_ViewDotLight: Skate 2's rendering/default lacks a field (Skate 3's kept)\n";
+    }
+    auto& bank=map.textures[bank_id-1];
+    if(bank.rgba.size()<map.materials.size()*words_per_material*4)throw std::runtime_error("skate 2 programs: the material bank is smaller than the map's materials");
+    auto word=[&](std::size_t row,unsigned index,std::uint32_t value){
+        auto* p=bank.rgba.data()+(row*words_per_material+index)*4;
+        for(unsigned j=0;j<4;++j)p[j]=static_cast<std::uint8_t>(value>>(8*j));
+    };
+    auto four=[&](std::size_t row,unsigned index,const std::array<float,4>& v){
+        for(unsigned k=0;k<4;++k){if(!std::isfinite(v[k]))throw std::runtime_error("skate 2 programs: nonfinite input");word(row,index+k,std::bit_cast<std::uint32_t>(v[k]));}
+    };
+    std::map<std::string,std::optional<assets::AttribMaterial>> resolved;
+    std::map<std::string,std::size_t> applied,skipped;
+    std::set<std::string> logged;
+    std::size_t total=0;
+    for(std::size_t i=0;i<map.materials.size();++i){
+        auto& m=map.materials[i];
+        if(!m.retail||m.skate2_terrain_params)continue;
+        const auto& r=*m.retail;
+        const auto* channel=r.parameter(assets::kSkate2LightmapChannel);
+        if(!channel||channel->values.empty()||channel->values.front().size()!=1||channel->values.front()[0]<'0'||channel->values.front()[0]>'3')continue;
+        if(!resolved.contains(r.shader))resolved[r.shader]=assets::resolve_material(*vault,r.shader);
+        const auto& material=resolved[r.shader];
+        if(!material||!material->effect)continue;
+        const auto layout=layouts.find(*material->effect);
+        if(layout==layouts.end())continue;
+        const auto texture=[&](const char* role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
+        const bool animate=*material->effect=="treeanimate";
+        if(!texture("diffuse")||!texture("lightmap")||!texture("chromaticity")){++skipped["a texture missing"];continue;}
+        // base / decal (11 / 12) also sample i_normal, i_specular, i_detail, i_macrooverlay (+ i_decal) and the i_environment cube
+        // (a strip of six faces, visual_map's cube slot), and their VS take the three scalars below (bank 20 / 21 / 22, as Skate 3's)
+        const bool lit=layout->second>=11u;
+        float scalars[3]{};
+        if(lit){
+            if(!texture("normal")||!texture("specular")||!texture("detail")||!texture("macrooverlay")||(layout->second==12u&&!texture("decal"))){++skipped["a texture missing"];continue;}
+            const auto env=texture("environment");
+            if(!env||env>map.textures.size()||!map.textures[env-1].width||map.textures[env-1].height!=6*map.textures[env-1].width){++skipped["no environment cube"];continue;}
+            bool scalars_ok=true;unsigned k=0;
+            for(const char* name:{"macroOverlayUVScale","detailNormalUVScale","macroOverlayOpacity"}){const auto* p=r.parameter(name);
+                if(!p||p->values.empty()){scalars_ok=false;break;}try{scalars[k++]=std::stof(p->values.front());}catch(const std::exception&){scalars_ok=false;break;}}
+            if(!scalars_ok){++skipped["a VS scalar missing"];continue;}
+        }
+        if(!animate&&material->m_params.empty()){++skipped["no m_params in skater.vlt"];continue;}
+        if(!animate)four(i,0,material->m_params[0]);
+        four(i,4,{1.f,0.f,0.f,0.f});
+        word(i,24,program_id("skate2/"+*material->effect+"_defaultPS"));word(i,25,layout->second);word(i,26,0);word(i,27,0);word(i,31,signature);
+        word(i,32,texture("diffuse"));word(i,33,texture("lightmap"));word(i,44,texture("chromaticity"));
+        if(lit){
+            word(i,34,texture("normal"));word(i,35,texture("specular"));word(i,36,texture("decal"));word(i,37,texture("detail"));word(i,38,texture("macrooverlay"));
+            word(i,20,std::bit_cast<std::uint32_t>(scalars[0]));word(i,21,std::bit_cast<std::uint32_t>(scalars[1]));word(i,22,std::bit_cast<std::uint32_t>(scalars[2]));
+            word(i,23,0);
+        }
+        const unsigned c=static_cast<unsigned>(channel->values.front()[0]-'0');
+        four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
+        // tree / treeanimate / alphatestdefaultenvironment output the i_diffuse texel's alpha alone (map.frag s3_diffuse_alpha_program)
+        m.native_world_params=bank_id;m.skate2_program=true;
+        m.native_diffuse_alpha=animate||*material->effect=="tree"||*material->effect=="alphatestdefaultenvironment";
+        // (one line a material shader: its authored inputs, for checking a look against Skate 2's)
+        if(logged.insert(r.shader).second&&logged.size()<=24){
+            std::cout<<"SKATE2_PROGRAMS "<<r.shader<<" ("<<*material->effect<<") m_params";
+            for(const auto& row:material->m_params)std::cout<<" ["<<row[0]<<','<<row[1]<<','<<row[2]<<','<<row[3]<<']';
+            if(lit)std::cout<<" overlay x"<<scalars[0]<<" detail x"<<scalars[1]<<" overlay contrast "<<scalars[2];
+            std::cout<<" lightmap channel "<<c<<'\n';
+        }
+        ++applied[*material->effect];++total;
+    }
+    std::cout<<"SKATE2_PROGRAMS "<<total<<" materials on Skate 2's own programs:";
+    for(const auto& [effect,count]:applied)std::cout<<' '<<effect<<' '<<count;
+    for(const auto& [why,count]:skipped)std::cout<<"; "<<count<<' '<<why;
+    std::cout<<'\n';
+    return total;
 }
 }
