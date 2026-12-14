@@ -576,6 +576,15 @@ deck) and `launcher/examples/example_pbr_cosmetics` (a test-pattern tee with PBR
 The game reads `local/cosmetics` when started from a checkout, the `cosmetics` folder beside the exe in a game folder, or
 `--cosmetics-dir DIR`; `--no-cosmetics` reads none. The game log says what each pack gave (`CUSTOM_COSMETICS ...`).
 
+**CFSS Importer.** The launcher's CFSS Importer tab takes a `.cfss`, the RPCS3 skater package format: a zip of `config.json`,
+`skater.png`, `ALIAS_SKATER/SKATER.P` (a PS3 profile save) and `CHARACTER_TEXTURES/0x<id>.psg` (PS3 textures, DXT1 / DXT3 / DXT5 or
+linear A8R8G8B8, each standing in for the game's Create-A-Skater texture `<id>`). Each texture becomes a pack item on the item it is
+the texture of (the one the save's skater wears, else the first the game lists), in a pack `cfss_<file name>` that is installed and
+enabled; `skater.png` is the pack's picture and `config.json`'s `desc` its description. Player 1 of the save becomes a Swap Skater
+setup named after the file, wearing those items (Career > Edit Skaters > Swap Skater). Importing the same file again replaces the
+pack and that setup. The game does the work: `skate 3.exe --import-cfss FOLDER NAME PACK_OUT` (an unpacked `.cfss`; the log line
+is `IMPORT_CFSS ...`).
+
 ## Replay FX packs
 
 Looks and cameras for the Replay Editor, like Skater XL's graphics / camera presets: a pack is an `.sce` mod of type `replay_fx`

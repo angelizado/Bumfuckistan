@@ -182,6 +182,8 @@ std::span<const CustomCosmetic> custom_cosmetics();
 constexpr std::uint64_t custom_cosmetic_material_tag = 0xCE5Cull << 48, custom_cosmetic_texture_tag = 0xCE5Dull << 48;
 constexpr bool is_custom_cosmetic_material(std::uint64_t id) { return (id >> 48) == 0xCE5Cu; }
 constexpr bool is_custom_cosmetic_texture(std::uint64_t id) { return (id >> 48) == 0xCE5Du; }
+// The material id of pack `pack`'s item `key` (its "id", else its image_file) on model `model`: what a saved skater wearing it holds.
+std::uint64_t custom_cosmetic_material_id(std::string_view pack, std::string_view key, std::uint64_t model);
 const CustomCosmetic* custom_cosmetic_by_material(std::uint64_t material);
 const CustomCosmetic* custom_cosmetic_by_material(std::string_view material_hex); // a Part::material
 // ==== mesh wear styles ==== model ids marked 0xCE5E (FNV-1a of pack id + entry + base model)
