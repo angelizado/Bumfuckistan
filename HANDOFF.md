@@ -1,3 +1,23 @@
+NO INVISIBLE WALLS TOGGLE (MODS > OTHER): DOWNTOWN'S UNDRAWN MAP-EDGE SLABS (2026-12-14, branch `no-invisible-walls` from main
+  d111b180, worktree .CLAUDE WORKSPACES/skate3-ce-gfx2; user: "can u get rid of the invisible walls in the map they suck", "Map edges").
+- Cause: 100 closed boxes in DownTown's static collision (2182 triangles, 3.4 m thick, 29 to 53 m high) with packed surface 0x300
+  (physics 6 = out of bounds, no sound material) and nothing drawn on them, ringing the map; every one crosses open ground. A bail
+  against one is a material-6 contact, so State69 teleports the skater back. Retail data, not a port bug.
+- Only Downtown has them of the ten disc maps. University and Industrial: no steep undrawn collision over ~1.6 m from something drawn
+  (but University's 403 m2 slope at -517..-411, -1172..-1163); their edges are out-of-bounds ground = Skate Out of Bounds. DLC not checked.
+- Fix: `invisible_wall_triangles` (collision.hpp): a connected piece of 0x300 whose sides outweigh its top and bottom. A floor never
+  counts (Industrial's 9.8 km2 under the map, the Industrial skate park's flat roof box). `invisible_walls_off`, set each tick,
+  leaves them out of CollisionWorld's queries and the off-board BoardWorld's. `no_invisible_walls`, `--no-invisible-walls`, off by
+  default; off in an online game and a played round, as Skate Out of Bounds. Not recorded in a demo (nor is that one).
+- Past the walls (6212 sampled spots): ground at about the same height nearly everywhere; 38% of it is out-of-bounds ground that
+  still teleports back unless Skate Out of Bounds is on; under 3% has no ground (the fall's normal respawn).
+- Checked (build/game Release, clean build): ctest -E world_query_candidate 258/258 (new cases in collision_contracts and
+  board_world_split); hidden Downtown runs, off / on: pushing from -263.8,-94.4 facing -Z stops at z -107.3 / rides on to -131.9;
+  walking at -347.5,-2 facing +Z hits the wall, bails and is teleported / walks on to z 21. Menu page seen in a hidden run.
+- Not checked: by hand, an online game or a round with it on, the launcher's tests (no pytest on this PC; only a title was added).
+- The two hud_colour test targets got /bigobj (they sat at the object format's section limit).
+- State: committed on the branch; not merged, not pushed, no test folder.
+
 GRAPHICS OVERHAUL: GOD RAYS (2026-12-14, branch `claude/festive-payne-b078ae` on top of `sun-rays`; user: "i also want like godrays
   peaking through like trees or something", "make the rays change with the atmospheric colour", "push to main when done"). Details and
   costs: research/modding/ATMOSPHERE.md "God Rays".

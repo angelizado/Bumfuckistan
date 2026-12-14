@@ -78,7 +78,31 @@ std::vector<std::uint32_t> CollisionWorld::query_bounds(Vec3 low, Vec3 high) con
             result.push_back(i);
         }
     }
+    if(!invisible_walls_.empty()&&invisible_walls_off.load(std::memory_order_relaxed)) // ==== no invisible walls ====
+        std::erase_if(result,[&](std::uint32_t i){return std::binary_search(invisible_walls_.begin(),invisible_walls_.end(),i);});
     std::sort(result.begin(),result.end());return result;
+}
+std::vector<std::uint32_t> invisible_wall_triangles(std::span<const Triangle> triangles) {
+    constexpr std::uint16_t surface = 0x300; // physics surface 6 (out of bounds), sound material 0, pattern 0
+    std::vector<std::uint32_t> found, piece;  // piece: union-find parents, joined at shared corner points
+    for (std::uint32_t i = 0; i < triangles.size(); ++i)
+        if (triangles[i].has_surface && triangles[i].surface == surface) found.push_back(i);
+    piece.resize(found.size());
+    std::iota(piece.begin(), piece.end(), 0u);
+    const auto root = [&](std::uint32_t k) { while (piece[k] != k) k = piece[k] = piece[piece[k]]; return k; };
+    std::map<std::array<float, 3>, std::uint32_t> corners;
+    for (std::uint32_t k = 0; k < found.size(); ++k)
+        for (const auto& p : triangles[found[k]].points) piece[root(k)] = root(corners.try_emplace({p.x, p.y, p.z}, k).first->second);
+    std::vector<float> upright(found.size()), flat(found.size()); // areas of the sides and of the tops / bottoms per piece
+    for (std::uint32_t k = 0; k < found.size(); ++k) {
+        const auto& p = triangles[found[k]].points;
+        const auto n = cross(subtract(p[1], p[0]), subtract(p[2], p[0]));
+        upright[root(k)] += std::hypot(n.x, n.z);
+        flat[root(k)] += std::abs(n.y);
+    }
+    std::vector<std::uint32_t> walls;
+    for (std::uint32_t k = 0; k < found.size(); ++k) if (upright[root(k)] > flat[root(k)]) walls.push_back(found[k]);
+    return walls;
 }
 CollisionWorld::CollisionWorld(CollisionAsset asset) : asset_(std::move(asset)) {
     if (asset_.triangles.size() > std::numeric_limits<std::uint32_t>::max()/2) throw std::runtime_error("Too many collision triangles");
@@ -87,6 +111,7 @@ CollisionWorld::CollisionWorld(CollisionAsset asset) : asset_(std::move(asset)) 
     static_tree_.order.resize(asset_.triangles.size()); std::iota(static_tree_.order.begin(),static_tree_.order.end(),0u);
     if (!static_tree_.order.empty()) build_tree(static_tree_);
     static_count_ = asset_.triangles.size();
+    invisible_walls_ = invisible_wall_triangles(asset_.triangles);
     static const bool verify = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_VERIFY_COLLISION_TREE") == 0 && v && *v == '1'; std::free(v); return on; }();
     if (verify) std::printf("COLLISION_TREE %s (%zu triangles)\n", static_tree_matches_serial_build() ? "matches the serial build" : "MISMATCH with the serial build", static_count_);
 }
@@ -339,6 +364,7 @@ std::optional<RayHit> CollisionWorld::debug_raycast(Vec3 origin, Vec3 direction,
         throw std::runtime_error("Debug ray requires finite origin, unit direction, and nonnegative range");
     std::optional<RayHit> best;
     float limit = max_distance;
+    const bool skip_walls = !invisible_walls_.empty() && invisible_walls_off.load(std::memory_order_relaxed); // ==== no invisible walls ====
     for (const Tree* tree : {&static_tree_, &dynamic_tree_}) { // dynamic (object dropper / skate.Park) triangles after the static ones
         std::vector<std::uint32_t> stack;
         if (!tree->nodes.empty()) stack.push_back(0);
@@ -348,6 +374,7 @@ std::optional<RayHit> CollisionWorld::debug_raycast(Vec3 origin, Vec3 direction,
             if (node.count == 0) { stack.push_back(node.right); stack.push_back(node.left); continue; }
             for (std::uint32_t i = 0; i < node.count; ++i) {
                 const auto tri = tree->order[node.first+i];
+                if (skip_walls && std::binary_search(invisible_walls_.begin(),invisible_walls_.end(),tri)) continue;
                 auto hit = triangle_hit(asset_.triangles[tri],tri,origin,direction,limit,respect_one_sided);
                 if (hit && (!best || hit->distance < best->distance || (hit->distance == best->distance && tri < best->triangle))) {
                     best = hit; limit = hit->distance;

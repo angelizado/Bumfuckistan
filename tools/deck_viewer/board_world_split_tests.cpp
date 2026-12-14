@@ -79,6 +79,24 @@ int main() {
             asset.triangles.push_back(tri({x0, 0.f, z0}, {x0, 0.f, z0 + 10.f}, {x0 + 10.f, 0.f, z0}, 0, cluster, 1));
             asset.triangles.push_back(tri({x0 + 10.f, 0.f, z0}, {x0, 0.f, z0 + 10.f}, {x0 + 10.f, 0.f, z0 + 10.f}, 0, cluster, 1));
         }
+    { // No Invisible Walls (Mods > Other): an upright out-of-bounds slab is left out of the off-board queries while the switch is on
+        skate3::CollisionAsset edge = asset;
+        const auto ground = edge.triangles.size();
+        for (const float z : {50.f, 53.f}) // one piece: two sides and the top between them
+            edge.triangles.push_back(tri({-20.f, 0.f, z}, {20.f, 0.f, z}, {20.f, 30.f, z}, 0, 900, 1));
+        edge.triangles.push_back(tri({20.f, 30.f, 50.f}, {20.f, 30.f, 53.f}, {20.f, 0.f, 50.f}, 0, 900, 1));
+        for (std::size_t i = ground; i < edge.triangles.size(); ++i) { edge.triangles[i].surface = 0x300; edge.triangles[i].has_surface = true; }
+        const bw::BoardWorld world = bw::retail_collision_world(edge);
+        const auto walls = [&] {
+            std::size_t n = 0;
+            for (const auto i : world.line_candidates({5.f, 1.f, 45.f}, {5.f, 1.f, 58.f}, 0.3f)) n += i >= ground;
+            return n;
+        };
+        check(walls() > 0 && !world.switched_off(ground), "switch off: the slab is found");
+        skate3::invisible_walls_off = true;
+        check(walls() == 0 && world.switched_off(ground) && !world.switched_off(0), "switch on: the slab is gone, the ground stays");
+        skate3::invisible_walls_off = false;
+    }
     const std::size_t static_count = asset.triangles.size();
     // the appended part: 300 boxes of a few sizes scattered over the map (DMO instances, all mesh 0 / cluster 0), then a 30 m long
     // strip of 600 triangles (a fused park: one mesh 0 / cluster 0)

@@ -358,7 +358,7 @@ std::vector<std::size_t> BoardWorld::line_candidates(const Vector3& start, const
             }
             for (std::size_t k = node.begin; k < node.end; ++k) {
                 const std::uint32_t i = triangle_order_[k];
-                if (triangle_bounds_[i].overlaps(*bounds) && metadata_.meshes[triangle_mesh_[i]].local_bounds.overlaps(expanded)) out.push_back(i);
+                if (!switched_off(i) && triangle_bounds_[i].overlaps(*bounds) && metadata_.meshes[triangle_mesh_[i]].local_bounds.overlaps(expanded)) out.push_back(i);
             }
         }
         std::sort(out.begin(), out.end());
@@ -371,7 +371,7 @@ std::vector<std::size_t> BoardWorld::line_candidates_mesh_walk(const Vector3& st
     std::vector<std::size_t> out;
     for (const auto& [first, last] : candidate_ranges(bounds))
         for (std::size_t i = first; i < last; ++i)
-            if (!bounds || triangle_bounds_[i].overlaps(*bounds)) out.push_back(i);
+            if (!switched_off(i) && (!bounds || triangle_bounds_[i].overlaps(*bounds))) out.push_back(i);
     return out;
 }
 std::vector<std::size_t> BoardWorld::candidate_mesh_indices(const std::optional<Bounds>& bounds) const {
@@ -400,6 +400,7 @@ BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* inva
     for_chunks(source.size(), [&](std::size_t first, std::size_t last) {
         for (std::size_t i = first; i < last; ++i) accepted[i] = WorldTriangle::from_vertices(points_of(source[i]), source[i].surface).has_value();
     });
+    const auto walls = invisible_wall_triangles(source); // ==== no invisible walls ====
     std::size_t cursor = 0;
     while (cursor < source.size()) {
         // Preserve cluster order and partition further only for group filters.
@@ -418,6 +419,8 @@ BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* inva
                 ++*invalid;
                 continue;
             }
+            if (std::binary_search(walls.begin(), walls.end(), static_cast<std::uint32_t>(cursor - 1)))
+                metadata.invisible_walls.push_back(static_cast<std::uint32_t>(triangles.size()));
             triangles.push_back(WorldTriangle{points_of(t), t.surface});
             metadata.packed_surfaces.push_back(t.surface);
         }
@@ -888,7 +891,7 @@ std::array<std::optional<ground_query::LineHit>, 7> WorldScene::query_lines(cons
                     const auto& mesh = metadata.meshes[candidate];
                     if (!eligible(mesh, pool)) continue;
                     for (std::size_t i = mesh.triangle_range.start; i < mesh.triangle_range.end; ++i)
-                        consider(i);
+                        if (!world_->switched_off(i)) consider(i);
                 }
             }
         }
