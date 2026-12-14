@@ -90,6 +90,9 @@ struct HostLighting {
     // Sun Rays (the Graphics Overhaul's Sky & Fog page; vk_renderer.cpp sun_rays_for, sun_rays.frag): light shafts from the sun past
     // whatever stands in front of it. 0 off (no pass at all), 1 the default strength, up to 2.
     float sun_rays = 0.f;
+    // God Rays (the same page; vk_renderer.cpp fit_god_ray_frame, god_rays.frag): shafts of sunlight in the air where light gets through
+    // gaps in trees and past buildings. 0 off (no pass, no shadow map), 1 the default strength, up to 2.
+    float god_rays = 0.f;
     // Subsurface Skin: the skater's skin (the character_skin / cac_face / cacstamp_skin programs) takes a cheap stand-in for
     // subsurface scattering on top of the game's own skin shading: light carried a little way round the terminator, red furthest,
     // and a red glow through thin edges lit from behind, from the sun and the street lamps (map.frag host_skin_scatter). 0 off,

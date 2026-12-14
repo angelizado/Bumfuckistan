@@ -849,6 +849,15 @@ int main() {
               "Right on Sun Rays turns them on at the default strength, the rows within the viewport");
         press(assets::FeInput::left);
         check(render::host_lighting().sun_rays == 0.f, "Left turns Sun Rays off again");
+        // God Rays: off by default, the two rows after Ray Strength
+        check(render::host_lighting().god_rays == 0.f, "God Rays starts off");
+        press(assets::FeInput::down); press(assets::FeInput::down);
+        press(assets::FeInput::right);
+        check(render::host_lighting().god_rays == 1.f && has(u"God Rays") && has(u"God Ray Strength") && graphics_panel_fits(),
+              "Right on God Rays turns them on at the default strength, the rows within the viewport");
+        press(assets::FeInput::left);
+        check(render::host_lighting().god_rays == 0.f, "Left turns God Rays off again");
+        press(assets::FeInput::up); press(assets::FeInput::up);
 
         // Depth of Field (user 2026-12-11: "could u add dof settings"): off by default; its page turns it on in the renderer
         check(!render::host_lighting().dof.on, "Depth of Field starts off");

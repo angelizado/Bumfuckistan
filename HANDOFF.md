@@ -1,3 +1,13 @@
+GOD RAYS: UNFINISHED, STOPPED ON THE USER'S WORD (2026-12-14, local branch `claude/god-rays-trees-32e3d2`, on top of the `sun-rays`
+  WIP 758b22e4; user: "i also want like godrays peaking through like trees or something", then "stop it and do it later in annother chat").
+- Written: renderer/shaders/god_rays.frag (half-size march, depth-aware blur, composite); vk_renderer.cpp fit_god_ray_frame /
+  record_god_ray_shadow (own 2048 sun shadow map, 60 m half, 8 m snap, leaves cut out, retail shadow passes untouched); God Rays
+  toggle + God Ray Strength (Sky & Fog, off by default); mods_check rows.
+- NOT checked: never compiled to the end, no ctest, no captures, no GPU cost, look untuned, research/modding/ATMOSPHERE.md not updated.
+- Next: build (the worktree needs `.deps` and `local` junctions made with PowerShell New-Item, not `cmd /c mklink` from Git Bash),
+  ctest, before / after captures at University near (293, 75, -408). Map casters only: no skater, props or Christmas trees.
+- Not pushed, not merged.
+
 SCORING BOXES TAKE THE HUD COLOUR (2026-12-11, branch `hud-scoring-boxes` from GitHub main 2f2d3ac5, worktree
   .claude/worktrees/hud-scoring-boxes; asked through the CE main session, user: "can u make it so the scoring boxes change colour with
   the hud"). Details: research/PARTY_PLAY.md 31 "The HUD's colour".
