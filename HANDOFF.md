@@ -5,7 +5,9 @@ DEC14 FIXES: SKATE 2 ROUND NEVER ENDS; RANDOM MAP "SOMEWHERE THIS GAME DOES NOT 
   unpinned stretch of that game counted as "past the timer". Online, local_frame then sent the held standing frame (no vote, no
   teleport-finished: standing_frame clears both) and the round waited for them. Now party_play::RunTimerCut: a cut only after the
   timer was seen running in this stretch; reset on pin / unpin, on the round's teleport of the local skater and on each load
-  (online_challenge.hpp, party_play_host.hpp). party_spawn_tests checks it. Not seen in a log: no stuck round's log was at hand.
+  (online_challenge.hpp, party_play_host.hpp; the struct is in party_play_tweaks.hpp, checked in party_play_tweaks_tests). Checked:
+  two hidden clients through the local keyed 0.3.7 server played Skate 2's Statue Spot Battle to its results and into the next
+  round, the cut on at each timer's end and off at the pin. Not seen: a stuck round's log (none at hand), the old build side by side.
 - Random map (user: "moved to a map where you dont have it but the user does have it seems to be limited to skate 2"): the user's own
   log has Select Random picking cc_s2cv_battery_bowl (Challenge Packs, at Skate 2 DLC Community Center); a pack / custom map game's
   key holds the pack, so a player without that pack gets "The host moved the game somewhere this game does not have" while having
