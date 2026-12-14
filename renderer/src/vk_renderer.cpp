@@ -6282,16 +6282,39 @@ struct VulkanRenderer::Impl {
         if (!(len > 0.f)) return;
         const float up = sun.y < 0.f ? -1.f : 1.f;
         sun = {up * sun.x / len, up * sun.y / len, up * sun.z / len};
-        std::array<float, 3> colour{1.f, 0.95f, 0.86f};
+        // The rays take the atmosphere's colour: the haze toward the sun (map.frag host_fog_colour_base: the custom sky's SH, else the
+        // retail fog's grey), more saturated, then the hue of the Sun Temperature and, with fog on, of the Fog Colour.
+        std::array<float, 3> colour{0.62f, 0.66f, 0.72f};
         float level = 1.f; // the sky's light level, as map.frag host_sky_level
         if (l.sky) {
             level = std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.02f, 1.f);
-            if (const float top = std::max({l.sky_sun[0], l.sky_sun[1], l.sky_sun[2]}); top > 0.f)
-                for (std::size_t k = 0; k < 3; ++k) colour[k] = l.sky_sun[k] / top;
+            const float flat = 0.6f * std::sqrt(sun.x * sun.x + sun.z * sun.z) + 1e-3f; // toward the sun, tilted to the sky
+            const float inv = 1.f / std::sqrt(sun.x * sun.x + flat * flat + sun.z * sun.z);
+            const float c = std::cos(l.sky_rotation), s = std::sin(l.sky_rotation);
+            const float x = (c * sun.x + s * sun.z) * inv, y = flat * inv, z = (c * sun.z - s * sun.x) * inv;
+            const float basis[9] = {0.282095f, 0.488603f * y, 0.488603f * z, 0.488603f * x, 1.092548f * x * y, 1.092548f * y * z,
+                                    0.315392f * (3.f * z * z - 1.f), 1.092548f * x * z, 0.546274f * (x * x - y * y)};
+            for (std::size_t k = 0; k < 3; ++k) {
+                float e = 0.f;
+                for (std::size_t i = 0; i < 9; ++i) e += l.sh[i][k] * basis[i];
+                const float xe = std::max(e, 0.f) / 3.14159265f * l.sky_scale * p.user_exposure; // map.frag tone_out
+                const float t = std::clamp(1.f - xe, 0.f, 1.f), tm = std::max(xe * 0.25f + 0.75f, 1.f) - t * t;
+                colour[k] = std::clamp(std::sqrt(std::max(tm * 0.5f, 0.f)) * 1.41f, 0.f, 1.f);
+            }
         }
-        if (l.sun_temperature[3] > 0.f) {
-            const float top = std::max({l.sun_temperature[0], l.sun_temperature[1], l.sun_temperature[2], 1e-3f});
-            for (std::size_t k = 0; k < 3; ++k) colour[k] = l.sun_temperature[k] / top;
+        const float luma = 0.2126f * colour[0] + 0.7152f * colour[1] + 0.0722f * colour[2];
+        for (float& v : colour) v = std::max(luma + (v - luma) * 1.6f, 0.f);
+        // a shaft is light: the hue at full brightness, the tints then take from it
+        const float brightest = std::max({colour[0], colour[1], colour[2], 1e-3f});
+        for (float& v : colour) v /= brightest;
+        const auto hue = [&colour](float r, float g, float b) {
+            const float top = std::max({r, g, b, 1e-3f});
+            colour[0] *= r / top; colour[1] *= g / top; colour[2] *= b / top;
+        };
+        if (l.sun_temperature[3] > 0.f) hue(std::sqrt(l.sun_temperature[0]), std::sqrt(l.sun_temperature[1]), std::sqrt(l.sun_temperature[2]));
+        if (l.fog > 0 && l.fog_look.tint > 0 && l.fog_look.tint < host_fog_tint_count) {
+            const auto& rgb = host_fog_tints[l.fog_look.tint].rgb;
+            hue(rgb[0], rgb[1], rgb[2]);
         }
         const float dark = std::clamp((level - 0.1f) / 0.5f, 0.f, 1.f); // none in a night sky
         const float strength = l.god_rays * dark * (1.f - std::clamp(weather_now.overcast, 0.f, 1.f));
@@ -6331,7 +6354,7 @@ struct VulkanRenderer::Impl {
             god_ray_push.rows[k][3] = r[0] * c.x + r[1] * c.y + r[2] * c.z + r[3];
         }
         const auto byte = [](float v) { return static_cast<std::uint32_t>(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
-        const std::uint32_t tint = byte(std::sqrt(colour[0])) | byte(std::sqrt(colour[1])) << 8 | byte(std::sqrt(colour[2])) << 16 | byte(strength * 0.5f) << 24;
+        const std::uint32_t tint = byte(colour[0]) | byte(colour[1]) << 8 | byte(colour[2]) << 16 | byte(strength * 0.5f) << 24;
         std::memcpy(&god_ray_push.b[3], &tint, sizeof tint);
         god_rays_now = true;
         static bool said = false;

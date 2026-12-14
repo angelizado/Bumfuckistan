@@ -7,7 +7,7 @@
 // Stages (pc.stage):
 //  0  half size: the march. r = metres of lit air (weighted as above), g = the pixel's distance;
 //  1  across, 2 down: a blur that does not cross depth edges;
-//  3  full size, alpha blended over the scene toward the sun's colour.
+//  3  full size, alpha blended over the scene toward the atmosphere's colour.
 layout(binding = 0) uniform sampler2D scene_depth; // full size, single-sampled
 layout(binding = 1) uniform sampler2D source;      // stage 1, 2, 3: the previous stage
 layout(binding = 2) uniform sampler2D shadow_map;  // the god ray shadow map (depth, point sampled)
@@ -16,13 +16,13 @@ layout(push_constant) uniform Push {
     vec4 row[3];                  // camera-relative position -> shadow map x, y (-1..1) and depth (0..1, grows away from the sun)
     vec2 size;                    // the full size in pixels
     float stage;
-    uint tint;                    // packUnorm4x8(the sun's colour, strength / 2)
+    uint tint;                    // packUnorm4x8(the atmosphere's colour, strength / 2)
 } pc;
 layout(location = 0) out vec4 result;
 const float sky_depth = 1e-6;  // reverse-Z: the sky dome stands at 1e-7 (map.vert), an empty pixel at 0
 const float reach = 50.0;      // metres marched at most (the shadow map covers 60 round the camera)
 const float map_half = 60.0;   // the shadow map's half extent (vk_renderer.cpp god_ray_half)
-const int steps = 20;
+const int steps = 14;
 
 vec3 world_at(vec2 uv, float depth) {
     const vec4 p = pc.inverse_view_projection * vec4(uv * 2.0 - 1.0, depth, 1.0);
@@ -50,7 +50,7 @@ float march(vec3 to, float distance) {
         const float turn = jitter * 6.2831853 + float(i) * 2.3999632;
         const vec2 side = vec2(cos(turn), sin(turn)) / (2.0 * map_half);
         const float shaded = 1.0 - 0.5 * (lit(tc + side * 1.2, d) + lit(tc - side * 3.5, d));
-        sum += open * (0.04 + shaded);
+        sum += open * (0.015 + shaded);
     }
     return sum * len / float(steps);
 }
@@ -101,7 +101,7 @@ void main() {
     const float g = 0.45, c = dot(normalize(to), -normalize(pc.row[2].xyz));
     const float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5);
     // the sky stays nearly as it was (and light bloom works on what is bright)
-    const float alpha = 0.4 * (1.0 - exp(-air * phase * tint.a * 2.0 * 0.05)) * (depth <= sky_depth ? 0.35 : 1.0);
+    const float alpha = 0.55 * (1.0 - exp(-air * phase * tint.a * 2.0 * 0.14)) * (depth <= sky_depth ? 0.35 : 1.0);
     if (alpha <= 0.002) discard;
     result = vec4(tint.rgb, alpha);
 }
