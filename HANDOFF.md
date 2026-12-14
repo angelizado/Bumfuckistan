@@ -18,6 +18,10 @@ CFSS IMPORTER (2026-12-14, branch `cfss-importer` from CE main b3989fe4, worktre
   Skater 'SKATE' (setup_001) wearing 2 of them" (skateboard_stampable, sweater_pullover_male); a second import replaced setup_001.
   Both PNGs match the retail templates' layouts. Hidden Swap Skater run: pack loaded, setup previewed (yellow sweater, circle logo on
   the front, as the cfss's skater.png) and swapped in. --cosmetic-preview: the deck item draws blue (the cfss graphic; retail black).
+  User (on the first preview): "your missing the board". That preview was before the AlternateMaterialName match (the setup still
+  wore the retail black_dirty deck); the set's preview already puts a setup's own board banks on the held board
+  (rebuild_live_upload). After the fix the preview holds the cfss deck (preview-only run, no swap; notes
+  cfss-swap-skater-preview-board.png). No code change for it.
   Launcher pytest 269. NOT checked: the launcher tab clicked by hand with a built launcher.exe, the deck on the swapped skater in
   the world, --cosmetic-thumbnail (drew nothing for both items in the dev run).
 - Side effect of the swap check: a dev run's swap writes private/cas/custom.* and record.txt, and this worktree's private/ is the CE
