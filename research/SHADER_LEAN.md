@@ -216,6 +216,8 @@ translated program and compiles the real ones behind it, so the load no longer w
 
 ## 10. Skate 2's own world programs (built 2026-12-14, session "performance bugs"; user: "Skate 2 programs next")
 
+(Its exposure, the x 1.41 named PROVISIONAL below and the blown-out sunlit ground: section 11.)
+
 Until now no Skate 2 program was translated: San Vanelona drew on map.frag's stand-in paths (SKATE2_WORLD.md 3). Now its
 materials run Skate 2's own pixel programs where one is wired.
 
@@ -307,6 +309,57 @@ materials run Skate 2's own pixel programs where one is wired.
   SKATE2_WORLD.md 3d), building_ceiling_worldspace 375 (needs i_floorCount / i_floorHeightMeters and i_diffuse2),
   zbiasincandescent 151 + backlit 99 + transparentincandescent 5 (ONE / ONE additive: how the port draws them first), ocean 85,
   scrollincandescent 38 (its UV scroll against map.vert's), water 14 + flowingwater 13, videoscreen 2, 93 materials short of an
-  input; the sky (sky_defaultPS / sky_simplePS); every character, vehicle and living-world program; **Skate 2's exposure**
-  (first: see the blown-out ground above); the tangent frames for decal.default; its own cascade layout. Then Skate 1 (107
+  input; the sky (sky_defaultPS / sky_simplePS); every character, vehicle and living-world program; the tangent frames for decal.default; its own cascade layout. Then Skate 1 (107
   programs, a small reader change first, section 6).
+
+## 11. Skate 2's exposure (built 2026-12-14, session "performance bugs")
+
+Section 10 left San Vanelona's sunlit pale ground blown out and a provisional x 1.41 on the programs' output. Both came from
+one missing thing: Skate 2 sets its exposure every frame from the picture (PostFX auto exposure), and the port drew its world
+at a fixed 1. The stand-in paths hid that with a doubled postfx gain (tone_out's x 1.41 and bloom.frag's again), which is
+about what an exposure of 1.9 does to a shaded surface (sqrt(1.9) = 1.38) and far too much in the sun.
+
+- **The rule** (RECOVERED through the Rust port, `skate 2 rust rewrite\apps\skate2-pc\src\render_postfx_math.rs`:
+  PostFX::Tonemap 0x82828f68 / 0x82829248): once a 60 Hz step
+  `exposure = clamp(((target - luminance) x damping + 1) x exposure, min, max)`. The luminance is read from Skate 2's 32 x 16
+  bloom surface (its alpha: dot(saturate(colour^2), (0.3, 0.4, 0.3)) of the scene before the post effects), each texel
+  weighted (x y)^2 with x = column / 16, y = row / 8, the sum / 512: the bottom right of the picture counts most, the top
+  row and left column not at all (the game's own weights; a white screen reads 1.54).
+- **The tuning** (read from the user's Skate 2 `skater.vlt` at run time, class `rendering`, fields target
+  0x1458F4FD2118E6CF, min 0x971D1DC6E522CF09, max 0xA3BC00DBC916B065, damping 0x9807FA11BF89A40E): the default set
+  0x2B00CF9BB190CE8D = target 0.25, min 0.1, max 2, damping 0.15. The area's set comes from the WorldPainter layer
+  **eExposure** (layer 17, GUID word 0x1B, 517 tiles in San Vanelona) at the camera, as the colour cube / fog / sky do
+  (`assets/skate2_grade`, palette names `exp_*`), each value blended in over 5 s: Waterfront `exp_bright` (0.25, 0.5, 1.9,
+  0.15), downtown and Mango Plaza `exp_lessbright` (0.2, 0.65, 1.7, 0.15), City Hall `exp_oldtown` (0.25, 0.3, 2, 0.15).
+- **Port.** Renderer: `FrameParams::scene_meter` -> `record_scene_meter` blits colour_image (the scene as the scene pass
+  left it: before bloom, the x 1.41 and the grade) to a 32 x 16 image with one linear blit and copies it to the frame slot's
+  buffer; `read_scene_meter` takes it when the slot comes round (a few frames old, as the game's surface is delayed);
+  `VulkanRenderer::scene_meter` hands out the newest. HOST: one blit (four texels a cell) stands for Skate 2's bloom chain
+  average, and the square is taken after it. Not recorded for a photo's off-screen picture. DebugViewer (`Skate2Exposure`):
+  the sets, the luminance (the user's EV offset divided out), the step, `params.world_exposure`; `params.skate2_tone` on, so
+  the stand-in paths use Skate 2's tone without their extra gain, and map.frag's x 1.41 on the programs' output (layouts
+  9..13) applies only while that is off. Skate 2's sky program multiplies by the same exposure (sky_defaultPS c3.x; the
+  port's sky already did). `SKATE3_SKATE2_EXPOSURE=0` (HOST A/B) = the fixed 1 and the gains of before;
+  `SKATE3_EXPOSURE_TRACE=1` logs exposure and luminance every 30th frame.
+- **Checked** (as section 10: 2560x1440 hidden, `--mods off --no-aa`, tick-paced stills, 1500 frames so the exposure settles):
+  - Off switch against the commit before: **0 px** (Waterfront start).
+  - Settled exposure: Waterfront start 1.9 (its max; luminance 0.074: shaded ground), Mango Plaza 1.7 (its max), downtown
+    1.38 (luminance 0.199 at target 0.2), City Hall 1.13 (0.251 at 0.25), the Pure park (975.5, -59.85, 948, yaw 320,
+    `exp_bright`) 1.60 (0.249 at 0.25).
+  - City Hall: the marble plaza shows its pattern again (it was white); downtown and Mango Plaza: the sunlit towers keep
+    their windows; shaded ground and walls about as before (the doubled gain equalled an exposure near 1.9 there). The
+    Waterfront start's sky is brighter: white around the sun's glow, where it was yellow (exposure 1.9 on a sky drawn at 1
+    before). The Pure park (the user's retail framing, SKATE2_WORLD.md 3e): the sun's streak on the blue ground keeps its
+    texture, the sky a paler yellow-white haze, its clouds fainter.
+  - 0 validation messages, also with the default anti-aliasing; University draws no meter (no `SKATE2_EXPOSURE` line).
+    Performance Mode with `--validation`: one message, the same with the exposure off (a vertex output at location 2 with
+    no fragment input, "not invalid": that mode's own pipeline, not looked into here).
+  - ctest 258 / 258.
+- **Trap (measuring):** with the exposure on a still is no longer exact run to run (the meter arrives a few frames late and
+  the exposure keeps creeping: two runs of one exe differed in 0.9 % of the pixels by <= 3 levels at City Hall). Exact
+  compares of anything else in San Vanelona: `SKATE3_SKATE2_EXPOSURE=0`.
+- **Not checked:** against retail Skate 2 pictures (none here). Evidence for the direction only: SKATE2_WORLD.md 3f found
+  retail brighter than the port at exposure 1 with Skate 2's tone, at the Pure park. The white sky at the Waterfront start is
+  Skate 2's own sky math at the exposure its meter rule gives for the port's picture; if the port's shaded ground is darker
+  than retail's, retail's exposure there is lower and its sky less white. Skate 2's DLC worlds. The bloom's own per-area
+  sets (WorldPainter layer 18, `rendering_bloom`) are not read: the bloom keeps the port's values.

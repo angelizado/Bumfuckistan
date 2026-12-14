@@ -49,9 +49,18 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
 - TEST FOLDER: `skate 3 community edition\.TESTING BUILDS\Skate 3 Community Edition - Skate 2 Shaders` (the user's game data
   copied in, updates off; build\playtest of this worktree, make_test_folder.py --skip-game-build). The sealed shaders open
   from the ISO read in place there (was untried).
-- Next: **Skate 2's exposure** (its PostFX auto exposure; removes the x 1.41 stand-in and the blown-out ground), then the rest
-  of Skate 2's programs (SHADER_LEAN.md 10 "Left": building ceilings, the additive incandescents, the sky, characters), then
-  Skate 1's 107 programs. Optional: per-program world pipelines during the first-boot stand-in.
+- Built (SHADER_LEAN.md 11): **Skate 2's auto exposure** in its world. Its rule (PostFX::Tonemap, through the Rust port:
+  exposure = clamp(((target - luminance) x damping + 1) x exposure, min, max) a 60 Hz step; luminance = its 32 x 16 surface
+  with the weights (x y)^2 / 512) on the renderer's new scene meter (FrameParams::scene_meter: one blit of the scene before
+  the post effects, read back a few frames late); the tuning from the user's Skate 2 vault (`rendering`: default target 0.25,
+  min 0.1, max 2, damping 0.15) and per area from the WorldPainter layer eExposure (assets/skate2_grade, 517 tiles, 5 s
+  blend). With it the stand-in paths use Skate 2's tone without their doubled postfx gain (FrameParams::skate2_tone) and the
+  programs' x 1.41 is gone. City Hall's marble shows its pattern again (settled exposure 1.13), downtown 1.38, the shaded
+  Waterfront start 1.9 (its max: ground as before, the sky around the sun now white). SKATE3_SKATE2_EXPOSURE=0 = before
+  (0 px); SKATE3_EXPOSURE_TRACE=1 logs it. Not checked against retail Skate 2 pictures (none here): the user judges.
+- Next: the rest of Skate 2's programs (SHADER_LEAN.md 10 "Left": building ceilings, the additive incandescents, the sky,
+  characters), then Skate 1's 107 programs. Optional: per-program world pipelines during the first-boot stand-in. The test
+  folder is still build 539022 (11 programs, no exposure): refresh it when handing over.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

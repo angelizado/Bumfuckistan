@@ -2352,7 +2352,8 @@ void main() {
         // research/SKATE2_WORLD.md 3b) is not run; San Vanelona was set up by eye on the stand-in paths, whose tone_out carries Skate 3's
         // postfx gain once more than a program's output does (x 1.41 there and again in bloom.frag). The same gain here, so Skate 2's
         // programs sit with the materials still on those paths, until its exposure is ported (then both go).
-        if(!performance_world&&park_vs>=9u&&park_vs<=13u)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
+        // With Skate 2's exposure (skate2_environment[4].y: its tone on those paths, no gain there) the programs' output is the game's.
+        if(!performance_world&&park_vs>=9u&&park_vs<=13u&&s3_frame.skate2_environment[4].y==0.0)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
         lit=result.rgb;native_alpha=result.a;character=true;
     }else
 #endif

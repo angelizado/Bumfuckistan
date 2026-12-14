@@ -998,6 +998,16 @@ struct VulkanRenderer::Impl {
     void* shadow_uniform_mapped = nullptr;
     std::array<Buffer, frames_in_flight> glow_buffers{};
     std::array<void*, frames_in_flight> glow_mapped{};
+    // ==== skate 2 exposure ==== (FrameParams::scene_meter, research/SHADER_LEAN.md 11) the scene meter: a 32 x 16 image the scene
+    // is blitted to before the post effects, copied to this frame slot's buffer and read when the slot comes round again
+    VkImage meter_image = VK_NULL_HANDLE;
+    VkDeviceMemory meter_memory = VK_NULL_HANDLE;
+    VkImageView meter_view = VK_NULL_HANDLE;
+    std::array<Buffer, frames_in_flight> meter_buffers{};
+    std::array<bool, frames_in_flight> meter_written{};
+    std::mutex meter_lock;
+    std::array<std::uint8_t, 2048> meter_latest{};
+    std::uint64_t meter_serial = 0;
     std::array<std::shared_ptr<const GlowPaintLayers>, frames_in_flight> glow_uploaded{};
     std::array<std::shared_ptr<const GlowLampSizes>, frames_in_flight> glow_lamps_uploaded{};
     // Glow Painter lamp textures: how lit they are this frame (the street lamps' level, map.frag host_lamp_strength), written to the
@@ -4352,6 +4362,9 @@ struct VulkanRenderer::Impl {
             if (glow_mapped[i]) { vkUnmapMemory(device,glow_buffers[i].memory); glow_mapped[i] = nullptr; }
             destroy(glow_buffers[i]);
         }
+        for (auto& b : meter_buffers) destroy(b); // ==== skate 2 exposure ====
+        if (meter_image) destroy_image(meter_image, meter_memory, meter_view);
+        meter_written = {};
         for (VkImageView* view : {&shadow_depth_view, &shadow_stencil_view, &world_shadow_depth_view, &lamp_shadow_depth_view})
             if (*view) { vkDestroyImageView(device, *view, nullptr); *view = VK_NULL_HANDLE; }
         destroy_image(shadow_ds, shadow_ds_memory, shadow_ds_view);
@@ -5998,6 +6011,50 @@ struct VulkanRenderer::Impl {
         vkCmdDraw(cb,3,1,0,0);
         vkCmdEndRendering(cb);
         image_barrier(cb,colour_image,aspect,colour,rw,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,colour,rw,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    }
+    // ==== skate 2 exposure ==== the scene (colour_image, as the scene pass left it: before bloom, the x 1.41 and the grade) into
+    // the 32 x 16 meter image by one linear blit (four texels a cell: a sparse sample, enough for a slow exposure control), then
+    // into this slot's buffer. HOST: Skate 2 averages its bloom extract's luminance down a chain instead.
+    void record_scene_meter(VkCommandBuffer cb) {
+        if (!meter_image) {
+            make_image({32, 16}, render_format, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                       VK_IMAGE_ASPECT_COLOR_BIT, meter_image, meter_memory, meter_view);
+            for (auto& b : meter_buffers)
+                b = make_buffer(2048, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        }
+        const auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        const auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        image_barrier(cb, colour_image, aspect, colour, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        image_barrier(cb, meter_image, aspect, transfer, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                      transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        VkImageBlit blit{};
+        blit.srcSubresource = blit.dstSubresource = {aspect, 0, 0, 1};
+        blit.srcOffsets[1] = {static_cast<std::int32_t>(render_size.width), static_cast<std::int32_t>(render_size.height), 1};
+        blit.dstOffsets[1] = {32, 16, 1};
+        vkCmdBlitImage(cb, colour_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, meter_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+        image_barrier(cb, meter_image, aspect, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                      transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        VkBufferImageCopy copy{};
+        copy.imageSubresource = {aspect, 0, 0, 1};
+        copy.imageExtent = {32, 16, 1};
+        vkCmdCopyImageToBuffer(cb, meter_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, meter_buffers[frame].buffer, 1, &copy);
+        image_barrier(cb, colour_image, aspect, transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                      colour, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        meter_written[frame] = true;
+    }
+    // This slot's fence has completed: the copy it recorded last time round is in its buffer.
+    void read_scene_meter() {
+        if (!meter_written[frame]) return;
+        meter_written[frame] = false;
+        void* mapped = nullptr;
+        if (vkMapMemory(device, meter_buffers[frame].memory, 0, 2048, 0, &mapped) != VK_SUCCESS) return;
+        {
+            std::lock_guard lock(meter_lock);
+            std::memcpy(meter_latest.data(), mapped, meter_latest.size());
+            ++meter_serial;
+        }
+        vkUnmapMemory(device, meter_buffers[frame].memory);
     }
     void record_bloom(VkCommandBuffer cb,const FrameParams& p,bool composite=true){
         const auto fs=VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,colour=VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,transfer=VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -10026,6 +10083,7 @@ struct VulkanRenderer::Impl {
         }
         read_render_stats(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cull_start).count(), recorded_calls,
                           recorded_items);
+        read_scene_meter(); // ==== skate 2 exposure ====
 
         // Dynamic board/actor stream: this frame's fence has completed, so its
         // host-visible buffer may be rewritten. Both the shadow casters and the
@@ -11226,6 +11284,7 @@ struct VulkanRenderer::Impl {
             vkCmdEndRendering(cb);
         }
         checkpoint(17);
+        if (p.scene_meter && !offscreen_swapped && p.map_view == MapView::lit) record_scene_meter(cb); // ==== skate 2 exposure ==== (not a photo's picture)
         if (park_post) { // set 286 (park worlds): bloom, effect 0x100, effect 8, the edge pass, the full uber
             record_bloom(cb, p, false);
             record_park_postfx(cb, p, edge_pass);
@@ -11938,6 +11997,11 @@ void VulkanRenderer::set_vsync(bool on) { // ==== vsync switch ==== create_swapc
 }
 bool VulkanRenderer::vsync() const { return impl_->options.vsync; }
 bool VulkanRenderer::draw_frame(const FrameParams& p, Capture* capture) { return impl_->draw(p, capture); }
+std::uint64_t VulkanRenderer::scene_meter(std::array<std::uint8_t, 2048>& texels) { // ==== skate 2 exposure ====
+    std::lock_guard lock(impl_->meter_lock);
+    texels = impl_->meter_latest;
+    return impl_->meter_serial;
+}
 bool VulkanRenderer::draw_offscreen(const FrameParams& p, Extent size, Capture& capture) { // ==== skater photo ====
     // The scene pass only: the passes that read or write other internal-size images (bloom / native output, the FE blurs, the
     // park post effects and edge pass, the UI) are left out, as is anything that would need the swapchain.

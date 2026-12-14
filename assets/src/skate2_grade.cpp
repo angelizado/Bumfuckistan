@@ -51,6 +51,11 @@ constexpr PaletteEntry kPaletteRegions[] = {
     {0x16e, "sky_svm"}, {0x16f, "sky_soho"}, {0x171, "sky_festart"}, {0x172, "sky_femain"}, {0x17c, "sky_slappy"},
     {0x18e, "sky_financial"}, {0x18f, "sky_bkup1"}, {0x190, "sky_bkup2"}, {0x191, "sky_bkup3"}, {0x1a6, "sky_feship"},
     {0x1a9, "sky_danny"}, {0x1aa, "sky_pure"}, {0x1ab, "sky_70s"}, {0x1b2, "sky_creature"},
+    // the exposure regions (the same table, the Rust port's world_painter_palette.rs)
+    {0x15e, "exp_default"}, {0x164, "exp_bright"}, {0x165, "exp_dark"}, {0x173, "exp_lessbright"}, {0x174, "exp_oldtown"},
+    {0x17d, "exp_slappy"}, {0x181, "exp_dark_area"}, {0x192, "exp_bkup1"}, {0x193, "exp_bkup2"}, {0x19e, "exp_festart"},
+    {0x19f, "exp_femain"}, {0x1a0, "exp_fefreeskate"}, {0x1a1, "exp_feparty"}, {0x1a2, "exp_feship"}, {0x1b3, "exp_creature"},
+    {0x1b5, "exp_matrix"}, {0x1b6, "exp_slappy_warehouse"}, {0x1b7, "exp_soho"},
 };
 
 std::uint64_t layer_tile(Skate2Layer layer, std::uint32_t tile) { return std::uint64_t{static_cast<std::uint32_t>(layer)} << 32 | tile; }
@@ -231,7 +236,7 @@ std::shared_ptr<const Skate2ColourGrade> Skate2ColourGrade::load(const std::file
     }
     std::cout << "SKATE2_GRADE " << out->cubes_.size() << " colour cubes (" << unshipped << " not shipped), layer tiles: eColorCube "
               << out->tile_count(Skate2Layer::colour_cube) << ", eFog " << out->tile_count(Skate2Layer::fog) << ", eSky "
-              << out->tile_count(Skate2Layer::sky) << " (" << layer.size() << " records, " << duplicates << " repeated, " << unreadable
+              << out->tile_count(Skate2Layer::sky) << ", eExposure " << out->tile_count(Skate2Layer::exposure) << " (" << layer.size() << " records, " << duplicates << " repeated, " << unreadable
               << " unreadable), default " << out->name(kSkate2DefaultColourCube) << ", "
               << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count() << " ms\n";
     return out;
@@ -259,7 +264,7 @@ void collect_skate2_cube_layer(std::span<const std::uint8_t> a, std::uint64_t as
         if (d.type != kLayerRecord || d.size < 16) continue;
         if (be32(a, d.offset + 12) != kLayerGuidLow) continue;
         const auto word = be32(a, d.offset + 8);
-        for (const auto layer : {Skate2Layer::colour_cube, Skate2Layer::fog, Skate2Layer::sky})
+        for (const auto layer : {Skate2Layer::colour_cube, Skate2Layer::fog, Skate2Layer::sky, Skate2Layer::exposure})
             if (word == static_cast<std::uint32_t>(layer)) out.push_back({asset_id, object(be32(a, d.offset)), object(be32(a, d.offset + 4)), layer});
     }
 }
