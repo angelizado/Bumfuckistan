@@ -71,7 +71,7 @@ SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_
                    'baseincandescent_defaultPS', 'baseenvironment_defaultPS', 'decalenvironment_defaultPS',
                    'vertexanimate_defaultPS', 'advertisement_defaultPS', 'decalzbias_defaultPS', 'transparentenvironment_defaultPS',
                    'scrollincandescent_defaultPS', 'zbiasincandescent_defaultPS', 'zbiasincandescentbacklit_defaultPS',
-                   'transparentincandescent_defaultPS']
+                   'transparentincandescent_defaultPS', 'building_ceiling_worldspace_defaultPS']
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',
@@ -99,7 +99,9 @@ TECHNIQUES = {**{d:{3:f,4:f} for d,f in FOREGROUND.items()},
 ROLES = ['i_diffuse','i_lightmap','i_normal','i_specular','i_decal','i_detail','i_macrooverlay','i_noise','i_normal2',
          'skateparkProjectedLightmap','shadowAtlasExponential','i_decal2',
          # ==== skate 2 programs ==== i_chromaticity (44): the colour of Skate 2's four grey lightmaps (research/SKATE2_WORLD.md 3)
-         'i_chromaticity']
+         'i_chromaticity',
+         # i_diffuse2 (45): building_ceiling_worldspace's second picture
+         'i_diffuse2']
 
 def program_id(name):
     value=2166136261
@@ -179,6 +181,8 @@ def adapt(name,meta,source,game=''):
       'g_ViewDotLight':'s3_frame.view_light','g_CSMBlurBias':'s3_frame.blur_bias','g_vViewPos':'vec4(pc.camera_position.xyz,1)',
       'g_vLightDir':'s3_world_four(profile,material,8)','m_params':'s3_world_four(profile,material,0)',
       'g_envattributes[2]':'s3_world_four(profile,material,4)',
+      # ==== skate 2 programs ==== building_ceiling_worldspace's floor inputs (.x each; bank 60 / 92, apply_skate2_programs)
+      'i_floorHeightMeters':'s3_world_four(profile,material,60)','i_floorCount':'s3_world_four(profile,material,92)',
       'g_fAnimationTime':'s3_frame.water_time','g_fPcaMean':'s3_frame.water_pca[0]',
       **{f'm_params[{i}]':f's3_world_four(profile,material,{0 if i==0 else 44+4*i})' for i in range(4)},
       # Park programs (bank words 64..71, viewer/src/retail_world.cpp). The park-world shadow set (research/SHADOWS.md 9) is

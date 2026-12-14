@@ -744,7 +744,9 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
     // PROVISIONAL (HOST): the reader gives the authored tangent frame only to environment.default / .decal / .reflective
     // (assets/world_district.cpp retail_frame), so decalzbias runs with a zero frame (its normal map's relief is lost: the mapped
     // normal is the vertex normal) and layout 13's normal is the port's face-averaged one.
-    enum:unsigned{N=1,S=2,D=4,C=8,E=16};
+    // F: building_ceiling_worldspace's i_diffuse2 (bank 45) and its floor scalars i_floorHeightMeters / i_floorCount (60 / 92). Its VS is
+    // baseenvironment's with the three scalars moved to o7, which its pixel program does not read: layout 11.
+    enum:unsigned{N=1,S=2,D=4,C=8,E=16,F=32};
     struct Spec{std::uint32_t layout;bool params;unsigned needs;};
     static const std::map<std::string,Spec,std::less<>> layouts{
         {"defaultenvironment",{9u,true,0}},{"alphatestdefaultenvironment",{9u,true,0}},{"tree",{10u,true,0}},{"treeanimate",{10u,false,0}},
@@ -753,7 +755,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         {"transparentenvironment",{13u,true,S|E}},
         // the incandescent variants: baseincandescent's interpolators (their VS listings) and math, with oC0.w written
         {"scrollincandescent",{10u,true,0}},{"zbiasincandescent",{10u,true,0}},{"zbiasincandescentbacklit",{10u,true,0}},
-        {"transparentincandescent",{10u,true,0}}};
+        {"transparentincandescent",{10u,true,0}},{"building_ceiling_worldspace",{11u,true,N|S|E|F}}};
     std::shared_ptr<const assets::AttribDatabase> vault;
     try{vault=assets::skate2_vault(skate2_data);}catch(const std::exception& e){std::cout<<"SKATE2_PROGRAMS off: "<<e.what()<<'\n';return 0;}
     std::uint32_t bank_id=0;
@@ -787,7 +789,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
     std::map<std::string,std::optional<assets::AttribMaterial>> resolved;
     std::map<std::string,std::size_t> applied,skipped;
     std::set<std::string> logged;
-    std::size_t total=0;
+    std::size_t total=0,reader_alpha=0;
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];
         if(!m.retail||m.skate2_terrain_params)continue;
@@ -812,6 +814,13 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
             const auto env=texture("environment");
             if(!env||env>map.textures.size()||!map.textures[env-1].width||map.textures[env-1].height!=6*map.textures[env-1].width){++skipped["no environment cube"];continue;}
         }
+        float floors[2]{};
+        if(spec.needs&F){
+            bool ok=texture("diffuse2")!=0u;unsigned k=0;
+            for(const char* name:{"floorHeightMeters","floorCount"}){const auto* p=r.parameter(name);
+                if(!p||p->values.empty()){ok=false;break;}try{floors[k++]=std::stof(p->values.front());}catch(const std::exception&){ok=false;break;}}
+            if(!ok){++skipped["a ceiling input missing"];continue;}
+        }
         if(lit){
             bool scalars_ok=true;unsigned k=0;
             for(const char* name:{"macroOverlayUVScale","detailNormalUVScale","macroOverlayOpacity"}){const auto* p=r.parameter(name);
@@ -824,6 +833,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         word(i,24,program_id("skate2/"+*material->effect+"_defaultPS"));word(i,25,spec.layout);word(i,26,0);word(i,27,0);word(i,31,signature);
         word(i,32,texture("diffuse"));word(i,33,texture("lightmap"));word(i,44,texture("chromaticity"));
         if(spec.needs){word(i,34,texture("normal"));word(i,35,texture("specular"));word(i,36,texture("decal"));word(i,37,texture("detail"));word(i,38,texture("macrooverlay"));}
+        if(spec.needs&F){word(i,45,texture("diffuse2"));four(i,60,{floors[0],0.f,0.f,0.f});four(i,92,{floors[1],0.f,0.f,0.f});}
         if(lit){
             word(i,20,std::bit_cast<std::uint32_t>(scalars[0]));word(i,21,std::bit_cast<std::uint32_t>(scalars[1]));word(i,22,std::bit_cast<std::uint32_t>(scalars[2]));
             word(i,23,0);
@@ -841,6 +851,9 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         m.skate2_culls_back=*material->effect!="tree"&&*material->effect!="treeanimate"&&*material->effect!="vertexanimate";
         if(m.skate2_additive)m.alpha_mode=2;
         else if(m.skate2_zbias){m.alpha_mode=1;m.alpha_cutoff=16.f/255.f;}
+        // building_ceiling_worldspace names no blend and no alpha test and writes oC0.w = 0: opaque. (The reader's guess from the
+        // material's parameters made it see-through: with its own program's alpha the glass was not drawn at all.)
+        else if(spec.needs&F){if(m.alpha_mode!=0u)++reader_alpha;m.alpha_mode=0;}
         m.native_diffuse_alpha=*material->effect=="tree"||*material->effect=="treeanimate"||*material->effect=="vertexanimate"||
                                *material->effect=="alphatestdefaultenvironment";
         // (one line a material shader: its authored inputs, for checking a look against Skate 2's)
@@ -848,26 +861,33 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
             std::cout<<"SKATE2_PROGRAMS "<<r.shader<<" ("<<*material->effect<<") m_params";
             for(const auto& row:material->m_params)std::cout<<" ["<<row[0]<<','<<row[1]<<','<<row[2]<<','<<row[3]<<']';
             if(lit)std::cout<<" overlay x"<<scalars[0]<<" detail x"<<scalars[1]<<" overlay contrast "<<scalars[2];
+            if(spec.needs&F)std::cout<<" floor height "<<floors[0]<<" m, floors "<<floors[1];
             std::cout<<" lightmap channel "<<c<<'\n';
         }
         ++applied[*material->effect];++total;
     }
-    // The ONE / ONE or depth-biased mesh nearest the map's spawn: its bounds (a fixed camera for checks, as TREE_ANIMATION's).
-    // Vertex material ids are one-based; a mesh's distance = its nearest vertex's.
-    {
+    // The ONE / ONE or depth-biased mesh, and the building ceiling mesh (its row's word 45, i_diffuse2, is set), nearest the map's
+    // spawn: their bounds (a fixed camera for checks, as TREE_ANIMATION's). Vertex material ids are one-based; a mesh's distance =
+    // its nearest vertex's.
+    for(const bool ceilings:{false,true}){
+        const auto wanted=[&](std::size_t m){const auto& x=map.materials[m];
+            if(!x.skate2_program)return false;
+            if(!ceilings)return x.skate2_additive||x.skate2_zbias;
+            const auto* p=bank.rgba.data()+(m*words_per_material+45)*4;return (p[0]|p[1]|p[2]|p[3])!=0;};
         std::uint32_t first=0;float best=1e30f;
-        for(const auto& v:map.geometry.vertices)if(v.material&&v.material<=map.materials.size()&&(map.materials[v.material-1].skate2_additive||map.materials[v.material-1].skate2_zbias)){
+        for(const auto& v:map.geometry.vertices)if(v.material&&v.material<=map.materials.size()&&wanted(v.material-1)){
             const float dx=v.position[0]-map.spawn[0],dy=v.position[1]-map.spawn[1],dz=v.position[2]-map.spawn[2],d=dx*dx+dy*dy+dz*dz;
             if(d<best){best=d;first=v.material;}
         }
         std::array<float,3> lo{1e30f,1e30f,1e30f},hi{-1e30f,-1e30f,-1e30f};
         for(const auto& v:map.geometry.vertices)if(first&&v.material==first)for(unsigned k=0;k<3;++k){lo[k]=std::min(lo[k],v.position[k]);hi[k]=std::max(hi[k],v.position[k]);}
-        if(first)std::cout<<"SKATE2_PROGRAMS nearest the spawn, ONE / ONE or depth-biased: "<<map.materials[first-1].retail->shader<<" mesh "<<map.materials[first-1].name
+        if(first)std::cout<<"SKATE2_PROGRAMS nearest the spawn, "<<(ceilings?"building ceiling: ":"ONE / ONE or depth-biased: ")<<map.materials[first-1].retail->shader<<" mesh "<<map.materials[first-1].name
                           <<" bounds "<<lo[0]<<','<<lo[1]<<','<<lo[2]<<" .. "<<hi[0]<<','<<hi[1]<<','<<hi[2]<<" ("<<std::sqrt(best)<<" m)\n";
     }
     std::cout<<"SKATE2_PROGRAMS "<<total<<" materials on Skate 2's own programs:";
     for(const auto& [effect,count]:applied)std::cout<<' '<<effect<<' '<<count;
     for(const auto& [why,count]:skipped)std::cout<<"; "<<count<<' '<<why;
+    if(reader_alpha)std::cout<<"; "<<reader_alpha<<" building ceilings made opaque (their effect's state)";
     std::cout<<'\n';
     return total;
 }

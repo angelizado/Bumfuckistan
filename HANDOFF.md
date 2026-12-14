@@ -64,10 +64,15 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   one, the decals' depth pull for both zbias ones, and back-face culling by the effect for every Skate 2 program
   (skate2_culls_back: the renderer's list knew only Skate 3's names, so an additive sign added its mirrored back face).
   The neon sign by the Waterfront start is now glowing letters, no black card. Skipped = 0 px against the commit before.
-- Next: building_ceiling_worldspace (375: baseenvironment's VS with the scalars in o7; i_floorHeightMeters, i_floorCount,
-  i_diffuse2), ocean / water, the sky, characters, then Skate 1's 107 programs. Optional: per-program world pipelines
-  during the first-boot stand-in. The test folder is still build 539022 (11 programs, no exposure): refresh it when
-  handing over.
+- TEST FOLDER refreshed to build 457173 from 5502d990 (15 programs, the exposure; smoke run clean).
+- Built (SHADER_LEAN.md 13): building_ceiling_worldspace (375 materials: the rooms behind the windows) = 16 programs,
+  41,602 materials. Layout 11; i_diffuse2 (bank 45), i_floorHeightMeters / i_floorCount (bank 60 / 92, the district
+  reader keeps the two float parameters). Made opaque as its effect states (the reader's guess had it see-through: with
+  the program's alpha 0 the glass vanished). The gym's windows by the Waterfront start show ceilings with light strips.
+- Next: Skate 2's terrain programs (baseterrain 798 + decalterrain 15: i_specular2, i_diffuse2UVScale, two m_params
+  rows; replaces the hand-written two-layer path), ocean / water / flowingwater (PCA wave inputs), videoscreen 2, the
+  sky, then Skate 1's 107 programs. Optional: per-program world pipelines during the first-boot stand-in. The test
+  folder (457173) lacks the building interiors: refresh it when handing over.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

@@ -344,7 +344,9 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
             else if (scalar.contains(p.name)) value = python_repr(double(std::bit_cast<float>(p.words[4])));
             // ==== skate 2 world ==== a Skate 2 terrain's layer scales (ScalarConstant channels, f32 at +0x10 like the five above;
             // viewer/src/retail_world.cpp apply_skate2_terrain): float-typed records of these names only
-            else if (p.type_word == kRx2ParamFloat && (p.name == "diffuse1UVScale" || p.name == "diffuse2UVScale"))
+            // (and building_ceiling_worldspace's i_floorHeightMeters / i_floorCount, apply_skate2_programs)
+            else if (p.type_word == kRx2ParamFloat && (p.name == "diffuse1UVScale" || p.name == "diffuse2UVScale" ||
+                                                       p.name == "floorHeightMeters" || p.name == "floorCount"))
                 value = python_repr(double(std::bit_cast<float>(p.words[4])));
             else {
                 const std::size_t at = table + p.words[6];

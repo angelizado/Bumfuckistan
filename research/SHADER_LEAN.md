@@ -399,3 +399,29 @@ Four more of section 10's programs: `scrollincandescent` (38 materials, incandes
 - **Left:** building_ceiling_worldspace 375 (baseenvironment's VS with the three scalars in o7; needs i_floorHeightMeters,
   i_floorCount, i_diffuse2), ocean 85, water 14 + flowingwater 13, videoscreen 2, terrain (the port's own path), the sky,
   characters and vehicles; then Skate 1.
+
+## 13. Skate 2's building interiors (built 2026-12-14, session "performance bugs")
+
+`building_ceiling_worldspace` (375 materials, building.default): the rooms drawn behind a building's windows from the view
+ray, the floor height and the floor count. 16 programs, **41,602 materials** on Skate 2's own programs.
+
+- Its vertex program is baseenvironment's with the three overlay scalars moved to o7, which its pixel program never reads:
+  layout 11 as it stands. New inputs: `i_diffuse2` (ROLES, bank word 45), `i_floorHeightMeters` / `i_floorCount` (.x of bank
+  60 / 92; the material's own float parameters `floorHeightMeters` / `floorCount`, which the district reader now keeps for
+  Skate 2's float records; the Waterfront gym: 2 m, 1 floor), `g_vViewPos` (the camera), the environment cube, and the
+  cascade bridge of section 10.
+- **Render state:** the effect names no blend and no alpha test and the program writes oC0.w = 0. The reader's guess from the
+  material's parameters had made all 375 see-through, so with the program's own alpha the glass was not drawn at all (first
+  still: one looked through the building). `apply_skate2_programs` makes them opaque, as the effect states.
+- **Seen** (the gym's windows by the Waterfront start, fixed camera 781.5, -56.5, 912 looking at 773.3, -57.5, 912;
+  `SKATE2_PROGRAMS nearest the spawn, building ceiling` logs the mesh's bounds): the stand-in drew flat blue panes; now each
+  pane shows a ceiling with light strips that shift with the view.
+- **Checked** (exposure off): ceilings skipped (`SKATE3_SKATE2_SKIP=building_ceiling_worldspace`) against the commit before
+  **0 px**; skipped against on 2.2 % of the pixels at the Waterfront start (the gym's windows), 3.3 % downtown (the towers'
+  windows; nothing see-through). 0 validation messages (anti-aliasing on); ctest 258 / 258.
+- **Not checked:** against retail Skate 2 pictures. The reader gives building.default no authored tangent frame (section 10's
+  PROVISIONAL note), so the glass's normal map relief is the vertex normal's.
+- **Left:** baseterrain 798 + decalterrain 15 (their own programs: i_specular2, i_diffuse2UVScale, two m_params rows; today
+  the port's hand-written two-layer path), ocean 85, water 14 + flowingwater 13 (the PCA wave inputs), videoscreen 2, the sky.
+  Skate 2's character and vehicle programs draw nothing in the port (its skater is Skate 3's; the living world is removed).
+  Then Skate 1.
