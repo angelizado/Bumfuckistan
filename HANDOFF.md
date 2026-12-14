@@ -22,6 +22,8 @@ DEC14 FIXES: SKATE 2 ROUND NEVER ENDS; RANDOM MAP "SOMEWHERE THIS GAME DOES NOT 
   on male, female, Skate 2 body, Skate 1 body, with the CE props pack and the wired earbuds: no crash. foreign_cosmetics_tests now
   fits the backpack on every top / undershirt / arm (241): no crash, no part with indices past its points. Needs that player's
   last_run.log taken right after the crash (the next start overwrites it) and their skater's setup.
+- State: MERGED into CE main on the user's word ("merge em both", 2026-12-14; fast-forward to 9c798244, then weather-tick's merge
+  f78dc294 on top). Full ctest 259 / 259 on f78dc294. Not pushed; not in playtest 875419.
 
 PLAYTEST 875419 (2026-12-13, user: "it works merge it all into main then rebuild playtest", relayed by the Edit Skater session and
   checked in its transcript): rebuilt in place from CE main 3b559593 (main-checkout ctest 259/259; .sig verified; smoke clean).
@@ -78,7 +80,8 @@ SPRAY, SPLASHES, TRACKS AND PRINTS IN THE REPLAY EDITOR (2026-12-14, branch `wea
 - Checked: ctest weather_system (new: replay inputs blend / gaps / nearer flags / re-run / cap; paused spray holds). Hidden rain 10
   University, two pushes, Instant Replay LT back / RT forward / paused, SKATE3_WEATHER_SPRAY=1: the replayed wheels every editor
   frame, up to ~260 drops playing forward, drops unchanged over 293 paused frames; validation 0. Not looked at by eye.
-- State: on branch `weather-tick`, NOT merged.
+- State: MERGED into CE main f78dc294 on the user's word ("merge em both", 2026-12-14; merge commit on top of dec14-fixes).
+  Full ctest 259 / 259 on the merge. Not pushed; not in playtest 875419.
 
 LIGHTNING IN REPLAYS: THE STRIKES FOLLOW THE TICK ON SCREEN TOO (2026-12-13, branch `weather-tick` fast-forwarded to CE main
   c50ba699, worktree ..\.CLAUDE WORKSPACES\skate3-ce-weather-tick; user: "the random like thunderbolts in the sky dont show up in
