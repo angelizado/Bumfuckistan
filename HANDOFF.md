@@ -1,3 +1,8 @@
+PLAYTEST 844859 (2026-12-14, user: "pulldown driftys changes then make playtest"): Drifty's GitHub main d111b180 (Sun Rays, God
+  Rays, AGENTS.md) merged into CE main as bef5290a (HANDOFF conflict only, both sides kept); main-checkout ctest 259 / 259. Rebuilt
+  in place from bef5290a: .sig verified; launcher pytest 271; smoke clean (University, 0 validation messages). Discord notes
+  build-dist\discord-844859.md, changes since 245557 (V0.2.9, released 2026-12-14). NOT pushed: GitHub main is d111b180.
+
 SMOKEY'S CHALLENGES END AT THE TIMER, NO 2 S (2026-12-14, branch `pack-timer-cut` from CE main 592c9d85, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "the custom smokey challenges make em so they, cut off when the timer finishes like skate 2
   challenges no extra 2 seconds"). Details: research/PARTY_PLAY.md section 29 "Challenge packs".
