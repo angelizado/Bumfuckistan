@@ -9,7 +9,8 @@ PERFORMANCE MODE: EDIT SKATER'S COLOURS ON THE PLAIN PATH, THE CHEAP WAY (2026-1
 - Checked: ctest 258 / 258 (fresh tree; main 259); test_generate_character_shader 6 / 6 (new dispatch test). Hidden 1440p University
   spawn, the user's skater, old / new exe by turns: skin in the user's tone, close to normal mode but flatter (scratchpad
   perfcol\perf_dye_compare.jpg); the skater span 40-53 -> 46-53 us. research/PERFORMANCE.md 9.
-- State: on the branch, NOT merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Perf Mode Colours` (build 374561, the
+- State: MERGED into CE main 01a3fe38 on the user's word ("Merge it", 2026-12-14; fast-forward; main-checkout ctest 259 / 259). Not
+  pushed; playtest not rebuilt. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Perf Mode Colours` (build 374561, the
   user's game data copied in).
 
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
