@@ -362,7 +362,7 @@ programs on this PC (OBS, a testing build of the game) move these by 10-50%: com
     reads "Paused" (builtin_mods.cpp state).
   - Shadows: the cascade, static world, park and deck shadows off (draw()); the CPU shadow fits skipped (debug_viewer.cpp
     shadows_wanted); the cleared shadow atlases recorded once and then left as they are (record_shadow_passes, shadow_atlases_idle).
-  - The simple shader (map.frag OFF_PROGRAMS, frame block host_water.w & 1): world and character pixels take the plain path (colour x
+  - The simple shader (map.frag OFF_PROGRAMS, frame block host_water.w & 1): world pixels take the plain path (characters keep their translated programs since 2026-12-14, below) (colour x
     baked lightmap under the game's tone) instead of the translated programs; the sky's and the water's programs stay
     (s3_performance_keeps: sky, water, flowing water, both alpha waters, ocean, ocean reflection: the plain path has none of them).
     In its pipeline variant (0x7fffd) the other programs are compiled out: world 112 registers / 205 KB, character 104 / 47 KB (from
@@ -415,6 +415,12 @@ programs on this PC (OBS, a testing build of the game) move these by 10-50%: com
   less. It costs nothing: it is one draw instead of three. The fringe is gone; the edge is hard (no MSAA here). Seen with it:
   the simple shader draws the skater without Edit Skater's colours (black hair and darker skin for the default skater's brown /
   light): the translated character program applies them.
+- Characters on their programs (2026-12-14, branch `perf-char-colours`, user: "if youve got ... bugs that left unchased go for it"):
+  map.frag no longer puts characters on the plain path in Performance Mode (the world stays on it), so Edit Skater's dyes
+  (i_modulateColor1/2), colour masks, stamps and tattoos show again (the plain path drew the user's light skin dark brown).
+  Cost (1440p, University spawn, game camera, the user's skater, hidden uncapped, old / new exe by turns, medians of 16-19
+  GPU_PASSES windows): the skater / board span (11-12) 58-75 -> 323-343 us (normal mode 401 us); about +0.27 ms a frame with the
+  skater this close (the frame totals of the runs swung 1.0-1.6 ms from load, so only the span is quoted).
 - Open: University is short of 1,500 (its trees' overdraw: an alpha-tested pre-pass would take the albedo's alpha); the sky's
   program holds the world variant at ~110 registers; night and the custom maps / Skater XL maps not looked at in Performance Mode.
 

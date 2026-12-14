@@ -1882,8 +1882,9 @@ void main() {
     // HOST (docs/rendering/WORLD_MATERIALS.md "Map shader variants"): the split world variant keeps this flag for the gates below
     // (the DMO props carry dynamic_lit with their world bank); its draws (map, props) never reach the character branch, which only
     // the character variant (skater, board, actors) compiles.
+    // ==== performance mode ==== characters keep their programs: Edit Skater's dyes (i_modulateColor1/2), colour masks, stamps
+    // and tattoos live only there; the plain path drew every skater in its undyed textures (user 2026-12-14: chase it)
     native_character=(m2.w & FLAG_DYNAMIC_LIT)!=0u&&m3.w!=0u;
-    if(performance_world)native_character=false; // ==== performance mode ==== the characters on the plain path too
 #endif
     // HOST performance (research/PERFORMANCE.md): a translated world program (native_world, not glass, the lit view) reads none of the
     // stand-in's inputs below (the six samples, the derivative normal basis, the CSM term of the lightmap): a subgroup none of whose

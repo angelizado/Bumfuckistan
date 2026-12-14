@@ -1,3 +1,13 @@
+PERFORMANCE MODE: EDIT SKATER'S COLOURS BACK ON CHARACTERS (2026-12-14, branch `perf-char-colours` from CE main 0a484e0e, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-perf-colours; the 2026-12-09 "Seen, not fixed" line; user: "bugs that left unchased go for it").
+- Cause: map.frag put characters on Performance Mode's plain path (colour x lightmap), but Edit Skater's dyes (i_modulateColor1/2),
+  colour masks, stamps and tattoos are applied only inside the translated character programs: the user's light skin drew dark brown.
+- Fix: characters keep their programs in Performance Mode (one line, map.frag native_character); the world stays on the plain path.
+- Checked: worktree ctest 258 / 258 (a fresh tree; main has 259). Hidden 1440p University spawn, the user's skater (copy of My version's
+  profile), old / new exe by turns: skin and hair as in normal mode (scratchpad perfcol\perf_colours_compare*.jpg, sent). Cost: the
+  skater / board GPU span 58-75 -> 323-343 us (normal mode 401), ~+0.27 ms a frame at the game camera. research/PERFORMANCE.md 9.
+- State: on the branch, NOT merged; no test folder yet (the user is asked whether the cost is worth it).
+
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
   b3989fe4, worktree ..\.CLAUDE WORKSPACES\skate3-ce-multi-sce; user: "make it so multi sce file import works and that i can drag into
   the window when on mods folder, it shows like overlay when dragging in showing drop files here to install").
