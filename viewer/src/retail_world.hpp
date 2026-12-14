@@ -26,4 +26,6 @@ std::size_t apply_skate2_terrain(assets::SkateMap&,const std::filesystem::path& 
 // this build (tools/generate_world_shader.py SKATE2_PROGRAMS) onto that program: their bank rows; returns how many.
 // `lighting`: its g_ViewDotLight inputs (direction, response, view_y / view_z) become Skate 2's own rendering/default fields.
 std::size_t apply_skate2_programs(assets::SkateMap&,const std::filesystem::path& skate2_data,RetailWorldLighting* lighting=nullptr);
+// ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) the same for a Skate 1 world's materials (retail_world.cpp)
+std::size_t apply_skate1_programs(assets::SkateMap&,const std::filesystem::path& skate1_data);
 }

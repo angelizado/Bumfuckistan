@@ -3200,6 +3200,14 @@ struct DebugViewer::Impl {
             catch (const std::exception& e) { std::cout << "SKATE2_PROGRAMS unavailable: " << e.what() << '\n'; }
         }
         #endif
+        #if defined(SKATE3_HAS_SKATE1_PROGRAMS)
+        // ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) Skate 1's own translated world programs; SKATE3_SKATE1_PROGRAMS=0: none
+        static const bool skate1_programs_off = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_SKATE1_PROGRAMS") == 0 && v && *v == '0'; std::free(v); return off; }();
+        if (skate && skate1_world && !skate1_data_dir.empty() && !skate1_programs_off && options.native_world) {
+            try { offload([&] { return apply_skate1_programs(*skate, skate1_data_dir); }); }
+            catch (const std::exception& e) { std::cout << "SKATE1_PROGRAMS unavailable: " << e.what() << '\n'; }
+        }
+        #endif
         for (auto& merge : deferred_object_renders) merge(); // ==== object dropper ==== after the native world frames (see above)
         deferred_object_renders.clear();
         if (skate) for (const auto& object : options.dropper_palette) { // the live dropper's materials / textures (no geometry)

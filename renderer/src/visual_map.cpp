@@ -311,7 +311,8 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
                         if (q.name == "__skate1_ramp" && !q.values.empty()) ramp = static_cast<std::uint32_t>(std::strtoul(q.values.front().c_str(), nullptr, 10));
                     v.reserved[0] = (ramp && ramp < (1u << 29) ? ramp | 1u << 29 : 0u) | std::uint32_t(p.values.front()[0] - '0') << 30; // 0 = white chroma
                     v.flags |= visual_material_flags::skate2_lightmap;
-                    v.flags &= ~visual_material_flags::native_world;
+                    // ==== skate 1 programs ==== on Skate 1's own program (apply_skate1_programs): stays native, as Skate 2's
+                    if (!m.skate2_program) v.flags &= ~visual_material_flags::native_world;
                 }
         if(m.tree_animation&&m.native_world_params)v.flags|=visual_material_flags::tree_animate; // the bank is the material's native one
         if(m.host_decal2_uv&&!(v.flags&visual_material_flags::colorize))v.flags|=visual_material_flags::decal2_uv; // map.vert unpacks the halves

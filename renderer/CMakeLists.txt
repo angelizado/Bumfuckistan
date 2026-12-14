@@ -63,12 +63,27 @@ if(SKATE3_HAVE_GAME_FILES AND SKATE3_PYTHON)
   else()
     set(SKATE3_HAVE_SKATE2_PROGRAMS OFF)
   endif()
+  # ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) the same for Skate 1's big/render.big (default: "skate 1 data" beside
+  # "skate 2 data", a copy of the disc's file); none: San Van keeps map.frag's stand-in paths.
+  set(_skate1_render_default "${_skate3_native_build}/skate 1 data/data/big/render.big")
+  if(NOT EXISTS "${_skate1_render_default}")
+    set(_skate1_render_default "")
+  endif()
+  set(SKATE1_RENDER_BIG "${_skate1_render_default}" CACHE FILEPATH "Skate 1's data/big/render.big (its world shader programs); empty: none")
+  set(_skate1_render_depends)
+  if(SKATE1_RENDER_BIG AND EXISTS "${SKATE1_RENDER_BIG}")
+    set(_skate1_render_depends "${SKATE1_RENDER_BIG}")
+    set(SKATE3_HAVE_SKATE1_PROGRAMS ON)
+  else()
+    set(SKATE3_HAVE_SKATE1_PROGRAMS OFF)
+  endif()
   add_custom_command(
     OUTPUT "${SKATE3_NATIVE_WORLD_INC}" "${SKATE3_NATIVE_SHADER_DIR}/world_native.json"
            "${SKATE3_NATIVE_SHADOW_INC}" "${SKATE3_NATIVE_SHADER_DIR}/shadow_native.json" "${SKATE3_NATIVE_CHARACTER_INC}"
     COMMAND "${SKATE3_PYTHON}" -B "${_skate3_native_tools}/setup/generate_native_shaders.py"
             "${SKATE3_RETAIL_DATA_DIR}" $<TARGET_FILE:skate3_xenos_translate> "${SKATE3_NATIVE_SHADER_DIR}" "${_skate2_render_depends}"
-    DEPENDS skate3_xenos_translate "${SKATE3_RETAIL_DATA_DIR}/big/shaders_final.big" ${_skate2_render_depends}
+            "${_skate1_render_depends}"
+    DEPENDS skate3_xenos_translate "${SKATE3_RETAIL_DATA_DIR}/big/shaders_final.big" ${_skate2_render_depends} ${_skate1_render_depends}
             "${_skate3_native_tools}/setup/generate_native_shaders.py" "${_skate3_native_tools}/shader_math.py" "${_skate3_native_tools}/shader_fold.py"
             "${_skate3_native_tools}/generate_world_shader.py" "${_skate3_native_tools}/generate_shadow_shader.py"
             "${_skate3_native_tools}/generate_character_shader.py"
@@ -267,6 +282,9 @@ if(_skate3_native_world)
   target_compile_definitions(skate3_renderer PUBLIC SKATE3_HAS_NATIVE_WORLD=1)
   if(SKATE3_HAVE_SKATE2_PROGRAMS)
     target_compile_definitions(skate3_renderer PUBLIC SKATE3_HAS_SKATE2_PROGRAMS=1) # ==== skate 2 programs ====
+  endif()
+  if(SKATE3_HAVE_SKATE1_PROGRAMS)
+    target_compile_definitions(skate3_renderer PUBLIC SKATE3_HAS_SKATE1_PROGRAMS=1) # ==== skate 1 programs ====
   endif()
 else()
   target_compile_definitions(skate3_renderer PUBLIC SKATE3_HAS_NATIVE_WORLD=0)

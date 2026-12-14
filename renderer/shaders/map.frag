@@ -2314,6 +2314,10 @@ void main() {
         if(park_vs==9u||park_vs==16u){inputs[1]=vec4(world_position,1);inputs[2]=s2_program_fog;inputs[3]=s3_world_four(m3.w,material,88);for(int i=4;i<7;++i)inputs[i]=vec4(0);
             if(park_vs==16u)inputs[4].x=uintBitsToFloat(s3_world_word(m3.w,material,20));}
         if(park_vs==10u){inputs[1]=s2_program_fog;inputs[2]=s3_world_four(m3.w,material,88);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
+        // ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) Skate 1's VS outputs, from its source (in_out_descriptors.h):
+        // 20 = vtx_uv_lm_pos: TEXCOORD0 (uv, lightmap uv), TEXCOORD1 the world position, TEXCOORD2 Fog = (world y, length(view
+        // position.xz)). HOST: the fog distance is the distance to the camera (the view's xz length needs the camera's up axis).
+        if(park_vs==20u){inputs[1]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
         // 11 = baseenvironment_defaultVS: o1 (N, i_macroOverlayUVScale), o2 (T, i_macroOverlayOpacity), o3 (B, i_detailNormalUVScale) as
         // Skate 3's (bank 20 / 22 / 21), o4 position, o5 fog, o6 i_monoLightmap_Dot; 12 = decalenvironment_defaultVS: the same with o5
         // the decal uv (TEXCOORD0.zw), o6 fog, o7 i_monoLightmap_Dot
@@ -2364,6 +2368,10 @@ void main() {
         // programs sit with the materials still on those paths, until its exposure is ported (then both go).
         // With Skate 2's exposure (skate2_environment[4].y: its tone on those paths, no gain there) the programs' output is the game's.
         if(!performance_world&&park_vs>=9u&&park_vs<=16u&&s3_frame.skate2_environment[4].y==0.0)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
+        // ==== skate 1 programs ==== Skate 1 writes display values with no further gain (PS_Fog_Bloom_Tone: fog, then exposure.x; its
+        // post is a lens warp and a vignette): the division takes back the 1.41 bloom.frag puts on every frame, as its stand-in
+        // path and its sky do.
+        if(!performance_world&&park_vs>=20u&&park_vs<=29u)result.rgb/=uintBitsToFloat(0x3fb47ae1u);
         lit=result.rgb;native_alpha=result.a;character=true;
     }else
 #endif

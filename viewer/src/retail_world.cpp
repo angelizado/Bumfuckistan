@@ -7,6 +7,7 @@
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/skate2_grade.hpp"
 #include "skate3/assets/skate2_data.hpp"
+#include "skate3/assets/skate1_world.hpp"
 #include "skate3/assets/world_frames.hpp"
 #include "skate3/assets/cas_parts.hpp"
 #include "skate3/assets/cas_sources.hpp"
@@ -945,6 +946,81 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
     for(const auto& [effect,count]:applied)std::cout<<' '<<effect<<' '<<count;
     for(const auto& [why,count]:skipped)std::cout<<"; "<<count<<' '<<why;
     if(reader_alpha)std::cout<<"; "<<reader_alpha<<" building ceilings made opaque (their effect's state)";
+    std::cout<<'\n';
+    return total;
+}
+
+// ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) Skate 1's own world pixel programs, translated from its big/render.big by the
+// build (tools/generate_world_shader.py SKATE1_PROGRAMS; map.frag switch ids program_id("skate1/<stem>_psh")). A San Van material whose
+// effect's pixel program (the .fxml of its material_model collection's effect: assets Skate1MaterialRule) is one of them gets its bank
+// row: 48.. the collection's own constants (kSkate1MaterialConstants, four words each), 24 the program, 25 the interpolator layout
+// (20 = vtx_uv_lm_pos: uv + lightmap uv, world position, fog), 26 / 27 zero, 31 'S1PG', 32 diffuse, 33 lightmap, 39 transparent, 44 the
+// lightmap colour ramp (lightmapLUTTexture: the loader's `__skate1_ramp` texture), 88..91 monoLightmap_Dot (the channel vector, as
+// Skate 2's). SKATE3_SKATE1_PROGRAMS=0 (HOST A/B): none; SKATE3_SKATE1_SKIP=stem,stem: those stay on map.frag's stand-in path.
+std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::path& skate1_data){
+    constexpr std::uint32_t words_per_material=96,signature=0x53315047u; // 'S1PG'
+    std::uint32_t bank_id=0;
+    for(std::size_t t=0;t<map.textures.size();++t)if(map.textures[t].name=="__native_world_inputs"){bank_id=static_cast<std::uint32_t>(t+1);break;}
+    if(!bank_id){std::cout<<"SKATE1_PROGRAMS off: the map has no material bank\n";return 0;}
+    auto& bank=map.textures[bank_id-1];
+    if(bank.rgba.size()<map.materials.size()*words_per_material*4)throw std::runtime_error("skate 1 programs: the material bank is smaller than the map's materials");
+    auto word=[&](std::size_t row,unsigned index,std::uint32_t value){
+        auto* p=bank.rgba.data()+(row*words_per_material+index)*4;
+        for(unsigned j=0;j<4;++j)p[j]=static_cast<std::uint8_t>(value>>(8*j));
+    };
+    auto four=[&](std::size_t row,unsigned index,const std::array<float,4>& v){
+        for(unsigned k=0;k<4;++k){if(!std::isfinite(v[k]))throw std::runtime_error("skate 1 programs: nonfinite input");word(row,index+k,std::bit_cast<std::uint32_t>(v[k]));}
+    };
+    std::vector<std::string> shaders;
+    {std::set<std::string> seen;for(const auto& m:map.materials)if(m.retail&&seen.insert(m.retail->shader).second)shaders.push_back(m.retail->shader);}
+    const auto rules=assets::read_skate1_material_rules(skate1_data,shaders,nullptr);
+    std::map<std::string,const assets::Skate1MaterialRule*,std::less<>> by_shader;
+    for(const auto& [shader,rule]:rules)by_shader[shader]=&rule;
+    // the pixel program's stem -> its vertex program (the effect's .fxml must name the same) and layout; `transparent`: it samples
+    // the material's `transparent` texture too
+    struct Spec{std::string_view vertex;std::uint32_t layout;bool transparent;};
+    static const std::map<std::string,Spec,std::less<>> programs{{"lightmap",{"vtx_uv_lm_pos",20u,false}},{"transparentlightmap",{"vtx_uv_lm_pos",20u,true}}};
+    static const std::string skip=[]{char* v=nullptr;std::size_t n=0;std::string s;if(_dupenv_s(&v,&n,"SKATE3_SKATE1_SKIP")==0&&v)s=','+std::string(v)+',';std::free(v);return s;}();
+    const auto where=[&](std::size_t material){std::string s;
+        for(const auto& v:map.geometry.vertices)if(v.material==material+1){s=" at "+std::to_string(v.position[0])+','+std::to_string(v.position[1])+','+std::to_string(v.position[2]);break;}
+        return s;};
+    std::map<std::string,std::size_t> applied,skipped;
+    std::set<std::string> logged;
+    std::size_t total=0;
+    for(std::size_t i=0;i<map.materials.size();++i){
+        auto& m=map.materials[i];
+        if(!m.retail)continue;
+        const auto& r=*m.retail;
+        const auto rule=by_shader.find(r.shader);
+        if(rule==by_shader.end())continue;
+        const auto& stem=rule->second->pixel_program;
+        const auto spec=programs.find(stem);
+        if(spec==programs.end()||skip.find(','+stem+',')!=std::string::npos)continue;
+        if(rule->second->vertex_program!=spec->second.vertex){++skipped["another vertex program"];continue;}
+        const auto* channel=r.parameter(assets::kSkate2LightmapChannel);
+        if(!channel||channel->values.empty()||channel->values.front().size()!=1||channel->values.front()[0]<'0'||channel->values.front()[0]>'3'){++skipped["no lightmap channel"];continue;}
+        const auto* ramp=r.parameter("__skate1_ramp");
+        std::uint32_t ramp_id=0;
+        if(ramp&&!ramp->values.empty())ramp_id=static_cast<std::uint32_t>(std::strtoul(ramp->values.front().c_str(),nullptr,10));
+        const auto texture=[&](const char* role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
+        if(!ramp_id||ramp_id>map.textures.size()||!texture("diffuse")||!texture("lightmap")||(spec->second.transparent&&!texture("transparent"))){++skipped["a texture missing"];continue;}
+        for(unsigned n=0;n<assets::kSkate1MaterialConstants.size();++n)four(i,48+4*n,rule->second->constants[n]);
+        word(i,24,program_id("skate1/"+stem+"_psh"));word(i,25,spec->second.layout);word(i,26,0);word(i,27,0);word(i,31,signature);
+        word(i,32,texture("diffuse"));word(i,33,texture("lightmap"));word(i,39,texture("transparent"));word(i,44,ramp_id);
+        const unsigned c=static_cast<unsigned>(channel->values.front()[0]-'0');
+        four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
+        m.native_world_params=bank_id;m.skate2_program=true;
+        if(logged.insert(r.shader).second&&logged.size()<=12){
+            std::cout<<"SKATE1_PROGRAMS "<<r.shader<<" ("<<stem<<", "<<rule->second->blend_state<<")";
+            for(unsigned n=0;n<assets::kSkate1MaterialConstants.size();++n){const auto& v=rule->second->constants[n];
+                std::cout<<' '<<assets::kSkate1MaterialConstants[n]<<" ["<<v[0]<<','<<v[1]<<','<<v[2]<<','<<v[3]<<']';}
+            std::cout<<" lightmap channel "<<c<<where(i)<<'\n';
+        }
+        ++applied[stem];++total;
+    }
+    std::cout<<"SKATE1_PROGRAMS "<<total<<" materials on Skate 1's own programs:";
+    for(const auto& [stem,count]:applied)std::cout<<' '<<stem<<' '<<count;
+    for(const auto& [why,count]:skipped)std::cout<<"; "<<count<<' '<<why;
     std::cout<<'\n';
     return total;
 }

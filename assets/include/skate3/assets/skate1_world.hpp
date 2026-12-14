@@ -170,6 +170,11 @@ std::optional<SkateTexture> read_skate1_photo(const std::filesystem::path& data_
 //    (CCD_rampConcreteART, decal coordinate -0.15..1.15 x -1.06..2.06) drew its mural as smeared stripes with the clamp.
 //  - diffuse_scale: material_model `diffuse_scale` (1.7 for nearly every world material, through the inheritance chain): the factor
 //    of the lightmap ramp's colour in GetLightMap (common_lighting.h: lm_col = lightmapLUTTexture(lm_val) x diffuse_scale).
+// ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) A Skate 1 pixel program's constants are its material's attribute fields of
+// the same name (class material_model, Vector4 each, through the collection's parents): the ones the wired programs read, in the bank
+// order (word 48 + 4 x index; tools/generate_world_shader.py SKATE1_CONSTANTS is the same list).
+inline constexpr std::array<std::string_view, 8> kSkate1MaterialConstants{"ambient_color", "diffuse_scale", "exposure", "palette",
+                                                                         "shadow_color",  "shadow_bias",   "fog_near_taper_max", "fog_colour"};
 struct Skate1MaterialRule {
     std::array<float, 2> uv_speed{};
     bool decal = false;
@@ -178,6 +183,10 @@ struct Skate1MaterialRule {
     std::string effect; // the first technique's effect name
     enum class Cull : std::uint8_t { unknown, none, clockwise, counter_clockwise };
     Cull cull = Cull::unknown;
+    // ==== skate 1 programs ==== pass 0 of the effect's default technique (its .fxml): the vertex and pixel program stems and the
+    // blend state; and the collection's kSkate1MaterialConstants (zeros for a field it has not)
+    std::string vertex_program, pixel_program, blend_state;
+    std::array<std::array<float, 4>, kSkate1MaterialConstants.size()> constants{};
 };
 // ==== skate 1 lighting ==== Skate 1's lightmap colour ramp (RECOVERED: RenderMan::CreateLightmapLUTTexture 0x82EE7D90 makes a 32 x 4
 // A8R8G8B8 texture, RenderMan::Update_LightmapLUTTexture 0x82EE7550 fills each row from the `rendering` attribute collection: texels

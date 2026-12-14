@@ -76,6 +76,16 @@ SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_
                    'sky_defaultPS']
 # Skate 2's water programs: Performance Mode keeps them as it keeps Skate 3's (map.frag s3_performance_keeps).
 SKATE2_WATER = ['ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS']
+# ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) Skate 1's own world pixel programs (its big/render.big
+# shaders\final\<stem>.psh.o, named <stem>_psh by the translator), for San Van's materials by their effect's pixel program
+# (viewer/src/retail_world.cpp apply_skate1_programs). Function s3_world_skate1_<name>, id program_id('skate1/' + name).
+SKATE1_PROGRAMS = ['lightmap_psh', 'transparentlightmap_psh']
+# A Skate 1 program's constants are its material's attribute fields of the same name: one bank layout for every program,
+# word 48 + 4 x index (assets skate1_world.hpp kSkate1MaterialConstants is the same list).
+SKATE1_CONSTANTS = ['ambient_color', 'diffuse_scale', 'exposure', 'palette', 'shadow_color', 'shadow_bias', 'fog_near_taper_max', 'fog_colour']
+# Its texture names in the bank's slots (ROLES): the lightmap's colour ramp in i_chromaticity's, `transparent` in i_noise's.
+SKATE1_ROLES = {'diffuse':'i_diffuse','lightmap':'i_lightmap','lightmapLUTTexture':'i_chromaticity','transparent':'i_noise',
+                'normal':'i_normal','specular':'i_specular','decal':'i_decal','detail':'i_detail','environment':'i_environment'}
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',
@@ -143,6 +153,7 @@ def adapt(name,meta,source,game=''):
     if recovered!=original: raise ValueError('World equation roundtrip failed '+name)
     bindings={x['fetch']:x['name'] for x in meta['textures']};aliases=[]
     def image(role):
+        if game=='skate1_': role=SKATE1_ROLES.get(role,role)
         # ==== skate 2 programs ==== Skate 2's names for the same two runtime shadow maps (INFERRED: the same RenderMan shadow manager)
         if role=='shadowTexture_CSM0': role='shadowAtlasBlurred'
         if role=='shadowTexture_World': role='shadowWorld'
@@ -160,6 +171,7 @@ def adapt(name,meta,source,game=''):
         if role=='i_environment': return 'environment_maps[nonuniformEXT(materials[3u*material+2u].y)]'
         return f'textures[nonuniformEXT(s3_world_word(profile,material,{32+ROLES.index(role)}))]'
     def sampler(role):
+        if game=='skate1_': role=SKATE1_ROLES.get(role,role) # (lightmap and its ramp clamp, as Skate 2's)
         if game:
             # Skate 2's effect files (render.big shaders\final\<effect>.xml): i_lightmap and i_chromaticity CLAMP, the rest wrap
             if role in ('i_lightmap','i_chromaticity'): return 'samplers[1]'
@@ -219,6 +231,14 @@ def adapt(name,meta,source,game=''):
     # ==== skate 2 programs ==== its sky (map.frag's Skate 2 sky step calls it): m_params are the frame's (the WorldPainter eSky blend:
     # skate2_environment[2] / [3], material_sky/default's while the frame has none), the sun the sky step's own (no flip below the
     # horizon), the exposure the frame's alone (below)
+    # ==== skate 1 programs ==== the engine's constants (the camera, the lightmap channel vector as Skate 2's bank 88; its three
+    # cascades' rows zero: the shadow fetch is bridged like Skate 2's) and the material's own (SKATE1_CONSTANTS); exposure.x = the
+    # material's times the frame's
+    if game=='skate1_':
+        dynamic.update({'vViewPos':'vec4(pc.camera_position.xyz,1)','monoLightmap_Dot':'s3_world_four(profile,material,88)',
+                        **{k:'vec4(0)' for k in ('CSM_0_Mat_Row0','CSM_0_Mat_Row1','CSM_0_Mat_Row2','CSM_1_Mat_Row0','CSM_1_Mat_Row1','CSM_2_Mat_Row0','CSM_2_Mat_Row1')},
+                        **{k:f's3_world_four(profile,material,{48+4*i})' for i,k in enumerate(SKATE1_CONSTANTS)}})
+        dynamic['exposure']='('+dynamic['exposure']+'*(uintBitsToFloat(pc.extra.z)*uintBitsToFloat(pc.extra.y)))'
     if game and name=='sky_defaultPS':
         dynamic.update({'m_params[0]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[2]:vec4(0.75,1.6,0.0,0.0))',
                         'm_params[1]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[3]:vec4(1.0))',
@@ -242,11 +262,12 @@ def adapt(name,meta,source,game=''):
         extent='uint(size.x-1)' if name=='sky_defaultPS' and role=='i_specular' else 'uint(size.x-1)|(uint(size.y-1)<<13)'
         kind='samplerCube' if role=='i_environment' else 'sampler2D'
         setup.append(f'{{ivec2 size=textureSize({kind}({image(role)},{sampler(role)}),0);fetch[{index}][{component}]=({extent});}}')
-    return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n')+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':game+name,'id':program_id(('skate2/' if game else '')+name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
+    return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n')+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':game+name,'id':program_id((game.rstrip('_')+'/' if game else '')+name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('bundle',type=Path);p.add_argument('output',type=Path)
-    p.add_argument('--skate2',type=Path,help="Skate 2's translated bundle (SKATE2_PROGRAMS)");a=p.parse_args()
+    p.add_argument('--skate2',type=Path,help="Skate 2's translated bundle (SKATE2_PROGRAMS)")
+    p.add_argument('--skate1',type=Path,help="Skate 1's translated bundle (SKATE1_PROGRAMS)");a=p.parse_args()
     if a.output.parent.name!='generated':raise ValueError('Output must be an ignored generated folder (generated/ in a build folder, or src/generated)')
     declarations=set();code=[];proof=[]
     for name in PROGRAMS:
@@ -256,11 +277,16 @@ def main():
     for name in skate2:
         d,c,r=adapt(name,json.loads((a.skate2/(name+'.bindings.json')).read_text()),(a.skate2/(name+'.glsl')).read_text(),'skate2_')
         declarations.update(d.splitlines());code.append(c);proof.append(r)
+    skate1=SKATE1_PROGRAMS if a.skate1 else []
+    for name in skate1:
+        d,c,r=adapt(name,json.loads((a.skate1/(name+'.bindings.json')).read_text()),(a.skate1/(name+'.glsl')).read_text(),'skate1_')
+        declarations.update(d.splitlines());code.append(c);proof.append(r)
     # Dispatch by program id (bank word 24 = program_id of the material's program); s3_native_world_program takes an explicit id
     # so map.frag can run another technique's program of the same effect (the park `foreground` programs).
     switch='vec4 s3_native_world_program(uint program,uint profile,uint material,vec4 inputs[16]){switch(program){\n'
     switch+='\n'.join(f'case {program_id(n)}u:return s3_world_{n}(profile,material,inputs);' for n in PROGRAMS)+'\n'
-    switch+=''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in skate2)+'}return vec4(1,0,1,1);}\n'
+    switch+=''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in skate2)
+    switch+=''.join(f'case {program_id("skate1/"+n)}u:return s3_world_skate1_{n}(profile,material,inputs);\n' for n in skate1)+'}return vec4(1,0,1,1);}\n'
     switch+='vec4 s3_native_world(uint profile,uint material,vec4 inputs[16]){return s3_native_world_program(s3_world_word(profile,material,24),profile,material,inputs);}\n'
     if 'sky_defaultPS' in skate2: switch+='#define S3_SKATE2_SKY\n'
     water=[n for n in skate2 if n in SKATE2_WATER]

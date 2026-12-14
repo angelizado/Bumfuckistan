@@ -534,7 +534,8 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
         const auto path = data_dir / "big" / "render.big";
         if (skate3::io::is_regular_file(path, ec)) render_big = std::make_unique<BigArchive>(path);
     }
-    struct EffectStates { Skate1MaterialRule::Cull cull = Skate1MaterialRule::Cull::unknown; bool decal_wrap = false; };
+    struct EffectStates { Skate1MaterialRule::Cull cull = Skate1MaterialRule::Cull::unknown; bool decal_wrap = false;
+                          std::string vertex_program, pixel_program, blend_state; }; // ==== skate 1 programs ====
     std::unordered_map<std::string, EffectStates> effect_states;
     const auto states_of = [&](const std::string& effect) {
         using Cull = Skate1MaterialRule::Cull;
@@ -549,6 +550,16 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
             if (at == std::string_view::npos) at = 0;
             const auto pass_end = xml.find("</Pass>", at);
             const auto in_pass = [&](std::size_t where) { return where != std::string_view::npos && (pass_end == std::string_view::npos || where < pass_end); };
+            // ==== skate 1 programs ==== <VertexShader name=".."/> <PixelShader name=".."/> <BlendState value=".."/>
+            const auto attribute = [&](std::string_view tag) -> std::string {
+                const auto found = xml.find(tag, at);
+                if (!in_pass(found)) return {};
+                const auto begin = found + tag.size(), end = xml.find('"', begin);
+                return end == std::string_view::npos ? std::string() : std::string(xml.substr(begin, end - begin));
+            };
+            states.vertex_program = attribute("<VertexShader name=\"");
+            states.pixel_program = attribute("<PixelShader name=\"");
+            states.blend_state = attribute("<BlendState value=\"");
             constexpr std::string_view key = "<RasterizerState value=\"";
             const auto state = xml.find(key, at);
             if (in_pass(state)) {
@@ -592,13 +603,20 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
         const auto states = states_of(rule.effect);
         rule.cull = states.cull;
         rule.decal_wrap = states.decal_wrap;
+        rule.vertex_program = states.vertex_program; rule.pixel_program = states.pixel_program; rule.blend_state = states.blend_state;
+        for (std::size_t n = 0; n < kSkate1MaterialConstants.size(); ++n)
+            if (const auto f = db.resolve_field(*collection, kSkate1MaterialConstants[n]); f && f->value && f->value->raw.size() >= 16)
+                for (std::size_t k = 0; k < 4; ++k) {
+                    const float v = std::bit_cast<float>(be32(f->value->raw.data() + 4 * k));
+                    rule.constants[n][k] = std::isfinite(v) ? v : 0.f;
+                }
         if (const auto f = db.resolve_field(*collection, std::string_view("diffuse_scale")); f && f->value && f->value->raw.size() >= 16)
             for (std::size_t k = 0; k < 4; ++k) {
                 const float v = std::bit_cast<float>(be32(f->value->raw.data() + 4 * k));
                 rule.diffuse_scale[k] = std::isfinite(v) ? v : 0.f;
             }
         if (rule.decal || rule.decal_wrap || rule.uv_speed[0] != 0.f || rule.uv_speed[1] != 0.f || rule.cull != Skate1MaterialRule::Cull::unknown ||
-            rule.diffuse_scale[0] != 0.f)
+            rule.diffuse_scale[0] != 0.f || !rule.pixel_program.empty())
             out.emplace_back(shader, std::move(rule));
     }
     if (ramp) {

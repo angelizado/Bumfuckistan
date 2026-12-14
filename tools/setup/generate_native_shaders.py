@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build step: the native world, shadow and character shader equations from your own shaders_final.big.
 
-  python -B tools/setup/generate_native_shaders.py DATA_DIR TRANSLATOR OUT_DIR [SKATE2_RENDER_BIG]
+  python -B tools/setup/generate_native_shaders.py DATA_DIR TRANSLATOR OUT_DIR [SKATE2_RENDER_BIG [SKATE1_RENDER_BIG]]
 
 DATA_DIR    the retail data folder that holds big/shaders_final.big (skate 3 files/prepared/game/data)
 TRANSLATOR  skate3_xenos_translate (built from renderer/, the vendored ReXGlue/Xenia translator)
@@ -10,6 +10,8 @@ OUT_DIR     a build folder's generated/ (git-ignored); gets world_native.glsl/.j
             shader-math/ (the translated programs)
 SKATE2_RENDER_BIG  optional: Skate 2's big/render.big; its world programs (generate_world_shader.SKATE2_PROGRAMS) go into
             world_native.glsl too (shader-math-skate2/; research/SHADER_LEAN.md 10)
+SKATE1_RENDER_BIG  optional: Skate 1's big/render.big, the same for generate_world_shader.SKATE1_PROGRAMS
+            (shader-math-skate1/; research/SHADER_LEAN.md 19). An empty argument: none.
 
 Runs tools/shader_math.py over only the programs the two generators read, then tools/generate_world_shader.py and
 tools/generate_shadow_shader.py. CMake runs this whenever one of those scripts, the translator or the archive changes
@@ -38,10 +40,11 @@ def run(cmd: list[str]) -> None:
 
 
 def main() -> int:
-    if len(sys.argv) not in (4, 5):
+    if len(sys.argv) not in (4, 5, 6):
         raise SystemExit(__doc__)
     data, translator, out = (Path(a).resolve() for a in sys.argv[1:4])
-    skate2 = Path(sys.argv[4]).resolve() if len(sys.argv) == 5 and sys.argv[4] else None
+    skate2 = Path(sys.argv[4]).resolve() if len(sys.argv) >= 5 and sys.argv[4] else None
+    skate1 = Path(sys.argv[5]).resolve() if len(sys.argv) == 6 and sys.argv[5] else None
     if out.name != "generated":
         raise SystemExit("OUT_DIR must be a folder named generated (a build folder's, git-ignored)")
     bundle = out / "shader-math"
@@ -63,6 +66,15 @@ def main() -> int:
             cmd2 += ["--program", p]
         run(cmd2)
         world += ["--skate2", str(bundle2)]
+    if skate1 and skate1.is_file():
+        bundle1 = out / "shader-math-skate1"
+        if bundle1.exists():
+            shutil.rmtree(bundle1)
+        cmd1 = [sys.executable, "-B", str(TOOLS / "shader_math.py"), str(skate1), "--out", str(bundle1), "--translator", str(translator)]
+        for p in generate_world_shader.SKATE1_PROGRAMS:
+            cmd1 += ["--program", p]
+        run(cmd1)
+        world += ["--skate1", str(bundle1)]
     run(world)
     run([sys.executable, "-B", str(TOOLS / "generate_shadow_shader.py"), str(bundle), str(out / "shadow_native.glsl")])
     # the characters' programs: only the include (the old private path also made a material sidecar from private inputs)

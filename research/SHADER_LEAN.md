@@ -563,3 +563,46 @@ Nothing of Skate 1's draws differently yet. What is in place and what was found:
 - **Next:** the bank rows and layouts for lightmap / transparentlightmap / tree (CMake `SKATE1_RENDER_BIG`, generator
   `SKATE1_PROGRAMS`, `apply_skate1_programs`), the values of ambient_color, shadow_color, the fog and the palette from Skate
   1's `rendering` / `material_model` collections (field names are hashes there: to match by hashing the names).
+
+## 19. Skate 1's first programs: lightmap, transparentlightmap (built 2026-12-14, session "performance bugs")
+
+**12,112 of San Van's materials** (lightmap 11,337, transparentlightmap 775) run Skate 1's own pixel programs.
+
+- **Constants by name.** Every constant of a Skate 1 pixel program is the same-named Vector4 field of the material's
+  `material_model` collection (the generated class header in the source dump lists them: ambient_color, diffuse_scale,
+  exposure, fog_colour, fog_near_taper_max, palette, shadow_bias, shadow_color, the spec_* set, normal_map_brightness ...),
+  resolved through the collection's parents. `Skate1MaterialRule::constants` holds the ones the wired programs read
+  (`kSkate1MaterialConstants`, the generator's `SKATE1_CONSTANTS`: bank word 48 + 4 x index, one layout for every program).
+  Read from the disc: fog_near_taper_max (70, 0.001, 0.45, 0.7) and fog_colour (0.713, 0.767, 0.897) on most (Skate 1 has
+  a distance fog, up to 45 %, that the stand-in never drew), shadow_color.x 0.49, shadow_bias (-0.0005, 10, 25, 0.002) (its
+  cascade shadow fades out 25 to 35 m from the camera), diffuse_scale 1.7, exposure (1, 1, 0, 0), palette white but tinted
+  on the `pNNlightmap` collections, ambient_color 0 on most.
+- **The effect's programs.** `Skate1MaterialRule` also carries pass 0's vertex program, pixel program and blend state from
+  the effect's .fxml. A program is wired by its pixel program's stem and only with the vertex program its layout expects.
+- **Build.** CMake `SKATE1_RENDER_BIG` (default `<Native build>/skate 1 data/data/big/render.big` when it exists) ->
+  `generate_native_shaders.py` (fifth argument) -> `shader-math-skate1/` -> `generate_world_shader.py --skate1`
+  (`SKATE1_PROGRAMS`; functions `s3_world_skate1_<stem>_psh`, ids `program_id('skate1/<stem>_psh')`);
+  `SKATE3_HAS_SKATE1_PROGRAMS`. Without the file: the stand-in paths, as before.
+- **Generator, for `skate1_`:** texture names to the bank's slots (`SKATE1_ROLES`: lightmapLUTTexture in i_chromaticity's
+  word 44, `transparent` in i_noise's 39); vViewPos the camera; monoLightmap_Dot bank 88 (the channel vector, as Skate 2's);
+  its three cascades' rows zero with the shadow fetch bridged as Skate 2's (CSM_ShadowMap_PS reads (depth, strength): -1e30
+  and 1 - the port's lit fraction give 1 - (1 - lit) x its own distance fade); exposure.x = the material's x the frame's.
+- **Viewer.** `apply_skate1_programs` (retail_world.cpp; called for a Skate 1 world after the Skate 3 fill): the rules by
+  shader name, bank rows 48.. the constants, 24 the program, 25 the layout, 31 'S1PG', 32 diffuse, 33 lightmap, 39
+  transparent, 44 the ramp texture the loader already makes (`__skate1_ramp`), 88..91 the channel vector.
+  `SKATE3_SKATE1_PROGRAMS=0` = before (0 px); `SKATE3_SKATE1_SKIP=stem,...` leaves programs on the stand-in.
+- **map.frag.** Layout 20 = vtx_uv_lm_pos (TEXCOORD0 uv + lightmap uv, TEXCOORD1 the world position, TEXCOORD2 Fog = (world
+  y, length(view position.xz))); the program's colour / 1.41 (Skate 1 writes display values; the port's last pass multiplies
+  1.41 in). HOST: the fog distance is the distance to the camera, not the view's xz length (no camera axes in the shader);
+  the ramp texture has a mip chain (retail's 32 x 4 LUT has none).
+- **Seen:** the Library spawn looks as it did (0.4 % of the pixels differ: the stand-in was close); a long view over
+  downtown (fixed camera 93, 5, 725 looking at 400, -40, 1000) differs in 2.4 %: the far `lightmap` buildings take the fog's
+  haze. Materials on other programs keep the stand-in (no fog) until they are wired.
+- **Checked:** programs off against the commit before **0 px**; San Vanelona (Skate 2) **0 px**; 0 validation messages;
+  ctest 258 / 258.
+- **Left, by what each needs** (materials): nothing new: layeredlightmap 15, diffuseanimmap 20 (the program scrolls its own
+  uv: map.vert's scroll off for it), diffuse 235, incandescent 105, decallightmap 142, decal 354, glare 101, lightcone 21,
+  trafficlight 104, diffusezclip 486 (proxyClipXZ). The vertex normal, vLightDir and the spec_* constants:
+  environmentsimplemap 1,559, specmap 329, spectransmap 77. The view matrix: tree 2,026. **The tangent frame (the reader
+  keeps none for Skate 1): 16,800** (specnormalmap 4,680, environmentmap 3,565, d3s1n2uv3 2,264, decalground 1,438 ...).
+  Skate 1's auto exposure (rendering tonemap_*) is not run.
