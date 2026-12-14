@@ -7,6 +7,8 @@ CFSS IMPORTER: A PAINTED FACE NO LONGER FAILS THE WHOLE IMPORT (2026-12-14, bran
   are not imported. Checked with the file (dev exe, scratch profile): "imported 4 item(s) from 7 texture(s) ... wearing 4 of them".
 - Not done: custom faces (a head item would need apply_packs to take Rostral items; the PS3 swap replaced the face texture of the
   head variant the skater wears). Not run in the game: the setup's look in Swap Skater.
+- State: MERGED into CE main 818a6d05 on the user's word ("ye merge it" in the Edit Skater session, 2026-12-14; fast-forward;
+  main-checkout ctest 259 / 259). Not pushed; playtest not rebuilt.
 
 PLAYTEST 245557 (2026-12-14, user: "rebuild playtest"): rebuilt in place from CE main 5d86e663 (ctest 259 / 259 at f7e526fc; .sig
   verified; launcher pytest 271; smoke clean, University). Discord notes build-dist\discord-245557.md, changes since 875419 (v.0.2.7,
