@@ -7,6 +7,8 @@ SMOKEY'S CHALLENGES END AT THE TIMER, NO 2 S (2026-12-14, branch `pack-timer-cut
   Retail and custom-map games keep the last-run window QOL.
 - Checks: ctest spot_battle_last_run_window (now also the cut graphs: 60 x6), the same lab check on the Session Spot ots_dwtn_10_ol
   (1201 x6), hidden Party Play cc_s3cv_megapark (six turns of 1321 frames = 22 s, leaderboard reached). Not run: online with two games.
+- State: MERGED into CE main 2901c14d on the user's word ("Yes, merge it" in the Edit Skater session, 2026-12-14; fast-forward;
+  main-checkout ctest 259 / 259). Not pushed; playtest not rebuilt.
 
 CFSS IMPORTER: A PAINTED FACE NO LONGER FAILS THE WHOLE IMPORT (2026-12-14, branch `cfss-face` from CE main e05fb881, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, with Dru's BalenciAdidasxCD.cfss: "why dont this work bro").
