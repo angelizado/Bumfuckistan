@@ -1158,6 +1158,9 @@ public:
         std::string stem(map_stem);
         for (char& c : stem) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         const bool back_from_scene = in_scene_ && !scene;
+        // ==== online ==== back from Edit Skater's set, which a move of the session or a round's load pulled the player out of
+        // (main.cpp; user 2026-12-15): the move and the loading round were left pending for this map, so they are kept
+        const bool keep_round = back_from_scene && round_loading_ && round_load_;
         in_scene_ = scene;
         if (scene) stem = map_;
         else {
@@ -1202,13 +1205,15 @@ public:
         } else if (back_from_scene && in_game_ && !moving_ && place_known(game_type_, location_)) {
             arrive(); // back from the character-creator set: at the game's place again, as on joining it
         }
-        if (!scene) travel_.reset();
+        if (!scene && !back_from_scene) travel_.reset();
         if (!scene && pending_join_ && pending_join_->map != stem) pending_join_.reset(); // the player went somewhere else instead
         // The frame loop that ran a round is gone: this game is out of it (the others go on).
-        if (in_game_ && (round_running_ || round_loading_)) leave_challenge();
-        round_loading_ = false;
-        end_round();
-        round_events_.clear();
+        if (!keep_round) {
+            if (in_game_ && (round_running_ || round_loading_)) leave_challenge();
+            round_loading_ = false;
+            end_round();
+            round_events_.clear();
+        }
         wanted_warned_ = false;
     }
 
@@ -1217,6 +1222,7 @@ public:
     // The challenge to load. ==== online 0.3.6 ==== a Spot Battle loaded again for a joiner (no lobby in between) leaves the
     // replaced round's events queued (its Ended above all): they are that round's, which the caller ends itself before it
     // makes the new round's host, so they go with it (else its Ended would end the new host).
+    bool round_load_pending() const { return round_load_.has_value(); } // ==== online ==== Edit Skater is left before it is taken
     std::optional<std::string> take_round_load() {
         if (round_load_) round_events_.clear();
         return std::exchange(round_load_, std::nullopt);
@@ -1582,6 +1588,7 @@ public:
     // Once: the map the game went to (the host moved it to another district, or the game joined is in one). The caller
     // travels there; the game is kept (configure) and the skater put at its place once that map is up.
     std::optional<std::string> take_travel() { return std::exchange(travel_, std::nullopt); }
+    bool travel_pending() const { return travel_.has_value(); } // ==== online ==== Edit Skater is left before it is taken
     // Once per move the host announced: where the game is going (TU3: "Moving to <type>: <challenge>").
     struct Move {
         std::uint8_t net_type = 0;

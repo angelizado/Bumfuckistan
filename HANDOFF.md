@@ -31,6 +31,44 @@ QUICK CHANGE (2026-12-15, branch `quick-change` from CE main d66f67ef, worktree 
   saved values; a stance changed live gives the same pose as a skater spawned in it. Shots: scratchpad quick\shots-q1, dev3.
   Not run: ctest (at merge), a change mid-trick, Party Play / online (the own-skater rule keeps a party pro unchanged).
 - State: commits 8a386de8, 0bdd375f, 561af126 (+ HANDOFF notes). NOT merged; waiting for the user's playtest.
+MERGE-DEC15 MERGED: the three entries below (render-hud, edit-skater-online, rock-blocks-manual) are in CE main b8680190 on the
+  user's word ("Merge all to main" in the Edit Skater session, 2026-12-15; fast-forward to merge-dec15; main-checkout ctest
+  259 / 259). Not pushed; not in playtest 844859.
+
+RENDER VIDEO: NO FPS COUNTER / NOW-PLAYING CARD; THE REPLAYED TIMER NO LONGER SEE-THROUGH (2026-12-15, branch `render-hud` from CE
+  main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "dont show fps or media player in demo rendering", "timer is
+  partially transparent in demo rendering or replay editor"). Details: research/DEMO_FILES.md, the section of that name.
+- `PauseMenuHost::rendering_video` (set for a demo render) skips the FPS counter and the now-playing card (chyron).
+- demo_hud.hpp `timer()`: `set_text(nullopt)` only when the timer shows text; before, every applied frame hid it and re-ran its
+  intro (the faint first frame). Affects the Replay Editor's HUD row and online demos (a Party Play demo's timer is live).
+- Checks: renders with fps_counter on (CE main: "242 FPS", here none); an online demo (local server) rendered by both exes: the
+  white timer see-through on CE main, solid here. The card not seen in a test. Worktree ctest 258 / 258.
+
+ONLINE: A LOBBY MOVE OR A ROUND'S LOAD PULLS THE PLAYER OUT OF EDIT SKATER (2026-12-15, branch `edit-skater-online` from CE main
+  d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "when someone's in edit skater and the map switches it bugs the
+  whole lobby out, make it so if the lobby is gonna switch maps or start the challenge it pulls the client out of edit skater").
+  Details: research/ONLINE.md "Pulled out of Edit Skater".
+- Edit Skater up + the session's move or a round to load: Edit Skater's Finish without its question (CreateSkaterScreen::finish_now:
+  saved, built, back into play, no crossbar). Session::configure keeps the move / loading round over the return from the set, so the
+  world travels or loads the round then. The set's other screens (Free Play picker, Call / Swap Skater) are unchanged.
+- Checks (local server, two hidden games): host moves to Rock Blocks -> client pulled out, both in the ots_indu_02_ol lobby;
+  host starts The Kink -> client pulled out, round played by both (results 2 rows). Worktree ctest 258 / 258. Test aid:
+  SKATE3_ONLINE_TEST_START=<seconds>.
+- State: committed on the branch, NOT merged (needs the user's word). Not pushed. Separate from `rock-blocks-manual`.
+
+ROCK BLOCKS (MANUAL) + WHY TU3'S ROCK BLOCKS IS A MANUAL MAP FOR THE RED PLAYER ONLY (2026-12-15, branch `rock-blocks-manual` from CE
+  main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "rock blocks now player 1 it's a manual map ... player 2 it's
+  revert map ... look at tu3 code", "It's whoever is "red" player", "add another version of rock blocks that's the opposite").
+  Details: research/PARTY_PLAY.md section 33.
+- TU3: cSequenceConnectorManager. Rock Blocks is a revert map (SetManualAndWalkAsConnector false) with its spot box listed in
+  ManualWalkConnectInSpotVolumes: inside the box manuals connect, per player, by a count of boxes entered. Player 1 starts on the
+  marker inside the box; the Spot Battle script's per-turn ResetTriggerVolumeState can lose that player's exit, leaving the count
+  at 1 (manuals everywhere). The lost exit itself is INFERRED, not traced.
+- CE: Party Play gets a second Spot Battle row "Rock Blocks (Manual)" (party_play_host.hpp kManualVariants, name
+  "ots_indu_02_ol~manual"): Rock Blocks with manuals keeping the combo for every player, own title / PB key. Rock Blocks stays a
+  revert map for everyone, its row now titled "Rock Blocks (Revert)". Not online (online keeps "Rock Blocks").
+- Checks: hidden two-player Party Play game of the variant (six turns, leaderboard, clean); worktree ctest 258 / 258.
+- State: committed on the branch, NOT merged (needs the user's word). Not pushed.
 
 PLAYTEST 844859 (2026-12-14, user: "pulldown driftys changes then make playtest"): Drifty's GitHub main d111b180 (Sun Rays, God
   Rays, AGENTS.md) merged into CE main as bef5290a (HANDOFF conflict only, both sides kept); main-checkout ctest 259 / 259. Rebuilt

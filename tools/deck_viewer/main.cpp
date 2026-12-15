@@ -3594,6 +3594,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool trick_analyzer_trace=false;std::optional<bool> natural_stance_override;std::optional<std::string> on_screen_help_preset;std::optional<int> camera_angle_preset;std::optional<bool> cameraman_preset; // ==== trick analyzer ====
         std::filesystem::path camera_profile_path=retail_cache?retail_cache->camera_profile:std::filesystem::path("private/camera.s3cam");bool retail_camera=true,camera_goofy=false,camera_shake=true;std::uint64_t camera_trace_every=0;
         std::filesystem::path retail_xex, retail_update;
+        bool cas_pulled_online=false; // ==== online ==== Edit Skater was finished for the session's move or a round's load (this run)
         bool menu_enabled=true,open_menu=false,open_freeskate_options=false,scene_picker=false;int scene_row=1;bool cas_scene=false,cas_resume=false,trick_guide_scene=false,call_skater_scene=false,swap_skater_scene=false;viewer::host::PauseMenuOptions menu_options;std::string open_menu_screen,menu_inputs,party_play_arg;bool replay_trace=false;XINPUT_GAMEPAD replay_test_pad{};int replay_test_frames=0;
         int party_physics_arg=-1,party_round_arg=0,party_cutscenes_arg=1; // ==== Better Party Play ==== (--party-physics / --party-round / --party-cutscenes)
         std::optional<std::array<float,3>> menu_test_lamp_pointer;
@@ -17102,6 +17103,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         replay::studio::FrameBlender render_blender(g_render_supersample,g_render_blur);
         if(demo_render&&demo_file){
             demo_notice_text.clear(); // no "Playing demo" over the video
+            if(menu)menu->rendering_video=true; // ==== demo render ==== no FPS counter, no now-playing card in the video
             viewer.set_offline_render(1.0/(static_cast<double>(render_fps)*render_blender.plan().renders),[&](const render::Capture& raw){
                 if(!render_take||render_failed){render_blender.reset();return;}
                 try{
@@ -21446,6 +21448,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
                         // PopState to the state that pushed Edit Skater (the pause menu's Edit Skaters, team management), not gameplay
                         MapTravelRequest leave{};leave.leave_scene=true;leave.open_crossbar=true;leave.open_screen="MyCareerTeam";if(rc==0)leave.character=std::filesystem::absolute(cas_custom);
+                        if(cas_pulled_online){leave.open_crossbar=false;leave.open_screen.clear();} // ==== online ==== pulled out for a move / a round: straight into play
                         next_map=leave;carried_loader=std::move(menu);
                         std::cout<<"CAS leaving the character-creator set\n";break;
                     }
@@ -23001,7 +23004,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     menu->party_map_place=[&](const assets::PartyPlaySetupScreen::Location& party_at){
                         if(party_at.world.starts_with("custom:")||party_at.world==assets::kSkate1WorldStem)return viewer::host::PauseMenuHost::PartyMapPlace{};
                         if(party_at.world==assets::kSkate2WorldStem||!mission_host)return viewer::host::PauseMenuHost::default_party_place(party_at);
-                        const auto party_p=mission_host->party_place(party_at.challenge,party_at.world,party_at.start);
+                        const auto party_p=mission_host->party_place(std::string(party_play::base_challenge(party_at.challenge)),party_at.world,party_at.start); // (==== Rock Blocks (Manual) ==== the game's own description)
                         if(party_at.challenge.starts_with(viewer::challenge_packs::kPrefix)) // ==== custom challenges ==== its pack's line, its place on the map
                             return viewer::host::PauseMenuHost::PartyMapPlace{viewer::host::PauseMenuHost::default_party_place(party_at).description,party_p.map_offset};
                         return viewer::host::PauseMenuHost::PartyMapPlace{party_p.description,party_p.map_offset};};
@@ -23952,6 +23955,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             online_private_done=true;std::cout<<"ONLINE test: session private "<<(online.set_private(!online.game_private())?"asked":"refused")<<'\n';}
                         if(const auto online_colon=online_move_test.find(':');online_colon!=std::string::npos&&!online_move_done&&online.in_game()&&online.seconds_in_game()>std::atof(online_move_test.c_str())){
                             online_move_done=true;std::cout<<"ONLINE test: move to "<<online_move_test.substr(online_colon+1)<<' '<<(online.move_game(online_move_test.substr(online_colon+1))?"asked":"refused")<<'\n';}
+                        // env SKATE3_ONLINE_TEST_START=<seconds>: the host's Start Challenge that long into a game
+                        static const std::string online_start_test=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_START")==0&&e)v=e;std::free(e);return v;}();
+                        static bool online_start_done=false;
+                        if(!online_start_test.empty()&&!online_start_done&&online.in_game()&&online.seconds_in_game()>std::atof(online_start_test.c_str())){
+                            online_start_done=true;std::cout<<"ONLINE test: start "<<(online.start_now()?"asked":"refused")<<'\n';}
                     }
                     if(!online_say.empty()&&online.in_game()&&online.seconds_in_game()>5.0){ // --online-say
                         std::cout<<(online.send_chat(online_say)?"ONLINE said in the chat: ":"ONLINE could not send the chat line (1 to 200 printable ASCII characters): ")<<online_say<<'\n';online_say.clear();}
@@ -24236,7 +24244,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             }
                             online_log_line(online_line);
                         }
-                        if(const auto online_to=online.take_travel())online_travel_stem=*online_to;
+                        // ==== online ==== (user 2026-12-15: "when someone's in edit skater and the map switches it bugs the whole lobby
+                        // out, make it so if the lobby is gonna switch maps or start the challenge it pulls the client out of edit
+                        // skater") the session moving to another district, or a round loading, while Edit Skater is up: its Finish
+                        // without the question (saved, built, back in the world; the take_cas_exit path above). The move and the
+                        // round stay pending for the world (Session::configure keeps them coming back from the set).
+                        const bool online_in_cas=scene_picker&&cas_scene;
+                        if(online_in_cas&&(online.travel_pending()||online.round_load_pending()))
+                            if(auto* online_cas=menu->create_skater();online_cas&&online_cas->is_open()&&!cas_pulled_online){
+                                std::cout<<"ONLINE "<<(online.round_load_pending()?"a round is loading":"the session is moving")<<": leaving Edit Skater\n";
+                                cas_pulled_online=true;online_cas->finish_now();}
+                        if(!online_in_cas)if(const auto online_to=online.take_travel())online_travel_stem=*online_to;
                         if(!online_travel_stem.empty()&&online_travel_stem!=online.map()){ // another district: its map next to this one (as Party Play's travel), else the worlds' / the Challenge Map's
                             // ==== custom maps ==== a custom map's game: the .blend of that name in the custom maps folder (its stem is the map)
                             std::filesystem::path online_custom_blend;
@@ -24334,7 +24352,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(wipeout&&wipeout->turn_bail_limit){wipeout->turn_bail_limit.reset();std::cout<<"ONLINE_CHALLENGE wipeout limit off\n";}
                         if(std::exchange(online_indicators_drawn,false))draw_indicators({},"ONLINE_CHALLENGE",{});
                         std::cout<<"ONLINE_CHALLENGE round over\n";};
-                    if(scene_picker){if(online.take_round_load()){if(online_host)online_round_over();std::cout<<"ONLINE a round is loading while the character-creator set is up: this game sits it out\n";online.round_loaded(false);}} // Edit Skater: not in the district
+                    if(scene_picker){if(!cas_scene&&online.take_round_load()){if(online_host)online_round_over();std::cout<<"ONLINE a round is loading while the character-creator set is up: this game sits it out\n";online.round_loaded(false);}} // the set's other screens: not in the district (Edit Skater is left above: the round waits for the world)
                     else if(const auto online_load=online.take_round_load()){ // the server's loading phase: the challenge's data (seconds, so the game says Busy)
                         if(menu)menu->close_replay_editor(); // ==== replay editor online ==== a round: the editor leaves first (not during a round)
                         if(online_host)online_round_over();
