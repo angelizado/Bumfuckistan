@@ -2545,5 +2545,7 @@ looking at a player with no timer left but infinate time", on a few Skate 2 maps
   end go through. All games run on the sent facts, so they agree on the turn's end. No script timeout added: the rounds are shared
   with the Skate 2 port's players, who would not run it.
 - Test: online_net_tests facts() "Skate 2 timer cut" block (the held frames never end the bail; the cut frames do, through
-  type 9's FactsCoder; a cut line scores nothing). NOT RUN live yet (see HANDOFF).
+  type 9's FactsCoder; a cut line scores nothing). - RUN (hidden, local 0.3.7 server, throwaway key, a test bail at round tick 1500 in turn 1): before, f_1a_01_ots_pj01_books
+  stalled in that turn until the bailing game quit; after, f_1a_01_ots_pj01_books and f_1a_02_ots_wf01_artstructure_ol end the
+  turn at @1770 and play 6 turns over 3 rounds to "Challenge Complete!", both games on the same ticks.
 

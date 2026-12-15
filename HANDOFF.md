@@ -10,10 +10,13 @@ SKATE 2 PLACES ONLINE: A TURN NEVER ENDED AFTER A BAIL (NO TIMER, "INFINITE TIME
   bail limit already ends every bail, and its end now reaches everyone.
 - Checked: build/game Release (clean), ctest -E world_query_candidate 257/257; online_net_tests: the stall case (held facts never
   end the bail), the cut's bail end and teleport reach the other games, a cut line still scores nothing.
-- NOT checked: the live run. Two hidden clients on a local 0.3.7 server (throwaway key, scratchpad) joined Skate 2's
-  f_1a_01_ots_pj01_books, then were stopped before the round began (user's game lagged). To do: show turns cycling on two
-  Skate 2 maps (f_1a_01_ots_pj01_books, f_1a_02_ots_wf01_artstructure_ol) with SKATE3_ONLINE_TEST_BAIL.
-- build/game's SKATE3_ONLINE_KEY_DIR is set to the throwaway key (scratchpad); set it back to local/online before using build/game.
+- RUN live (two hidden clients, local 0.3.7 skate2-server built with a throwaway key, --online-start 10, SKATE3_ONLINE_TEST_BAIL=1500
+  on both = a bail in turn 1): BEFORE the fix, f_1a_01_ots_pj01_books stalled: "run timer ran out" at the bail, then no state change
+  until the bailing game quit (the other game's turn ended at round tick 23505, by playerdisconnected). AFTER, f_1a_01_ots_pj01_books
+  and f_1a_02_ots_wf01_artstructure_ol: the bailed turn ends at @1770, then 6 turns, 3 rounds, "Challenge Complete!" (the second
+  map went on into its next game), both games on the same ticks.
+- build/game's SKATE3_ONLINE_KEY_DIR is back to local/online (reconfigured; deck_viewer not rebuilt since: rebuild before using it).
+- Not checked: a real pad, a Skate 2 port player in the round, S.K.A.T.E. / Hall of Meat on Skate 2 places, the official server.
 - The user's last_run.log had no such stall (a Skate 3 spot on Skate 2's script, quit 1 s after a bail).
 - State: committed on the branch; not merged, not pushed.
 
