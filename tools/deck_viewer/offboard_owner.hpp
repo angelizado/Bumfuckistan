@@ -1067,9 +1067,11 @@ AirUpdate update_air(Owner& o, Context& c, std::uint32_t& flags_2468, ApplyBoard
     return out;
 }
 // After GeneralUpdate: cadence (the SAME Biped cadence), landing assistance 82D78D30, the landing latch.
-inline void finish_air(Owner& o, Context& c) {
+// require_deck_intercept: HOST No Board Magnetism (Mods > Other); false = retail.
+inline void finish_air(Owner& o, Context& c, bool require_deck_intercept = false) {
     const auto& p = c.p;
     auto landing = landing_sources(p);
+    landing.require_deck_intercept = require_deck_intercept;
     ob::biped_air_game::update_finish(o.biped_air, o.controller.state, o.landing, ob::contact_toolkit::StaticScene(*o.world), landing,
                                       p.attributes.cadence_end_percent_2900, p.state_timer_2664);
 }

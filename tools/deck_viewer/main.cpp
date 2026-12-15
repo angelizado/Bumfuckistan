@@ -3293,7 +3293,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                               skater_parents=retail_cache?retail_cache->skater_parents:std::filesystem::path("private/skater-parents.s3parents");
         std::filesystem::path character_model="private/skater-skinned.s3skater";bool draw_character=true;
         unsigned actor_test_copies=0; // --actor-test N: diagnostic copies of the posed character (living world actor pool render check)
-        static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool no_invisible_walls=false; /* ==== no invisible walls ==== config.ini no_invisible_walls / --no-invisible-walls: the undrawn slabs at the map edges do not collide */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
+        static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool no_invisible_walls=false; /* ==== no invisible walls ==== config.ini no_invisible_walls / --no-invisible-walls: the undrawn slabs at the map edges do not collide */ static bool no_board_magnetism=false; /* ==== no board magnetism ==== config.ini no_board_magnetism / --no-board-magnetism: an on-foot jump is not bent onto the board */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
         static bool online_replay_editor=true; // ==== replay editor online ==== config.ini online_replay_editor / Mods > Other (default on)
         static bool online_free_roam=false; // ==== online free roam ==== (config.ini online_free_roam) no play area in online free skate
         static bool road_camera=false; // ==== road camera ==== config.ini road_camera only (default off): TU3's Low graph Road states on a road
@@ -3650,6 +3650,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 online_turn_trick=online_spec;continue;}
             if(arg=="--skate-out-of-bounds"){skate_out_of_bounds=true;continue;} // ==== skate out of bounds ==== (config.ini skate_out_of_bounds)
             if(arg=="--no-invisible-walls"){no_invisible_walls=true;continue;} // ==== no invisible walls ==== (config.ini no_invisible_walls)
+            if(arg=="--no-board-magnetism"){no_board_magnetism=true;continue;} // ==== no board magnetism ==== (config.ini no_board_magnetism)
             if(arg=="--online-free-roam"){online_free_roam=true;continue;} // ==== online free roam ==== (config.ini online_free_roam)
             if(arg=="--skate-barrier-break"){skate_barrier_break=true;continue;} // ==== barrier break ==== Skate 2's S.K.A.T.E. rule (config.ini skate_barrier_break)
             if(arg=="--online-1up-own"){online_shared_one_up=false;continue;}   // 1-Up games under this port's own key (its players only)
@@ -3963,6 +3964,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.skate_barrier_break)skate_barrier_break=*config.skate_barrier_break; // ==== barrier break ====
                 if(config.skate_out_of_bounds)skate_out_of_bounds=*config.skate_out_of_bounds; // ==== skate out of bounds ====
                 if(config.no_invisible_walls)no_invisible_walls=*config.no_invisible_walls; // ==== no invisible walls ====
+                if(config.no_board_magnetism)no_board_magnetism=*config.no_board_magnetism; // ==== no board magnetism ====
                 if(config.online_free_roam)online_free_roam=*config.online_free_roam; // ==== online free roam ====
                 if(config.online_replay_editor)online_replay_editor=*config.online_replay_editor; // ==== replay editor online ====
                 road_camera=config.road_camera.value_or(false); // ==== road camera ==== an older file without the key: off
@@ -4236,6 +4238,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.skate_barrier_break)skate_barrier_break=*s.skate_barrier_break;
             if(s.skate_out_of_bounds)skate_out_of_bounds=*s.skate_out_of_bounds;
             if(s.no_invisible_walls)no_invisible_walls=*s.no_invisible_walls;
+            if(s.no_board_magnetism)no_board_magnetism=*s.no_board_magnetism;
             if(s.online_free_roam)online_free_roam=*s.online_free_roam;
             if(s.online_replay_editor)online_replay_editor=*s.online_replay_editor; // ==== replay editor online ====
             if(s.msaa)options.msaa_samples=static_cast<std::uint32_t>(*s.msaa);
@@ -4281,6 +4284,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if (options.screenshot && !options.frames) options.frames = 240;
         std::cout<<"V10_BOUNCE_POP "<<(v10_bounce_pop?"on (1.0 KnownAir dismount, F5 toggles)":"off (TU3, F5 toggles)")<<'\n'; // ==== v10 bounce pop ====
         if(skate_out_of_bounds)std::cout<<"SKATE_OUT_OF_BOUNDS on (out-of-bounds and grass surfaces do nothing; in an online game only with Online Free Roam, in free skate)\n"; // ==== skate out of bounds ====
+        if(no_board_magnetism)std::cout<<"NO_BOARD_MAGNETISM on (an on-foot jump is not pulled onto the board; it catches only a jump already coming down on the deck, Y still gets you on; offline only)\n"; // ==== no board magnetism ====
         if(no_invisible_walls)std::cout<<"NO_INVISIBLE_WALLS on (the undrawn walls at the map edges do not collide; in an online game only with Online Free Roam, in free skate)\n"; // ==== no invisible walls ====
         if(online_free_roam)std::cout<<"ONLINE_FREE_ROAM on (no play area in an online free skate; rounds keep theirs)\n"; // ==== online free roam ====
         std::cout<<"ROAD_CAMERA "<<(road_camera?"on (TU3's Road camera states on a road)":"off (config.ini road_camera = on brings it back)")<<'\n'; // ==== road camera ====
@@ -6760,6 +6764,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             other_rows.push_back(os::toggle_row("No Invisible Walls",[&]{return no_invisible_walls;},[&](bool on){
                 no_invisible_walls=on;g_session_config.no_invisible_walls=on;std::cout<<"OTHER no invisible walls "<<other_on_off(on)<<'\n';
                 other_keep("no_invisible_walls",other_on_off(on),"No invisible walls (on / off): the walls you cannot see at the edges of the map (Downtown) are gone. The ground past them can still teleport you back: Skate Out of Bounds turns that off. In an online game only with Online Free Roam, in free skate.");}));
+            // ==== no board magnetism ==== (user 2026-12-15: "can u make a togleable mod in other to stop all magnitisation to jumping on your board")
+            other_rows.push_back(os::toggle_row("No Board Magnetism",[&]{return no_board_magnetism;},[&](bool on){
+                no_board_magnetism=on;g_session_config.no_board_magnetism=on;std::cout<<"OTHER no board magnetism "<<other_on_off(on)<<'\n';
+                other_keep("no_board_magnetism",other_on_off(on),playtest_config::no_board_magnetism_description);}));
             other_rows.push_back(os::toggle_row("Online Free Roam",[&]{return online_free_roam;},[&](bool on){
                 online_free_roam=on;g_session_config.online_free_roam=on;std::cout<<"OTHER online free roam "<<other_on_off(on)<<'\n';
                 other_keep("online_free_roam",other_on_off(on),"Online free roam (on / off): in an online free skate the play area is gone, so you can skate anywhere in the district; Skate Out of Bounds and No Invisible Walls work there too. Rounds keep their play area.");}));
@@ -11756,7 +11764,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(landing){
                         if(const auto wobble=obo::finish_landing(*offboard,c,u)){deck_wobble.trigger(wobble->near_deck,wobble->mirrored);
                             std::cout<<"DECK_WOBBLE near deck at tick "<<lab.ticks()<<(wobble->mirrored?" (reversed)":"")<<'\n';}
-                    } else obo::finish_air(*offboard,c);
+                    } else obo::finish_air(*offboard,c,no_board_magnetism&&!online_play::Session::instance().in_game()&&!demo_round_playing()); // ==== no board magnetism ==== (Mods > Other); offline only
                     biped_call=u.reckoning;
                     if(graph)graph->set_skeleton_root(roots.animation_to_world);
                     if(offboard_trace){

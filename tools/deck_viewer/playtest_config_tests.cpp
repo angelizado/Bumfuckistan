@@ -45,6 +45,14 @@ int main() {
         require(config.online_speed && *config.online_speed, "default file has online_speed = on");
         require(config.online_physics && *config.online_physics, "default file has online_physics = on"); // ==== online physics ====
         require(lf(read_bytes(fresh)).find("living_world") == std::string::npos, "default text has no living_world (removed 2026-12-11)");
+        // ==== no board magnetism ==== off in the default file; on reads
+        require(config.no_board_magnetism && !*config.no_board_magnetism, "default file has no_board_magnetism = off");
+        {
+            const auto on = dir / "magnet.ini";
+            write_bytes(on, "no_board_magnetism = on\n");
+            const auto r = pc::load(on);
+            require(r.no_board_magnetism && *r.no_board_magnetism, "no_board_magnetism = on reads");
+        }
         // ==== online free roam ==== off in the default file; on reads
         require(config.online_free_roam && !*config.online_free_roam, "default file has online_free_roam = off");
         {
