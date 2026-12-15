@@ -1461,6 +1461,43 @@ bool host_sun_lit_material = false; // main(): this pixel's material is FLAG_HOS
 // in hidden runs): Skate 1 Cathedral plaza sunlit 0.65, the tower's shadow 0.13; Skate 2 Old Town sunlit road 1.35 (its lightmaps
 // saturate there), a tree's shadow 0.08. Both shade much deeper under their sun than Skate 3's lightmaps do.
 float host_foreign_baked_scale(bool skate1) { return skate1 ? 0.7 : 0.33; }
+// ==== skate 1 / skate 2 worlds ==== the decoded lightmap of a Skate 1 / Skate 2 material (FLAG_SKATE2_LIGHTMAP), in this shader's
+// gamma-space lightmap: the stand-in inputs' (main), and the weather step's for a pixel its game's own program drew (there the
+// stand-in inputs are skipped). lightmap_id = the material's lightmap, word = its reserved[0] (channel, ramp bit, ramp / chroma id).
+vec3 host_foreign_lightmap(uint lightmap_id, uint word, vec2 lightmap_uv) {
+    const vec4 lm4 = textureLod(sampler2D(textures[nonuniformEXT(lightmap_id)], samplers[1]), lightmap_uv, 0.0);
+    const uint channel = word >> 30;
+    const float selected = channel == 0u ? lm4.r : channel == 1u ? lm4.g : channel == 2u ? lm4.b : dot(lm4.rgb, vec3(0.33, 0.34, 0.33));
+    if ((word & SKATE1_RAMP_BIT) != 0u) {
+        // GetLightMap's four fetches (tfetch2D OffsetX / OffsetY = +-0.5 texel, each filtered) averaged: a 2 x 2 box over the
+        // bilinear lightmap, which softens the baked shadows' texel steps (the Community Centre pyramid's stair-stepped edge)
+        const vec2 half_texel = 0.5 / vec2(textureSize(sampler2D(textures[nonuniformEXT(lightmap_id)], samplers[1]), 0));
+        vec4 taps = vec4(0.0);
+        for (int k = 0; k < 4; ++k)
+            taps += textureLod(sampler2D(textures[nonuniformEXT(lightmap_id)], samplers[1]),
+                               lightmap_uv + half_texel * vec2((k & 1) != 0 ? 1.0 : -1.0, (k & 2) != 0 ? 1.0 : -1.0), 0.0);
+        taps *= 0.25;
+        const float selected = channel == 0u ? taps.r : channel == 1u ? taps.g : channel == 2u ? taps.b : dot(taps.rgb, vec3(0.33, 0.34, 0.33));
+        // ==== skate 1 lighting ==== (research/SKATE1_WORLD.md "Lighting", RECOVERED from Skate 1's common_lighting.h GetLightMap and
+        // RenderMan::Update_LightmapLUTTexture): lm_col = lightmapLUTTexture(lm_val, 0.5) x diffuse_scale, the 32-texel ramp sampled
+        // linearly (texel centres at (i + 0.5) / 32), the diffuse scale in the ramp texture's alpha x 4 (assets/world_district.cpp).
+        // The pixel programs multiply the diffuse by it in display space (vDiffuse = cDiffuse x (lm_col + kd)) and write the result
+        // with no further gain (PS_Fog_Bloom_Tone_SpecBias: fog, exposure.x = 1), so the division below takes back the Skate 3
+        // postfx gain (c254.x = 1.41) bloom.frag puts on every frame, as the Skate 1 sky does. NOT ported: HackDiffuse_NDotL's kd,
+        // ambient_color (0 on most materials) and the specular terms.
+        const uint ramp = word & 0x1FFFFFFFu;
+        const float x = clamp(selected * 32.0 - 0.5, 0.0, 31.0);
+        const int i0 = int(floor(x));
+        const int i1 = min(i0 + 1, 31);
+        const vec4 r0 = texelFetch(sampler2D(textures[nonuniformEXT(ramp)], samplers[1]), ivec2(i0, 0), 0);
+        const vec4 r1 = texelFetch(sampler2D(textures[nonuniformEXT(ramp)], samplers[1]), ivec2(i1, 0), 0);
+        const vec4 c = mix(r0, r1, x - float(i0));
+        return c.rgb * (c.a * 4.0) / uintBitsToFloat(0x3fb47ae1u);
+    } else {
+        const vec3 chroma = textureLod(sampler2D(textures[nonuniformEXT(word & 0x1FFFFFFFu)], samplers[1]), lightmap_uv, 0.0).rgb;
+        return selected * sqrt(chroma * 4.5);
+    }
+}
 // ==== weather ==== the cloud cover on the live light: the sun dimmed (host_weather_light.x), the sky's light greyer and scaled
 // (.w, .y): an overcast day's light comes from the whole sky, softly, so the sun's shadows all but go.
 void host_weather_overcast(inout vec3 direct, inout vec3 indirect) {
@@ -2008,40 +2045,7 @@ void main() {
     // uv: light = selected^2 x chroma x 4.5 (Rust building_material.wgsl / simple_materials.wgsl, Skate 2's (4.5, 4.5, 4.5, 1.5)
     // lightmap constant). Kept in this shader's gamma-space lightmap (its square is the light). PROVISIONAL: Skate 2's normal-map,
     // specular and shadow terms of its programs are not ported; the rest of this path is the diagnostic stand-in.
-    if ((m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u) {
-        const vec4 lm4 = textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), lightmap_uv, 0.0);
-        const uint channel = m3.z >> 30;
-        const float selected = channel == 0u ? lm4.r : channel == 1u ? lm4.g : channel == 2u ? lm4.b : dot(lm4.rgb, vec3(0.33, 0.34, 0.33));
-        if ((m3.z & SKATE1_RAMP_BIT) != 0u) {
-            // GetLightMap's four fetches (tfetch2D OffsetX / OffsetY = +-0.5 texel, each filtered) averaged: a 2 x 2 box over the
-            // bilinear lightmap, which softens the baked shadows' texel steps (the Community Centre pyramid's stair-stepped edge)
-            const vec2 half_texel = 0.5 / vec2(textureSize(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), 0));
-            vec4 taps = vec4(0.0);
-            for (int k = 0; k < 4; ++k)
-                taps += textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]),
-                                   lightmap_uv + half_texel * vec2((k & 1) != 0 ? 1.0 : -1.0, (k & 2) != 0 ? 1.0 : -1.0), 0.0);
-            taps *= 0.25;
-            const float selected = channel == 0u ? taps.r : channel == 1u ? taps.g : channel == 2u ? taps.b : dot(taps.rgb, vec3(0.33, 0.34, 0.33));
-            // ==== skate 1 lighting ==== (research/SKATE1_WORLD.md "Lighting", RECOVERED from Skate 1's common_lighting.h GetLightMap and
-            // RenderMan::Update_LightmapLUTTexture): lm_col = lightmapLUTTexture(lm_val, 0.5) x diffuse_scale, the 32-texel ramp sampled
-            // linearly (texel centres at (i + 0.5) / 32), the diffuse scale in the ramp texture's alpha x 4 (assets/world_district.cpp).
-            // The pixel programs multiply the diffuse by it in display space (vDiffuse = cDiffuse x (lm_col + kd)) and write the result
-            // with no further gain (PS_Fog_Bloom_Tone_SpecBias: fog, exposure.x = 1), so the division below takes back the Skate 3
-            // postfx gain (c254.x = 1.41) bloom.frag puts on every frame, as the Skate 1 sky does. NOT ported: HackDiffuse_NDotL's kd,
-            // ambient_color (0 on most materials) and the specular terms.
-            const uint ramp = m3.z & 0x1FFFFFFFu;
-            const float x = clamp(selected * 32.0 - 0.5, 0.0, 31.0);
-            const int i0 = int(floor(x));
-            const int i1 = min(i0 + 1, 31);
-            const vec4 r0 = texelFetch(sampler2D(textures[nonuniformEXT(ramp)], samplers[1]), ivec2(i0, 0), 0);
-            const vec4 r1 = texelFetch(sampler2D(textures[nonuniformEXT(ramp)], samplers[1]), ivec2(i1, 0), 0);
-            const vec4 c = mix(r0, r1, x - float(i0));
-            lightmap = c.rgb * (c.a * 4.0) / uintBitsToFloat(0x3fb47ae1u);
-        } else {
-            const vec3 chroma = textureLod(sampler2D(textures[nonuniformEXT(m3.z & 0x1FFFFFFFu)], samplers[1]), lightmap_uv, 0.0).rgb;
-            lightmap = selected * sqrt(chroma * 4.5);
-        }
-    }
+    if ((m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u) lightmap = host_foreign_lightmap(m.y, m3.z, lightmap_uv);
     vec2 duv = (m2.w & FLAG_DECAL_CLAMP) != 0u ? clamp(decal_uv, 0.0, 1.0) : decal_uv;
     decal = texture(sampler2D(textures[nonuniformEXT(m2.x)], samplers[0]), duv);
     masks = texture(sampler2D(textures[nonuniformEXT(m2.z)], samplers[0]), uv).rgb;
@@ -2719,8 +2723,7 @@ void main() {
     // 2026-11-18 from its skater.vlt (f483c92d9c0b4131). The sun: Skate 2's g_vLightDir (host_sun.w = 1, FrameParams::world_sun: its sun
     // map at the skater), else the bank's (University's render location).
     // ==== skate 1 world ==== Skate 1's sky (sky.psh, RECOVERED from its shader source): the dome's own picture times a brightness
-    // that follows the sun, pow(max(dot(sun, view), 0), p.x) * p.y + p.z with p = sky_bloom_power_multiplier_base. PROVISIONAL: p is a
-    // run-time constant of Skate 1's attribute data that is not read; (1, 0, 1) here = the picture as painted. The picture is stored
+    // that follows the sun, pow(max(dot(sun, view), 0), p.x) * p.y + p.z with p = sky_bloom_power_multiplier_base. The picture is stored
     // like the world's albedo textures (display space). Skate 1 writes it to the screen with no further gain (PS_Fog_Tone = fog and
     // exposure.x; its postfx.psh is a lens warp and a vignette), but this port's last pass (bloom.frag) multiplies the frame by
     // Skate 3's postfx gain (c254.x = 1.41): without the division below the clouds clipped to white and the blue washed out
@@ -2728,8 +2731,12 @@ void main() {
     if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && m3.z == 1u && pc.mode.x == VIEW_LIT) {
         const vec2 suv = vec2(uv.x, clamp(uv.y, 0.0, 1.0));
         // ==== skate 1 exposure ==== sky.psh ends in PS_Fog_Tone: x exposure.x, the frame's exposure (as its world programs take it)
+        // sky.psh's brightness toward the sun: pow(max(dot(sun, view), 0), p.x) x p.y + p.z, p = the `sky` material's
+        // sky_bloom_power_multiplier_base = (3, 0.6, 1), read 2026-12-15 from the disc's skater.vlt (district_check
+        // --skate1-attrib). The view = the dome's own position; the sun = the frame's (Skate 1's LightPosition), none: 1.
+        const float s1_toward = s3_frame.host_sun.w != 0.0 ? max(dot(normalize(s3_frame.host_sun.xyz), normalize(world_position)), 0.0) : 0.0;
         colour = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb / uintBitsToFloat(0x3fb47ae1u)
-               * (uintBitsToFloat(pc.extra.z) * uintBitsToFloat(pc.extra.y));
+               * (s1_toward * s1_toward * s1_toward * 0.6 + 1.0) * (uintBitsToFloat(pc.extra.z) * uintBitsToFloat(pc.extra.y));
     } else
     if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && pc.mode.x == VIEW_LIT) {
         // the WorldPainter sky blend's m_params (FrameParams::skate2_sky, eSky at the camera, 5 s) when the frame has them
@@ -3088,7 +3095,9 @@ void main() {
             if (world_receiver && !host_dynamic && m.y != 0u && !host_emissive_material && s3_frame.host_weather.y > 0.0 &&
                 (s3_frame.host_weather_parts.x & 128u) == 0u) {
                 const bool foreign = (m2.w & FLAG_SKATE2_LIGHTMAP) != 0u;
-                const vec3 lm = foreign ? lightmap : textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), lightmap_uv, 0.0).rgb;
+                // (a pixel its game's own program drew: the stand-in inputs never decoded its lightmap)
+                const vec3 lm = foreign ? (native_world ? host_foreign_lightmap(m.y, m3.z, lightmap_uv) : lightmap)
+                                        : textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), lightmap_uv, 0.0).rgb;
                 const float foreign_scale = foreign ? host_foreign_baked_scale((m3.z & SKATE1_RAMP_BIT) != 0u) : 1.0;
                 const float baked = dot(lm * lm, vec3(0.2126, 0.7152, 0.0722)) * foreign_scale;
                 vec3 sun = s3_frame.host_sun.xyz;

@@ -680,9 +680,20 @@ texture).
   `SKATE3_SKATE1_EXPOSURE=0` = the fixed 1 of before; `SKATE3_EXPOSURE_TRACE=1` prints it.
 - **Seen:** at the Library spawn and over downtown the luminance reads 0.17 .. 0.24, under the 0.3 it wants, so the
   exposure sits at its maximum 1.31: the plaza ground is 50, 52, 62 (section 20: 37, 39, 47 at exposure 1; the old
-  stand-in 52, 54, 65). The sky is 1.31 x brighter too and its clouds clip to white: the game's rule, but the sky's own
-  brightness constants (sky_bloom_power_multiplier_base) are still not read, so the clouds may be brighter than the
-  game's.
+  stand-in 52, 54, 65). The sky is 1.31 x brighter too and its clouds clip to white: the game's rule.
+- **The sky's own constants** (collection `sky`, read with `skate3_district_check --skate1-attrib <data> material_model
+  <field>`): sky_bloom_power_multiplier_base (3, 0.6, 1): brightness = pow(max(dot(sun, view), 0), 3) x 0.6 + 1, now
+  drawn (map.frag's Skate 1 sky step: 1 away from the sun, up to 1.6 toward it); exposure inherited from `default` (the
+  tone mapper's value does reach the sky); fog max 0; sky_bloom_intensity (0.096, 0.116, 0.122) = the sky's scene alpha
+  (dot with its colour: about 2.7 x the world's / 8). HOST, open: the meter takes / 8 for every pixel, so a sky pixel
+  reads up to a third darker than in the game and a view full of sky keeps a higher exposure than the game's would.
+- **The weather mod on program pixels** (found in the test folder, whose settings have Weather on: Skate 1 came out
+  darker than with the mods off). Its overcast step scales a baked pixel by cloudy / sunny read from the pixel's
+  lightmap, but for a pixel its game's own program drew the stand-in inputs are skipped and that lightmap was 0: every
+  such pixel took the flat overcast ratio (shade dimmed as much as sunlit ground; Skate 2's programs too, since section
+  9). The decode is now a function, `host_foreign_lightmap`, the stand-in inputs call it and the weather step calls it
+  for those pixels. Checked: Skate 2's stand-in picture before / after **0 px**; Skate 1's differs only in the sky (its
+  sun term).
 
 **Trees.** `tree` (2,026 materials: effects tree and stenciltree) runs its program: diffuse x palette x the lightmap
 (one tap) x (dot(matV[2].xyz, normalize(Tree_Sunlight_Direction)) x Tree_Sunlight_Mid_Range.y + .x). The microcode reads
@@ -695,5 +706,5 @@ foliage turns from the stand-in's blue-green to the lightmap ramp's warm green a
   messages; ctest 258 / 258. Not compared with a picture of the real game.
 - **Left:** diffusezclip 486 (its vertex program pushes depth, proxyClipXZ), diffuse 235 (a vertex colour = dot(sun,
   normal)), trafficlight 104 (the vertex program picks the lit uv from the lights' state), glare 101 and lightcone 21
-  (billboards built in the vertex program), 415 materials with a missing texture; the sky's brightness constants; the X
+  (billboards built in the vertex program), 415 materials with a missing texture; the sky's alpha in the meter; the X
   Games exposure set; Performance Mode (plain path).

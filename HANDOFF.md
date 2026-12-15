@@ -99,9 +99,11 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
 - Built 2026-12-15 (SHADER_LEAN.md 21): Skate 1's auto exposure (its PostProcessor's rule; tuning 0.3 / 0.89 / 1.31 /
   0.2 from its vault; the luminance from the bloom programs inside its executable) and its trees (27 programs, 31,653
   materials). At the Library the exposure sits at 1.31: the ground is about where the stand-in had it, the sky
-  brighter (clouds clip: the sky's own brightness constants are not read yet). SKATE3_SKATE1_EXPOSURE=0 = before.
+  brighter (clouds clip). SKATE3_SKATE1_EXPOSURE=0 = before. Then: the sky's sun term from its own constants, and the
+  Weather mod now reads the lightmap of Skate 1 / 2 pixels drawn by programs (it had used a flat overcast for them:
+  too dark in shade with Weather on, which is the user's setting).
 - Next: Skate 1's last small programs need vertex-program work (diffusezclip 486, diffuse 235, trafficlight 104,
-  glare 101, lightcone 21), the sky's brightness constants. Also open: Skate 2's decalterrain 15, the video screens in
+  glare 101, lightcone 21), the sky's alpha in the exposure meter. Also open: Skate 2's decalterrain 15, the video screens in
   Performance Mode, TU3's videoscreen effect, per-program world pipelines during the first-boot stand-in. Then the
   tree / foliage performance work the user asked to leave until every game's shaders are converted.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
