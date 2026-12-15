@@ -4,7 +4,8 @@ HOST OPTIONS ANYWHERE + COPY LOBBY CODE (2026-12-15, branch `host-options-anywhe
 - Host Actions' lobby code line: A copies it to the clipboard, the line reads "- Copied" while the menu is up. The host's in-round
   Multiplayer column has Host Actions (Make Session Public / Private + the code) above the quit rows.
 - Checks: two hidden games on a local server, mid-round: copy (clipboard held the code), privacy change heard by both. ctest 258 / 258.
-- State: committed on the branch, NOT merged, not pushed.
+- State: MERGED into CE main 86e630e5 on the user's word ("put it in main", bug shi session, 2026-12-15; fast-forward from 9371383a;
+  main-checkout ctest 259 / 259). Not pushed; not in playtest 844859.
 SAVED SKATERS IN THE LAUNCHER (2026-12-15, branch `saved-skaters` from CE main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
   user: "make it so you can see swap/saved skaters in the launcher and export and import those saved skaters, if exported pack has
   custom shi pack the sce file into it too so the cosmetics transport"). Details: research/SKATER_SETUPS.md "The launcher's Saved
