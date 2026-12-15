@@ -88,6 +88,7 @@ struct CrossbarFacts {
     // ==== online 0.3.6 ==== the host's Challenge Options (lobby) and End Challenge (an Infinite Rounds battle in play) rows
     bool online_options = false, online_end = false;
     std::uint32_t online_code = 0; // ==== lobby codes ==== the host's lobby code (0: none), Host Actions' second line
+    bool online_code_copied = false; // ==== lobby codes ==== A on that line copied it (this menu opening): "- Copied" (localize cuts " (...)")
     // ==== Better Party Play ==== an Infinite Rounds Spot Battle in play: "#Party Play"'s End Challenge row (user 2026-12-04: "add
     // infinite rounds ... in party play")
     bool party_end = false;

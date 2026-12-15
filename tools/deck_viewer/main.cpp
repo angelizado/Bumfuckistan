@@ -24139,6 +24139,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                         std::move(online_rounds),static_cast<int>(std::min<std::uint32_t>(online_lock,static_cast<std::uint32_t>(online.one_up_rounds()))),
                                         [](int online_i){online_play::Session::instance().set_challenge_option(online_play::net::option::ROUND_LOCK,static_cast<std::uint32_t>(std::max(0,online_i)));},"#Round Lock");}
                                 else online_notices.push_back("Challenge Options change in the lobby");}
+                            else if(online_action=="CopyLobbyCode"){if(const auto code=online.lobby_code())viewer.text_clipboard().set(std::to_string(code));} // ==== lobby codes ==== Host Actions' lobby code line
                             else if(online_action=="HostPrivacy"){if(!online.set_private(!online.game_private()))online_notices.push_back("Only the host changes the session");} // Host Actions: Make Session Private / Public
                             else if(online_action=="OnlineChallengeMap")online_notices.push_back("The Online Challenge Map needs the Challenge Map screen (the game's data)");
                             // ==== EA Nation sign-in / sign-out ==== (user, 2026-11-27: "make the sign out of ea nation actually do summit")

@@ -659,6 +659,13 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
             const auto quit = std::find_if(out.begin(), out.end(), [](const CrossbarItem* item) { return item->name == "LeaveChallenge" || item->name == "QuitSession"; });
             out.insert(quit, edit);
         }
+    // ==== online ==== (user 2026-12-15: "host options is always available even in a challenge cause it's useful to change lobby
+    // to public while being in infinite rounds") the round's plain table has no Host Options: the host's, above the quit rows.
+    if (online_tab && facts.online_round && facts.online_host)
+        if (const auto* host = tables_->item("HostOptions"); host && std::find(out.begin(), out.end(), host) == out.end()) {
+            const auto quit = std::find_if(out.begin(), out.end(), [](const CrossbarItem* item) { return item->name == "LeaveChallenge" || item->name == "QuitSession"; });
+            out.insert(quit, host);
+        }
     // ==== PB Leaderboard ==== the PBs row: in "#Party Play"'s challenge column above Exit Party Play, in the online Multiplayer column
     // under the Player List (else first; under End Challenge when that leads)
     const bool party_tab = mode_->key == "#Party Play" &&
@@ -798,7 +805,7 @@ std::u16string CrossbarMenuModel::option_helper_description() const { // 0x8261E
     if (level_ == 2) {
         const int kind = sub_option_kind();
         if (kind == 2 && !mode_->variants.empty()) // ==== online ==== Host Actions shows its privacy row only (below)
-            return sub_option_ == 0 ? localize(tables_->sub_option_helpers[2][1]) : localize("##Friends join with this code: Online Challenge Map, Sessions");
+            return sub_option_ == 0 ? localize(tables_->sub_option_helpers[2][1]) : localize("##Friends join with this code: Online Challenge Map, Sessions. A copies it");
         if (kind >= 0 && static_cast<std::size_t>(kind) < tables_->sub_option_helpers.size() && sub_option_ >= 0 && sub_option_ < 6)
             return localize(tables_->sub_option_helpers[static_cast<std::size_t>(kind)][static_cast<std::size_t>(sub_option_)]);
         return {};
@@ -828,8 +835,8 @@ std::u16string CrossbarMenuModel::sub_option_name(int index) const { // GetSubOp
     if (kind < 0 || static_cast<std::size_t>(kind) >= tables_->sub_option_labels.size() || index < 0 || index >= 6) return {};
     if (kind == 4 && index == 0 && facts.trick_analyzer) return localize("ID_CROSSBAR_TRICK_ANALYZER_OFF");
     if (kind == 4 && index == 1 && facts.manual_meter) return localize("ID_CROSSBAR_MANUAL_METER_OFF");
-    if (kind == 2 && !mode_->variants.empty() && index == 1 && facts.online_code) // ==== lobby codes ==== shown only: A does nothing
-        return localize("##Lobby Code: " + std::to_string(facts.online_code));
+    if (kind == 2 && !mode_->variants.empty() && index == 1 && facts.online_code) // ==== lobby codes ==== A copies it (pause_menu_host.hpp)
+        return localize("##Lobby Code: " + std::to_string(facts.online_code) + (facts.online_code_copied ? " - Copied" : ""));
     if (kind == 2 && !mode_->variants.empty()) // ==== online ==== the label is what the row does next
         return index == 0 ? localize(facts.online_private ? "ID_ONLINE_HUB_MAKE_PUBLIC_SLOT" : "ID_ONLINE_HUB_MAKE_PRIVATE_SLOT") : std::u16string();
     return localize(tables_->sub_option_labels[static_cast<std::size_t>(kind)][static_cast<std::size_t>(index)]);
@@ -1373,6 +1380,7 @@ void CrossbarScreen::navigate_option(int delta) {
 void CrossbarScreen::refresh_row_labels() { // HOST: ==== EA Nation sign-out ==== the SignIn row's label follows the sign-in
     if (!core_ || !core_->initialised || closing_) return;
     core_->refresh_labels(model_.current_menu_index());
+    if (model_.menu_level() == 2) core_->move_sub_option(); // an open sub-option list too (the lobby code's "- Copied")
     if (screen_) screen_->flush_actions();
 }
 

@@ -2255,7 +2255,7 @@ public:
     // and the host's lobby code under Host Actions (0: none)
     void set_online_host_rows(bool options,bool end,std::uint32_t code){
         if(pause_fe->active()&&!pause_fe->closed())return;
-        crossbar_model->facts.online_code=code;
+        crossbar_model->facts.online_code=code;crossbar_model->facts.online_code_copied=false; // the menu is down: "- Copied" goes
         if(crossbar_model->facts.online_options==options&&crossbar_model->facts.online_end==end)return;
         crossbar_model->facts.online_options=options;crossbar_model->facts.online_end=end;
         if(!crossbar_model->mode().variants.empty()){const std::string mode=crossbar_model->mode().key;crossbar_model->set_mode(mode);} // the rows changed
@@ -3929,7 +3929,10 @@ private:
         }
         pause_fe->sub_option_selected=[this](const assets::CrossbarItem& item,int sub){
             if(item.sub_option_kind==2&&!crossbar_model->mode().variants.empty()){ // ==== online ==== Host Actions: Make Session Private / Public
-                if(sub==1)return false; // ==== lobby codes ==== the lobby code is shown only
+                if(sub==1){ // ==== lobby codes ==== (user 2026-12-15) A copies the lobby code (main.cpp); the menu stays up, the line reads "- Copied"
+                    online_host_action_="CopyLobbyCode";crossbar_model->facts.online_code_copied=true;
+                    if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
+                    return false;}
                 online_host_action_="HostPrivacy";std::cout<<"ONLINE_HUB sub-option "<<sub<<" Host Actions: privacy\n";return true;
             }
             if(item.sub_option_kind==0){ // skate.Park (0x8261E564): 0 New Park pushes ParkSetup (state 58); 1 My Parks a browser of saved parks

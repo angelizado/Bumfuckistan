@@ -1907,6 +1907,16 @@ the host told its lobby code, the second client's listing decoded and joined (HA
 - RUN on a local 0.3.7 server (a397ddc, throwaway key): the probe joins by code, a wrong code answers NO_MATCH, the listing has the
   names; two games share a private free skate by its code.
 - NOT RUN in a game: the entry over the map, its pad digits, the tab filling again; the official server; a Rust game as a peer.
+- HOST (2026-12-15, branch `host-options-anywhere`; user: "when you click lobby code in host options copy it to clipboard, also make
+  it so host options is always available even in a challenge cause it's useful to change lobby to public while being in infinite
+  rounds"): A on the lobby code line copies the six digits to the system clipboard (main.cpp action `CopyLobbyCode`); the menu stays
+  up and the line reads "Lobby Code: NNNNNN - Copied" until the menu closes (not " (Copied)": `CrossbarMenuModel::localize` cuts a
+  "##" literal at " (", TU3's "(Need Loc TODO)" notes). In a round the host's Multiplayer column gets Host Actions too, above Leave
+  Challenge / Quit Session (`CrossbarMenuModel::rows`); the server takes CHANGE_PRIVATE_STATUS in any state.
+  RUN (local server, HostTest + ClientTest, ots_univ_01_ol in its second turn): the column read Player List, PBs, Host Actions, Leave
+  Challenge, Quit Session; A copied the code (the clipboard held it, the test put the old text back); Make Session Private worked
+  mid-round (both games heard it, the turns went on). NOT RUN: an Infinite Rounds battle (the same rows), a guest's column (no row,
+  `online_row_enabled`).
 - Read in the Rust port, not ported (user: the rest is on purpose or already there): its host's End Challenge for every type and Enter
   Challenge. INFERRED from both sources: a Rust host ending a Spot Battle without Infinite Rounds leaves this game playing on
   (`online_challenge::Host` takes ChallengeEnded with Infinite Rounds only).
