@@ -1652,6 +1652,9 @@ void TeamManagementScreen::fit_edit_menu() {
     auto& root = player()->root();
     if (auto* header = root.find("mTeamManagement.mContent.mHeader")) header->set_visible(false);
     if (auto* cards = root.find("mTeamManagement.mContent.mPlayerCards"); cards && cards->y() == 81.f) cards->set_y(41.f);
+    // (user 2026-12-15: "Remove the Y team logo") the bar's Y New Team Logo item: the movie adds B, A, X, Y, so it is the fourth
+    for (const char* item : {"mTeamManagement.panel.buttonHelp.mButton3", "mTeamManagement.panel.buttonHelp.mText3"})
+        if (auto* hint = root.find(item)) hint->set_visible(false);
 }
 // The Edit Skater menu's rows (GetEditSkaterOptions, and OnMenuSelect's option index): Edit Skater, Change Name and, with the
 // host's skater setups, Swap Skater. UpdateMenu places the menu by its row count (mMenuPicker._y = 20 for two rows, 5 for any
@@ -1702,8 +1705,7 @@ bool TeamManagementScreen::on_input(FeInput in) { // ReceiveInput 0x82651EE0
     case FeInput::back:
         if (mode_ == 1) { mode_ = 0; queue_state(team_show_teammates); queue_state(team_update_teammate); return false; }
         return true;
-    case FeInput::legend: // Y: the logo grid
-        if (mode_ == 0) { mode_ = 1; queue_state(team_show_logos); }
+    case FeInput::legend: // Y: TU3's logo grid. HOST: none (user 2026-12-15: "Remove the Y team logo"; the team box is hidden too)
         return false;
     case FeInput::option: // X: a new team name (0x82652118, ID_TEAM_MANAGEMENT_ENTER_NEW_TEAM_NAME)
         if (mode_ == 0) open_name_entry(true);
