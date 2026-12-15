@@ -423,6 +423,7 @@ public:
     // ==== quick change ==== HOST (user 2026-12-15): the last option, "Quick Change", shown when set: the host opens the skater's
     // riding set-up (gestures, stance, style, posture, trucks, wheels; no clothing) as settings rows over this screen.
     std::function<void()> quick_change;
+    void fit_edit_menu(); // no team header, the cards up in its place (pause_submenus.cpp)
     void close() override;
     bool is_open() const override;
     bool input(FeInput) override;

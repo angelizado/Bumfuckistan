@@ -1640,7 +1640,18 @@ void TeamManagementScreen::close() { // the pause stack popped (Start) under the
 }
 void TeamManagementScreen::update(double seconds) {
     RetailScreen::update(seconds);
+    fit_edit_menu();
     if (name_popup && name_popup->is_open()) name_popup->update(seconds);
+}
+// ==== quick change ==== HOST (user 2026-12-15, a photo of the team box: "Remove this box and shift the skater boxes up to make room"):
+// the team header (mContent.mHeader: the team logo box and the team name) is hidden and the player cards (mContent.mPlayerCards, with
+// the skater's name and the Edit Skater menu under them) go up 40 into its place, from the authored 81, so a fourth menu row (Quick
+// Change after Swap Skater) clears the button bar. Run after every movie call that can show or place them again (update, input).
+void TeamManagementScreen::fit_edit_menu() {
+    if (!player()) return;
+    auto& root = player()->root();
+    if (auto* header = root.find("mTeamManagement.mContent.mHeader")) header->set_visible(false);
+    if (auto* cards = root.find("mTeamManagement.mContent.mPlayerCards"); cards && cards->y() == 81.f) cards->set_y(41.f);
 }
 // The Edit Skater menu's rows (GetEditSkaterOptions, and OnMenuSelect's option index): Edit Skater, Change Name and, with the
 // host's skater setups, Swap Skater. UpdateMenu places the menu by its row count (mMenuPicker._y = 20 for two rows, 5 for any
@@ -1654,7 +1665,9 @@ bool TeamManagementScreen::input(FeInput in) {
         if (name_popup->input(in)) name_popup->close();
         return false;
     }
-    return RetailScreen::input(in);
+    const bool pop = RetailScreen::input(in);
+    fit_edit_menu();
+    return pop;
 }
 // The keyboard state 46 for the team's name (X, 0x82652118) or the selected teammate's (Change Name, 0x82651C70), RECOVERED:
 // Keyboard::SetData(title = Localizer(hash33(id)), text = the current name, callbacks 0x826521E0 / 0x826522A0, mask 0, length 0x10,

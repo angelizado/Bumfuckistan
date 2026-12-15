@@ -1036,7 +1036,11 @@ void PauseFrontEnd::render(std::vector<render::UiVertex>& vertices, std::vector<
     if (map_) map_->render(vertices, batches);
     if (options_ && options_->is_open()) options_->render(vertices, batches);
     if (picker_ && picker_->is_open()) picker_->render(vertices, batches);
-    for (const auto& [row, screen] : screens_) if (screen && screen->is_open()) screen->render(vertices, batches);
+    // ==== quick change ==== an overlay (push_overlay) over the screens under it, whatever the rows' names sort as ("GameSettings" over
+    // "MyCareerTeam")
+    const FeScreen* overlay = under_.empty() ? nullptr : current_;
+    for (const auto& [row, screen] : screens_) if (screen && screen->is_open() && screen != overlay) screen->render(vertices, batches);
+    if (overlay && overlay->is_open()) overlay->render(vertices, batches);
 }
 
 } // namespace skate3::assets
