@@ -590,8 +590,12 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
     const std::uint64_t material_class = attrib_hash64("material_model");
     constexpr std::uint64_t techniques = 0xE77B90B74BFA03A5ull; // Sk8::Render::tTechniqueData[]: RefSpec technique, RefSpec drawOrder, const char* effectName
     for (const auto& shader : shaders) {
-        if (!shader.starts_with("model_")) continue;
+        // Skate 1's scopeman.cpp (CreateEffectListFromMaterialName): the collection is material_model's of the name past its
+        // first six characters ("model_"), else material_model's `default` (one world material is named default_default).
+        // HOST: a name with a dot is one of the port's own Skate 3 objects in this map, not Skate 1's.
+        if (shader.size() <= 6 || shader.find('.') != std::string::npos) continue;
         const auto* collection = db.find_collection(material_class, attrib_hash64(std::string_view(shader).substr(6)));
+        if (!collection) collection = db.find_collection(material_class, attrib_hash64(std::string_view("default")));
         if (!collection) continue;
         Skate1MaterialRule rule;
         if (const auto f = db.resolve_field(*collection, techniques); f && f->value && f->value->array)

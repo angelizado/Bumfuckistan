@@ -130,6 +130,9 @@ struct VisualMapData {
     std::vector<VisualMaterial> materials;
     // ==== performance ==== per material (index as materials; shorter: 0): assets::SkateMaterial::native_diffuse_alpha
     std::vector<std::uint8_t> native_diffuse_alpha;
+    // ==== per-game programs ==== the map has materials on Skate 1's / Skate 2's own programs (SkateMaterial::skate2_program, the
+    // skies): vk_renderer.cpp map_frame_off leaves the other games' programs out of the frame's shader variants
+    bool skate1_programs = false, skate2_programs = false;
     std::vector<std::uint32_t> environment_textures; // original texture ids; complete six-face cubes only
     Bounds bounds;
     std::uint32_t map_opaque_count{}, map_blend_count{};

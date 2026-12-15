@@ -48,3 +48,22 @@ SKATE1_PROGRAM(trafficlightmaterial, trafficlightmaterial_*, 25, "fog_near_taper
 SKATE1_PROGRAM(glare, glare, 25, "ambient_color", "diffuse")
 // the far city (DIST_ProxyWorld): position, uv + lightmap uv, fog; its proxyClipXZ rectangle is the reader's cut by cell
 SKATE1_PROGRAM(diffusezclip, diffusezclip, 26, "fog_near_taper_max fog_colour ambient_color diffuse_scale exposure", "diffuse")
+// ==== the last ten ==== (research/SHADER_LEAN.md 25)
+// the two-decal family: vtx_decal2_tbn.vsh = vtx_decal_tbn with the second decal's uv in DecalUV.zw (the mesh's TEXCOORD3)
+SKATE1_PROGRAM(decal2ground, vtx_decal2_tbn, 23, "ambient_color shadow_bias spec_tint spec_power diffuse_scale normal_map_brightness fog_near_taper_max fog_colour exposure spec_multiplier spec_tint_sheen spec_shadow_mintapermax palette shadow_color normal_map_multiplier", "diffuse normal specular decal decal2 detail")
+SKATE1_PROGRAM(decal2environmentmap, vtx_decal2_tbn, 23, "ambient_color shadow_bias spec_tint spec_power diffuse_scale normal_map_brightness fog_near_taper_max fog_colour exposure spec_multiplier spec_tint_sheen spec_shadow_mintapermax palette fresnel_exponent shadow_color", "diffuse normal specular decal decal2 environment")
+SKATE1_PROGRAM(decal2spec, vtx_decal2_tbn, 23, "ambient_color shadow_bias spec_tint spec_power diffuse_scale normal_map_brightness fog_near_taper_max fog_colour exposure spec_multiplier spec_tint_sheen spec_shadow_mintapermax palette shadow_color", "diffuse normal specular decal decal2")
+SKATE1_PROGRAM(decalnormal, vtx_decal_tbn, 23, "ambient_color shadow_bias spec_tint spec_power diffuse_scale normal_map_brightness fog_near_taper_max fog_colour exposure spec_multiplier spec_tint_sheen spec_shadow_mintapermax palette shadow_color", "diffuse normal specular decal_n")
+// decalincandescent.vsh gives vtx_n_uv_lm_pos's outputs with decal.vsh's depth pull (the port's Skate 1 decal pull)
+SKATE1_PROGRAM(decalincandescent, decalincandescent, 21, "ambient_color fog_near_taper_max shadow_bias spec_tint spec_power fog_colour exposure spec_multiplier spec_tint_sheen spec_shadow_mintapermax shadow_color", "diffuse specular")
+// default.vsh: the normal, a zero position and uv (its shadow lookup is at the world's origin), fog
+SKATE1_PROGRAM(default, default, 22, "fog_colour exposure shadow_bias ambient_color fog_near_taper_max shadow_color", "")
+// watermap.vsh gives vtx_tbn_uv_lm's outputs; watermap.psh reads waterfrequency.xy and wavebias.x only: one slot
+SKATE1_PROGRAM(watermap, watermap, 22, "ambient_color shadow_bias spec_tint spec_power diffuse_scale normal_map_brightness fog_near_taper_max fog_colour exposure spec_multiplier spec_tint_sheen spec_shadow_mintapermax fresnel_exponent shadow_color waterspeed waterfrequency+wavebias", "diffuse diffuse2 normal specular environment")
+// diffusevideo: the screens' picture as bound (HOST: the game plays a movie into it), alpha = diffusevideo_bloom; no fog, no exposure
+SKATE1_PROGRAM(diffusevideo, diffuse, 25, "shadow_bias ambient_color shadow_color diffusevideo_bloom", "diffuse")
+// transparentincandescent: diffuse x its alpha, blended ONE / ONE (its effect's CSrcOne_CDestOne_Add)
+SKATE1_PROGRAM(transparentincandescent, incandescent, 25, "", "diffuse")
+// the sky (material_model/sky): run by map.frag's sky step on the port's dome material, not by a layout (0). sky.vsh: uv, fog (its
+// fog_near_taper_max.z = 0: none), the dome's own position
+SKATE1_PROGRAM(sky, sky, 0, "exposure sky_bloom_intensity fog_near_taper_max fog_colour sky_bloom_power_multiplier_base", "diffuse")

@@ -28,4 +28,6 @@ std::size_t apply_skate2_terrain(assets::SkateMap&,const std::filesystem::path& 
 std::size_t apply_skate2_programs(assets::SkateMap&,const std::filesystem::path& skate2_data,RetailWorldLighting* lighting=nullptr);
 // ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) the same for a Skate 1 world's materials (retail_world.cpp)
 std::size_t apply_skate1_programs(assets::SkateMap&,const std::filesystem::path& skate1_data);
+// After the functions above: one log line, the materials that run no game's program (research/SHADER_LEAN.md 24).
+void report_world_programs(const assets::SkateMap&);
 }

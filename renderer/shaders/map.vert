@@ -127,15 +127,26 @@ void main() {
         // of the point UV1.x / 4 toward the camera. UV0 / UV1 = this vertex's uv / lightmap uv with their v flipped back; the
         // camera's axes from the view-projection (row 0 right x f / aspect, row 1 -up x f, row 3 forward; camera.cpp).
         index+=2u;
-        if(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0))==0x53315047u){ // 'S1PG'
+        // ==== skate 2 programs ==== Skate 2's glare_defaultVS (translated listing 6..22) is the same card with one size for both axes,
+        // i_glareScale (the row's word 20), and the depth of the point half of it toward the camera: word 30 = 2 of an 'S2PG' row.
+        const uint row_signature=packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0));
+        if(row_signature==0x53315047u||row_signature==0x53325047u){ // 'S1PG' / 'S2PG'
             index-=1u;
-            if(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0))==1u){
-                const vec2 corner=vec2(in_uv.x,1.0-in_uv.y)-0.5,size=vec2(in_lightmap_uv.x,1.0-in_lightmap_uv.y);
+            const uint card=packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0));
+            if(card==1u||card==2u){
+                const vec2 corner=vec2(in_uv.x,1.0-in_uv.y)-0.5;
+                vec2 size=vec2(in_lightmap_uv.x,1.0-in_lightmap_uv.y);
+                float pull=0.25;
+                if(card==2u){
+                    index-=10u;
+                    size=vec2(uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0))));
+                    pull=0.5;
+                }
                 const mat4 vp=pc.view_projection;
                 const vec3 right=normalize(vec3(vp[0][0],vp[1][0],vp[2][0])),up=-normalize(vec3(vp[0][1],vp[1][1],vp[2][1])),forward=vec3(vp[0][3],vp[1][3],vp[2][3]);
                 position=in_position-vec3(corner.x,0.0,corner.y)+size.x*corner.x*right-size.y*corner.y*up;
                 gl_Position=vp*vec4(position,1.0);
-                const vec4 nearer=vp*vec4(position-0.25*size.x*forward,1.0);
+                const vec4 nearer=vp*vec4(position-pull*size.x*forward,1.0);
                 if(nearer.w>0.0)gl_Position.z=max(gl_Position.z,nearer.z/nearer.w*gl_Position.w); // (reverse-Z: the larger is nearer)
                 world_position=position;
             }

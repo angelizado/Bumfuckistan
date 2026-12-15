@@ -1507,6 +1507,7 @@ struct VulkanRenderer::Impl {
     // frame's variant (the picture is the same). Surface Detail (host_detail: custom / Skater XL maps only) alone held the world
     // shader at 168 registers instead of 128 and the character shader at 247 instead of 168. SKATE3_MAP_CENSUS=0: the old masks.
     bool map_host_detail = false; // the map has visual_material_flags::host_detail materials (map.frag OFF_DETAIL can run)
+    bool map_skate1_programs = false, map_skate2_programs = false; // ==== per-game programs ==== VisualMapData's (map_frame_off)
     bool map_census_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_MAP_CENSUS") == 0 && v && *v == '0'; std::free(v); return !off; }();
     // compile_map_pipelines' variant mask for the make_pipeline calls of its worker threads (nullptr: none)
     static inline thread_local const VkSpecializationInfo* map_fragment_specialization = nullptr;
@@ -8286,6 +8287,7 @@ struct VulkanRenderer::Impl {
         }
         map_sun_lit = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_sun_lit) != 0; });
         map_host_detail = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_detail) != 0; });
+        map_skate1_programs = data.skate1_programs; map_skate2_programs = data.skate2_programs; // ==== per-game programs ====
         { // ==== performance ==== SKATE3_ALPHA_CENSUS=1 (diagnostic): the map's triangles by alpha mode and retail family
             static const bool census = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_ALPHA_CENSUS") == 0 && v && *v == '1'; std::free(v); return on; }();
             if (census) {
@@ -8789,6 +8791,11 @@ struct VulkanRenderer::Impl {
         if (u.host_weather[1] <= 0.f && u.host_weather_ground[0] <= 0.f && u.host_weather_ground[1] <= 0.f && u.host_weather_extra[3] <= 0.f) off |= weather; // ==== weather ==== host_weather.y
         if (u.host_weather_ground[1] <= 0.f && u.host_weather_extra[3] <= 0.f) off |= weather_wet; // no wet ground, no puddles (map.frag OFF_WEATHER_WET)
         if (u.host_weather_ground[0] <= 0.f) off |= weather_snow;                                   // no snow lying (OFF_WEATHER_SNOW)
+        // ==== per-game programs ==== (research/SHADER_LEAN.md 27) map.frag S3_NO_SKATE1_PROGRAMS / S3_NO_SKATE2_PROGRAMS: a map
+        // with no material on that game's own programs never runs them, so its variants do not compile them (a Skate 3 map's
+        // world shader is Skate 3's programs alone, as before the other games' were added)
+        if (!map_skate1_programs) off |= 1u << 25;
+        if (!map_skate2_programs) off |= 1u << 26;
         return off;
     }
     // Before draw_scene records: this frame's variant when it is compiled, else the base set (and the variant's compile starts). A

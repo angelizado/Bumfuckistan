@@ -821,3 +821,113 @@ without a count. Each of the three functions now prints what it left, by effect 
 - **Checked:** all 23 loads exit 0 (the DLC worlds' movable objects: 0 unsupported); the lines are log only; full
   build + ctest 258 / 258 (this also covers the recording aids of 78ac6f10). Not loaded: the packs' clothing and
   characters (the character programs' own path).
+
+## 25. Skate 1: the last ten programs and the sky (built 2026-12-15; user: "do all what's left we should have 0 materials left")
+
+**33,107 materials on Skate 1's own programs, none without one; 46 are not drawn.**
+
+- **The two-decal family** (decal2ground 28, decal2environmentmap 6, decal2spec 4): `vtx_decal2_tbn.vsh` is vtx_decal_tbn
+  with `DecalUV.zw = In.UV2` (TEXCOORD3). The meshes store TEXCOORD2 / TEXCOORD3 as FLOAT16_2 (a mesh without
+  TEXCOORD3: D3D's (0, 0)): the district reader keeps both as their halves, as Skate 3's decal2 meshes
+  (`host_decal2_uv`, map.vert unpacks), and layout 23 passes the second in `.zw`.
+- **decalnormal** (2): its `decal_n` sampler. The reader binds the channel (Skate 1 / 2 materials only); bank slot 40
+  (`i_normal2`'s: no program has both).
+- **decalincandescent** (26): decalincandescent.vsh = vtx_n_uv_lm_pos's outputs with decal.vsh's depth pull (layout 21;
+  the reader already treats the effect as a blended decal).
+- **default** (9 + 1): default.vsh gives the normal, a zero uv / position and fog (layout 22: the program reads the
+  normal, the shadow lookup and the fog). One world material is named `default_default`: Skate 1's scopeman.cpp
+  (CreateEffectListFromMaterialName) takes the collection of the name past its first six characters, else
+  material_model's `default`. `read_skate1_material_rules` now does that (RECOVERED; HOST: a name with a dot is the
+  port's own Skate 3 object, not looked up).
+- **watermap** (8): watermap.vsh = vtx_tbn_uv_lm's outputs (22). 17 material constants for 16 bank slots: the source
+  reads `waterfrequency.xy` and `wavebias.x` only, so the table line names `waterfrequency+wavebias`: one slot as
+  (a.xy, b.xy) (generator and viewer split it; any `a+b` entry).
+- **diffusevideo** (5, the X Games screens): diffuse.vsh, returns `ambient + diffuse` under the shadow colour with
+  alpha = diffusevideo_bloom, no fog, no exposure. HOST: the picture is the material's own texture (the game plays a
+  movie into it).
+- **transparentincandescent** (3): diffuse x its alpha, blended ONE / ONE (its effect's `CSrcOne_CDestOne_Add`): the
+  port's additive family, as Skate 2's.
+- **occlusion** (46): its effect's blend state `AlphaBlendDisabled_AlphaTestDisabled_Shadow` has every colour write off
+  (gameeffects.cpp: mRGBAEnableRT0 false x 4): depth only. Here its triangles are collapsed (not drawn at all). HOST:
+  without their depth, so they hide nothing behind them either.
+- **The sky**: sky.psh on the port's dome material. The table's `sky` line (layout 0: run by map.frag's sky step, not
+  by a layout); `apply_skate1_programs` adds material_model/sky's constants and the sun to the dome's row and marks it
+  (word 31 = 'S1PG'); the sky step calls the program (`S3_SKATE1_SKY`). Its fog is none (fog_near_taper_max.z = 0).
+  The hand copy stays for a build without Skate 1's programs.
+
+## 26. The last effects of Skate 2 and Skate 3; what a material does not bring (built 2026-12-15)
+
+**The games' own rules for incomplete materials** (the Skate 2 Rust port, apps/skate2-pc/src/render_inspection.rs
+TextureResolver and main.rs bind_runtime_material_attributes, from Skate 2's code; TU3 is the same engine: INFERRED
+there):
+
+| case | the game | here |
+| --- | --- | --- |
+| a material name the database cannot resolve (`model_default`: no class.collection, no namemap entry) | Skate 2: CreateEffectListFromPegasusMaterialUnSkinned 0x82e20948 falls back to `defaultenvironment.default`. TU3: the binding code's string pool holds the pair material_environment / default (ATTRIBULATOR_MATERIALS.md 1.2) | Skate 2: that collection (effect defaultenvironment). Skate 3: `environment.default` (baseenvironment), INFERRED |
+| a texture it names that the world does not hold (binding id 0) | the boot `missingtexture.Texture` (TextureMan::AddMaterial 0x8282c838; big/miscboot.big globaltextures.rx2) | the same texture (Skate 2). Skate 1: its own (23) |
+| a channel it leaves out (no binding) | nothing is bound (DispatchParamsHelper skips a null cTextureParam): the sampler keeps an earlier draw's texture | HOST, the Rust port's stand-ins: a flat normal map (128, 128, 255), a black specular mask, a black cube; here also white for a colour / light channel (map texture 0), clear for a decal |
+| a flat picture where the program samples a cube | no type check: the cube fetch reads the 2D fetch constant, the same image for every face | six faces of the picture (`flat_cube_of`, as Skate 1's in 23) |
+
+**Skate 2** (`apply_skate2_programs`): proxyworld (the far city, 501: Skate 3's program had drawn 499 of them),
+trafficlight_one / _two (71), glare (177), godrayspotlight (46), decalterrain (15), the 6 `model_default`, and the 93
+that a missing texture or cube had left out. **43,423 materials, none without a program.**
+
+- proxyworld / trafficlight: uv + fog (layout 10), i_diffuse alone. trafficlight_*_defaultVS picks the lit uv by
+  g_TrafficLightsStatus_1 / _2 (per lamp: the index in TEXCOORD0.z): `o0.xy = status > 0 ? TEXCOORD1.xy : TEXCOORD0.xy`.
+  HOST: no traffic runs, every lamp off = the first uv (what the stand-in drew).
+- glare: glare_defaultVS builds a camera-facing card, `centre + i_glareScale x (cx x right - cy x up)` with
+  (cx, cy) = uv - 0.5 and the centre = the vertex less (cx, 0, cy), its depth the nearer of its own and that of the
+  point i_glareScale / 2 toward the camera (listing 6..22; literals (0.5, -0.5)). map.vert's Skate 1 glare step runs it
+  for an 'S2PG' row whose word 30 is 2 (the scale in word 20: the material's `glareScale`, which the reader now reads
+  as a float). ONE / ONE, no depth write, ALPHATEST >= 1 (map.frag's end), no cull mode.
+- godrayspotlight: uv, the normal, the position (layout 13's first three); `diffuse^2 x |dot(normal, view)|`, ONE / ONE,
+  no depth write. PROVISIONAL: the port's face normal (its vertex program rotates the mesh's own by i_matWorld).
+- decalterrain: decalenvironment's interpolators with baseterrain's `o4.w = i_diffuse2UVScale` (layout 15), on the
+  terrain row. The Classic pack's Community Center (33) and School (23) have more of it than the city.
+- **FOUND:** map.frag's hand glass block (`if (glass)`, families 13 / 16) replaced a program's result, so Skate 2's
+  2,226 `transparentenvironment` rows of section 10 were still drawn by the hand copy. Now `glass && !native_world`.
+- The bank is addressed by index (the helpers append textures); the video screen texture is made on the first screen
+  (`video_screen_texture`: one a map, found by its name).
+
+**Skate 3** (`load_retail_world_materials`): transparentenvironment / transparentenvironmentreflective (glass),
+advertisement, videoscreen, transparentincandescent, trafficlight_one / _two, vertexanimate, environmentparkwater,
+their three `skatepark` programs, and the 11 `model_default` meshes. **Every Skate 3 world: none without a program.**
+
+- Glass: one vertex program for the two effects (o0 uv + lightmap uv, o1 the vertex normal, o2 position, o3 fog:
+  layout 17). The normal is the mesh's own: TEXCOORD1.zw with z = sqrt(1 - x^2 - y^2) by TEXCOORD1.y's sign (listing
+  11..24, the frame meshes' rule without a tangent): the district reader decodes it for `environment.transparent` /
+  `environment.reflective_trans` (Skate 3's and Skate 2's; a note when a mesh's normals face away or lie across its
+  faces). SKATE3_SKATE3_SKIP=effect,... = those effects on the stand-in (HOST A / B).
+- advertisement: Skate 3's vertex program is not Skate 2's: o1 position, o2 fog (layout 1), i_diffuse + i_lightmap.
+- videoscreen / transparentincandescent / the traffic lights: baseincandescent's interpolators (layout 8), i_diffuse
+  alone. INFERRED: the screens' i_diffuse is the frame before, as Skate 2's (16).
+- vertexanimate (animated.default: flags): layout 8. HOST: its vertex program's sway is not run.
+- environmentparkwater (water.skatepark, the park's pool pieces): the water program's inputs (layout 1, four m_params
+  rows, the wave tables) with the park pieces' projected lightmap and far shadow set.
+
+**Checked (2026-12-15):** every one of the 23 worlds and Skate 1's prints `WORLD_PROGRAMS <n> materials run a game's
+own program; without one: none` (`report_world_programs`, after the three functions: University 9,657, DownTown
+14,801, Industrial 8,485, San Vanelona 43,548, Skate 1's 33,232 + 46 not drawn, the parks and the twelve DLC worlds).
+Before / after stills of each effect with its skip switch (scratch `walk\shots_all.ps1`; the sheet
+`all-materials-before-after.jpg` in the notes folder): the Stadium's screen (its own texture reads "JUMBO TRON TEMP")
+shows the frame before; Skate 2's glare cards face the camera and its far hills take Skate 2's fog; Skate 1's pond is
+its water program; Skate 3's flags and banners are lit by their lightmap; glass looks as the hand copy did. DownTown's
+spawn view: 0 px against the effects skipped. 0 validation messages in the three games; full build + ctest 258 / 258.
+The glass meshes' stored normals: 3 of DownTown's 429 and 47 of the Sanitarium's 209 mostly face away from or lie
+across their triangles (one note a district): the data's own, the decode is the vertex program's. Skate 2's city names
+77 textures it does not hold (71 specular, 4 diffuse, 1 detail, 1 normal); the sky scenery's four lightmaps (a model
+the port reads apart from the stream) are treated as left out, not as missing.
+
+**Not checked / open:** nothing against pictures of the real games. The traffic lights' cycle, the god rays' and
+Skate 2 adverts' true vertex normals, vertexanimate's sway, Skate 1's video and its occluders' depth are HOST
+simplifications named above. Which texture a left-out channel really shows in the games is unknowable from the data.
+
+## 27. Per-game programs in the frame's variants (built 2026-12-15)
+
+The world shader holds every game's programs (61 of Skate 3, 28 of Skate 2, 42 of Skate 1): its cold compile grew past
+ten minutes on this PC. A map never runs another game's programs, so two bits of the specialization constant
+`s3_frame_off` (map.frag `S3_NO_SKATE1_PROGRAMS` 1 << 25, `S3_NO_SKATE2_PROGRAMS` 1 << 26) leave them out of the
+frame's variants: the generated switch tests them, `vk_renderer.cpp map_frame_off` sets them from the map's census
+(`VisualMapData::skate1_programs / skate2_programs`: a material on that game's programs, or its sky). A Skate 3 map's
+variant is Skate 3's programs alone. The whole base set (mask 0, compiled once behind the stand-in set at a first
+boot) still holds all three: that compile is the long one, in the background.

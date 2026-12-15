@@ -116,13 +116,21 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   above missed materials the wiring code never looked at; each game's function now logs them
   (`... without a Skate N program:`). scratch walk\dlc_check.ps1 loads all 23 worlds. Full build + ctest 258 / 258
   (covers the recording aids of 78ac6f10 too).
-- CONVERSION STATE (corrected): NOT on their game's programs yet: Skate 1: ten small programs, 137 materials
-  (occlusion, decal2ground, decalincandescent, default, watermap, decal2environmentmap, diffusevideo, decal2spec,
-  transparentincandescent, decalnormal). Skate 2: proxyworld 501 (on Skate 3's), glare 177, trafficlight 71, godray 46,
-  decalterrain 15 (+ 56 in the Classic pack's worlds), 93 skipped for a texture / environment cube (the five DLC
-  worlds: 106 more). Skate 3 itself (as on CE main, never in this branch's scope so far): glass, advertisement,
-  videoscreen, traffic lights, transparentincandescent, vertexanimate, environmentparkwater (755 materials in the
-  three districts; the DLC worlds use the same ones).
+- Built 2026-12-15 (SHADER_LEAN.md 25 - 27; user: "do all what's left we should have 0 materials left"): EVERY world
+  material of the three games runs its game's own program. Each load prints `WORLD_PROGRAMS <n> materials run a
+  game's own program; without one: none` (scratch walk\dlc_check.ps1 loads all 23 worlds). Skate 1: its last ten
+  programs and its sky (33,107 materials; 46 `occlusion` meshes are not drawn: their state writes no colour). Skate 2:
+  the far city, glare cards, god rays, traffic lights, terrain decals (43,423 in the city). Skate 3: glass, adverts,
+  screens, see-through lit signs, traffic lights, flags, the park's water. What a material does not bring follows the
+  games' own rules (the Skate 2 Rust port's render_inspection.rs): an unknown material name -> the default
+  environment material; a texture the world does not hold -> the boot missingtexture.Texture; a channel left out ->
+  a HOST stand-in (flat normal, black specular, white, black cube); a flat picture as a cube -> six copies.
+  FOUND on the way: map.frag's hand glass block had overridden the programs' result for glass (Skate 2's glass of
+  section 10 was still the hand copy): fixed. NEW: the frame's shader variants leave out the other games' programs
+  (two bits of s3_frame_off from the map's census), so a map's own variant compiles only its game's.
+  HOST simplifications inside (named in 25 / 26): no traffic light cycle (lamps off), flags and Skate 2's vertexanimate
+  do not sway, Skate 1's video screens show their own texture, the occluders have no depth, god rays / Skate 2 adverts
+  use the face normal.
   Small things left: Skate 1's light cones' turn and traffic light state, the sky's alpha in the exposure meter, the
   video screens in Performance Mode, TU3's videoscreen effect. NOT conversion, but open before this branch can go to
   testers: the full world shader now takes ~2 minutes to compile on a first boot (the start-up set draws meanwhile:

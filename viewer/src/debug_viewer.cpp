@@ -3232,6 +3232,7 @@ struct DebugViewer::Impl {
             catch (const std::exception& e) { std::cout << "SKATE1_PROGRAMS unavailable: " << e.what() << '\n'; }
         }
         #endif
+        if (skate && options.native_world) report_world_programs(*skate);
         for (auto& merge : deferred_object_renders) merge(); // ==== object dropper ==== after the native world frames (see above)
         deferred_object_renders.clear();
         if (skate) for (const auto& object : options.dropper_palette) { // the live dropper's materials / textures (no geometry)

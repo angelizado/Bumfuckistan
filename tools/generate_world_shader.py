@@ -52,7 +52,15 @@ PROGRAMS = ['defaultenvironment_defaultPS', 'baseenvironment_defaultPS',
             'baseincandescent_defaultPS','scrollincandescent_defaultPS',
             # The world's ocean (the world row's water model, e.g. world/models/DIST_Water: material_ocean default / reflection, effects
             # ocean / oceanreflection; map.frag layouts 6 / 7)
-            'ocean_defaultPS','oceanreflection_defaultPS']
+            'ocean_defaultPS','oceanreflection_defaultPS',
+            # ==== the last Skate 3 effects ==== (research/SHADER_LEAN.md 26) glass (environment.transparent / .reflective_trans: one
+            # vertex program, o0 uv + lightmap uv, o1 the vertex normal, o2 position, o3 fog: map.frag layout 17); advertisement.default
+            # (o1 position, o2 fog: layout 1); the lit signs and screens of material_incandescent (videoscreen, transparent) and the traffic lights (o0 uv + second
+            # uv, o1 fog: layout 8, as baseincandescent); vertexanimate (the same outputs; its sway is not run: HOST);
+            # water.skatepark (effect environmentparkwater: water_defaultVS's outputs, layout 1, with the park's shadow set)
+            'transparentenvironment_defaultPS','transparentenvironmentreflective_defaultPS','advertisement_defaultPS',
+            'videoscreen_defaultPS','transparentincandescent_defaultPS','trafficlight_one_defaultPS','trafficlight_two_defaultPS',
+            'vertexanimate_defaultPS','environmentparkwater_defaultPS']
 # The static world's `skatepark` programs (research/SHADOWS.md 10, round 13). WorldPresEntity / WorldPresEntityOptimesh /
 # LooseWorldPresEntity share Update 0x82791CC0 (vtable +0x10, run for every visible entity by SceneRenderView 0x827FA7F0), which
 # calls SetTechnique 0x827A5A78 with `skatepark` (FNV-1 0x935F85F9) while RenderMan+0x34786 (the world's IsSkatePark) is set and
@@ -62,7 +70,8 @@ PROGRAMS = ['defaultenvironment_defaultPS', 'baseenvironment_defaultPS',
 # g_DynamicShadowColour (bundle bindings). viewer/src/retail_world.cpp writes the program id into bank word 27 (word 26 = 2).
 SKATEPARK_ENVIRONMENT = ['defaultenvironment', 'baseenvironment', 'decalenvironment', 'decal2environment', 'decalenvironment_tileable',
                          'decalenvironment_simple', 'decalenvironment_simple_tileable', 'alphatestdefaultenvironment',
-                         'baseenvironmentreflective', 'baseenvironmentreflective_simple', 'environmentdiffuse']
+                         'baseenvironmentreflective', 'baseenvironmentreflective_simple', 'environmentdiffuse',
+                         'advertisement', 'transparentenvironment', 'transparentenvironmentreflective']
 PROGRAMS += [effect + '_skateparkPS' for effect in SKATEPARK_ENVIRONMENT]
 # ==== skate 2 programs ==== (research/SHADER_LEAN.md 10) Skate 2's own world pixel programs (its big/render.big shaders\final;
 # none is byte-identical to Skate 3's of the same name), for San Vanelona's materials by their Skate 2 Vault effect
@@ -73,7 +82,11 @@ SKATE2_PROGRAMS = ['defaultenvironment_defaultPS', 'alphatestdefaultenvironment_
                    'scrollincandescent_defaultPS', 'zbiasincandescent_defaultPS', 'zbiasincandescentbacklit_defaultPS',
                    'transparentincandescent_defaultPS', 'building_ceiling_worldspace_defaultPS', 'baseterrain_defaultPS',
                    'ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS', 'videoscreen_defaultPS',
-                   'sky_defaultPS']
+                   'sky_defaultPS',
+                   # ==== the last Skate 2 effects ==== (research/SHADER_LEAN.md 26) the far city, the lamps' glare cards (map.vert builds
+                   # glare_defaultVS's camera-facing card), the god rays, the traffic lights, the terrain's decals
+                   'proxyworld_defaultPS', 'glare_defaultPS', 'godrayspotlight_defaultPS', 'trafficlight_one_defaultPS',
+                   'trafficlight_two_defaultPS', 'decalterrain_defaultPS']
 # Skate 2's water programs: Performance Mode keeps them as it keeps Skate 3's (map.frag s3_performance_keeps).
 SKATE2_WATER = ['ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS']
 # ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) Skate 1's own world pixel programs (its big/render.big
@@ -98,7 +111,8 @@ SKATE1_ENGINE = {'vViewPos':'vec4(pc.camera_position.xyz,1)','monoLightmap_Dot':
 # Its texture names in the bank's slots (ROLES): the lightmap's colour ramp in i_chromaticity's, `transparent` in i_noise's.
 SKATE1_ROLES = {'diffuse':'i_diffuse','lightmap':'i_lightmap','lightmapLUTTexture':'i_chromaticity','transparent':'i_noise',
                 'normal':'i_normal','specular':'i_specular','decal':'i_decal','detail':'i_detail','environment':'i_environment',
-                'diffuse2':'i_diffuse2','normal2':'i_normal2','decal2':'i_decal2'}
+                'diffuse2':'i_diffuse2','normal2':'i_normal2','decal2':'i_decal2',
+                'decal_n':'i_normal2'} # (decalnormal's decal normal map: no program has both)
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',
@@ -252,23 +266,27 @@ def adapt(name,meta,source,game=''):
         vertex,layout,constants,textures=SKATE1_TABLE[name[:-4]]
         own=list(dict.fromkeys(c['name'].split('[')[0] for c in meta['float_constants'] if 'literal_words' not in c and c['name'].split('[')[0] not in SKATE1_ENGINE))
         sampled=sorted({x['name'] for x in meta['textures']}-{'lightmap','lightmapLUTTexture','shadowTexture_CSM0'})
-        if sorted(own)!=sorted(constants) or sampled!=sorted(textures) or len(constants)>len(SKATE1_SLOTS):
+        # (a+b: two constants the program reads .xy of, in one slot as (a.xy, b.xy); watermap's waterfrequency and wavebias)
+        if sorted(own)!=sorted(n for c in constants for n in c.split('+')) or sampled!=sorted(textures) or len(constants)>len(SKATE1_SLOTS):
             raise ValueError(f'viewer/src/skate1_programs.inc: {name[:-4]} reads constants {own} and textures {sampled}')
         dynamic.update(SKATE1_ENGINE)
-        dynamic.update({k:f's3_world_four(profile,material,{SKATE1_SLOTS[i]})' for i,k in enumerate(constants)})
+        for i,k in enumerate(constants):
+            slot=f's3_world_four(profile,material,{SKATE1_SLOTS[i]})'
+            if '+' in k: a,b=k.split('+');dynamic[a]=f'vec4({slot}.xy,0.0,0.0)';dynamic[b]=f'vec4({slot}.zw,0.0,0.0)'
+            else: dynamic[k]=slot
         if 'exposure' in constants: dynamic['exposure']='('+dynamic['exposure']+'*s1_frame_exposure(uintBitsToFloat(pc.extra.z)*uintBitsToFloat(pc.extra.y)))'
     if game and name=='sky_defaultPS':
         dynamic.update({'m_params[0]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[2]:vec4(0.75,1.6,0.0,0.0))',
                         'm_params[1]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[3]:vec4(1.0))',
                         'g_vLightDir':'vec4(s3_frame.host_sun.w!=0.0?s3_frame.host_sun.xyz:normalize(s3_world_four(profile,material,8).xyz),0.0)'})
-    if game and name.startswith('baseterrain'):
+    if game and name.startswith(('baseterrain','decalterrain')):
         dynamic.update({'m_params[0]':'s3_world_four(profile,material,4)','m_params[1]':'s3_world_four(profile,material,0)',
                         'g_envattributes[2]':'vec4(1,0,0,0)'})
     # ==== skate 2 programs ==== Skate 2's cascades are not Skate 3's (two cascade transforms, its own atlas offsets and depth row:
     # translated listings), and the port renders Skate 3's atlas: its shadowTexture_CSM0 fetch returns the port's own lit fraction
     # instead (map.frag s3_world_s2csm_grad; every Skate 2 program here takes saturate(1 - .y + [.x >= depth])), with its rows zero
     if game: dynamic.update({k:'vec4(0)' for k in ('CSM_Mat_Row0[0]','CSM_Mat_Row0[1]','CSM_Mat_Row1','CSM_Mat_Row2')})
-    count=max(x['packed'] for x in meta['float_constants'])+1
+    count=max([x['packed'] for x in meta['float_constants']]+[0])+1 # (a program without constants: Skate 1's transparentincandescent)
     setup=[f'vec4 s3_world_{game}{name}(uint profile,uint material,vec4 inputs[16]) {{',f'vec4 c[{count}];vec4 native_out;',
       'uvec4 fetch[48];uvec4 signs[2];for(int i=0;i<48;++i)fetch[i]=uvec4(0);signs[0]=signs[1]=uvec4(0);']
     for c in meta['float_constants']:
@@ -302,14 +320,19 @@ def main():
     # Dispatch by program id (bank word 24 = program_id of the material's program); s3_native_world_program takes an explicit id
     # so map.frag can run another technique's program of the same effect (the park `foreground` programs).
     switch='vec4 s3_native_world_program(uint program,uint profile,uint material,vec4 inputs[16]){switch(program){\n'
-    switch+='\n'.join(f'case {program_id(n)}u:return s3_world_{n}(profile,material,inputs);' for n in PROGRAMS)+'\n'
-    switch+=''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in skate2)
-    switch+=''.join(f'case {program_id("skate1/"+n)}u:return s3_world_skate1_{n}(profile,material,inputs);\n' for n in skate1)+'}return vec4(1,0,1,1);}\n'
+    switch+='\n'.join(f'case {program_id(n)}u:return s3_world_{n}(profile,material,inputs);' for n in PROGRAMS)+'\n}\n'
+    # ==== per-game programs ==== (research/SHADER_LEAN.md 27) a map with no material on Skate 2's / Skate 1's own programs leaves
+    # them out of its frame variants: map.frag S3_NO_SKATE2_PROGRAMS / S3_NO_SKATE1_PROGRAMS, bits of the specialization constant
+    # s3_frame_off that vk_renderer.cpp map_frame_off sets from the map's census, so the driver never compiles them for that map
+    if skate2: switch+='if(s3_class_has(S3_NO_SKATE2_PROGRAMS))switch(program){\n'+''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in skate2)+'}\n'
+    if skate1: switch+='if(s3_class_has(S3_NO_SKATE1_PROGRAMS))switch(program){\n'+''.join(f'case {program_id("skate1/"+n)}u:return s3_world_skate1_{n}(profile,material,inputs);\n' for n in skate1)+'}\n'
+    switch+='return vec4(1,0,1,1);}\n'
     switch+='vec4 s3_native_world(uint profile,uint material,vec4 inputs[16]){return s3_native_world_program(s3_world_word(profile,material,24),profile,material,inputs);}\n'
     if 'sky_defaultPS' in skate2: switch+='#define S3_SKATE2_SKY\n'
+    if 'sky_psh' in skate1: switch+='#define S3_SKATE1_SKY\n'
     water=[n for n in skate2 if n in SKATE2_WATER]
     if water:
-        switch+='#define S3_SKATE2_WATER\nbool s3_skate2_water(uint program){return '+'||'.join(f'program=={program_id("skate2/"+n)}u' for n in water)+';}\n'
+        switch+='#define S3_SKATE2_WATER\nbool s3_skate2_water(uint program){return s3_class_has(S3_NO_SKATE2_PROGRAMS)&&('+'||'.join(f'program=={program_id("skate2/"+n)}u' for n in water)+');}\n'
         switch+='vec4 s3_skate2_water_program(uint program,uint profile,uint material,vec4 inputs[16]){switch(program){\n'
         switch+=''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in water)+'}return vec4(1,0,1,1);}\n'
     switch+='uint s3_world_foreground_program(uint program){switch(program){\n'

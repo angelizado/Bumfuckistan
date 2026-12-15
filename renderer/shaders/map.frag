@@ -295,6 +295,9 @@ bool s3_on(uint block) { return (s3_frame_off & block) == 0u; }
 // water, not the sky, not a glass family), so the code only they run is left out. No frame's mask (map_frame_off) has them.
 const uint S3_CLASS_NO_WATER = 4194304u, S3_CLASS_NO_SKY = 8388608u, S3_CLASS_NO_GLASS = 16777216u;
 bool s3_class_has(uint c) { return (s3_frame_off & c) == 0u; }
+// ==== per-game programs ==== (research/SHADER_LEAN.md 27) a map with no material on Skate 1's / Skate 2's own programs
+// (vk_renderer.cpp map_frame_off, from the map's census): the generated switch leaves those programs out of the frame's variants.
+const uint S3_NO_SKATE1_PROGRAMS = 33554432u, S3_NO_SKATE2_PROGRAMS = 67108864u;
 bool s3_glass_family(uint family) { return s3_class_has(S3_CLASS_NO_GLASS) && (family == 13u || family == 16u); }
 layout(location = 3) in vec2 decal_uv;
 layout(location = 4) in vec3 world_position;
@@ -2347,7 +2350,8 @@ void main() {
         // decal uv, 2 Fog, 3 the world position; 25 = incandescent.vsh (and vtx_uv_lm): TEXCOORD1 Fog
         if(park_vs>=23u&&park_vs<=25u){
             const vec4 s1_fog=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);
-            const vec4 s1_decal=vec4(decal_uv.x,1.0-decal_uv.y,0,0);
+            // (vtx_decal2_tbn: DecalUV.zw = the second decal's uv, the mesh's TEXCOORD3: visual_material_flags::decal2_uv)
+            const vec4 s1_decal=vec4(decal_uv.x,1.0-decal_uv.y,(m2.w&(4194304u|512u))==4194304u?vec2(decal2_uv.x,1.0-decal2_uv.y):vec2(0));
             for(int i=1;i<8;++i)inputs[i]=vec4(0);
             if(park_vs==23u){inputs[1]=s1_decal;inputs[2]=vec4(native_n,0);inputs[3]=vec4(native_t,0);inputs[4]=vec4(native_b,0);inputs[5]=vec4(world_position,1);inputs[6]=s1_fog;}
             else if(park_vs==24u){inputs[1]=s1_decal;inputs[2]=s1_fog;inputs[3]=vec4(world_position,1);}
@@ -2365,9 +2369,14 @@ void main() {
         if(park_vs==13u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,0);inputs[3]=s2_program_fog;inputs[4]=s3_world_four(m3.w,material,88);inputs[5]=vec4(0);inputs[6]=vec4(0);}
         // (11 is decalzbias_defaultVS's too: o1 N, o2 T, o3 B without the scalars, o4 position, o5 fog, o6 i_monoLightmap_Dot)
         // 14 = baseterrain_defaultVS: 11 with o4.w = i_diffuse2UVScale (bank 23)
-        if(park_vs==11u||park_vs==12u||park_vs==14u){
-            inputs[4]=vec4(world_position,park_vs==14u?uintBitsToFloat(s3_world_word(m3.w,material,23)):0.0);
-            if(park_vs!=12u){inputs[5]=s2_program_fog;inputs[6]=s3_world_four(m3.w,material,88);}
+        // 15 = decalterrain_defaultVS: 12 with o4.w = i_diffuse2UVScale (bank 23)
+        // ==== the last Skate 3 effects ==== 17 = Skate 3's transparentenvironment / transparentenvironmentreflective_defaultVS (one
+        // listing): o0 (uv, lightmap uv), o1 the vertex normal (TEXCOORD1.zw, z by .y's sign: the district reader's), o2 position, o3 fog
+        // (off, as for Skate 3's other world programs)
+        if(park_vs==17u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,0);inputs[3]=vec4(0,0,0,1);for(int i=4;i<7;++i)inputs[i]=vec4(0);}
+        if(park_vs==11u||park_vs==12u||park_vs==14u||park_vs==15u){
+            inputs[4]=vec4(world_position,(park_vs==14u||park_vs==15u)?uintBitsToFloat(s3_world_word(m3.w,material,23)):0.0);
+            if(park_vs!=12u&&park_vs!=15u){inputs[5]=s2_program_fog;inputs[6]=s3_world_four(m3.w,material,88);}
             else{inputs[5]=vec4(decal_uv.x,1.0-decal_uv.y,0,0);inputs[6]=s2_program_fog;inputs[7]=s3_world_four(m3.w,material,88);}
         }
         if(park_vs>=2u&&park_vs<=4u){
@@ -2656,7 +2665,10 @@ void main() {
         alpha = dmo_ghost_program ? native_alpha : native_world ? 1.0 : dmo_opacity;
         if (pc.mode.w == 1u && alpha < 1.0 / 255.0) discard;
     }
-    if (glass) {
+    // ==== the last Skate 3 effects ==== a glass material on its game's own program (transparentenvironment / ..reflective /
+    // advertisement: Skate 3's and Skate 2's) is that program's colour and alpha; the hand copy below is for a material without one
+    // and for Performance Mode.
+    if (glass && !native_world) {
         // Partial family 13/16 response from the existing retail reference:
         // alpha-scaled lightmapped diffuse in squared space, alpha-squared output.
         // Family 13 adds the environment reflection, gated by the specular B mask
@@ -2744,6 +2756,21 @@ void main() {
         // sky_bloom_power_multiplier_base = (3, 0.6, 1), read 2026-12-15 from the disc's skater.vlt (district_check
         // --skate1-attrib). The view = the dome's own position; the sun = the frame's (Skate 1's LightPosition), none: 1.
         const float s1_toward = s3_frame.host_sun.w != 0.0 ? max(dot(normalize(s3_frame.host_sun.xyz), normalize(world_position)), 0.0) : 0.0;
+        // ==== skate 1 programs ==== (research/SHADER_LEAN.md 25) Skate 1's own sky.psh when the build has it and the dome's row
+        // carries its constants (word 31 'S1PG': apply_skate1_programs). sky.vsh: TEXCOORD0 the uv, TEXCOORD1 fog, TEXCOORD2 the
+        // dome's own position. The line after it is the hand copy, for a build without Skate 1's programs.
+        bool s1_sky_by_program = false;
+#ifdef S3_SKATE1_SKY
+        if (s3_class_has(S3_NO_SKATE1_PROGRAMS) && m3.w != 0u && s3_world_word(m3.w, material, 31) == 0x53315047u) {
+            vec4 sky_inputs[16];
+            for (int i = 0; i < 16; ++i) sky_inputs[i] = vec4(0.0);
+            sky_inputs[0] = vec4(suv.x, 1.0 - suv.y, 0.0, 0.0);
+            sky_inputs[2] = vec4(world_position, 0.0);
+            colour = s3_world_skate1_sky_psh(m3.w, material, sky_inputs).rgb / uintBitsToFloat(0x3fb47ae1u);
+            s1_sky_by_program = true;
+        }
+#endif
+        if (!s1_sky_by_program)
         colour = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb / uintBitsToFloat(0x3fb47ae1u)
                * (s1_toward * s1_toward * s1_toward * 0.6 + 1.0) * s1_frame_exposure(uintBitsToFloat(pc.extra.z) * uintBitsToFloat(pc.extra.y));
     } else
@@ -2758,7 +2785,7 @@ void main() {
         // own position. The lines after it are the hand copy, for a build without Skate 2's programs.
         bool sky_by_program = false;
 #ifdef S3_SKATE2_SKY
-        if (m3.w != 0u && s3_world_word(m3.w, material, 32) != 0u) {
+        if (s3_class_has(S3_NO_SKATE2_PROGRAMS) && m3.w != 0u && s3_world_word(m3.w, material, 32) != 0u) {
             vec4 sky_inputs[16];
             for (int i = 0; i < 16; ++i) sky_inputs[i] = vec4(0.0);
             sky_inputs[0] = vec4(suv.x, 1.0 - suv.y, 0.0, 0.0);
@@ -3351,5 +3378,10 @@ void main() {
         colour = card_light;
         alpha = 0.0;
     }
+#ifdef SKATE3_NATIVE_WORLD
+    // ==== skate 2 programs ==== glare.xml: ALPHATESTENABLE with ALPHAREF 1 (of 255) under its ONE / ONE blend (a row of Skate 2's
+    // own programs whose word 30 is 2: the glare card)
+    if (native_world && alpha < 1.0 / 255.0 && s3_world_word(m3.w, material, 31) == 0x53325047u && s3_world_word(m3.w, material, 30) == 2u) discard;
+#endif
     out_colour = vec4(min(colour, vec3(1.0)), alpha);
 }

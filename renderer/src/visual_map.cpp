@@ -330,6 +330,10 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         // ==== skate 2 programs ==== the incandescent variants' render states (viewer/src/retail_world.cpp apply_skate2_programs set
         // alpha_mode / alpha_cutoff): ONE / ONE with the glow cards, and the decals' depth pull
         if (m.skate2_additive) v.family = host_family_additive;
+        // ==== per-game programs ==== whose programs this map needs (a Skate 1 material carries the reader's __skate1_effect)
+        if (m.skate2_program) (m.retail->parameter("__skate1_effect") ? out.skate1_programs : out.skate2_programs) = true;
+        if (m.retail->parameter("__skate1_sky")) out.skate1_programs = true;
+        if (m.retail->parameter("__skate2_sky")) out.skate2_programs = true;
         if (m.skate2_zbias) v.flags |= visual_material_flags::skate2_decal;
         if (m.skate2_culls_back) v.flags |= visual_material_flags::culls_back;
         // Only complete height = 6 x width strips become cubes; a legacy single
