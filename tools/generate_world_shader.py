@@ -254,7 +254,7 @@ def adapt(name,meta,source,game=''):
             raise ValueError(f'viewer/src/skate1_programs.inc: {name[:-4]} reads constants {own} and textures {sampled}')
         dynamic.update(SKATE1_ENGINE)
         dynamic.update({k:f's3_world_four(profile,material,{SKATE1_SLOTS[i]})' for i,k in enumerate(constants)})
-        if 'exposure' in constants: dynamic['exposure']='('+dynamic['exposure']+'*(uintBitsToFloat(pc.extra.z)*uintBitsToFloat(pc.extra.y)))'
+        if 'exposure' in constants: dynamic['exposure']='('+dynamic['exposure']+'*s1_frame_exposure(uintBitsToFloat(pc.extra.z)*uintBitsToFloat(pc.extra.y)))'
     if game and name=='sky_defaultPS':
         dynamic.update({'m_params[0]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[2]:vec4(0.75,1.6,0.0,0.0))',
                         'm_params[1]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[3]:vec4(1.0))',

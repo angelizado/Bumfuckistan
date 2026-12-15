@@ -687,8 +687,14 @@ texture).
   tone mapper's value does reach the sky); fog max 0; sky_bloom_intensity (0.096, 0.116, 0.122) = the sky's scene alpha
   (dot with its colour: about 2.7 x the world's / 8). HOST, open: the meter takes / 8 for every pixel, so a sky pixel
   reads up to a third darker than in the game and a view full of sky keeps a higher exposure than the game's would.
-- **The weather mod on program pixels** (found in the test folder, whose settings have Weather on: Skate 1 came out
-  darker than with the mods off). Its overcast step scales a baked pixel by cloudy / sunny read from the pixel's
+- **The user's brightness setting** (`exposure_ev`, HOST: a scale of light, in pc.extra.z with the world exposure). Found
+  in the test folder, whose config has -1 (x 0.5): Skate 1 came out a quarter darker than the stand-in had it there.
+  Skate 3's and Skate 2's shading scale light before the tone curve (about x 0.7 on screen); Skate 1's programs and sky
+  multiply display values, so they took the whole x 0.5. `s1_frame_exposure` (map.frag) now gives them the frame's
+  exposure with the user's part by its square root (s3_frame.host_exposure.y, as this shader's other gamma-space
+  outputs), and the meter divides Skate 1's luminance by the same root. Checked: at 0 EV **0 px** against the commit
+  before; at -1 EV the plaza ground is 35, 37, 44 on the programs and 37, 38, 46 on the stand-in.
+- **The weather mod on program pixels** (found on the way). Its overcast step scales a baked pixel by cloudy / sunny read from the pixel's
   lightmap, but for a pixel its game's own program drew the stand-in inputs are skipped and that lightmap was 0: every
   such pixel took the flat overcast ratio (shade dimmed as much as sunlit ground; Skate 2's programs too, since section
   9). The decode is now a function, `host_foreign_lightmap`, the stand-in inputs call it and the weather step calls it

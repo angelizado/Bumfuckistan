@@ -4562,7 +4562,8 @@ struct DebugViewer::Impl {
             }
             skate2_exposure.time += dt;
             if (skate2_exposure.luminance >= 0.f && skate2_exposure.time >= 1.f / 60.f) { // one step a frame at most (no catching up: it would swing)
-                const float seen = skate2_exposure.luminance / std::max(params.user_exposure, 1e-3f); // without the HOST user offset
+                // without the HOST user offset (a scale of light: by its square root on Skate 1's display-space picture)
+                const float seen = skate2_exposure.luminance / std::max(skate2_exposure.skate1 ? std::sqrt(params.user_exposure) : params.user_exposure, 1e-3f);
                 skate2_exposure.exposure = std::clamp(((skate2_exposure.target - seen) * skate2_exposure.damping + 1.f) * skate2_exposure.exposure,
                                                       skate2_exposure.min, skate2_exposure.max);
                 skate2_exposure.time -= 1.f / 60.f;

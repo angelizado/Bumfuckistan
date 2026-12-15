@@ -101,7 +101,9 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   materials). At the Library the exposure sits at 1.31: the ground is about where the stand-in had it, the sky
   brighter (clouds clip). SKATE3_SKATE1_EXPOSURE=0 = before. Then: the sky's sun term from its own constants, and the
   Weather mod now reads the lightmap of Skate 1 / 2 pixels drawn by programs (it had used a flat overcast for them:
-  too dark in shade with Weather on, which is the user's setting).
+  too dark in shade under an overcast). And the user's brightness setting (exposure_ev; the test folder has -1) now
+  counts by its square root on Skate 1's display-space programs and sky: with -1 they had come out a quarter darker
+  than before; now within 5 % of the old look there.
 - Next: Skate 1's last small programs need vertex-program work (diffusezclip 486, diffuse 235, trafficlight 104,
   glare 101, lightcone 21), the sky's alpha in the exposure meter. Also open: Skate 2's decalterrain 15, the video screens in
   Performance Mode, TU3's videoscreen effect, per-program world pipelines during the first-boot stand-in. Then the

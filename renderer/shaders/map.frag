@@ -161,6 +161,13 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     vec4 host_fog_look;
     vec4 host_fog_tint;
 } s3_frame;
+// ==== skate 1 exposure ==== what Skate 1's programs and sky multiply their colour by besides the material's exposure.x: the
+// frame's exposure (`pushed` = pc.extra.z x pc.extra.y, the caller's push block). Their colours are display values, so the HOST
+// user exposure in it (a scale of light, host_exposure.x) counts by its square root (.y), as on this shader's other gamma-space
+// outputs. (Here, outside the native-world block: the sky step of a build without the programs calls it too.)
+float s1_frame_exposure(float pushed){
+    return pushed*s3_frame.host_exposure.y/max(s3_frame.host_exposure.x,1e-6);
+}
 
 // ==== skate 2 world ==== Skate 2's per-vertex fog (the Rust port's compute_fog_factor, environment_shading.rs): f = clamp(distance x
 // g_FogK1.x + g_FogK1.y, 0, 1)^g_FogK1.z; fog = g_FogColour x f + (0, 0, 0, 1). PS_Fog_Bloom_Tone then tones colour x fog.a + fog.rgb.
@@ -2736,7 +2743,7 @@ void main() {
         // --skate1-attrib). The view = the dome's own position; the sun = the frame's (Skate 1's LightPosition), none: 1.
         const float s1_toward = s3_frame.host_sun.w != 0.0 ? max(dot(normalize(s3_frame.host_sun.xyz), normalize(world_position)), 0.0) : 0.0;
         colour = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb / uintBitsToFloat(0x3fb47ae1u)
-               * (s1_toward * s1_toward * s1_toward * 0.6 + 1.0) * (uintBitsToFloat(pc.extra.z) * uintBitsToFloat(pc.extra.y));
+               * (s1_toward * s1_toward * s1_toward * 0.6 + 1.0) * s1_frame_exposure(uintBitsToFloat(pc.extra.z) * uintBitsToFloat(pc.extra.y));
     } else
     if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && pc.mode.x == VIEW_LIT) {
         // the WorldPainter sky blend's m_params (FrameParams::skate2_sky, eSky at the camera, 5 s) when the frame has them
