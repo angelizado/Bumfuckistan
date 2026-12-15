@@ -208,6 +208,7 @@ struct Config {
     std::optional<bool> skate_barrier_break;       // ==== barrier break ==== Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt
     std::optional<bool> skate_out_of_bounds;       // ==== skate out of bounds ==== out-of-bounds (teleport) and grass (bail) surfaces do nothing
     std::optional<bool> no_invisible_walls;        // ==== no invisible walls ==== the undrawn walls at the map edges do not collide
+    std::optional<bool> no_board_magnetism;        // ==== no board magnetism ==== an on-foot jump is not bent onto the board
     std::optional<bool> online_free_roam;          // ==== online free roam ==== no play area in an online free skate
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
     std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
@@ -255,6 +256,9 @@ inline constexpr const char* debug_camera_description =
     "stick looks); B or Esc puts you on your board there. Also in Game Settings > Control Settings.";
 
 // ==== online physics ==== the comment save_setting writes above online_physics in a file that lacks it (the Mods > Other row's).
+// ==== no board magnetism ==== (Mods > Other row and config.ini)
+inline constexpr const char* no_board_magnetism_description =
+    "No board magnetism (on / off): a jump on foot is no longer pulled onto your board; you land on it only if the jump already comes down on the deck. Y still gets you on (the board comes to your hands). Offline only.";
 inline constexpr const char* online_physics_description =
     "Online physics (on / off): in an online game or Party Play your skater uses the real game's online physics: fewer solver "
     "passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you pass through a "
@@ -436,6 +440,10 @@ inline const char* default_text =
     "# No invisible walls (on / off): the walls you cannot see at the edges of the map (Downtown) are gone. The ground past\n"
     "# them can still teleport you back: skate_out_of_bounds = on turns that off. Online only with online_free_roam, in free skate.\n"
     "no_invisible_walls = off\n"
+    "\n"
+    "# No board magnetism (on / off): a jump on foot is no longer pulled onto your board; you land on it only if the jump\n"
+    "# already comes down on the deck. Y still gets you on (the board comes to your hands). Offline only.\n"
+    "no_board_magnetism = off\n"
     "\n"
     "# Online free roam (on / off): in an online free skate the play area is gone, so you can skate anywhere in the district\n"
     "# (skate_out_of_bounds and no_invisible_walls work there too). Challenge rounds keep their play area.\n"
@@ -661,6 +669,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "no_invisible_walls") { // ==== no invisible walls ====
             config.no_invisible_walls = parse_bool(value);
             if (!config.no_invisible_walls) std::cout << "CONFIG line " << number << ": no_invisible_walls needs on or off, got \"" << value << "\"\n";
+        } else if (key == "no_board_magnetism") { // ==== no board magnetism ====
+            config.no_board_magnetism = parse_bool(value);
+            if (!config.no_board_magnetism) std::cout << "CONFIG line " << number << ": no_board_magnetism needs on or off, got \"" << value << "\"\n";
         } else if (key == "online_free_roam") { // ==== online free roam ====
             config.online_free_roam = parse_bool(value);
             if (!config.online_free_roam) std::cout << "CONFIG line " << number << ": online_free_roam needs on or off, got \"" << value << "\"\n";

@@ -1,3 +1,16 @@
+NO BOARD MAGNETISM TOGGLE (MODS > OTHER) (2026-12-15, branch `no-board-magnetism` from main ca95fb96, worktree
+  .claude/worktrees/no-board-magnetism; user: "can u make a togleable mod in other to stop all magnitisation to jumping on your board").
+  Details: research/MOUNT_STANCE.md "No Board Magnetism".
+- The magnet is RETAIL: LandingOnDeckManager::assist 82D78D30 bends an on-foot jump onto the deck (up to 3.5 m/s change) -> 503.
+  No HOST assist is active. Y (board retrieval) and the in-air Y hand-back are presses, kept.
+- `no_board_magnetism` / `--no-board-magnetism`, off by default; off online and in a played demo. On: `finish_air` passes the
+  existing `require_deck_intercept`: the catch only when the jump's own arc comes down within 0.5 m of the deck. Off = retail.
+- Checked: build/game Release (clean, no warnings); ctest -E world_query_candidate 257/257 (offboard_deck_catch, playtest_config_exposure);
+  hidden University A/B: jump 0.54 m beside the board, off = 503 and riding, on = lands on foot, Y gets on; 0.46 m caught both ways.
+- Not checked: by hand, the menu row in a run, the launcher's tests (no pytest), running jumps at speed.
+- Hidden runs with --record write ~3 GB each: put them on G:, not the C: temp folder (filled C: once).
+- State: committed on the branch; not merged, not pushed, no test folder.
+
 SKATE 2 PLACES ONLINE: A TURN NEVER ENDED AFTER A BAIL (NO TIMER, "INFINITE TIME") (2026-12-15, branch `claude/s2-turn-stall-0139cc`
   from main adf5d71c; user: "the game can get stalled at the end of a players run and not switch to the next player", "Happened on a
   few skate 2 maps not just one"). Details: research/ONLINE.md "Skate 2 places: the turn that never ended".
