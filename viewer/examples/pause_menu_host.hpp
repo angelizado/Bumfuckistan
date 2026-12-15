@@ -2704,10 +2704,19 @@ public:
         if(pause_fe->active()&&!loading_outro&&party_setup_&&party_setup_->is_open()){ // ==== Party Play setup ==== the page, a name's entry over it
             render_settings_grid(party_setup_->grid());
             if(party_entry_&&party_entry_->is_open())party_entry_->render(pause_vertices,pause_batches);}
-        { // test aid (HOST): SKATE3_DUMP_UI_TEXTURES=<folder> writes the UI textures on screen while the Mods screen is open (PNG, named by slot and fe image key), once
+        { // test aid (HOST): SKATE3_DUMP_UI_TEXTURES=<folder> writes the UI textures on screen while the Mods, Options or Edit Skaters screen is open (PNG, named by slot and fe image key), every 60 frames up to 400
             static const std::string dump_dir=[]{char* e=nullptr;std::size_t n=0;std::string out;if(_dupenv_s(&e,&n,"SKATE3_DUMP_UI_TEXTURES")==0&&e)out=e;std::free(e);return out;}();
+            // SKATE3_HIDE_UI_TEXTURES=<a,b,...>: the menus' triangles drawn with a texture whose name holds one of them are not drawn
+            // (a screen's bare art for the user to edit: "futura" hides the text, "none" the untextured fills)
+            static const std::vector<std::string> hide=[]{char* e=nullptr;std::size_t n=0;std::vector<std::string> out;
+                if(_dupenv_s(&e,&n,"SKATE3_HIDE_UI_TEXTURES")==0&&e){std::stringstream in(e);for(std::string part;std::getline(in,part,',');)if(!part.empty())out.push_back(part);}
+                std::free(e);return out;}();
+            if(!hide.empty())for(auto& v:pause_vertices){
+                const auto* tex=v.texture!=std::numeric_limits<std::uint32_t>::max()?ui_texture(v.texture):nullptr;
+                const std::string name=tex?tex->name:std::string("none");
+                if(std::any_of(hide.begin(),hide.end(),[&](const std::string& h){return name.find(h)!=std::string::npos;}))v.colour[3]=0.f;}
             static int open_frames=0;
-            if(!dump_dir.empty()&&((mods_&&mods_->is_open())||(options_&&options_->is_open()))&&pause_fe->active()&&++open_frames==40){
+            if(!dump_dir.empty()&&((mods_&&mods_->is_open())||(options_&&options_->is_open())||(team_&&team_->is_open()))&&pause_fe->active()&&++open_frames%60==40&&open_frames<400){
                 std::set<std::uint32_t> slots;
                 for(const auto& v:pause_vertices)if(v.texture!=std::numeric_limits<std::uint32_t>::max())slots.insert(v.texture);
                 std::error_code ec;skate3::io::create_directories(dump_dir,ec);

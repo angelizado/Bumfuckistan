@@ -73,14 +73,11 @@ inline std::map<std::string, int>& one_up_round_counts() { static std::map<std::
 // ManualWalkConnectInSpotVolumes boxes). "<game>~manual" is that game with manuals keeping the combo going for every player: its
 // own row next to it, its own title and PB key (the name), the retail game's record, volumes and spot. The game's own row is
 // titled as the revert one (user: "call 1 Rock Blocks (Manual) and 1 Rock Blocks(Revert)").
-// (user 2026-12-15: "check what maps are revert maps that spawn the players in the spawning box and make it a manual map") the
-// revert Spot Battles whose manual box is their spot box with the marker (player 1's spawn) inside it: TU3's per-turn spot reset can
-// leave player 1 with manuals on (research/PARTY_PLAY.md section 33).
+// Rock Blocks only (user 2026-12-15: "only do rock blocks the planter madness and grinds of destiny dont need adding"; the scan of
+// the other revert maps that spawn player 1 in a manual box is research/PARTY_PLAY.md section 34).
 inline constexpr std::string_view kManualSuffix = "~manual";
 struct ManualVariant { std::string_view game, manual_title, revert_title; };
-inline constexpr std::array<ManualVariant, 3> kManualVariants{{
-    {"ots_dwtn_01_ol", "#Planter Madness (Manual)", "#Planter Madness (Revert)"},
-    {"ots_indu_01_ol", "#Grinds of Destiny (Manual)", "#Grinds of Destiny (Revert)"},
+inline constexpr std::array<ManualVariant, 1> kManualVariants{{
     {"ots_indu_02_ol", "#Rock Blocks (Manual)", "#Rock Blocks (Revert)"}}};
 inline std::string_view base_challenge(std::string_view name) { return name.ends_with(kManualSuffix) ? name.substr(0, name.size() - kManualSuffix.size()) : name; }
 

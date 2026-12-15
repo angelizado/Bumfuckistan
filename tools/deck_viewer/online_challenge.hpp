@@ -245,7 +245,8 @@ public:
         skate2_own_ = false; cut_.reset();
         try {
             db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
-            const auto found = db_->challenge(challenge);
+            const auto base = party_play::base_challenge(challenge); // ==== Rock Blocks (Manual) ==== "<game>~manual" runs <game>
+            const auto found = db_->challenge(std::string(base));
             if (!found) {
                 error = "no challenge " + challenge + " in db.big";
                 return false;
@@ -256,7 +257,11 @@ public:
             self_ = db_->data(challenge_);
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
             graph_ = db_->graph(challenge_);
-            manuals_rule_ = db_->manuals_are_connectors(challenge_); // ==== manuals connect ==== (Library Exit: false)
+            const bool manual_variant = base.size() != challenge.size(); // (as party_play::Host: its own name and both rows' titles)
+            for (const auto& v : party_play::kManualVariants)
+                if (v.game == base) challenge_.title_id = manual_variant ? v.manual_title : v.revert_title;
+            if (manual_variant) challenge_.name = challenge;
+            manuals_rule_ = manual_variant ? std::optional<bool>(true) : db_->manuals_are_connectors(challenge_); // ==== manuals connect ==== (Library Exit: false)
             loaded_ = true;
             return true;
         } catch (const std::exception& e) {
@@ -616,7 +621,7 @@ public:
             runtime_->start("initial", false);
             log.push_back("ONLINE_CHALLENGE started " + challenge_.name + " (graph " + challenge_.graph + ", type " + std::to_string(challenge_.type) + ") with " + std::to_string(seats_.size()) +
                           " players, local index " + std::to_string(local_) + ", seed " + std::to_string(seed) + (turn_based_ ? ", turn based" : "") +
-                          (skate2_graph_ ? ", Skate 2 graph" : ""));
+                          (skate2_graph_ ? ", Skate 2 graph" : "") + (manuals_connect_ ? ", manuals keep a combo going" : ", manuals do not keep"));
             return true;
         } catch (const std::exception& e) {
             error = e.what();

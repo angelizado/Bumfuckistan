@@ -4358,6 +4358,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     online_list.back().session_spot=online_cum->truthy();
                 if(*net_type==online_play::net::challenge::ONE_UP)if(const auto online_self=online_db.data(c))if(const auto online_rot=online_self->field("StartLocationRotation")) // ==== online 0.3.6 ==== Round Lock's choices
                     online_list.back().rounds=static_cast<int>(online_rot->items.size());}
+            // ==== Rock Blocks (Manual) ==== (user 2026-12-15: "if you add a challenge to party play add it to online") each Party Play
+            // "<game>~manual" (party_play_host.hpp kManualVariants) online too, beside its game: this port's own key, Community Edition only
+            for(const auto& online_v:party_play::kManualVariants)
+                if(const auto online_base=std::find_if(online_list.begin(),online_list.end(),[&](const online_play::ChallengeInfo& online_c){return online_c.name==online_v.game;});online_base!=online_list.end()){
+                    online_base->title_id=online_v.revert_title;
+                    auto online_m=*online_base;online_m.name+=party_play::kManualSuffix;online_m.title_id=online_v.manual_title;
+                    online_m.key=online_play::challenge_wire_key(online_m.name,online_m.net_type,&assets::attrib_hash64,online_shared_one_up);
+                    std::cout<<"ONLINE "<<online_m.name<<" listed ("<<online_m.title_id.substr(1)<<")\n";
+                    online_list.push_back(std::move(online_m));}
             // ==== online ==== the games the Skate 2 port offers over SKATE 2's scripts (missions/skate2_challenge.hpp, the Rust port's
             // filters): with the user's Skate 2 data and the type switched on they take the retail key, in place of this port's own
             // game of the same spot, and the round host runs the grafted Skate 2 graph (both ports' players meet in them).
@@ -23498,7 +23507,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // sync point and teleports (online_challenge.hpp online_spawn).
                     if(const auto online_arrival=online.take_arrival()){
                         const std::string online_at_name=online_play::whole_anchor(online_arrival->first); // ==== whole-map free skates ==== a whole map: at its first location
-                        auto online_place=mission_host?mission_host->challenge_start(online_at_name):std::nullopt;
+                        auto online_place=mission_host?mission_host->challenge_start(party_play::base_challenge(online_at_name)):std::nullopt; // (==== Rock Blocks (Manual) ==== its game's start)
                         const float side=1.2f*static_cast<float>(online_arrival->second);
                         if(online_place)for(std::size_t axis=0;axis<3;++axis)(*online_place)[12+axis]+=(*online_place)[axis]*side;
                         // ==== skate 2 world ==== a Skate 2 place in San Vanelona: as the Rust port's online_spawn, the spawn point of the
