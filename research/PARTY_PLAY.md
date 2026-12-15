@@ -1326,5 +1326,9 @@ User: "check what maps are revert maps that spawn the players in the spawning bo
   party|ots_dwtn_01_ol~manual|DownTown and party|ots_indu_01_ol~manual|Industrial; demo labels "Planter Madness (Manual)" /
   "Grinds of Destiny (Manual)"; the plain rows (700 frames) "Planter Madness (Revert)" / "Grinds of Destiny (Revert)" with the revert
   rule. ctest 258/258.
+- **REMOVED again** (2026-12-15, branch `manual-maps-online`; user: "only do rock blocks the planter madness and grinds of destiny
+  dont need adding remove those from the game i told you earlier they didnt need to be added i was just curios"): kManualVariants
+  holds Rock Blocks only; Planter Madness and Grinds of Destiny are their plain rows with their retail titles again. The scan above
+  stays as research.
 - Correction to section 33: its Rock Blocks runs loaded University.skate (the challenge's volumes and spots are coordinates, so the
   rule and turns ran, but the place was not the real one, the top of Industrial's quarry). Its PB key there read ...|University.

@@ -2573,8 +2573,10 @@ looking at a player with no timer left but infinate time", on a few Skate 2 maps
 ## The (Manual) Spot Battles online (2026-12-15, branch manual-maps-online)
 
 User: "if you add a challenge to party play add it to online bro" (about Rock Blocks (Manual), which was Party Play only). Each
-Party Play `"<game>~manual"` row (party_play_host.hpp `kManualVariants`: Planter Madness, Grinds of Destiny, Rock Blocks; research/
-PARTY_PLAY.md sections 33-34) is an online game too.
+Party Play `"<game>~manual"` row (party_play_host.hpp `kManualVariants`: Rock Blocks only since "only do rock blocks the planter
+madness and grinds of destiny dont need adding remove those"; research/PARTY_PLAY.md sections 33-34) is an online game too. The
+checks below ran with all three; the two removed rows are gone from both Party Play and the online list (not rerun: user "dont
+test").
 
 - The list (main.cpp, after the retail bank's games): beside its game, a `ChallengeInfo` named `<game>~manual`, titled
   "#<title> (Manual)", key `challenge_wire_key` = this port's own ("skate3-native/<game>~manual"): Community Edition players only.
@@ -2592,6 +2594,5 @@ PARTY_PLAY.md sections 33-34) is an online game too.
   online|ots_indu_02_ol~manual|Industrial. `ots_indu_02_ol`: key 5d3e61479c93ca9c, "manuals do not keep", demo "... Rock Blocks
   (Revert)|revert". Online Challenge Map (1280x720 shots, Versus > Spot Battle): Grinds of Destiny (Manual) / (Revert), Planter
   Madness (Manual) / (Revert), Rock Blocks (Manual) / (Revert), each pair together in the title order.
-- NOT RUN: Planter Madness / Grinds of Destiny (Manual) online rounds (same code path), a real pad, a Move to Challenge onto a
-  Manual row.
+- NOT RUN: a real pad, a Move to Challenge onto the Manual row, any run after the two rows were removed.
 
