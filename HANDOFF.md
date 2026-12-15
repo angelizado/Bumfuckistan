@@ -1,3 +1,7 @@
+MERGE-DEC15 MERGED: the three entries below (render-hud, edit-skater-online, rock-blocks-manual) are in CE main b8680190 on the
+  user's word ("Merge all to main" in the Edit Skater session, 2026-12-15; fast-forward to merge-dec15; main-checkout ctest
+  259 / 259). Not pushed; not in playtest 844859.
+
 RENDER VIDEO: NO FPS COUNTER / NOW-PLAYING CARD; THE REPLAYED TIMER NO LONGER SEE-THROUGH (2026-12-15, branch `render-hud` from CE
   main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "dont show fps or media player in demo rendering", "timer is
   partially transparent in demo rendering or replay editor"). Details: research/DEMO_FILES.md, the section of that name.
