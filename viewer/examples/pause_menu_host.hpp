@@ -906,6 +906,9 @@ public:
     void set_replay_hud(bool on){replay_hud_=on;}
     bool replay_hud()const{return replay_hud_;}
     void set_demo_playing(bool on){demo_playing_=on;}
+    // ==== demo render ==== (user 2026-12-15: "dont show fps or media player in demo rendering") a video is being rendered: no FPS
+    // counter, no now-playing card in its frames
+    bool rendering_video=false;
     // ==== Party Play ==== the gFETrickGuideGestures name of a scoring_trick's first input (TrickButtonInputs Hash_03ACC9F200807B87
     // [0], 58 / 59 -> none), read from db.big at run time; "" when the trick or the field is missing
     std::string trick_gesture(std::string_view identifier){
@@ -2668,7 +2671,7 @@ public:
         if(hud_tutorial_&&hud_off&&object_dropper_open()&&!loading_outro){hud_tutorial_->update(dt);hud_tutorial_->render(pause_vertices,pause_batches);}
         if(search_entry_&&search_entry_->is_open()){search_entry_->update(dt);if(pause_fe->active())search_entry_->render(pause_vertices,pause_batches);} // ==== menu search ====
         else if(!loading_outro&&!cutscene_){render_search_hint();render_cas_code_hint();} // ==== menu search ==== the keys, over a list that can be searched; ==== item codes ====
-        if(chyron&&!loading_outro){chyron->update(dt);chyron->render(pause_vertices,pause_batches);} // ==== music ==== now playing, over the menus too
+        if(chyron&&!loading_outro&&!rendering_video){chyron->update(dt);chyron->render(pause_vertices,pause_batches);} // ==== music ==== now playing, over the menus too
         watch_save_screens();
         update_save_indicator(dt);
         if(loading_outro&&loading_screen){
@@ -2712,7 +2715,7 @@ public:
             const float fit=movie_screen_aspect_>0.f?movie_aspect_/movie_screen_aspect_:1.f;
             quad(fit<1.f?fit:1.f,fit<1.f?1.f:1.f/fit,1.f);
         }
-        if (options_ && options_->fps_counter() && !loading_outro && !boot_black_ && !movie_overlay_ &&
+        if (options_ && options_->fps_counter() && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video &&
             !(replay_active() && replay_editor_.screen->clean_overlay_hidden())) {
             const auto first = pause_vertices.size();
             render_fps_counter(viewer.frames_per_second());

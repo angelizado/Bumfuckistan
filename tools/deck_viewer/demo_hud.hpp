@@ -331,7 +331,10 @@ private:
         const float left = static_cast<float>(to_double(f, 1));
         const bool running = field(f, 2) == "1";
         const float now = std::max(0.f, left - (running && tick > n->tick ? static_cast<float>(tick - n->tick) / 60.f : 0.f));
-        s.timer->set_text(std::nullopt, field(f, 3) == "1");
+        // out of the text mode only when it is in it: set_text(nullopt) hides a shown timer, and set_time then shows it again
+        // from its intro's first (faint) frame, every frame it is applied (user 2026-12-15: "timer is partially transparent in
+        // demo rendering or replay editor")
+        if (s.timer->text()) s.timer->set_text(std::nullopt, field(f, 3) == "1");
         s.timer->set_time(now);
     }
     int source_ = -1;
