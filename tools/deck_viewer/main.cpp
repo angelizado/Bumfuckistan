@@ -21961,6 +21961,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // --script-realtime: the script feeds the pad of each real-time fixed tick (as a player's pad would), so
                 // sounds play at game speed; the run ends 2 s after the script (HOST test automation).
                 while (accumulator >= step && steps < 8 && !demo_hold) {
+                    if(record_tick<record_ticks)for(const auto& lt:location_tests)if(lt.tick==record_tick){ // ==== teleport-respawn ==== --location-test here too (a demo records this pacing)
+#if defined(SKATE3_HAS_MISSIONS)
+                        if(!mission_host){std::cout<<"LOCATION_TEST "<<lt.id<<": no mission host\n";continue;}
+                        try{(void)mission_host->teleport_to(lt.id);}catch(const std::exception& e){std::cout<<"LOCATION_TEST "<<lt.id<<": "<<e.what()<<'\n';continue;}
+                        const auto m=mission_host->take_teleport_matrix();
+                        std::cout<<"LOCATION_TEST tick "<<record_tick<<' '<<lt.id<<(lt.on_board?" on board":" off board")<<(m?"":" (no matrix)")<<'\n';
+                        if(m)(void)location_teleport(*m,lt.on_board);
+#endif
+                    }
                     auto rs=record_tick<record_ticks?record_script->pad(record_tick):viewer::host::ScriptPad{};
 #if defined(SKATE3_HAS_MISSIONS)
                     if(online_turn_trick&&online_host&&online_host->running())online_host->turn_trick(*online_turn_trick,rs.buttons,rs.right_x,rs.right_y); // ==== online ==== HOST test aid
