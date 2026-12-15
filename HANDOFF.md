@@ -1,3 +1,15 @@
+ONLINE: A LOBBY MOVE OR A ROUND'S LOAD PULLS THE PLAYER OUT OF EDIT SKATER (2026-12-15, branch `edit-skater-online` from CE main
+  d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "when someone's in edit skater and the map switches it bugs the
+  whole lobby out, make it so if the lobby is gonna switch maps or start the challenge it pulls the client out of edit skater").
+  Details: research/ONLINE.md "Pulled out of Edit Skater".
+- Edit Skater up + the session's move or a round to load: Edit Skater's Finish without its question (CreateSkaterScreen::finish_now:
+  saved, built, back into play, no crossbar). Session::configure keeps the move / loading round over the return from the set, so the
+  world travels or loads the round then. The set's other screens (Free Play picker, Call / Swap Skater) are unchanged.
+- Checks (local server, two hidden games): host moves to Rock Blocks -> client pulled out, both in the ots_indu_02_ol lobby;
+  host starts The Kink -> client pulled out, round played by both (results 2 rows). Worktree ctest 258 / 258. Test aid:
+  SKATE3_ONLINE_TEST_START=<seconds>.
+- State: committed on the branch, NOT merged (needs the user's word). Not pushed. Separate from `rock-blocks-manual`.
+
 ROCK BLOCKS (MANUAL) + WHY TU3'S ROCK BLOCKS IS A MANUAL MAP FOR THE RED PLAYER ONLY (2026-12-15, branch `rock-blocks-manual` from CE
   main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "rock blocks now player 1 it's a manual map ... player 2 it's
   revert map ... look at tu3 code", "It's whoever is "red" player", "add another version of rock blocks that's the opposite").

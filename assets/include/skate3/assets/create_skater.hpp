@@ -518,6 +518,9 @@ public:
     std::optional<Popup> popup;     // an open StateManagerFrontEnd popup (shown on popup_screen)
     void popup_choice(int option);
     void show_popup(Popup);
+    // Finish's Yes without its question (any popup closed, a colour being slid kept): saved, `finished`, closed. ==== online ==== the
+    // session moves or a round loads while Edit Skater is up (user 2026-12-15: "pulls the client out of edit skater").
+    void finish_now();
     void local_graphic_imported(std::string_view reference);
     void delete_highlighted_logo();
     // ==== item codes ==== (HOST, user 2026-12-02: "if you have dev mode enabled you can press ctrl c with the keybind showing in the
