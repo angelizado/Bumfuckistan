@@ -1,3 +1,10 @@
+PLAYTEST 280748 (2026-12-15, CE main 9d49bad4; asked by bug shi on the user's word "merge into main then tell main to rebuild
+  playtest"): adds skate2-hud-popups (b9bf781e, CE New Mods, user: "Merge it") and manual-maps-online (9d49bad4, Rock Blocks
+  (Manual) online; Planter Madness / Grinds of Destiny (Manual) removed) to 433026. Main-checkout ctest 259 / 259 at 9d49bad4 (the
+  first compile of the removal); make_test_folder build 280748 (launcher pytest 276 passed); .sig valid (both exes match);
+  hidden smoke exit 0, SHUTDOWN clean presented=600, validation_messages=0. Discord notes build-dist\discord-280748.md (since
+  844859 = v.0.3.0); 433026's notes / .sig removed from build-dist (copies in the shared notes folder). Not pushed.
+
 MANUAL MAPS ONLINE (2026-12-15, branch `manual-maps-online` from CE main d8293bf8, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip;
   user: "if you add a challenge to party play add it to online bro"). Details: research/ONLINE.md "The (Manual) Spot Battles online".
 - Rock Blocks (Manual) is an online game (CE-only key "skate3-native/ots_indu_02_ol~manual"), listed on the Online Challenge Map
