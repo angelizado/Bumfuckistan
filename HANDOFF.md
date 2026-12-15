@@ -9,7 +9,9 @@ SAVED SKATERS IN THE LAUNCHER (2026-12-15, branch `saved-skaters` from CE main d
 - Checks: skater_setups_tests; launcher pytest 274 passed, 1 failed (test_cosmetic_builder fit-the-window: fails on CE main too, not
   this branch); end to end on test folder "Skate 3 Community Edition - Saved Skaters" (the user's data, untouched: a scratch launcher
   copy and profile) incl. the imported skater in Swap Skater wearing the transported pack. Not run: full ctest (at merge).
-- State: NOT merged; test folder ready. Branch quick-change (Edit Skaters > Quick Change) is separate and not merged either.
+- State: MERGED into CE main with quick-change on the user's word ("Looks good merge into main", 2026-12-15): saved-skaters +
+  quick-change + CE main afc66ea8 merged as a6044bf7 (+ this note); ctest 258 / 258; launcher pytest 275 passed (+ the fit-the-window
+  failure CE main has too); Quick Change smoke-run on the merged build. Fast-forward. Not pushed; playtest not rebuilt.
 QUICK CHANGE (2026-12-15, branch `quick-change` from CE main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "a quick
   change thing in the edit skater menu, where It pulls up like a overlay it only allows U to change your style stance posture trucks
   and wheels and gestures, no like clothing items", then with a photo of the team box: "Remove this box and shift the skater boxes up
@@ -30,7 +32,9 @@ QUICK CHANGE (2026-12-15, branch `quick-change` from CE main d66f67ef, worktree 
   saved, applied after the menu closed (QUICK_CHANGE applied, CAS_RECORD posture 2, history tainted); a second run spawned with the
   saved values; a stance changed live gives the same pose as a skater spawned in it. Shots: scratchpad quick\shots-q1, dev3.
   Not run: ctest (at merge), a change mid-trick, Party Play / online (the own-skater rule keeps a party pro unchanged).
-- State: commits 8a386de8, 0bdd375f, 561af126 (+ HANDOFF notes). NOT merged; waiting for the user's playtest.
+- State: MERGED into CE main with saved-skaters (see SAVED SKATERS above) on the user's word ("Looks good merge into main", 2026-12-15): saved-skaters +
+  quick-change + CE main afc66ea8 merged as a6044bf7 (+ this note); ctest 258 / 258; launcher pytest 275 passed (+ the fit-the-window
+  failure CE main has too); Quick Change smoke-run on the merged build. Fast-forward. Not pushed; playtest not rebuilt.
 MERGE-DEC15 MERGED: the three entries below (render-hud, edit-skater-online, rock-blocks-manual) are in CE main b8680190 on the
   user's word ("Merge all to main" in the Edit Skater session, 2026-12-15; fast-forward to merge-dec15; main-checkout ctest
   259 / 259). Not pushed; not in playtest 844859.
