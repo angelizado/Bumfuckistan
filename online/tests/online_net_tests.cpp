@@ -527,6 +527,44 @@ void facts() {
     MissionFrame standing = standing_frame(frame);
     check(!standing.finished_air && !standing.sequence_completed && standing.tricks_ended.empty() && !standing.is_teleport_finished && standing.tester_base == frame.tester_base, "a standing frame keeps the place and drops the events");
 
+    // ==== Skate 2 timer cut ==== the stall (user 2026-12-15): Skate 2's Own the Spot takes the run timer away at the turn player's
+    // bail and ends the turn at its wipeoutover (hom_bail_completed). The cut began at the bail; facts held from that frame never
+    // reported the bail's end, so no game of the round ended the turn. Every game posts what the decoded facts say.
+    {
+        const FactsScope ots = FactsScope::for_challenge_type(9);
+        FactsCoder send(ots), receive(ots);
+        MissionFrame bail;
+        bail.player = 1;
+        bail.local = true;
+        bail.just_wiped_out = bail.wiping_out = bail.hom_bail_in_progress = true;
+        bool held_over = false, cut_over = false, cut_scored = false;
+        for (int tick = 0; tick < 120; ++tick) {
+            MissionFrame live = bail; // the bail's frames: its end at tick 100, a landed line from the free skating after it
+            live.just_wiped_out = tick == 0;
+            live.wiping_out = live.hom_bail_in_progress = tick < 100;
+            live.hom_bail_completed = tick == 100;
+            live.is_teleport_finished = tick == 101;
+            if (tick == 110) {
+                FinishedSequence line;
+                line.score = 900;
+                line.successfully = true;
+                live.sequence_completed = line;
+                live.banked_point_change = 900;
+            }
+            held_over = held_over || standing_frame(bail).hom_bail_completed; // before: the bail's first frame, held
+            const auto back = receive.decode(send.encode(ots.shared(scoreless_frame(live))), 1);
+            cut_over = cut_over || (back && back->hom_bail_completed);
+            cut_scored = cut_scored || (back && (back->sequence_completed || back->banked_point_change != 0));
+            if (tick == 101) check(back && back->is_teleport_finished, "a cut run's teleport still finishes");
+        }
+        check(!held_over, "held facts never end the bail (the stall)");
+        check(cut_over, "a cut run's bail ends for every game (wipeoutover, the turn ends)");
+        check(!cut_scored, "a cut run's line still scores nothing");
+        MissionFrame bailed_line;
+        bailed_line.sequence_completed = FinishedSequence{};
+        check(scoreless_frame(bailed_line).sequence_completed.has_value(), "a bailed line's end is kept (it scores nothing)");
+    }
+
     FactsNotes notes;
     notes.votes.emplace_back(std::uint8_t(2), -3);
     notes.left.push_back(5);
