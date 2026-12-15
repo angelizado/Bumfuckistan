@@ -32,6 +32,15 @@ HOST OPTIONS ANYWHERE + COPY LOBBY CODE (2026-12-15, branch `host-options-anywhe
 - Checks: two hidden games on a local server, mid-round: copy (clipboard held the code), privacy change heard by both. ctest 258 / 258.
 - State: MERGED into CE main 86e630e5 on the user's word ("put it in main", bug shi session, 2026-12-15; fast-forward from 9371383a;
   main-checkout ctest 259 / 259). Not pushed; not in playtest 844859.
+SKATE 2 HUD BIG-TRICK POPUPS (2026-12-15, branch `skate2-hud-popups` from CE main d8293bf8, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
+  user: "the skate 2 ui, when it has like the tricks in a sequence it just says undefined"). Details: research/modding/HUD_STYLE.md
+  "Big-trick popups".
+- Skate 2's trickdisplay2 writes its popup text itself from 9 facts an entry; it was given Skate 3's [on, text] pairs and had no
+  word natives, so "Tricks in Sequence 5" / "Manual Distance" / "Over: Pedestrian" read "undefined". score_feed publishes
+  context_tricks_skate2; TrickDisplayScreen answers the enums, GetLocalizedFormatString, GetLocaleText and a '#'-led distance.
+- Checks: mods_builtin with SKATE2_DATA (the movie writes "Tricks in Sequence 5 | Over: Pedestrian"); hidden Skate 2 HUD run with a
+  long manual: "Manual Distance 58.9 ft". ctest 258 / 258.
+- State: MERGED into CE main on the user's word ("Merge it", 2026-12-15; fast-forward). Not pushed; not in a playtest.
 SAVED SKATERS IN THE LAUNCHER (2026-12-15, branch `saved-skaters` from CE main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
   user: "make it so you can see swap/saved skaters in the launcher and export and import those saved skaters, if exported pack has
   custom shi pack the sce file into it too so the cosmetics transport"). Details: research/SKATER_SETUPS.md "The launcher's Saved
