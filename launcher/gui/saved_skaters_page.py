@@ -1,14 +1,16 @@
 """The Saved Skaters page: the game's Swap Skater setups with their card photos; one exported as a .sceskater (with the cosmetics packs
-it wears items of), or one imported (its packs installed and enabled here). backend/saved_skaters.py."""
+it wears items of), one imported (its packs installed and enabled here), or one removed (to the Recycle Bin, after asking).
+backend/saved_skaters.py."""
 from __future__ import annotations
 
 import shutil
 from pathlib import Path
 from typing import Callable
 
-from PyQt5.QtCore import QProcess, QSize, Qt, QTimer
+from PyQt5.QtCore import QFile, QProcess, QSize, Qt, QTimer
 from PyQt5.QtGui import QColor, QIcon, QImage, QPixmap
-from PyQt5.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout,
+                             QWidget)
 
 from backend import saved_skaters
 from backend.errors import LauncherError
@@ -25,7 +27,7 @@ class SavedSkatersPage(QWidget):
         title = QLabel("Saved Skaters"); title.setStyleSheet("font-size: 22px; font-weight: 700;")
         about = QLabel("Your Swap Skater setups (Career > Edit Skaters > Swap Skater). Export one to share it: the file carries the "
                        "custom cosmetics packs the skater uses. Import one to add it to your Swap Skaters, with its packs installed "
-                       "and enabled.")
+                       "and enabled. Remove takes one off the list (to the Recycle Bin).")
         about.setWordWrap(True); about.setObjectName("settingDescription")
         layout.addWidget(title); layout.addWidget(about); layout.addSpacing(8)
         self.list = QListWidget(); self.list.setViewMode(QListView.IconMode); self.list.setResizeMode(QListView.Adjust)
@@ -35,8 +37,10 @@ class SavedSkatersPage(QWidget):
         layout.addWidget(self.list, 1)
         self.export_button = QPushButton("Export…"); self.export_button.clicked.connect(self.choose_export); self.export_button.setEnabled(False)
         self.import_button = QPushButton("Import…"); self.import_button.clicked.connect(self.choose_import)
+        self.remove_button = QPushButton("Remove…"); self.remove_button.clicked.connect(self.choose_remove); self.remove_button.setEnabled(False)
         self.refresh_button = QPushButton("Refresh"); self.refresh_button.clicked.connect(self.refresh)
-        buttons = QHBoxLayout(); buttons.addWidget(self.export_button); buttons.addWidget(self.import_button); buttons.addStretch(1)
+        buttons = QHBoxLayout(); buttons.addWidget(self.export_button); buttons.addWidget(self.import_button); buttons.addWidget(self.remove_button)
+        buttons.addStretch(1)
         buttons.addWidget(self.refresh_button)
         layout.addLayout(buttons)
         self.status = QLabel(""); self.status.setWordWrap(True); self.status.setObjectName("settingDescription")
@@ -73,6 +77,7 @@ class SavedSkatersPage(QWidget):
 
     def _selection(self) -> None:
         self.export_button.setEnabled(self._selected() is not None and self.process is None)
+        self.remove_button.setEnabled(self._selected() is not None and self.process is None)
 
     # ---- export: the game names the packs, then the file is written
     def choose_export(self) -> None:
@@ -90,7 +95,7 @@ class SavedSkatersPage(QWidget):
         except (LauncherError, OSError) as exc:
             self.status.setText(f"Not exported: {exc}"); return
         self.run = run; self.exporting = (skater, out); self.timed_out = False
-        self.export_button.setEnabled(False); self.import_button.setEnabled(False)
+        self.export_button.setEnabled(False); self.import_button.setEnabled(False); self.remove_button.setEnabled(False)
         self.status.setText(f"Exporting {skater.name} … (the game checks which cosmetics packs it uses)")
         self.process = QProcess(self); self.process.setWorkingDirectory(str(run.cwd))
         self.process.finished.connect(self._finished)
@@ -140,3 +145,30 @@ class SavedSkatersPage(QWidget):
         if result.installed: text += f"\nInstalled and enabled: {', '.join(result.installed)} (in Edit Skater from the next launch)."
         if result.kept: text += f"\nAlready installed (kept, enabled): {', '.join(result.kept)}."
         self.status.setText(text); self.refresh()
+
+    # ---- remove (user 2026-12-15: "Allow the user to remove a skater in the launcher too"): the file to the Recycle Bin; where there
+    # is none (QFile.moveToTrash fails), deleted only on a second yes. Its cosmetics packs stay installed (Mods removes those).
+    trash = staticmethod(lambda path: QFile.moveToTrash(path)[0])
+
+    def choose_remove(self) -> None:
+        skater = self._selected()
+        if skater is None or self.process is not None: return
+        if QMessageBox.question(self, "Remove a saved skater", f"Remove {skater.name or skater.id} from your saved skaters?\n\nIt goes to the "
+                                "Recycle Bin. The cosmetics packs it uses stay installed.", QMessageBox.Yes | QMessageBox.No,
+                                QMessageBox.No) != QMessageBox.Yes: return
+        self.remove(skater)
+
+    def remove(self, skater: saved_skaters.SavedSkater) -> None:
+        name = skater.name or skater.id
+        try:
+            if self.trash(str(skater.path)):
+                text = f"Removed {name}: it is in the Recycle Bin."
+            elif QMessageBox.question(self, "Remove a saved skater", f"{name} cannot go to the Recycle Bin here. Delete it for good?\n\n"
+                                      "This cannot be undone.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+                skater.path.unlink(); text = f"Removed {name} (deleted)."
+            else:
+                text = f"{name} was not removed."
+        except OSError as exc:
+            text = f"Not removed: {exc}"
+        self.status.setText(text); self.refresh()
+

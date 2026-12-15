@@ -132,3 +132,37 @@ def test_the_page_lists_the_setups(qtbot, services: Services, tmp_path: Path) ->
     window.saved_skaters.refresh()
     assert window.saved_skaters.list.count() == 1 and window.saved_skaters.list.item(0).text() == "SKATE"
     assert not window.saved_skaters.list.item(0).icon().isNull()
+
+
+def test_the_page_removes_a_setup_after_asking(qtbot, tmp_path: Path, monkeypatch) -> None:
+    from PyQt5.QtWidgets import QMessageBox
+    from gui.saved_skaters_page import SavedSkatersPage
+    exe = game(tmp_path)
+    folder = saved_skaters.setups_folder(exe); folder.mkdir()
+    for n, name in ((1, "One"), (2, "Two"), (3, "Three")):
+        (folder / f"setup_{n:03d}.s3setup").write_bytes(setup_bytes(name))
+    page = SavedSkatersPage(lambda: str(exe), tmp_path / "mods", lambda sce: "", lambda mod_id: None, tmp_path / "work")
+    qtbot.addWidget(page)
+    page.refresh()
+    binned: list[str] = []
+    page.trash = lambda path: binned.append(Path(path).name) or Path(path).unlink() is None  # (never the real Recycle Bin)
+    answers = iter([QMessageBox.No])
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: next(answers))
+
+    def remove_first(*replies) -> None:
+        nonlocal answers
+        answers = iter(replies)
+        page.list.setCurrentRow(0)
+        assert page.remove_button.isEnabled()
+        page.choose_remove()
+
+    remove_first(QMessageBox.No)  # asked, kept
+    assert (folder / "setup_001.s3setup").exists() and page.list.count() == 3
+    remove_first(QMessageBox.Yes)  # to the bin
+    assert binned == ["setup_001.s3setup"] and page.list.count() == 2 and "Recycle Bin" in page.status.text()
+    page.trash = lambda path: False  # no Recycle Bin there: a second yes deletes it for good
+    remove_first(QMessageBox.Yes, QMessageBox.No)
+    assert (folder / "setup_002.s3setup").exists() and "not removed" in page.status.text()
+    remove_first(QMessageBox.Yes, QMessageBox.Yes)
+    assert not (folder / "setup_002.s3setup").exists() and [page.list.item(i).text() for i in range(page.list.count())] == ["Three"]
+

@@ -4,7 +4,8 @@ SAVED SKATERS IN THE LAUNCHER (2026-12-15, branch `saved-skaters` from CE main d
   Skaters page".
 - Launcher page Saved Skaters (sidebar, every player): the profile's Swap Skater setups with their card photos; Export… writes a
   .sceskater (the setup + an .sce of each cosmetics pack of an item the skater wears); Import… installs / enables the packs and adds
-  the setup as the next setup_NNN. Game side: --setup-packs (main.cpp) + skater_setup_custom_ids (skater_setups.cpp, tested).
+  the setup as the next setup_NNN. Remove… (user: "Allow the user to remove a skater in the launcher too") asks, then sends the file
+  to the Recycle Bin (where there is none, a second yes deletes it); its packs stay installed. Game side: --setup-packs (main.cpp) + skater_setup_custom_ids (skater_setups.cpp, tested).
 - Checks: skater_setups_tests; launcher pytest 274 passed, 1 failed (test_cosmetic_builder fit-the-window: fails on CE main too, not
   this branch); end to end on test folder "Skate 3 Community Edition - Saved Skaters" (the user's data, untouched: a scratch launcher
   copy and profile) incl. the imported skater in Swap Skater wearing the transported pack. Not run: full ctest (at merge).
