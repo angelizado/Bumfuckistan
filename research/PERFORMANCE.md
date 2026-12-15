@@ -873,3 +873,39 @@ now draws after it, so it wins the tie). The base set (the start-up shaders): Un
   DMO kind) to decide it could take it; the renderer now marks those runs (push mode.y bit 31), so it reads only the texture id.
   A quieter GPU, paired: DownTown spawn 0.994 (q1 0.972, q3 1.011; 321 -> 323 fps, was 1.016), Skate 1 park 0.833 (278 -> 333 fps).
   Stills on the variant set, on vs off: DownTown, University trees 0 px; Skate 1 park 0 px outside a TRAX track notice one run showed.
+
+## 18. Foliage after the shader rewrite: Skate 1's cut-outs back on the alpha pre-pass (2026-12-15, branch `shader-rewrite`)
+
+User: "get on the tree optimzation asap, cause i think alphas effect frame time alot". Measured while the user's own game shared
+the GPU, so the pass times below are back-to-back runs (each twice) and the fragment counts are the load-independent number
+(`SKATE3_MAP_FRAGMENTS=1` the opaque map draws' fragment shader runs, `=2` the world pass alone; per screen pixel, 2560x1440).
+
+**Found.** Section 17's alpha-tested depth pre-pass takes a translated material only when `SkateMaterial::native_diffuse_alpha`
+says its output alpha is its i_diffuse texel's. Skate 1's materials moved to their own programs (SHADER_LEAN.md 19..25) without
+that mark, so every Skate 1 leaf went back to the late alpha test: each layer of each card ran its whole program first.
+
+**Fix** (viewer/src/retail_world.cpp apply_skate1_programs). tree.psh: `outcol.a = (tex2D(diffuse) x palette).a`;
+transparentlightmap.psh: `outcol.a = tex2D(transparent).a`; PS_Fog_Tone keeps it (their sources). So a `tree` material with
+palette.a = 1 and a `transparentlightmap` material with the one picture in both slots are marked: all 2,026 and all 775 of
+Skate 1's world. The load prints `SKATE1_PROGRAMS alpha-tested materials on the alpha pre-pass: ...; on the late test: ...`
+(left: environmenttransmap 270, specnormaltransmap 141, spectransmap 77, glare 101).
+
+**Result** (Skate 1's park, spawn 500,-27,200, the user's settings, the map's own variant set):
+
+| view | before (pre-pass without the leaves) | after | no cut-outs at all (`SKATE3_HIDE=alpha1`) |
+|---|---|---|---|
+| game camera at the spawn: world pass | 2.24 / 2.28 ms | 1.55 / 1.57 ms | |
+| under the trees (`--fixed-camera 500,-24.8,200 470,-18,172`): world pass | 3.50 / 3.18 ms | 2.02 / 2.27 ms | 1.13 / 1.11 ms |
+| the same view: fragment shader runs per pixel, all opaque draws | 9.43 | 5.31 (pre-pass 4.01 + world 1.30) | 2.29 (1.21 + 1.08) |
+
+Picture: tick-paced stills of the tree view, on against on 0 px, on against `SKATE3_ALPHA_PREPASS=0` 1 px of 3.7 M (6 levels:
+section 17's depth tie).
+
+**Where the rest goes.** The leaves still cost about as much again as everything else in that view (2.1 against 1.1 ms). The
+world pass shades each pixel 1.3 times, so it is the pre-pass: 2.8 alpha-tested fragments per screen pixel, each an 8x
+anisotropic fetch of the leaf picture (Skate 2's tree effects ask for MAXANISOTROPY 4). Skate 2's densest foliage cell
+(925,-925): 3.44 runs a pixel, 1.33 of them the cut-outs' pre-pass. Ideas, not built: a finer front-to-back order of the
+cut-out clusters (the depth test drops what is behind a leaf already written), the game's own anisotropy for the alpha fetch,
+the blended fences of Skate 2 (568 k triangles, sorted and shaded layer by layer) through the same pre-pass.
+
+Diagnostic added: `SKATE3_HIDE=alpha1` / `alpha2` collapses every alpha-tested / blended world material (what do they cost).

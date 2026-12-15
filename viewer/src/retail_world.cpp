@@ -1286,6 +1286,7 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
     std::map<std::string,std::size_t> applied,skipped;
     std::set<std::string> logged;
     std::set<std::size_t> undrawn; // materials whose effect writes no colour
+    std::map<std::string,std::size_t> alpha_early,alpha_late; // alpha-tested materials by program: on the pre-pass / the late test
     std::size_t total=0;
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];
@@ -1365,7 +1366,21 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
                 std::cout<<' '<<spec.constants[n]<<" ["<<v[0]<<','<<v[1]<<','<<v[2]<<','<<v[3]<<']';}
             std::cout<<" lightmap channel "<<c<<where(i)<<'\n';
         }
+        // ==== performance ==== (research/PERFORMANCE.md 17, 18) the alpha-tested depth pre-pass and the early alpha test take a
+        // material whose output alpha is its i_diffuse texel's alone. tree.psh: outcol.a = (tex2D(diffuse) x palette).a;
+        // transparentlightmap.psh: outcol.a = tex2D(transparent).a (their sources; PS_Fog_Tone keeps it): so with palette.a 1,
+        // and with the one picture in both slots. The others stay on the late test (counted below).
+        if(m.alpha_mode==1u){
+            m.native_diffuse_alpha=(stem=="tree"&&value_of(*rule->second,"palette")[3]==1.f)||
+                                   (stem=="transparentlightmap"&&texture("transparent")==texture("diffuse")&&texture("diffuse")!=0u);
+            ++(m.native_diffuse_alpha?alpha_early:alpha_late)[stem];
+        }
         ++applied[stem];++total;
+    }
+    if(!alpha_early.empty()||!alpha_late.empty()){
+        std::cout<<"SKATE1_PROGRAMS alpha-tested materials on the alpha pre-pass:";for(const auto& [stem,n]:alpha_early)std::cout<<' '<<stem<<' '<<n;
+        std::cout<<"; on the late test:";for(const auto& [stem,n]:alpha_late)std::cout<<' '<<stem<<' '<<n;
+        std::cout<<(alpha_late.empty()?" none\n":"\n");
     }
     // Skate 1's sky (sky.psh, the table's `sky` line): the port's dome material (load_retail_world_materials "__retail_sky", marked
     // __skate1_sky) keeps its row (the picture in word 32, the anchor in 20) and gets the line's constants from material_model/sky
@@ -1468,11 +1483,16 @@ void report_world_programs(assets::SkateMap& map){
                 ++shown;
             }
         }
-        // SKATE3_HIDE=index,index...: those materials' triangles collapsed (which one draws this?)
+        // SKATE3_HIDE=index,index...: those materials' triangles collapsed (which one draws this?); alpha1 / alpha2: every
+        // alpha-tested / blended material (what do the cut-outs cost: research/PERFORMANCE.md 18)
         static const std::string hide=env("SKATE3_HIDE");
         if(!hide.empty()){
             std::set<std::uint32_t> gone;
-            for(std::size_t at=0;at<hide.size();){const auto end=std::min(hide.find(',',at),hide.size());if(end>at)gone.insert(static_cast<std::uint32_t>(std::stoul(hide.substr(at,end-at)))+1u);at=end+1;}
+            for(std::size_t at=0;at<hide.size();){const auto end=std::min(hide.find(',',at),hide.size());
+                if(const auto token=hide.substr(at,end-at);token=="alpha1"||token=="alpha2"){
+                    for(std::size_t i=0;i<map.materials.size();++i)if(map.materials[i].alpha_mode==(token=="alpha1"?1u:2u))gone.insert(static_cast<std::uint32_t>(i)+1u);
+                }else if(end>at)gone.insert(static_cast<std::uint32_t>(std::stoul(token))+1u);
+                at=end+1;}
             auto& ix=map.geometry.indices;const auto& vs=map.geometry.vertices;
             for(std::size_t t=0;t+2<ix.size();t+=3)if(gone.contains(vs[ix[t]].material))ix[t+1]=ix[t+2]=ix[t];
         }
