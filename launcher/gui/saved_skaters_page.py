@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from PyQt5.QtCore import QProcess, QSize, Qt, QTimer
-from PyQt5.QtGui import QIcon, QImage, QPixmap
+from PyQt5.QtGui import QColor, QIcon, QImage, QPixmap
 from PyQt5.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
 
 from backend import saved_skaters
@@ -59,6 +59,8 @@ class SavedSkatersPage(QWidget):
             if skater.photo:
                 width, height, rgba = skater.photo
                 item.setIcon(QIcon(QPixmap.fromImage(QImage(rgba, width, height, width * 4, QImage.Format_RGBA8888).copy())))
+            else:  # no card photo (a setup saved before one was taken, a CFSS import): a blank card keeps the grid in line
+                blank = QPixmap(128, 256); blank.fill(QColor(29, 32, 38)); item.setIcon(QIcon(blank))
             self.list.addItem(item)
             if skater.id == selected: item.setSelected(True)
         if not skaters and not self.status.text():

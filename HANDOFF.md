@@ -1,3 +1,15 @@
+SAVED SKATERS IN THE LAUNCHER (2026-12-15, branch `saved-skaters` from CE main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
+  user: "make it so you can see swap/saved skaters in the launcher and export and import those saved skaters, if exported pack has
+  custom shi pack the sce file into it too so the cosmetics transport"). Details: research/SKATER_SETUPS.md "The launcher's Saved
+  Skaters page".
+- Launcher page Saved Skaters (sidebar, every player): the profile's Swap Skater setups with their card photos; Export… writes a
+  .sceskater (the setup + an .sce of each cosmetics pack of an item the skater wears); Import… installs / enables the packs and adds
+  the setup as the next setup_NNN. Game side: --setup-packs (main.cpp) + skater_setup_custom_ids (skater_setups.cpp, tested).
+- Checks: skater_setups_tests; launcher pytest 274 passed, 1 failed (test_cosmetic_builder fit-the-window: fails on CE main too, not
+  this branch); end to end on test folder "Skate 3 Community Edition - Saved Skaters" (the user's data, untouched: a scratch launcher
+  copy and profile) incl. the imported skater in Swap Skater wearing the transported pack. Not run: full ctest (at merge).
+- State: NOT merged; test folder ready. The quick-change branch (above) is separate and not merged either.
+
 PLAYTEST 844859 (2026-12-14, user: "pulldown driftys changes then make playtest"): Drifty's GitHub main d111b180 (Sun Rays, God
   Rays, AGENTS.md) merged into CE main as bef5290a (HANDOFF conflict only, both sides kept); main-checkout ctest 259 / 259. Rebuilt
   in place from bef5290a: .sig verified; launcher pytest 271; smoke clean (University, 0 validation messages). Discord notes
