@@ -1294,3 +1294,37 @@ another version of rock blocks that's the opposite of what rock blocks is ATM".
   Blocks(Revert)"); online keeps the retail title.
   Checked: hidden two-player game from the marker: "manuals keep a combo going", six turns, results, leaderboard, clean
   shutdown; PB key party|ots_indu_02_ol~manual|University; demo label "Rock Blocks (Manual)" with no revert tag. ctest 258/258.
+
+## 34. Every revert Spot Battle that spawns player 1 in a manual box; Planter Madness and Grinds of Destiny (Manual) (2026-12-15, branch `manual-map-spots`)
+
+User: "check what maps are revert maps that spawn the players in the spawning box and make it a "manual map"".
+
+- **Scan** (challenge_lab `--spatial` now also prints the manual boxes, Hash_0A67561520C85C04; markers from MISSION_SPAWN_INDEX.csv
+  SIGNUP_MAP_LOCATION; margins in each box's own axes): of the 32 Spot Battles (type 53) with a marker position, six are revert
+  maps (SetManualAndWalkAsConnector false) with a manual box, and in all six the marker (player 1's spawn) is inside it:
+
+  | game | name | manual box | marker | turn start / waiting spot |
+  |---|---|---|---|---|
+  | ots_dwtn_01_ol | Planter Madness | the spot box | inside (13.1 / 6.3 m in, 1.3 m under the top) | outside |
+  | ots_indu_01_ol | Grinds of Destiny | the spot box | inside (25.9 / 2.5 m in, 0.2 m under the top) | outside |
+  | ots_indu_02_ol | Rock Blocks | the spot box | inside (13.6 / 5.6 m in, 0.2 m over the top) | outside (0.76 m) |
+  | ots_indu_03_ol | Park This | its scoreboundary box | inside | outside |
+  | ots_indu_04_ol | Splitter | its scoreboundary box (68 x 24 x 52 m) | inside | inside (all three the same spot) |
+  | ots_indu_05_ol | Concrete Playground | its scoreboundary box | inside | start outside, waiting spot inside |
+
+  ots_ind_01_ol has no marker in the index (not scanned). The other revert Spot Battles (univ_01..05, dwtn_02..04 / 06) list no
+  manual box.
+- **INFERRED split.** The lost exit of section 33 needs the per-turn `ResetTriggerVolumeState`, which the Spot Battle graph runs on
+  SpotVolumes only. Where the manual box is the spot box (Planter Madness, Grinds of Destiny, Rock Blocks) it can leave player 1's
+  manuals on everywhere; where it is another box (Park This, Splitter, Concrete Playground) nothing resets it per turn, so player 1's
+  exit should be posted as usual. Neither traced in a real game.
+- **CE.** kManualVariants (party_play_host.hpp) now holds the three spot-box games: rows "Planter Madness (Manual)" /
+  "Grinds of Destiny (Manual)" (`<game>~manual`, rule true for every player) beside the games' own rows, now titled "... (Revert)".
+  Party Play only; online keeps the retail titles.
+  Checked (hidden two-player games from the markers on the right maps, DownTown.skate / Industrial.skate): both Manual rows "manuals
+  keep a combo going", six turns, "All rounds completed", two results, clean shutdown at 12000 frames; PB keys
+  party|ots_dwtn_01_ol~manual|DownTown and party|ots_indu_01_ol~manual|Industrial; demo labels "Planter Madness (Manual)" /
+  "Grinds of Destiny (Manual)"; the plain rows (700 frames) "Planter Madness (Revert)" / "Grinds of Destiny (Revert)" with the revert
+  rule. ctest 258/258.
+- Correction to section 33: its Rock Blocks runs loaded University.skate (the challenge's volumes and spots are coordinates, so the
+  rule and turns ran, but the place was not the real one, the top of Industrial's quarry). Its PB key there read ...|University.

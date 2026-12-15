@@ -1,3 +1,12 @@
+MANUAL MAP SPOTS (2026-12-15, branch `manual-map-spots` from CE main 36868e4b, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user:
+  "check what maps are revert maps that spawn the players in the spawning box and make it a "manual map""). Details:
+  research/PARTY_PLAY.md section 34.
+- Scan: six revert Spot Battles spawn player 1 inside a manual box (Planter Madness, Grinds of Destiny, Rock Blocks: the spot box;
+  Park This, Splitter, Concrete Playground: another box, which the per-turn reset does not touch: INFERRED no red-manual quirk).
+- Party Play rows "Planter Madness (Manual)" and "Grinds of Destiny (Manual)" added like Rock Blocks (Manual); their plain rows are
+  titled "... (Revert)". challenge_lab --spatial prints the manual boxes too.
+- Checks: hidden two-player games on DownTown / Industrial (both Manual rows full games, both Revert rows short); ctest 258 / 258.
+- State: committed on the branch, NOT merged, not pushed.
 HOST OPTIONS ANYWHERE + COPY LOBBY CODE (2026-12-15, branch `host-options-anywhere` from CE main 9371383a, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "Make it so when you click lobby code in host options copy it to clipboard, also make it
   so host options is always available even in a challenge"). Details: research/ONLINE.md "Lobby codes and the session list".

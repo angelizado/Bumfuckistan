@@ -323,7 +323,7 @@ int main(int argc, char** argv) {
                         std::cout << "  " << f << " " << l->s << (it == index.locations.end() ? " MISSING" : " at " + std::to_string(it->second.rows[3][0]) + "," + std::to_string(it->second.rows[3][1]) + "," + std::to_string(it->second.rows[3][2]) + " heading " + std::to_string(std::atan2(it->second.rows[2][0], it->second.rows[2][2]) * 57.29578f)) << '\n';
                     }
             }
-            for (const char* f : {"SpotVolumes", "TurnBasedStartVolume", "ScoringBoundary"}) {
+            for (const char* f : {"SpotVolumes", "TurnBasedStartVolume", "ScoringBoundary", "Hash_0A67561520C85C04"}) { // the last: ManualWalkConnectInSpotVolumes (TU3's manual boxes)
                 const auto v = self->field(f);
                 if (!v) continue;
                 std::vector<ChallengeValue> items = v->items;
