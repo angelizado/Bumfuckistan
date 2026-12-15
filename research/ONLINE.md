@@ -2500,3 +2500,51 @@ own"; the worktrees passed because they cannot see `..\skate 2 data`, so San Van
   players in San Vanelona's place, not in Downtown NorthWest, until they update.
 - Checked: `online_places` / `online_places_retail` in the main checkout (San Vanelona listed) and a new check that runs without the
   Skate 2 world too; full ctest.
+
+## LB + B spectating in free skate (2026-12-14, branch `spectate-lb-b`)
+
+User: "online to spectate it should be lb and b to scroll though and spectate people". HOST (TU3 has no free-skate
+spectating). In an online game outside a round LB + B watches the first player that can be watched, again: the next one, in
+user id order, wrapping (`skate3/online/spectate_cycle.hpp`); B alone still stops. It takes the same path as Player List >
+Spectate (`online_free_watch`). The shortcut was free online: the object dropper and park editor are refused there.
+
+- The combo is read where the frame's pad is built, not in the dropper's block further down: the sim ticks run in between.
+  Its B is removed from `pad_state`, `frame_pads` and the test pad until let go, so it is never a bail, get-off-board, menu
+  back or "stop watching".
+- Not while a screen has the pad (menu, crossbar, chat, lamp editor, debug camera, demo, cutscene), nor in a round: there
+  `can_spectate` refuses and LB + B does what it did (the "DROPPER not available" line).
+- Nobody to watch: "Nobody to watch right now". Each switch: "Watching <name>: B to stop, LB + B for the next" (replaces a
+  "Watching" line still queued or on screen).
+- Keyboard: no key of its own; a Keyboard pad in the input config gives LB and B like any pad (as for the dropper).
+- Test aid: `--menu-input F:padbtn=LB+B:N`.
+- RUN (three hidden clients, local 0.3.7 `skate2-server` with a throwaway key; `--character` a .s3skater, else the dev
+  viewer draws and watches nobody): alone "nobody to watch"; then TestC, TestB, TestC (wrap), B stops, LB + B again, B
+  stops; notices and views seen in screenshots. Offline `--record --script-input` (LB, then B) with `--menu-open 0` still
+  opens the dropper.
+- Not checked: a real pad (so not the B reaching the skater on a real press, only the code path and the unit test), a
+  running round, an online park, the watched player leaving after a switch, the official server.
+
+## Online Free Roam (2026-12-14, branch `online-free-roam`)
+
+User: "can u get rid of the online bounds on the skate 3 map so u can go anywhere in said district". HOST, Mods > Other,
+`online_free_roam` / `--online-free-roam`, default off. One test (`online_free_roaming`, main.cpp): the switch, in an online
+game, no round loading or running (`Session::round_busy`, no round host), not a played demo.
+
+- While it holds: the play area is inactive (no static, no send-back, no breadcrumb gate), and Skate Out of Bounds and No
+  Invisible Walls, each by its own switch, work as offline.
+- Hand-over to a round (`online_roam_hold`): breadcrumbs recorded outside are not gated, so a round loading while the skater is
+  out there would have the send-back (and, with Skate Out of Bounds, the ground under them) fire before the round places them.
+  Both wait until the round is running and has the skater inside its area; then they apply as ever. In free skate the hold
+  clears at once, so switching off outside is the ordinary send-back: once, to the newest breadcrumb still inside (if none is
+  left in the 32, the history's fallback, and the existing guard stops after two sends: no loop).
+- Other players far away: frame positions are 32-bit at 1/1024 m; streaming follows the local skater (or the watched one).
+  Seen live at about 140 m from the arrival spot, both ways. A spot 40 m past the free skate corner nearest the arrival has its
+  ground 55 m lower: going off there is an ordinary long fall respawn.
+- Test aids: `--menu-input F:put=x;y;z`, `F:where`, `F:freeroam=on|off`.
+- RUN (hidden, local 0.3.7 `skate2-server`, throwaway key): off, put outside University Central = sent back; on, stays, no
+  static, a second client watching sees the skater there; switched off = sent back once; on again = stays. 1-Up
+  (`1up_univ_02`, two clients): round started from outside twice, no send-back and no counted respawn, placed at the start; left
+  the round, free roam again. In a turn the area is active; `SKATE3_ONLINE_TEST_OOB=400:bounds` behaved the same with the
+  switch on and off.
+- Not checked: a real pad, skating out (only the test teleport), Downtown's walls or out-of-bounds ground online, DLC /
+  custom / Skate 2 places, the official server.

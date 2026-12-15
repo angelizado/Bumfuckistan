@@ -86,6 +86,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "world_dmos.hpp"
 #include "discord_presence.hpp" // ==== discord ==== the Discord status
 #include "online_play.hpp" // ==== online ==== online play on the Skate 2 Rust port's servers
+#include "skate3/online/spectate_cycle.hpp" // ==== online ==== LB + B spectate cycling
 #include "board_wheel_spin.hpp" // ==== online ==== the other players' boards roll their wheels
 #include "online_boundary.hpp" // ==== online ==== an online game's play-area boundary (static near its edge, sent back outside)
 #if defined(SKATE3_HAS_MISSIONS)
@@ -3315,8 +3316,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                               skater_parents=retail_cache?retail_cache->skater_parents:std::filesystem::path("private/skater-parents.s3parents");
         std::filesystem::path character_model="private/skater-skinned.s3skater";bool draw_character=true;
         unsigned actor_test_copies=0; // --actor-test N: diagnostic copies of the posed character (living world actor pool render check)
-        static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
+        static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool no_invisible_walls=false; /* ==== no invisible walls ==== config.ini no_invisible_walls / --no-invisible-walls: the undrawn slabs at the map edges do not collide */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
         static bool online_replay_editor=true; // ==== replay editor online ==== config.ini online_replay_editor / Mods > Other (default on)
+        static bool online_free_roam=false; // ==== online free roam ==== (config.ini online_free_roam) no play area in online free skate
         static bool road_camera=false; // ==== road camera ==== config.ini road_camera only (default off): TU3's Low graph Road states on a road
         std::size_t lw_policy_peds=40,lw_policy_ai=3; // --lw-peds N / --lw-ai N: pedestrian pool cap / ambient AI skaters (TU3 40 / 3)
         std::optional<Vec3> fixed_camera_at,fixed_camera_look;
@@ -3672,6 +3674,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(std::getline(online_in,online_field,':'))online_spec.volume=online_field;
                 online_turn_trick=online_spec;continue;}
             if(arg=="--skate-out-of-bounds"){skate_out_of_bounds=true;continue;} // ==== skate out of bounds ==== (config.ini skate_out_of_bounds)
+            if(arg=="--no-invisible-walls"){no_invisible_walls=true;continue;} // ==== no invisible walls ==== (config.ini no_invisible_walls)
+            if(arg=="--online-free-roam"){online_free_roam=true;continue;} // ==== online free roam ==== (config.ini online_free_roam)
             if(arg=="--skate-barrier-break"){skate_barrier_break=true;continue;} // ==== barrier break ==== Skate 2's S.K.A.T.E. rule (config.ini skate_barrier_break)
             if(arg=="--online-1up-own"){online_shared_one_up=false;continue;}   // 1-Up games under this port's own key (its players only)
             if(arg=="--online-browse"){online_browse_test=true;continue;} // test aid: the session's own look at the other games opens the popup as F6 does (also in a --hidden run; --menu-input answers it)
@@ -3984,6 +3988,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.online_challenge)online_settings.challenge=*config.online_challenge;
                 if(config.skate_barrier_break)skate_barrier_break=*config.skate_barrier_break; // ==== barrier break ====
                 if(config.skate_out_of_bounds)skate_out_of_bounds=*config.skate_out_of_bounds; // ==== skate out of bounds ====
+                if(config.no_invisible_walls)no_invisible_walls=*config.no_invisible_walls; // ==== no invisible walls ====
+                if(config.online_free_roam)online_free_roam=*config.online_free_roam; // ==== online free roam ====
                 if(config.online_replay_editor)online_replay_editor=*config.online_replay_editor; // ==== replay editor online ====
                 road_camera=config.road_camera.value_or(false); // ==== road camera ==== an older file without the key: off
                 if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str()); // ==== online ==== where online_facts::Skate2Tricks::find_db_big looks first
@@ -4255,6 +4261,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.world_dmos)world_dmos::enabled=*s.world_dmos;
             if(s.skate_barrier_break)skate_barrier_break=*s.skate_barrier_break;
             if(s.skate_out_of_bounds)skate_out_of_bounds=*s.skate_out_of_bounds;
+            if(s.no_invisible_walls)no_invisible_walls=*s.no_invisible_walls;
+            if(s.online_free_roam)online_free_roam=*s.online_free_roam;
             if(s.online_replay_editor)online_replay_editor=*s.online_replay_editor; // ==== replay editor online ====
             if(s.msaa)options.msaa_samples=static_cast<std::uint32_t>(*s.msaa);
             if(s.speed_wobble_strength)speed_wobble_strength=*s.speed_wobble_strength;
@@ -4298,7 +4306,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         struct OnlineLoadGuard{~OnlineLoadGuard(){online_play::Session::instance().loading();}} online_load_guard; // an early way out of this function (the frame loop's end says so itself)
         if (options.screenshot && !options.frames) options.frames = 240;
         std::cout<<"V10_BOUNCE_POP "<<(v10_bounce_pop?"on (1.0 KnownAir dismount, F5 toggles)":"off (TU3, F5 toggles)")<<'\n'; // ==== v10 bounce pop ====
-        if(skate_out_of_bounds)std::cout<<"SKATE_OUT_OF_BOUNDS on (out-of-bounds and grass surfaces do nothing; not in an online game)\n"; // ==== skate out of bounds ====
+        if(skate_out_of_bounds)std::cout<<"SKATE_OUT_OF_BOUNDS on (out-of-bounds and grass surfaces do nothing; in an online game only with Online Free Roam, in free skate)\n"; // ==== skate out of bounds ====
+        if(no_invisible_walls)std::cout<<"NO_INVISIBLE_WALLS on (the undrawn walls at the map edges do not collide; in an online game only with Online Free Roam, in free skate)\n"; // ==== no invisible walls ====
+        if(online_free_roam)std::cout<<"ONLINE_FREE_ROAM on (no play area in an online free skate; rounds keep theirs)\n"; // ==== online free roam ====
         std::cout<<"ROAD_CAMERA "<<(road_camera?"on (TU3's Road camera states on a road)":"off (config.ini road_camera = on brings it back)")<<'\n'; // ==== road camera ====
         if(skate_barrier_break)std::cout<<"SKATE_BARRIER_BREAK on (Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt)\n"; // ==== barrier break ====
         { // ==== exposure ==== the keys' value of this launch, else --exposure-ev, else config.ini, else 0 (the retail image)
@@ -6776,7 +6786,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== skate out of bounds ==== (user 2026-12-09: "a skate out of bounds toggle for walking and skating on teleport and death grass")
             other_rows.push_back(os::toggle_row("Skate Out of Bounds",[&]{return skate_out_of_bounds;},[&](bool on){
                 skate_out_of_bounds=on;g_session_config.skate_out_of_bounds=on;std::cout<<"OTHER skate out of bounds "<<other_on_off(on)<<'\n';
-                other_keep("skate_out_of_bounds",other_on_off(on),"Skate out of bounds (on / off): the out-of-bounds ground that teleports you back and the grass that makes you bail do nothing, so you can skate and walk on them. Not in an online game.");}));
+                other_keep("skate_out_of_bounds",other_on_off(on),"Skate out of bounds (on / off): the out-of-bounds ground that teleports you back and the grass that makes you bail do nothing, so you can skate and walk on them. In an online game only with Online Free Roam, in free skate.");}));
+            // ==== no invisible walls ==== (user 2026-12-14: "can u get rid of the invisible walls in the map they suck", "Map edges")
+            other_rows.push_back(os::toggle_row("No Invisible Walls",[&]{return no_invisible_walls;},[&](bool on){
+                no_invisible_walls=on;g_session_config.no_invisible_walls=on;std::cout<<"OTHER no invisible walls "<<other_on_off(on)<<'\n';
+                other_keep("no_invisible_walls",other_on_off(on),"No invisible walls (on / off): the walls you cannot see at the edges of the map (Downtown) are gone. The ground past them can still teleport you back: Skate Out of Bounds turns that off. In an online game only with Online Free Roam, in free skate.");}));
+            other_rows.push_back(os::toggle_row("Online Free Roam",[&]{return online_free_roam;},[&](bool on){
+                online_free_roam=on;g_session_config.online_free_roam=on;std::cout<<"OTHER online free roam "<<other_on_off(on)<<'\n';
+                other_keep("online_free_roam",other_on_off(on),"Online free roam (on / off): in an online free skate the play area is gone, so you can skate anywhere in the district; Skate Out of Bounds and No Invisible Walls work there too. Rounds keep their play area.");}));
             // ==== replay editor online ==== (user, 2026-12-11: "online freeplay") the Replay Editor in online free roam, never in a round
             other_rows.push_back(os::toggle_row("Online Replay Editor",[&]{return online_replay_editor;},[&](bool on){
                 online_replay_editor=on;g_session_config.online_replay_editor=on;std::cout<<"OTHER online replay editor "<<other_on_off(on)<<'\n';
@@ -8267,9 +8284,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // 2026-11-30: "spectating in freeplay doesnt work"): the watched player's user id (0: none), frames his view has been missing,
         // the local skater stands still meanwhile (online_free_pinned), and the players whose view can be shown (the list's row).
         std::uint64_t online_free_watch=0;int online_free_lost=0;bool online_free_pinned=false;std::set<std::uint64_t> online_watchable;
+        skate3::online::SpectateCombo online_spectate_combo;bool online_spectate_next=false; // LB + B: watch the next one
+        WORD online_test_pad=0; // the padbtn= test aid's buttons as this frame began: every spectate check reads the same
+        std::string online_notice_shown_text;
+        // ==== online free roam ==== the one test of "free roaming now": the switch, in an online game's free skate, no round loading or
+        // running (a played demo keeps its file's play area). online_roam_hold: a round began while this skater may be outside the
+        // area; the send-back and the out-of-bounds ground wait until the round has it inside (no bail, no respawn loop).
+        bool online_roam_hold=false;
+        const auto online_free_roaming=[&]{const auto& s=online_play::Session::instance();
+            return online_free_roam&&s.in_game()&&!online_host&&!s.round_busy()&&!demo_round_playing();};
         // test aid (HOST): --menu-input "F:padbtn=BACK:3" holds that pad button for N frames as if a pad pressed it, in the places the
-        // game reads the real pad (the pause host's Back / Start / A / B, spectating's B). A hidden run has no controller, so it
-        // is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB.
+        // game reads the real pad (the pause host's Back / Start / A / B, spectating's B and LB + B). A hidden run has no controller, so it
+        // is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB LB+B.
         WORD test_pad_buttons=0;int test_pad_frames=0;
         // ==== online ==== the round's scene on show (nis_show.hpp: the spot intro's camera, grade and banner): display only, beside
         // the round's own count of the scene; one step per simulation tick of the round (online_show_tick, after each sim_tick).
@@ -12605,6 +12631,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
              party_physics=party&&party->running();
 #endif
              lab.set_online(demo_round_playing()?demo_round_play.online_physics:online_physics&&(online_play::Session::instance().in_game()||party_physics));}
+            skate3::invisible_walls_off=no_invisible_walls&&(!online_play::Session::instance().in_game()||online_free_roaming())&&!demo_round_playing(); // ==== no invisible walls ==== (Mods > Other); online only free roaming
             {static bool online_physics_shown=false;
              if(lab.online()!=online_physics_shown){online_physics_shown=lab.online();
                 std::cout<<"ONLINE_PHYSICS "<<(online_physics_shown?"on":"off")<<" at tick "<<lab.ticks()<<": "<<lab.solver_passes()<<" solver passes"
@@ -13603,7 +13630,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(wipeout){const auto& fbk=wipeout->feedback;sf.collision_214=fbk.flags.material_6;sf.collision_217=fbk.flags.material_12;
                     sf.collision_surface_height_208=fbk.material_12_height;}
                 sf.collision_3483=publication.collision_3483;sf.collision_predicted_position_64_y=publication.collision_predicted_64_y;
-                sf.skate_out_of_bounds=skate_out_of_bounds&&!online_play::Session::instance().in_game()&&!demo_round_playing(); // ==== skate out of bounds ==== (Mods > Other); never in an online game
+                sf.skate_out_of_bounds=(skate_out_of_bounds&&(!online_play::Session::instance().in_game()||online_free_roaming())&&!demo_round_playing())||(skate_out_of_bounds&&online_roam_hold); // ==== skate out of bounds ==== (Mods > Other); online only free roaming (and the hold after it)
                 if(offboard)for(std::size_t k=0;k<3;++k){const auto& l=offboard_p.lines[k];sf.line_tests_960_1008_1056[k]={l.surface,l.position[1],l.valid};}
                 sf.offboard_306_307=publication.offboard.flags_306_307;sf.offboard_word_144=publication.offboard.word_144;
                 sf.offboard_scalar_32=publication.offboard.scalar_32;sf.offboard_scalar_148=publication.offboard.scalar_148;
@@ -13623,7 +13650,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     static std::uint64_t bounds_clock=0,bounds_last_send=0;static int bounds_sends=0;static bool bounds_held=false;++bounds_clock; // its own clock: lab.ticks() restarts at a teleport
                     const bool bounds_ok=online_bounds.is_position_ok(f(lab.body()[4]),f(lab.body()[6]),0.f);
                     if(bounds_ok){bounds_sends=0;bounds_held=false;}
-                    else if(!bounds_held&&!so.state_69&&!wipeout_teleport_pending&&!wipeout_wiping_out){
+                    else if(!bounds_held&&!online_roam_hold&&!so.state_69&&!wipeout_teleport_pending&&!wipeout_wiping_out){
                         if(bounds_sends>=2&&bounds_clock-bounds_last_send<180){bounds_held=true;
                             std::cout<<"ONLINE_BOUNDARY tick "<<lab.ticks()<<": still outside "<<online_bounds_name<<" after its last breadcrumb; not sent back until inside\n";}
                         else{so.state_69=true;bounds_sends=bounds_clock-bounds_last_send<180?bounds_sends+1:1;bounds_last_send=bounds_clock;
@@ -18057,6 +18084,26 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 pad_state.Gamepad.wButtons&=static_cast<WORD>(~XINPUT_GAMEPAD_A);
                 for(auto& fp:frame_pads)if(fp&&(fp->buttons&XINPUT_GAMEPAD_LEFT_SHOULDER))fp->buttons&=static_cast<std::uint16_t>(~XINPUT_GAMEPAD_A);
             }
+            { // ==== online ==== LB + B in free skate: watch the next player (no dropper online). That B is taken out of the pad,
+              // until it is let go, before the frame's readers see it. Not in a round (it picks the view) or while a screen has the pad.
+                const WORD held=static_cast<WORD>((found_slot>=0?pad_state.Gamepad.wButtons:0)|(test_pad_frames>0?test_pad_buttons:0));
+                const bool allowed=online_play::Session::instance().in_game()&&!(online_host&&online_host->running())&&menu&&!menu->active()&&!menu->holds_game()&&!menu->freeskate_open()
+                    &&!online_chat_keys&&!pb_pad_held&&assets::lamp_editor_panel().title.empty()&&!debug_cam&&!(demo_file&&!demo_done)
+#if defined(SKATE3_HAS_MISSIONS)
+                    &&!(mission_host&&mission_host->modal())
+#endif
+#if defined(SKATE3_HAS_CHALLENGE)
+                    &&!(story_movie||(story_nis&&!story_nis->held)||nis_fade_out>0.)
+#endif
+                    ;
+                if(online_spectate_combo.update((held&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0,(held&XINPUT_GAMEPAD_B)!=0,allowed))online_spectate_next=true;
+                if(online_spectate_combo.held){
+                    pad_state.Gamepad.wButtons&=static_cast<WORD>(~XINPUT_GAMEPAD_B);
+                    test_pad_buttons&=static_cast<WORD>(~XINPUT_GAMEPAD_B);
+                    for(auto& fp:frame_pads)if(fp)fp->buttons&=static_cast<std::uint16_t>(~XINPUT_GAMEPAD_B);
+                }
+                online_test_pad=test_pad_frames>0?test_pad_buttons:WORD{0};
+            }
             { // ==== button prompts ==== the pad used last decides which buttons the screen shows (button_style.hpp)
                 namespace pad=skate3::input::pad;
                 std::array<std::optional<pad::XboxPad>,pad::ButtonStyleDetector::slots> words{};
@@ -20440,10 +20487,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         else if(action.starts_with("padbtn=")){ // test aid (HOST): padbtn=<A|B|X|Y|BACK|START|LB|RB>[:frames] held as if from the pad
                             const auto spec=action.substr(7);const auto colon_at=spec.find(':');const auto name=spec.substr(0,colon_at);
                             static const std::map<std::string,WORD,std::less<>> buttons{{"A",XINPUT_GAMEPAD_A},{"B",XINPUT_GAMEPAD_B},{"X",XINPUT_GAMEPAD_X},{"Y",XINPUT_GAMEPAD_Y},
-                                {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER}};
+                                {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER},
+                                {"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)}};
                             if(const auto b=buttons.find(name);b!=buttons.end()){test_pad_buttons=b->second;test_pad_frames=colon_at==std::string::npos?3:std::max(1,std::atoi(spec.c_str()+colon_at+1));
                                 std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad button "<<name<<" held "<<test_pad_frames<<" frames\n";}
                             else std::cout<<"MENU_INPUT padbtn: no button "<<name<<'\n';}
+                        else if(action=="freeroam=on"||action=="freeroam=off"){online_free_roam=action.ends_with("on");std::cout<<"MENU_INPUT online free roam "<<action.substr(9)<<'\n';} // test aid (HOST): the Mods > Other switch
+                        else if(action.starts_with("put=")){ // test aid (HOST): put=<x>;<y>;<z> puts the skater there, on its board
+                            float x=0.f,y=0.f,z=0.f;if(sscanf_s(action.c_str()+4,"%f;%f;%f",&x,&y,&z)==3){const std::array<float,16> m{1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1};
+                                std::cout<<"MENU_INPUT put at "<<x<<','<<y<<','<<z<<": "<<(location_teleport(m,true)?"done":"refused")<<'\n';}}
+                        else if(action=="where"&&lab.skater())std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" skater at "<<f(lab.body()[4])<<','<<f(lab.body()[5])<<','<<f(lab.body()[6]) // test aid (HOST)
+                            <<(online_bounds.empty()||online_bounds.is_position_ok(f(lab.body()[4]),f(lab.body()[6]),0.f)?" inside":" outside")<<" the play area (active "<<online_bounds_active<<")\n";
                         else if(action=="quit")replay_test_quit=true; // ==== replay editor ==== end a hidden automated run
                         else if(action.starts_with("nowplaying=")){ // test aid (HOST): nowplaying=TITLE;ARTIST;ALBUM raises the now-playing card (as a new song does)
                             std::array<std::u16string,3> f{};std::size_t k=0;
@@ -23498,7 +23552,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(!demo_round_playing()){ // ==== demo files v2: round events ==== a playback's play area is the file's (demo_played_tick)
                             const std::string online_place_now=online.in_game()?online.game_place():std::string();
                             if(online_place_now!=online_bounds_name)online_bounds_load(online_place_now);
-                            online_bounds_active=!online_bounds.empty()&&online.in_game()&&online_spectating<0&&lab.skater();
+                            online_bounds_active=!online_bounds.empty()&&online.in_game()&&online_spectating<0&&!online_free_roaming()&&lab.skater();
+                            if(online_free_roaming())online_roam_hold=true;
+                            else if(!online_host&&!online.round_busy())online_roam_hold=false; // back in free skate, or switched off: the area as ever
+                            else if(online_host&&online_host->running()&&lab.skater()&&online_bounds.is_position_ok(f(lab.body()[4]),f(lab.body()[6]),0.f))online_roam_hold=false;
                             if(respawn)respawn->bounds=online_bounds_active?&online_bounds:nullptr;
                         }
                         online_bounds_static=0.f;
@@ -23530,9 +23587,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         static bool online_test_spectated=false; // test aid (HOST): SKATE3_ONLINE_TEST_SPECTATE=1 spectates the first player that can be watched, once
                         if(online_test_spectate&&!online_test_spectated&&!online_free_watch&&!online_watchable.empty()){online_test_spectated=true;online_free_watch=*online_watchable.begin();online_free_lost=0;
                             std::cout<<"ONLINE spectate (free skate): test aid, watching the first player\n";}}
+                    // one "Watching" line at a time: a new one drops those still waiting and cuts the one on screen short
+                    const auto online_watch_notice=[&](const std::string& name){
+                        std::erase_if(online_notices,[](const std::string& line){return line.starts_with("Watching ");});
+                        online_notices.push_front("Watching "+name+": B to stop, LB + B for the next");
+                        if(online_notice_shown&&online_notice_shown_text.starts_with("Watching "))online_notice_at=hud_clock;};
+                    if(std::exchange(online_spectate_next,false)){
+                        const auto online_next=skate3::online::next_watch(online_watchable,online_free_watch);
+                        for(const auto& online_v:online_views)if(online_v.user_id==online_next){online_free_watch=online_next;online_free_lost=0;
+                            online_watch_notice(online_v.name);std::cout<<"ONLINE spectate (free skate): LB + B, watching "<<online_v.name<<'\n';break;}
+                        if(!online_next&&!online_free_watch){online_notices.push_back("Nobody to watch right now");std::cout<<"ONLINE spectate (free skate): LB + B, nobody to watch\n";}
+                    }
                     if(online_free_watch){
                         static bool online_free_b_before=true;
-                        const WORD online_free_buttons=(found_slot>=0?pad_state.Gamepad.wButtons:0)|(test_pad_frames>0?test_pad_buttons:0);
+                        const WORD online_free_buttons=(found_slot>=0?pad_state.Gamepad.wButtons:0)|online_test_pad;
                         const bool online_free_b=(online_free_buttons&XINPUT_GAMEPAD_B)!=0;
                         const bool online_free_stop_key=(online_free_b&&!online_free_b_before)||(!online_chat_keys&&viewer.key_pressed(VK_BACK));
                         online_free_b_before=online_free_b;
@@ -23983,7 +24051,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     while(online_notices.size()>6)online_notices.pop_front();
                     if(menu&&menu->hud_central_screen()&&!menu_open){auto* central=menu->hud_central_screen();
                         if(!online_notices.empty()&&!central->showing()&&hud_clock>=online_notice_at){
-                            central->show({"#"+online_notices.front(),0},false);online_notices.pop_front();online_notice_shown=true;online_notice_at=hud_clock+2.5;
+                            central->show({"#"+online_notices.front(),0},false);online_notice_shown_text=online_notices.front();online_notices.pop_front();online_notice_shown=true;online_notice_at=hud_clock+2.5;
                             central_hide_at=online_notice_at; // the mission host's own hide lets it stay that long
                         }else if(online_notice_shown&&hud_clock>=online_notice_at){if(central->showing())central->hide();online_notice_shown=false;online_notice_at=hud_clock+1.0/3.0;}}
                     // ==== online ==== the other games on the server. HOST: TU3's lobby browser screens are not ported, so the game's own
@@ -24203,7 +24271,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(online_act->code==5){online_menu_state->kick_id=online_act->id;online_menu_state->kick_name=online_act->name;online_menu_state->stage=3;online_menu_state->show=true;}
                             else if(online_act->code==9){if(online.make_host(online_act->id))online_notices.push_back(online_act->name+" is the new host");}
                             else if(online_act->code==20){online_free_watch=online_act->id;online_free_lost=0; // ==== online ==== Spectate (Player List): the view goes to him next frame
-                                online_notices.push_back("Watching "+online_act->name+": B to stop");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
+                                online_notices.push_back("Watching "+online_act->name+": B to stop, LB + B for the next");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
                         }
                         if(std::exchange(online_menu_state->kick,false)){if(online.kick(online_menu_state->kick_id))online_notices.push_back(online_menu_state->kick_name+" was kicked");}
                         // (user 2026-12-12: "when you leave a online session, have like 1/2 second fake loading screen ... will make online feel

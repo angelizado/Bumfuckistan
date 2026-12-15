@@ -1942,6 +1942,7 @@ public:
         screens.push_back(screen("renderer", "Graphics Overhaul", {
             submenu_row("Lighting & Shadows", "lighting"),
             submenu_row("Sky & Fog", "sky"),
+            submenu_row("Lighting", "rays"),
             submenu_row("Water", "water"),
             submenu_row("Depth of Field", "dof"),
             submenu_row("Enhancements", "enhancements"),
@@ -1980,6 +1981,9 @@ public:
             selector_row("Fog Colour", [] { std::vector<std::string> v; for (const auto& t : render::host_fog_tints) v.push_back(t.name); return v; },
                          [this] { return cfg_.fog_tint + 1; },
                          [this](int i) { cfg_.fog_tint = std::clamp(i - 1, 0, render::host_fog_tint_count - 1); save(); apply(); }),
+        }));
+        // the light shafts (user 2026-12-14: "put them both into there own submenu called lighting")
+        screens.push_back(screen("rays", "Lighting", {
             toggle("Sun Rays", &Settings::sun_rays),
             slider_row("Ray Strength", 1, 10, 1, [this] { return cfg_.sun_ray_strength; }, [this](double n) { cfg_.sun_ray_strength = n; save(); apply(); }),
             toggle("God Rays", &Settings::god_rays),
