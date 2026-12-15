@@ -1,3 +1,14 @@
+MANUAL MAPS ONLINE (2026-12-15, branch `manual-maps-online` from CE main d8293bf8, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip;
+  user: "if you add a challenge to party play add it to online bro"). Details: research/ONLINE.md "The (Manual) Spot Battles online".
+- Rock Blocks / Planter Madness / Grinds of Destiny (Manual) are online games (CE-only key "skate3-native/<game>~manual"), listed on
+  the Online Challenge Map beside their game, which reads "(Revert)" (same key as before). The round runs the game with manuals on.
+- Test aids for the user's art (research/BUGFIX_NOV30.md): SKATE3_DUMP_UI_TEXTURES also on Edit Skaters; SKATE3_HIDE_UI_TEXTURES.
+  Sent the user the Edit Skaters card without stars / lighter bar (side-session notes edit-skaters-card-bg-4k.png); waiting for
+  their edit (then it goes in game like other_panel.png).
+- Checks: two hidden games on a local server (Manual round: listed, joined, manuals keep, demo / PB name; plain: Revert, manuals do
+  not keep); map shots of the six rows. ctest 258 / 258.
+- State: committed on the branch, NOT merged, not pushed.
+
 PLAYTEST 433026 (2026-12-15, CE main e8c182e7; user: "pulldown driiftys changes and then rebuild the playtest, remove the old
   discord notes and sig and make some new ones"):
 - Merged for it: origin/main ca95fb96 (Drifty: Skate 2 places online, a turn ends after the turn player's bail). Conflicts:

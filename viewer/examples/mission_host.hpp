@@ -1075,7 +1075,7 @@ public:
                     auto& random_places=online_random_places_[type.id];random_places.clear();
                     {const bool spot=type.id=="spot";
                      const auto kind=[spot](bool session){return std::string(!spot?"":session?"Session Spots":"Spot Battles");};
-                     for(const auto& name:type.challenges)if(catalog_.find(name))
+                     for(const auto& name:type.challenges)if(catalog_.find(name.substr(0,name.find('~'))))
                          random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3"});
                      // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
                      if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2"});
@@ -1093,9 +1093,15 @@ public:
                     std::size_t places_all=0; // the type's places in every game: it stays listed (at its row) whatever the filter
                     std::vector<Item> rows,session_rows;
                     for(const auto& name:type.challenges){
-                        const auto* m=catalog_.find(name);
+                        // ==== Rock Blocks (Manual) ==== "<game>~manual" (party_play_host.hpp kManualVariants): its game's record, the
+                        // two rows "<title> (Manual)" / "<title> (Revert)" as Party Play titles them
+                        const auto base=name.substr(0,name.find('~'));
+                        const auto* m=catalog_.find(base);
                         if(!m)continue;
-                        Item row;row.mission_id="online:"+name;row.text=text(m->title.empty()?name:m->title);row.description=text(m->description);
+                        std::string title=m->title.empty()?name:m->title;
+                        if(base!=name)title+=" (Manual)";
+                        else if(std::find(type.challenges.begin(),type.challenges.end(),name+"~manual")!=type.challenges.end())title+=" (Revert)";
+                        Item row;row.mission_id="online:"+name;row.text=text(title);row.description=text(m->description);
                         if(m->start)row.map_offset=map_offset(m->district,(*m->start)[12],(*m->start)[14]);
                         place(row);
                         const bool session=std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end();

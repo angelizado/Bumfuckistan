@@ -178,6 +178,14 @@ having to leave game put in the mods section under other. add a setting for leve
   it) and `SKATE3_DUMP_UI_TEXTURES=<folder>` (pause_menu_host.hpp: the UI textures on screen while the Mods screen is open, PNG by slot and
   fe key). The user asked for the empty card to edit: `local/ui-art/mods_panel_empty_4k.png` (906x1326, a 4K capture cropped, the first
   row's glow healed from a second capture with the cursor lower) and `_1x.png`. A bigger panel made from it can replace the flat quads.
+  (2026-12-15, user: "remove these stars and send me the bg and ill edit it", "remove this lighter bar too where the stars normally
+  sit") The dump also runs on Edit Skaters (`--menu-screen MyCareerTeam`; every 60 frames up to 400), and
+  `SKATE3_HIDE_UI_TEXTURES=<a,b,...>` leaves out the menus' triangles whose texture name holds one of them ("none": the untextured
+  fills). The Edit Skaters card's art (team_management.swf): its body, cream and the lighter bar under the menu are untextured
+  fills, the stars `team_management_textures 47` (one star drawn several times). Sent: the card from a 4K capture with
+  `team_management_textures,futura,button_,menu_part_glow,portrait` hidden, the bar (rows 1410 to the torn edge, +5.7 / +7.3 / +8.1
+  over the body) and the four team-slot fills (-4.1 / -5.0 / -5.5) put back to the body colour, outer corners transparent (2181 x
+  1506; side-session notes `edit-skaters-card-bg-4k.png`). Not yet used in game: waiting for the user's edit.
 - Left out on purpose: Discord status (started once per process), input delay and pad poll rate (`[dev]` test settings), the debug camera,
   the startup sequence, online name / server / challenge, folders and Blender (not game-altering switches), and the speed wobble's start
   speed (`speed_wobble_start`, a second wobble knob; still in config.ini).

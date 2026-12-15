@@ -2570,3 +2570,28 @@ looking at a player with no timer left but infinate time", on a few Skate 2 maps
   stalled in that turn until the bailing game quit; after, f_1a_01_ots_pj01_books and f_1a_02_ots_wf01_artstructure_ol end the
   turn at @1770 and play 6 turns over 3 rounds to "Challenge Complete!", both games on the same ticks.
 
+## The (Manual) Spot Battles online (2026-12-15, branch manual-maps-online)
+
+User: "if you add a challenge to party play add it to online bro" (about Rock Blocks (Manual), which was Party Play only). Each
+Party Play `"<game>~manual"` row (party_play_host.hpp `kManualVariants`: Planter Madness, Grinds of Destiny, Rock Blocks; research/
+PARTY_PLAY.md sections 33-34) is an online game too.
+
+- The list (main.cpp, after the retail bank's games): beside its game, a `ChallengeInfo` named `<game>~manual`, titled
+  "#<title> (Manual)", key `challenge_wire_key` = this port's own ("skate3-native/<game>~manual"): Community Edition players only.
+  The game's own row is titled "#<title> (Revert)"; its key is unchanged (5d3e61479c93ca9c for Rock Blocks), so older builds still
+  meet in it. Log: "ONLINE <game>~manual listed (...)".
+- The map (mission_host.hpp `populate_online_map`): a `~manual` row reads its game's record (description, map place) and both rows
+  read "<title> (Manual)" / "<title> (Revert)", sorted together. Select Random lists them too.
+- The round (online_challenge.hpp `load`): `~manual` loads its game, keeps its own name (PB key, demo label) and sets the manuals rule
+  on, as party_play::Host does. The arrival is its game's start (`challenge_start(base_challenge(...))`). The round's start line now
+  says the rule ("manuals keep a combo going" / "manuals do not keep").
+- Checked (hidden, local 0.3.7 server, HostTest + ClientTest on Industrial): `--online-challenge ots_indu_02_ol~manual`: server
+  "game 1 created: type 0 challenge 072098eb2d1f8d2d", both joined game 1, arrival 374.578, 69.590, -40.929 (Rock Blocks' marker,
+  slot 1 1.2 m aside), "ONLINE_CHALLENGE started ots_indu_02_ol~manual ... manuals keep a combo going" in both, turns passed
+  between the two, demo "spot online|ots_indu_02_ol~manual|Spot Battle|Rock Blocks (Manual)|", PB key
+  online|ots_indu_02_ol~manual|Industrial. `ots_indu_02_ol`: key 5d3e61479c93ca9c, "manuals do not keep", demo "... Rock Blocks
+  (Revert)|revert". Online Challenge Map (1280x720 shots, Versus > Spot Battle): Grinds of Destiny (Manual) / (Revert), Planter
+  Madness (Manual) / (Revert), Rock Blocks (Manual) / (Revert), each pair together in the title order.
+- NOT RUN: Planter Madness / Grinds of Destiny (Manual) online rounds (same code path), a real pad, a Move to Challenge onto a
+  Manual row.
+
