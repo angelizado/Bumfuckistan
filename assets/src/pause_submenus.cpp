@@ -1640,7 +1640,21 @@ void TeamManagementScreen::close() { // the pause stack popped (Start) under the
 }
 void TeamManagementScreen::update(double seconds) {
     RetailScreen::update(seconds);
+    fit_edit_menu();
     if (name_popup && name_popup->is_open()) name_popup->update(seconds);
+}
+// ==== quick change ==== HOST (user 2026-12-15, a photo of the team box: "Remove this box and shift the skater boxes up to make room"):
+// the team header (mContent.mHeader: the team logo box and the team name) is hidden and the player cards (mContent.mPlayerCards, with
+// the skater's name and the Edit Skater menu under them) go up 40 into its place, from the authored 81, so a fourth menu row (Quick
+// Change after Swap Skater) clears the button bar. Run after every movie call that can show or place them again (update, input).
+void TeamManagementScreen::fit_edit_menu() {
+    if (!player()) return;
+    auto& root = player()->root();
+    if (auto* header = root.find("mTeamManagement.mContent.mHeader")) header->set_visible(false);
+    if (auto* cards = root.find("mTeamManagement.mContent.mPlayerCards"); cards && cards->y() == 81.f) cards->set_y(41.f);
+    // (user 2026-12-15: "Remove the Y team logo") the bar's Y New Team Logo item: the movie adds B, A, X, Y, so it is the fourth
+    for (const char* item : {"mTeamManagement.panel.buttonHelp.mButton3", "mTeamManagement.panel.buttonHelp.mText3"})
+        if (auto* hint = root.find(item)) hint->set_visible(false);
 }
 // The Edit Skater menu's rows (GetEditSkaterOptions, and OnMenuSelect's option index): Edit Skater, Change Name and, with the
 // host's skater setups, Swap Skater. UpdateMenu places the menu by its row count (mMenuPicker._y = 20 for two rows, 5 for any
@@ -1654,7 +1668,9 @@ bool TeamManagementScreen::input(FeInput in) {
         if (name_popup->input(in)) name_popup->close();
         return false;
     }
-    return RetailScreen::input(in);
+    const bool pop = RetailScreen::input(in);
+    fit_edit_menu();
+    return pop;
 }
 // The keyboard state 46 for the team's name (X, 0x82652118) or the selected teammate's (Change Name, 0x82651C70), RECOVERED:
 // Keyboard::SetData(title = Localizer(hash33(id)), text = the current name, callbacks 0x826521E0 / 0x826522A0, mask 0, length 0x10,
@@ -1689,8 +1705,7 @@ bool TeamManagementScreen::on_input(FeInput in) { // ReceiveInput 0x82651EE0
     case FeInput::back:
         if (mode_ == 1) { mode_ = 0; queue_state(team_show_teammates); queue_state(team_update_teammate); return false; }
         return true;
-    case FeInput::legend: // Y: the logo grid
-        if (mode_ == 0) { mode_ = 1; queue_state(team_show_logos); }
+    case FeInput::legend: // Y: TU3's logo grid. HOST: none (user 2026-12-15: "Remove the Y team logo"; the team box is hidden too)
         return false;
     case FeInput::option: // X: a new team name (0x82652118, ID_TEAM_MANAGEMENT_ENTER_NEW_TEAM_NAME)
         if (mode_ == 0) open_name_entry(true);
@@ -1716,6 +1731,7 @@ std::optional<AptValue> TeamManagementScreen::native(std::string_view object, st
         if (option == 0 && edit_skater) edit_skater();
         else if (option == 1) open_name_entry(false); // ID_TEAM_MANAGEMENT_ENTER_NEW_TEAMMATE_NAME
         else if (option == 2 && swap_skater) swap_skater(); // ==== skater setups ==== HOST (TU3's option 2, Import Skater, is dropped)
+        else if (option == (swap_skater ? 3 : 2) && quick_change) quick_change(); // ==== quick change ==== the last row
         return AptValue{};
     }
     if (object != "TeamManagement") return std::nullopt;
@@ -1727,10 +1743,12 @@ std::optional<AptValue> TeamManagementScreen::native(std::string_view object, st
     if (method == "GetEditSkaterOptions") { // 825C39E8: the option ids at 0x83025ECC
         // HOST: no Import Skater (TU3's third id, ID_TEAM_MANAGEMENT_IMPORT_SKATER); ==== skater setups ==== a "Swap Skater" third
         // row instead (a literal: '#' marks an unlocalised string), when the host runs it
-        if (swap_skater)
-            return array({AptValue::of(3), AptValue::of("ID_CAC_EDITSKATER_TITLE"), AptValue::of("ID_TEAM_MANAGEMENT_CHANGE_NAME"),
-                          AptValue::of("#Swap Skater")});
-        return array({AptValue::of(2), AptValue::of("ID_CAC_EDITSKATER_TITLE"), AptValue::of("ID_TEAM_MANAGEMENT_CHANGE_NAME")});
+        // ==== quick change ==== then "Quick Change" last, when the host runs it
+        std::vector<AptValue> rows{AptValue::of(0), AptValue::of("ID_CAC_EDITSKATER_TITLE"), AptValue::of("ID_TEAM_MANAGEMENT_CHANGE_NAME")};
+        if (swap_skater) rows.push_back(AptValue::of("#Swap Skater"));
+        if (quick_change) rows.push_back(AptValue::of("#Quick Change"));
+        rows[0] = AptValue::of(static_cast<int>(rows.size()) - 1);
+        return array(std::move(rows));
     }
     if (method == "GetNumTeamLogos") return AptValue::of(static_cast<int>(logos_.size())); // 825C3BA0
     if (method == "GetLogoAssetID") { // 825C3BC0: out of range -> the current logo

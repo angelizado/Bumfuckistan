@@ -514,6 +514,7 @@ public:
     std::array<ForeignFrontEnd,2> foreign_fe_; // [0] Skate 2's, [1] Skate 1's
     std::vector<std::shared_ptr<void>> retired_hud_;
     std::uint64_t hud_style_revision_=0;
+    std::uint64_t quick_change_revision_=0; // ==== quick change ==== bumped on each change (quick_change_revision)
     assets::HudGame hud_game_=assets::HudGame::skate3;
     bool hud_textures_added_=false;
     // A movie of Skate 2's / Skate 1's front end by key ("source/screens/hud2/trickdisplay2"), as load_movie reads Skate 3's: its fonts
@@ -1965,6 +1966,58 @@ public:
         replay_editor_.closed();
         return open_replay_editor();
     }
+    // ==== quick change ==== (user 2026-12-15: "a quick change thing in the edit skater menu, where It pulls up like a overlay it only allows
+    // U to change your style stance posture trucks and wheels and gestures, no like clothing items") Edit Skaters > Quick Change opens Game
+    // Settings' own screen on the host screen core:skater/quick over the Edit Skaters screen (the Filter popup's pattern: open_on +
+    // push_overlay); B closes it. Its rows are Edit Skater's own riding rows in their retail order and steps (CreateSkaterScreen::step_value):
+    // Skate Style's four gestures, Stance, Style and Posture, then the main menu's Truck Tightness and Wheel Stiffness. Each change saves
+    // the record as Edit Skater's Finish does (record.txt, SKATER.P slot 0) and bumps quick_change_revision(): main.cpp applies it to the
+    // riding skater.
+    std::uint64_t quick_change_revision()const{return quick_change_revision_;}
+    bool open_quick_change(){
+        if(!options_||!cas_session().ensure_loaded()||cas_session().cac_slot!=0){std::cout<<"QUICK_CHANGE no skater record to change\n";return false;}
+        register_quick_change_screen(); // (the mod manager clears the registry whenever a mod starts or stops)
+        options_->open_on="core:skater/quick";
+        if(!pause_fe->push_overlay("GameSettings")){options_->open_on.clear();std::cout<<"QUICK_CHANGE the settings screen could not be opened\n";return false;}
+        return true;}
+    void register_quick_change_screen(){
+        auto& registry=assets::host_settings();
+        std::erase_if(registry.screens,[](const assets::HostSettingsScreen& s){return s.key()=="core:skater/quick";});
+        assets::HostSettingsScreen screen;
+        screen.owner="core:skater";screen.id="quick";screen.title="Quick Change";screen.listed=false;
+        using Record=assets::cac::Record;
+        const auto add=[&](std::string title,std::function<std::string(const Record&)> text,std::function<void(Record&,int)> step,bool slider=false){
+            assets::HostSettingRow row;row.title=std::move(title);row.slider=slider;
+            if(slider)row.number=[text]{return std::atoi(text(cas_session().record).c_str());};
+            else row.text=[this,text]{return localize_utf8(text(cas_session().record));};
+            row.change=[this,step](int dir){
+                auto& s=cas_session();
+                step(s.record,dir);s.save_record();++quick_change_revision_;
+                const auto& r=s.record;
+                std::cout<<"QUICK_CHANGE stance "<<r.stance<<", style "<<r.style<<", posture "<<r.posture<<", truck "<<r.truck<<", wheel "<<r.wheel
+                         <<", gestures "<<r.gestures[0]<<' '<<r.gestures[1]<<' '<<r.gestures[2]<<' '<<r.gestures[3]<<'\n';};
+            screen.rows.push_back(std::move(row));};
+        const auto wrap=[](int v,int dir,int n){return ((v+dir)%n+n)%n;};
+        for(const auto& [slot,direction]:{std::pair{0,"Up"},std::pair{3,"Right"},std::pair{2,"Left"},std::pair{1,"Down"}}){ // the rows' slots (Skate Style's options 49..52)
+            const auto k=static_cast<std::size_t>(slot);
+            add(std::string("Gesture ")+direction,
+                [k](const Record& r){const int g=r.gestures[k];return std::string(g>=0&&g<37?assets::CasSession::gestures()[static_cast<std::size_t>(g)].label:"#");},
+                [k,wrap](Record& r,int dir){r.gestures[k]=wrap(r.gestures[k],dir,37);});}
+        add(localize_utf8("ID_CAC_EDIT_STANCE"),[](const Record& r){return std::string(r.stance!=0?"ID_CAC_STANCE_REGULAR":"ID_CAC_STANCE_GOOFY");},
+            [](Record& r,int){r.stance=r.stance==0?1:0;});
+        add(localize_utf8("ID_CAC_EDIT_STYLE"),[](const Record& r){static constexpr std::array<const char*,4> k{"ID_CAC_LABEL_STYLE_NORMAL","ID_CAC_LABEL_STYLE_LOOSE","ID_CAC_LABEL_STYLE_GONZO","ID_CAC_LABEL_STYLE_AGGRESSIVE"};
+                return std::string(r.style>=0&&r.style<4?k[static_cast<std::size_t>(r.style)]:"#");},
+            [wrap](Record& r,int dir){r.style=wrap(r.style,dir,4);});
+        add(localize_utf8("ID_CAC_EDIT_POSTURE"),[](const Record& r){static constexpr std::array<const char*,4> k{"ID_CAC_LABEL_POSTURE_1","ID_CAC_LABEL_POSTURE_2","ID_CAC_LABEL_POSTURE_3","ID_CAC_LABEL_POSTURE_4"};
+                return std::string(r.posture>=0&&r.posture<4?k[static_cast<std::size_t>(r.posture)]:"#");},
+            [wrap](Record& r,int dir){r.posture=wrap(r.posture,dir,4);});
+        // the sliders: 0..1 in tenths, shown 0..10 (the text is the slider's number)
+        add(localize_utf8("ID_CAC_LABEL_TRUCK_TIGHTNESS"),[](const Record& r){return std::to_string(std::lround(r.truck*10.f));},
+            [](Record& r,int dir){r.truck=std::clamp(r.truck+.1f*static_cast<float>(dir),0.f,1.f);},true);
+        add(localize_utf8("ID_CAC_LABEL_WHEEL_STIFFNESS"),[](const Record& r){return std::to_string(std::lround(r.wheel*10.f));},
+            [](Record& r,int dir){r.wheel=std::clamp(r.wheel+.1f*static_cast<float>(dir),0.f,1.f);},true);
+        registry.screens.push_back(std::move(screen));
+        ++registry.revision;}
     // ==== foreign cosmetics ==== the Filter popup's screen: one On / Off row per source of Edit Skater's items (CasSession::shown). A source
     // the player has no items of (Skate 2 / Skate 1 not set up, no cosmetics pack) says "Not found"; the last source that has items stays on.
     static void register_cas_filter_screen(){
@@ -3783,6 +3836,7 @@ private:
         if(create_skater_){
             pause_fe->add_screen("CreateSkater",create_skater_.get());
             if(team_)team_->edit_skater=[this]{team_->close();cas_enter_request_=true;}; // StateCAC: the set loads, then the screen opens
+            if(team_)team_->quick_change=[this]{open_quick_change();}; // ==== quick change ==== over the Edit Skaters screen
         }
         // Edit Skaters: the team save, the logo art (Game.ImageRenderer_Load "teamlogo:<asset id>") and the import-skater movie (state 68; only the career story's Preset Skaters opens it, the Edit Skaters menu has no Import Skater row).
         if(team_){

@@ -420,6 +420,10 @@ public:
     // ==== skater setups ==== HOST (skater_setups.hpp): a third option of the Edit Skater menu, "Swap Skater", shown when set:
     // the host opens the saved setups in the Free Play picker's list (cas/spawnskater) over the character-creator set.
     std::function<void()> swap_skater;
+    // ==== quick change ==== HOST (user 2026-12-15): the last option, "Quick Change", shown when set: the host opens the skater's
+    // riding set-up (gestures, stance, style, posture, trucks, wheels; no clothing) as settings rows over this screen.
+    std::function<void()> quick_change;
+    void fit_edit_menu(); // no team header, the cards up in its place (pause_submenus.cpp)
     void close() override;
     bool is_open() const override;
     bool input(FeInput) override;
