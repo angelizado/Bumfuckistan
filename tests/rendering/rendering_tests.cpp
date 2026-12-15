@@ -766,6 +766,11 @@ void test_glow_cards_drawn_last() {
     std::size_t none = 99;
     (void)sort_blend_triangles(std::span<const BlendTriangle>(tris.data(), 1), vp, &none);
     require(none == 3, "No glow card: the whole list is the blend draw");
+    // the blends that write depth (Skate 2's fences and decals) lead the list, far to near among themselves
+    tris[0].depth_write = tris[4].depth_write = true; // z 5 and z 1
+    std::size_t writers = 99;
+    const auto led = sort_blend_triangles(tris, vp, &first, &writers);
+    require(writers == 6 && first == 9 && led[0] == 0 && led[3] == 3 * 4 && led[6] == 3 * 2, "The depth writers first, then the plain blend");
     assets::SkateMap map;
     map.materials.resize(2);
     map.materials[0].retail.emplace().shader = "godray.spotlight";

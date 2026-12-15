@@ -92,6 +92,8 @@ inline constexpr std::uint32_t skate1_decal = 1u << 29;
 // (8307DDAC), unlike every other blend the actor range holds (hair, vehicle glass: 8307DDD8, no write). Those triangles lead the
 // actor blend range (actor_blend_depth_count) and draw with the char blend pipeline that writes depth (research/CHARACTER_BLEND.md).
 // Bit 24 since the online merge of 2026-11-18 (main had 13, which the Skate 2 world flags hold; a CPU-only flag).
+// ==== skate 2 programs ==== on a world material (SkateMaterial::skate2_blend_depth): the sorted blend draw's leading run, drawn with
+// the blend pipeline that writes depth; map.frag takes the effect's alpha test from it (FLAG_BLEND_DEPTH, the material's cutoff).
 inline constexpr std::uint32_t blend_depth_write = 1u << 24;
 inline constexpr std::uint32_t water_surface = 1u << 27; // HOST ripple shading on retail water and ocean surfaces
 // HOST street-light response, keyed by the actual retail CAS slot. The two
@@ -302,11 +304,13 @@ std::array<Mat4, 7> board_skin_poses(const assets::SkaterModel::BoardRig&,
 
 // Map (not actor) blended triangles with their centres, for per-frame sorting.
 // additive: a glow card (host_family_glare / host_family_godray), drawn ONE / ONE as Skate 2 does (vk_renderer.cpp: after the rest).
-struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false; };
+struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false, depth_write = false; };
 std::vector<BlendTriangle> build_blend_triangles(const VisualMapData&);
 // Presentation approximation: stable far-to-near clip-W order, never a native scheduler claim. The additive triangles go last (their
-// order does not matter); *additive_first (when given) receives the index count before them.
+// order does not matter); *additive_first (when given) receives the index count before them. The triangles that write depth (a
+// world material's visual_material_flags::blend_depth_write: Skate 2's alpha-tested blends) go first, far to near among themselves;
+// *depth_write_end receives their index count.
 std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle>, const std::array<float, 16>& view_projection,
-                                                std::size_t* additive_first = nullptr);
+                                                std::size_t* additive_first = nullptr, std::size_t* depth_write_end = nullptr);
 
 } // namespace skate3::render

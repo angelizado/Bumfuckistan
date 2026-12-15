@@ -978,6 +978,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         if(role=="specular"||role=="specular2")return solid_texture(map,"__absent_specular",{0,0,0,255});
         if(role=="decal")return solid_texture(map,"__absent_decal",{0,0,0,0});
         return 0u;}; // (white)
+    std::set<std::pair<float,float>> scroll_logged;
     std::set<std::string,std::less<>> legacy;   // names the vault cannot resolve (below)
     std::set<std::size_t> port_objects;         // the port's own Skate 3 objects in this map (they keep Skate 3's programs)
     // (where a material is, for a look at it: its first vertex; vertex material ids are one-based)
@@ -1126,6 +1127,16 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         // The incandescent variants' render states (RECOVERED, their effect .xml in render.big): zbiasincandescent and
         // transparentincandescent blend ONE / ONE (no alpha test); zbiasincandescentbacklit is opaque with ALPHATEST >= 16;
         // both zbias effects DEPTHBIAS -0.0001. (scrollincandescent: opaque; its VS's UV scroll is map.vert's, bank 28 / 29.)
+        if(*material->effect=="scrollincandescent"){
+            // scrollincandescent_defaultVS (translated listing 11..14, as TU3's): o0.xy = uv + g_fAnimationTime.x x (i_uAnimationSpeed.x,
+            // i_vAnimationSpeed.x), the material's own uAnimationSpeed / vAnimationSpeed. map.vert's uv-scroll step runs it (bank 28 /
+            // 29), so the plain path of the start-up set and Performance Mode scrolls too. (The theatre's and the signs' chasing lights.)
+            const auto speed=[&](const char* name){const auto* p=r.parameter(name);float v=0.f;
+                if(p&&!p->values.empty())try{v=std::stof(p->values.front());}catch(const std::exception&){}return v;};
+            const float su=speed("uAnimationSpeed"),sv=speed("vAnimationSpeed");
+            word(i,28,std::bit_cast<std::uint32_t>(su));word(i,29,std::bit_cast<std::uint32_t>(sv));word(i,30,0);m.uv_scroll_params=bank_id;
+            if(scroll_logged.insert({su,sv}).second)std::cout<<"SKATE2_PROGRAMS "<<r.shader<<" scrolls "<<su<<' '<<sv<<" a second"<<where(i)<<'\n';
+        }
         // glare (ONE / ONE, ALPHATEST >= 1, no depth write, no cull mode named) and godrayspotlight (ONE / ONE, no depth write,
         // CULLMODE FRONT) are added too; the traffic lights name no cull mode; the far city CULLMODE FRONT.
         m.skate2_additive=*material->effect=="zbiasincandescent"||*material->effect=="transparentincandescent"||*material->effect=="glare"||*material->effect=="godrayspotlight";
@@ -1136,6 +1147,13 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
                             *material->effect!="glare"&&!material->effect->starts_with("trafficlight");
         if(m.skate2_additive)m.alpha_mode=2;
         else if(m.skate2_zbias){m.alpha_mode=1;m.alpha_cutoff=16.f/255.f;}
+        // The blended effects that test alpha and write depth (their .xml: ALPHABLEND true, ALPHATESTENABLE true GREATEREQUAL,
+        // ZWRITEENABLE true): ALPHAREF 16 but transparentdefaultenvironment's 1. (User 2026-12-15: a triangle of the wood fence at
+        // Pinky's drew over the mural on it. Both are blended and the mural is 1 cm in front: with its depth written the fence
+        // behind fails the depth test, as in the game, whichever is drawn first.)
+        else if(m.alpha_mode==2&&(*material->effect=="transparentenvironment"||*material->effect=="transparentdefaultenvironment"||
+                                  *material->effect=="decalzbias"||*material->effect=="decalzbiasbacklit")){
+            m.skate2_blend_depth=true;m.alpha_cutoff=(*material->effect=="transparentdefaultenvironment"?1.f:16.f)/255.f;}
         // building_ceiling_worldspace names no blend and no alpha test and writes oC0.w = 0: opaque. (The reader's guess from the
         // material's parameters made it see-through: with its own program's alpha the glass was not drawn at all.)
         else if(spec.needs&F){if(m.alpha_mode!=0u)++reader_alpha;m.alpha_mode=0;}
@@ -1329,10 +1347,18 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
         const unsigned c=channel_ok?static_cast<unsigned>(channel->values.front()[0]-'0'):3u;
         four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
         m.native_world_params=bank_id;m.skate2_program=true;
-        if(stem=="diffuseanimmap")m.uv_scroll_params=0; // its pixel program scrolls the uv itself (waterspeed x animationTime): not map.vert's too
         // glare.vsh builds a camera-facing card from each quad: map.vert does (its uv-scroll step reads the bank: speeds 0, word 30 = 1)
         word(i,28,0);word(i,29,0);word(i,30,stem=="glare"?1u:0u);
         if(stem=="glare")m.uv_scroll_params=bank_id;
+        // diffuseanimmap (the tickers): its pixel program adds waterspeed.xy x animationTime.x to the uv, exactly what map.vert's
+        // uv-scroll step adds from words 28 / 29. The step runs it from THIS bank (the renderer keeps one bank a material: a
+        // material's uv_scroll_params replaces its native_world_params), so the plain path of the start-up set and Performance
+        // Mode scrolls too (user 2026-12-15, the stock ticker "is meant to move"), and the program's own waterspeed is zero: once.
+        if(stem=="diffuseanimmap"){
+            const auto speed=value_of(*rule->second,"waterspeed");
+            word(i,28,std::bit_cast<std::uint32_t>(speed[0]));word(i,29,std::bit_cast<std::uint32_t>(speed[1]));m.uv_scroll_params=bank_id;
+            for(std::size_t n=0;n<spec.constants.size();++n)if(spec.constants[n]=="waterspeed")four(i,kSkate1Slots[n],{0.f,0.f,0.f,0.f});
+        }
         if(logged.insert(std::string(stem)).second){
             std::cout<<"SKATE1_PROGRAMS "<<stem<<" ("<<r.shader<<", "<<rule->second->blend_state<<")";
             for(std::size_t n=0;n<spec.constants.size();++n){const auto v=value_of(*rule->second,spec.constants[n]);
@@ -1389,7 +1415,7 @@ namespace skate3::viewer {
 // when a Skate 1 / Skate 2 function took it (skate2_program), or Skate 3's did and it is not a lightmapped Skate 1 / 2 material
 // (renderer/src/visual_map.cpp sends those back to the stand-in); not counted: what the game does not draw, and the skies (their
 // own step in map.frag).
-void report_world_programs(const assets::SkateMap& map){
+void report_world_programs(assets::SkateMap& map){
     std::map<std::string,std::size_t> left;std::size_t on=0,undrawn=0;
     for(const auto& m:map.materials){
         if(!m.retail)continue;
@@ -1398,6 +1424,58 @@ void report_world_programs(const assets::SkateMap& map){
         if(r.parameter("__skate1_sky")||r.parameter("__skate2_sky")){++on;continue;}
         if(m.skate2_program||(m.native_world_params&&!r.parameter(assets::kSkate2LightmapChannel))){++on;continue;}
         ++left[r.shader.substr(0,r.shader.find('.'))];
+    }
+    { // HOST diagnostic SKATE3_FIND=text,text... (`*`: any) with SKATE3_FIND_NEAR=x,y,z,r: the materials whose name, shader or a
+      // parameter value holds one of the texts and whose triangles reach into the box of half-size r about the point
+        const auto env=[](const char* name){char* v=nullptr;std::size_t n=0;std::string s;if(_dupenv_s(&v,&n,name)==0&&v)s=v;std::free(v);return s;};
+        static const std::string find=env("SKATE3_FIND"),near_text=env("SKATE3_FIND_NEAR");
+        if(!find.empty()){
+            const auto lower=[](std::string s){for(auto& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;};
+            std::vector<std::string> needles;
+            for(std::size_t at=0;at<find.size();){const auto end=std::min(find.find(',',at),find.size());if(end>at)needles.push_back(lower(find.substr(at,end-at)));at=end+1;}
+            float near_box[4]{0.f,0.f,0.f,-1.f};
+            if(!near_text.empty())(void)sscanf_s(near_text.c_str(),"%f,%f,%f,%f",&near_box[0],&near_box[1],&near_box[2],&near_box[3]);
+            struct Box{std::array<float,3> lo{1e30f,1e30f,1e30f},hi{-1e30f,-1e30f,-1e30f};std::size_t vertices=0;};
+            std::vector<Box> boxes(map.materials.size());
+            for(const auto& v:map.geometry.vertices)if(v.material&&v.material<=boxes.size()){auto& box=boxes[v.material-1];++box.vertices;
+                for(unsigned k=0;k<3;++k){box.lo[k]=std::min(box.lo[k],v.position[k]);box.hi[k]=std::max(box.hi[k],v.position[k]);}}
+            std::size_t shown=0;
+            for(std::size_t i=0;i<map.materials.size()&&shown<400;++i){
+                const auto& m=map.materials[i];const auto& box=boxes[i];if(!m.retail||!box.vertices)continue;
+                if(near_box[3]>=0.f){bool in=true;for(unsigned k=0;k<3;++k)in=in&&box.lo[k]<=near_box[k]+near_box[3]&&box.hi[k]>=near_box[k]-near_box[3];if(!in)continue;}
+                std::string text=lower(m.name)+' '+lower(m.retail->shader);
+                for(const auto& q:m.retail->parameters)if(!q.values.empty()&&q.name!="AttribulatorMaterialName")text+=' '+q.name+'='+lower(q.values.front()); // (the textures' own names are here)
+                if(std::none_of(needles.begin(),needles.end(),[&](const std::string& n){return n=="*"||text.find(n)!=std::string::npos;}))continue;
+                std::uint32_t program=0,layout=0; // (the bank's words 24 / 25)
+                if(m.native_world_params&&m.native_world_params<=map.textures.size())
+                    if(const auto& bank=map.textures[m.native_world_params-1].rgba;bank.size()>=(i*96+26)*4){
+                        std::memcpy(&program,bank.data()+(i*96+24)*4,4);std::memcpy(&layout,bank.data()+(i*96+25)*4,4);}
+                std::cout<<"FOUND "<<i<<' '<<text<<" alpha "<<m.alpha_mode<<" program "<<(m.skate2_program?"own":m.native_world_params?"skate3":"none")
+                         <<" id "<<program<<" layout "<<layout<<(m.skate2_culls_back?" culled":" unculled")<<(m.skate2_additive?" additive":"")<<(m.skate2_zbias?" zbias":"")<<(m.skate2_blend_depth?" depth-write":"")
+                         <<" vertices "<<box.vertices<<" at "<<box.lo[0]<<','<<box.lo[1]<<','<<box.lo[2]<<" .. "<<box.hi[0]<<','<<box.hi[1]<<','<<box.hi[2]<<'\n';
+                if(box.vertices<=64){ // (a small one: its triangles, with the face normal its winding gives beside the stored one)
+                    const auto& vs=map.geometry.vertices;const auto& ix=map.geometry.indices;
+                    for(std::size_t t=0;t+2<ix.size();t+=3)if(vs[ix[t]].material==i+1){
+                        const auto& a=vs[ix[t]];const auto& b=vs[ix[t+1]];const auto& c=vs[ix[t+2]];
+                        const float e1[3]{b.position[0]-a.position[0],b.position[1]-a.position[1],b.position[2]-a.position[2]},e2[3]{c.position[0]-a.position[0],c.position[1]-a.position[1],c.position[2]-a.position[2]};
+                        float n[3]{e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]};
+                        const float len=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);if(len>0.f)for(auto& k:n)k/=len;
+                        std::cout<<"  tri";
+                        for(const auto* v:{&a,&b,&c})std::cout<<" ("<<v->position[0]<<','<<v->position[1]<<','<<v->position[2]<<" uv "<<v->uv[0]<<','<<v->uv[1]<<')';
+                        std::cout<<" winding normal "<<n[0]<<','<<n[1]<<','<<n[2]<<" stored "<<a.normal[0]<<','<<a.normal[1]<<','<<a.normal[2]<<'\n';
+                    }
+                }
+                ++shown;
+            }
+        }
+        // SKATE3_HIDE=index,index...: those materials' triangles collapsed (which one draws this?)
+        static const std::string hide=env("SKATE3_HIDE");
+        if(!hide.empty()){
+            std::set<std::uint32_t> gone;
+            for(std::size_t at=0;at<hide.size();){const auto end=std::min(hide.find(',',at),hide.size());if(end>at)gone.insert(static_cast<std::uint32_t>(std::stoul(hide.substr(at,end-at)))+1u);at=end+1;}
+            auto& ix=map.geometry.indices;const auto& vs=map.geometry.vertices;
+            for(std::size_t t=0;t+2<ix.size();t+=3)if(gone.contains(vs[ix[t]].material))ix[t+1]=ix[t+2]=ix[t];
+        }
     }
     std::cout<<"WORLD_PROGRAMS "<<on<<" materials run a game's own program";
     if(undrawn)std::cout<<", "<<undrawn<<" are not drawn (their effect writes no colour)";

@@ -1324,6 +1324,9 @@ struct VulkanRenderer::Impl {
     // ONE / ONE (map_blend_add_pipeline: the map pipeline set's mp_world_blend_add) as Skate 2 does, so a light shaft brightens what
     // is behind it and never dims it.
     std::uint32_t map_blend_additive_first = 0;
+    // ==== skate 2 programs ==== the sorted list's head [0, map_blend_depth_end): the blends that write depth (Skate 2's
+    // transparentenvironment / decalzbias: BlendTriangle::depth_write), drawn with the set's blend pipeline that does
+    std::uint32_t map_blend_depth_end = 0;
     VkPipeline map_blend_add_pipeline = VK_NULL_HANDLE;
     bool multi_draw_indirect = false;   // VkPhysicalDeviceFeatures::multiDrawIndirect enabled
     VkPhysicalDeviceFeatures physical_features{}; // what the device supports (queried at creation)
@@ -1508,9 +1511,10 @@ struct VulkanRenderer::Impl {
     // shader at 168 registers instead of 128 and the character shader at 247 instead of 168. SKATE3_MAP_CENSUS=0: the old masks.
     bool map_host_detail = false; // the map has visual_material_flags::host_detail materials (map.frag OFF_DETAIL can run)
     bool map_skate1_programs = false, map_skate2_programs = false; // ==== per-game programs ==== VisualMapData's (map_frame_off)
-    // The base set too is compiled without the programs of a game no map of this run has needed (the same bits of s3_frame_off):
+    // The base set too is compiled without the programs of a game the map in hand does not need (the same bits of s3_frame_off):
     // map_base_off = the bits the present base set was compiled with (0: all games, or the stand-in set), map_base_want_off = the
-    // bits the next one takes (only ever fewer; 0x6000000 = Skate 3's programs alone). research/SHADER_LEAN.md 27.
+    // bits a new one takes: the present map's (0x6000000 = Skate 3's programs alone; a set with more games than the map needs
+    // stays). Never every game's at once: that set took a quarter of an hour to compile. research/SHADER_LEAN.md 27.
     static constexpr std::uint32_t map_game_bits = 0x6000000u;
     std::uint32_t map_base_off = 0, map_base_want_off = map_game_bits;
     bool map_variant_pending_base = false; // the pending compile is the whole base set's (map_variant_pending_off: its game bits)
@@ -8161,6 +8165,7 @@ struct VulkanRenderer::Impl {
             actor_instance_runs = data.actor_instances;
             map_blend_drawn = data.map_blend_count;
             map_blend_additive_first = map_blend_drawn;
+            map_blend_depth_end = 0;
             water_indirect_stride = std::max<std::size_t>(map_opaque_clusters.size(), 1);
             const VkDeviceSize indirect_size = water_indirect_stride * sizeof(VkDrawIndexedIndirectCommand);
             const VkDeviceSize reflection_size = indirect_size * (water_patches.empty() ? 1 : 1 + max_water_reflections);
@@ -8294,7 +8299,7 @@ struct VulkanRenderer::Impl {
         map_sun_lit = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_sun_lit) != 0; });
         map_host_detail = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_detail) != 0; });
         map_skate1_programs = data.skate1_programs; map_skate2_programs = data.skate2_programs; // ==== per-game programs ====
-        map_base_want_off &= (map_skate1_programs ? 0u : 1u << 25) | (map_skate2_programs ? 0u : 1u << 26);
+        map_base_want_off = (map_skate1_programs ? 0u : 1u << 25) | (map_skate2_programs ? 0u : 1u << 26); // (this map's games)
         ensure_base_games(); // (at once: a loading-screen frame presented below already has this map's mask)
         { // ==== performance ==== SKATE3_ALPHA_CENSUS=1 (diagnostic): the map's triangles by alpha mode and retail family
             static const bool census = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_ALPHA_CENSUS") == 0 && v && *v == '1'; std::free(v); return on; }();
@@ -8756,9 +8761,17 @@ struct VulkanRenderer::Impl {
         std::array<VkPipeline,mp_count> wider{};
         if (pipeline_cache_control) wider = compile_map_pipelines(map_layout, map_base_want_off, 0, true, false, true);
         const bool stand_in = !wider[mp_world_opaque];
-        if (stand_in) wider = compile_map_pipelines(map_layout, 0, 0, false, true);
+        auto old = map_base;
+        if (stand_in) {
+            wider = compile_map_pipelines(map_layout, 0, 0, false, true);
+            // The skater keeps its own programs meanwhile (the stand-in's plain shading draws hair as thin see-through strands:
+            // user 2026-12-15, "when in the skate 2 map the hair is wrong"): the present base set's character pipelines stay. The
+            // character shader holds no world program, so no game bit touches it. The stand-in's own go with the old world ones.
+            for (const std::size_t i : {std::size_t{mp_char_opaque}, std::size_t{mp_char_blend}, std::size_t{mp_hair_back}, std::size_t{mp_hair_front},
+                                        std::size_t{mp_char_blend_depth}})
+                if (old[i] && wider[i]) std::swap(wider[i], old[i]);
+        }
         vkDeviceWaitIdle(device);
-        const auto old = map_base;
         map_base = wider; map_base_stand_in = stand_in; map_base_off = stand_in ? 0u : map_base_want_off;
         use_map_set(map_base);
         for (const auto pipeline : old) destroy_map_pipeline(pipeline);
@@ -9171,7 +9184,9 @@ struct VulkanRenderer::Impl {
                 // this point"; the freeze harness's stacks: DebugViewer::frame -> join_render, the render thread in draw_scene ->
                 // make_pipeline -> nvgpucomp64). Compiled with the set now, on its workers, into the saved cache. A variant makes none:
                 // its frames draw the glow cards with the base set's (use_map_set), as before.
-                [&]{return variant_off?VkPipeline{VK_NULL_HANDLE}:make_pipeline(map_world_vert_spv,wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,false,false,
+                // ==== per-game programs ==== with shader libraries a variant makes its own too (a link of its world library): while the
+                // base set is the stand-in one (a first visit to another game's map), its glare cards and lit signs are not the plain path's
+                [&]{return variant_off&&!pipeline_libraries?VkPipeline{VK_NULL_HANDLE}:make_pipeline(map_world_vert_spv,wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,false,false,
                                          pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,false,true);},
                 // ==== performance ==== the lean world opaque pipeline (the world opaque pipeline's states, lean_spec)
                 [&]{
@@ -10153,10 +10168,11 @@ struct VulkanRenderer::Impl {
                                                  blend_triangles.begin() + (r.first + r.count) / 3);
                 candidates = visible_blend_scratch;
             }
-            std::size_t additive_first = 0;
-            const auto sorted = sort_blend_triangles(candidates, p.view_projection, &additive_first);
+            std::size_t additive_first = 0, depth_end = 0;
+            const auto sorted = sort_blend_triangles(candidates, p.view_projection, &additive_first, &depth_end);
             map_blend_drawn = static_cast<std::uint32_t>(sorted.size());
             map_blend_additive_first = static_cast<std::uint32_t>(additive_first);
+            map_blend_depth_end = static_cast<std::uint32_t>(depth_end);
             Buffer& b = sorted_blend[frame];
             void* mapped = nullptr;
             check(vkMapMemory(device, b.memory, 0, b.size, 0, &mapped), "vkMapMemory(blend indices)");
@@ -10848,10 +10864,15 @@ struct VulkanRenderer::Impl {
                 // Camera-dependent stable far-to-near blended triangles (presentation approximation).
                 checkpoint(7);
                 if (map_blend_indices) {
-                    bind_map_pipeline(cb, map_blend_pipeline);
                     vkCmdBindIndexBuffer(cb, sorted_blend[frame].buffer, 0, VK_INDEX_TYPE_UINT32);
                     const std::uint32_t plain = std::min(map_blend_additive_first, map_blend_drawn);
-                    if (plain) vkCmdDrawIndexed(cb, plain, 1, 0, 0, 0);
+                    // ==== skate 2 programs ==== the blends that write depth first, with the set's SRC_ALPHA / INV_SRC_ALPHA pipeline
+                    // that does (the DMO ghosts' pass 1: depth test and write, RGB write, as those effects' COLORWRITE RGB); without
+                    // one they draw with the rest, as before
+                    const std::uint32_t writers = dmo_ghost_blend_pipeline ? std::min(map_blend_depth_end, plain) : 0u;
+                    if (writers) { bind_map_pipeline(cb, dmo_ghost_blend_pipeline); vkCmdDrawIndexed(cb, writers, 1, 0, 0, 0); }
+                    bind_map_pipeline(cb, map_blend_pipeline);
+                    if (plain > writers) vkCmdDrawIndexed(cb, plain - writers, 1, writers, 0, 0);
                     if (map_blend_drawn > plain) { // ==== glow cards ==== ONE / ONE, no depth write, unculled
                         // the map pipeline set's (compile_map_pipelines): never compiled here, in a frame. Without one the cards draw
                         // with the plain blend (still bound) rather than not at all.

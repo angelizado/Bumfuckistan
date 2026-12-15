@@ -957,3 +957,65 @@ compiled", the variant, the wider base set, back again with the pipelines reused
 258 / 258. A game closed while a set compiles does not wait for it ("the pipeline compile left running ends with the
 process"). **Not done:** the start-up compile does not remember which games the last run needed (a player who starts
 in San Vanelona takes the wider set from the cache at the map's load, not at start-up).
+
+## 28. The first test's reports: hair after travel, a mural under a fence, signs that stood still (built 2026-12-15)
+
+The user's first test of sections 25-27 (their words: "when in the skate 2 map the hair is wrong", "graphitt on the
+barriers is wrong its a mesh gate over the top so probably like alpha rendering bug", "backside of alpha cards dont
+render properly", "these dont move", and in Skate 1's map "this is meant to move / also the hair is also wrong").
+
+**Hair.** Section 27's stand-in set after travel is the plain shading for the skater too, and plain shading draws
+hair as thin see-through strands. `ensure_base_games()` now keeps the present base set's five character pipelines
+(opaque, blend, hair back / front, blend-depth) when it falls back to the stand-in set: the character shader holds
+no world program, so no game bit touches it. Only the world waits for its compile. With it:
+
+- `map_base_want_off` is the present map's games, not every game a map of this run has needed: Skate 2 and then
+  Skate 1 in one session had asked for the all-games base set, the quarter-hour compile section 27 removed;
+- with shader libraries a variant makes its own ONE / ONE pipeline (one more link of its world library), so the
+  glare cards and lit signs are not the stand-in's while the base set compiles.
+
+**Signs.** Skate 2's `scrollincandescent` scrolls in its VERTEX program (o0.xy = uv + g_fAnimationTime.x x
+(i_uAnimationSpeed.x, i_vAnimationSpeed.x)) and nothing had written the speeds: the theatre's chasing lights, the
+stock ticker and the banners never moved. `apply_skate2_programs` writes `uAnimationSpeed` / `vAnimationSpeed` into
+bank words 28 / 29 and map.vert's uv-scroll step runs them, as it does for Skate 3's. Skate 1's `diffuseanimmap`
+scrolls in its PIXEL program, so it moved on its own program and stood still on the stand-in set: its `waterspeed`
+goes to words 28 / 29 of the program's bank too and the program's own copy is zero (once, not twice).
+TRAP: a material has one bank in the renderer (visual_map.cpp puts `uv_scroll_params` in reserved[1] after
+`native_world_params`): both must name the same bank, or the program reads another material's row.
+
+**The mural under the fence** (Pinky's Motel, 858,49,-408; reproduced on the real set). The black wedge was one
+triangle of the wood fence the mural sits on (`obj_rail_fence_wood_01_ur_a_d`, environment.transparent; the mural
+`decal_graffiti_mural_02_sm_a_d`, decal.default, coplanar and 1 cm in front). The port drew every blended world
+triangle without depth write, far to near by its centre, so a large fence triangle could come after the mural.
+Skate 2's own states (effect .xml) say otherwise: `transparentenvironment`, `transparentdefaultenvironment`,
+`decalzbias` and `decalzbiasbacklit` blend SRCALPHA / INVSRCALPHA WITH ALPHATEST GREATEREQUAL (16;
+transparentdefaultenvironment 1) and ZWRITEENABLE true; only glare / godray write no depth. So:
+
+- `SkateMaterial::skate2_blend_depth` (with `alpha_cutoff` = the effect's ALPHAREF) ->
+  `visual_material_flags::blend_depth_write` on a world material -> `BlendTriangle::depth_write`;
+- `sort_blend_triangles` puts those first (far to near among themselves) and reports where they end; the draw
+  takes them with the set's blend pipeline that tests and writes depth (the DMO ghosts' pass 1: SRC_ALPHA /
+  INV_SRC_ALPHA, RGB write, as those effects' COLORWRITE RGB), then the plain blend, then the ONE / ONE cards;
+- map.frag takes the effect's alpha test from the material's cutoff (`FLAG_BLEND_DEPTH`), so a fence's holes write
+  no depth.
+
+With depth written the result no longer hangs on the order: the fence behind the mural fails the depth test
+whichever is drawn first, as in the game. HOST: the ONE / ONE effects that also write depth in Skate 2
+(transparentincandescent, zbiasincandescent) stay in the additive draw without it. Skate 1 and Skate 3 keep the old
+blend (their states are not read for this yet).
+
+**Card backs: not reproduced.** The cable rig under the bridge at 1584,112,-680 (`obj_rigging_projects_d`,
+environmentsimple.alphatest: single-sided cards, culled) looks the same on its own program and on the plain path
+(`SKATE3_SKATE2_SKIP`): the black parts are the art's (cables, junction boxes). The user's picture was most likely
+taken on the stand-in set (the hair was wrong in the same session). Open until they look again.
+
+**Checked** (hidden runs on a copy of the test folder's profile, one at a time, while the user played): University
+-> Slappy's with nothing of Skate 2 cached: "the stand-in set until the wider base set is compiled" and the skater's
+hair solid; the mural at Pinky's whole behind the chain-link fence; the theatre marquee differs between two stills
+7 frames apart (21,201 of 115,200 pixels of the sign); Skate 1's two ticker lines move in opposite directions on
+the stand-in set and on Skate 1's own variant. Cold again after the shader change: University 37 s / 117 s,
+San Vanelona 112 s / 370 s.
+
+**Diagnostics kept** (`report_world_programs`): `SKATE3_FIND=text,text|*` with `SKATE3_FIND_NEAR=x,y,z,r` lists the
+materials whose name, collection or a parameter value holds a text and that reach into the box, with program id,
+layout, cull state and a small one's triangles; `SKATE3_HIDE=index,...` collapses those materials' triangles.

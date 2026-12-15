@@ -335,6 +335,7 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         if (m.retail->parameter("__skate1_sky")) out.skate1_programs = true;
         if (m.retail->parameter("__skate2_sky")) out.skate2_programs = true;
         if (m.skate2_zbias) v.flags |= visual_material_flags::skate2_decal;
+        if (m.skate2_blend_depth) v.flags |= visual_material_flags::blend_depth_write;
         if (m.skate2_culls_back) v.flags |= visual_material_flags::culls_back;
         // Only complete height = 6 x width strips become cubes; a legacy single
         // face is never repeated into a fake cube. Shared cubes are bound once.
@@ -655,15 +656,18 @@ std::vector<BlendTriangle> build_blend_triangles(const VisualMapData& data) {
             const auto& p = data.vertices[index].position;
             t.centre.x += p[0] / 3.f, t.centre.y += p[1] / 3.f, t.centre.z += p[2] / 3.f;
         }
-        if (const auto m = data.vertices[t.indices[0]].material; m < data.materials.size())
+        if (const auto m = data.vertices[t.indices[0]].material; m < data.materials.size()) {
             t.additive = data.materials[m].family == host_family_glare || data.materials[m].family == host_family_godray ||
                          data.materials[m].family == host_family_additive;
+            t.depth_write = !t.additive && (data.materials[m].flags & visual_material_flags::blend_depth_write) != 0;
+        }
         out.push_back(t);
     }
     return out;
 }
 
-std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> triangles, const std::array<float, 16>& vp, std::size_t* additive_first) {
+std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> triangles, const std::array<float, 16>& vp, std::size_t* additive_first,
+                                                std::size_t* depth_write_end) {
     std::vector<std::size_t> order(triangles.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     // Clip-space w of the centre (column-major view-projection, row 3).
@@ -673,16 +677,19 @@ std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> t
     };
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
         if (triangles[a].additive != triangles[b].additive) return !triangles[a].additive; // the glow cards last
+        if (triangles[a].depth_write != triangles[b].depth_write) return triangles[a].depth_write; // the depth writers first
         return depth(a) > depth(b);
     });
     std::vector<std::uint32_t> out;
     out.reserve(triangles.size() * 3);
-    std::size_t additive = 0;
+    std::size_t additive = 0, writers = 0;
     for (const auto i : order) {
         additive += triangles[i].additive ? 1u : 0u;
+        writers += triangles[i].depth_write && !triangles[i].additive ? 1u : 0u;
         out.insert(out.end(), triangles[i].indices.begin(), triangles[i].indices.end());
     }
     if (additive_first) *additive_first = out.size() - 3 * additive;
+    if (depth_write_end) *depth_write_end = 3 * writers;
     return out;
 }
 

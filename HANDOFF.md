@@ -135,6 +135,10 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   Skate 3's alone; a map of another game: the wider set from the cache, else the stand-in set again while it
   compiles). Cold, salted masks, BelowNormal: DownTown's own variant ready after 36 s, its base set after 117 s
   (with every game's programs in it the base set's world library took 942 s); San Vanelona 106 s / 350 s.
+  FIRST TEST (SHADER_LEAN.md 28; user 2026-12-15): hair after travel (the stand-in set keeps the skater's own
+  pipelines), Skate 2's scrolling signs and Skate 1's tickers (map.vert's uv scroll), the mural under the fence at
+  Pinky's (Skate 2's alpha-tested blends write depth: the sorted blend draw's leading run). The base set follows
+  the map in hand, never every game. Card backs under the girders: not reproduced on the real set, open.
   Small things left: Skate 1's light cones' turn, the sky's alpha in the exposure meter, the video screens in
   Performance Mode, and the HOST simplifications above. Open before this branch can go to testers: nothing is
   compared with pictures of the real games, AMD / Intel untested, a first boot still shows the start-up look for

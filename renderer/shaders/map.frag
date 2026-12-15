@@ -332,6 +332,7 @@ const uint FLAG_SKATE2_LIGHTMAP = 8192u; // ==== skate 2 world ==== visual_mater
 const uint SKATE1_RAMP_BIT = 536870912u; // ==== skate 1 lighting ==== m3.z bit 29: the low 29 bits name Skate 1's lightmap ramp, not a chroma
 const uint FLAG_SKATE2_SKY = 16384u;    // ==== skate 2 world ==== visual_material_flags::skate2_sky (m2.x = the sky_detail clouds)
 const uint FLAG_SKATE2_DECAL = 32768u;  // ==== skate 2 world ==== visual_material_flags::skate2_decal (decalzbias: alpha test 16 / 255)
+const uint FLAG_BLEND_DEPTH = 16777216u; // ==== skate 2 programs ==== visual_material_flags::blend_depth_write, bit 24, on a world material
 // ==== skate 2 world ==== a word of a material's 96-word bank row (viewer/src/retail_world.cpp; the same layout s3_world_word reads):
 // a Skate 2 terrain's inputs (apply_skate2_terrain), its row marked 'S2TR' in word 31.
 const uint SKATE2_TERRAIN_SIGNATURE = 0x53325452u;
@@ -2647,6 +2648,10 @@ void main() {
     // ==== skate 2 world ==== decalzbias ALPHATEST GREATEREQUAL 16 (on its own program: the alpha it writes, its diffuse's)
     // (not zbiasincandescent: ONE / ONE with no alpha test, HOST family 43; its flag is for map.vert's depth pull alone)
     if ((m2.w & FLAG_SKATE2_DECAL) != 0u && m3.x != 43u && (native_world ? native_alpha : albedo.a) < 16.0 / 255.0) discard;
+    // ==== skate 2 programs ==== a blend that writes depth (transparentenvironment ALPHAREF 16, transparentdefaultenvironment 1):
+    // its effect's alpha test, so the see-through part of a fence writes no depth (the material's cutoff; world materials only)
+    if (!native_character && m.z == 2u && (m2.w & FLAG_BLEND_DEPTH) != 0u && (m2.w & 64u) != 0u && // (64: visual_material_flags::native_world)
+        (native_world ? native_alpha : albedo.a) < uintBitsToFloat(m.w)) discard;
     if (look_slot != 0u) {
         // The instance opacity (i_params.x, cLivingWorldPresEntity::Update's distance fade). HOST: a 4x4 ordered dither in
         // the opaque pass instead of the game's transparent technique (no sorting).
