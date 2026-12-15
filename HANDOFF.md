@@ -1,3 +1,11 @@
+PLAYTEST 880260 (2026-12-15, CE main 3dbc1cae; user: "make sure everythings in main par the performance shi and rebuild playtest"):
+- Merged for it: manual-map-spots (ff 4168ab49), pop-capture (01d7199d: Go To Marker return one tick later + pop recorder tools),
+  origin/main adf5d71c (3dbc1cae: No Invisible Walls, Online Free Roam, LB + B spectating, Sun / God Rays Lighting page). HANDOFF
+  conflicts only, both sides kept. NOT merged: shader-rewrite (HELD). pop-hunt / render-pass-dump stay out (research / kept).
+- Checks: main-checkout ctest 259 / 259; make_test_folder build 880260 (launcher pytest 276 passed); .sig valid (both exes
+  match); hidden smoke exit 0, SHUTDOWN clean, validation_messages=0. Discord notes build-dist\discord-880260.md (since 844859 =
+  v.0.3.0). Not pushed (GitHub main adf5d71c).
+
 MANUAL MAP SPOTS (2026-12-15, branch `manual-map-spots` from CE main 36868e4b, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user:
   "check what maps are revert maps that spawn the players in the spawning box and make it a "manual map""). Details:
   research/PARTY_PLAY.md section 34.
@@ -6,7 +14,7 @@ MANUAL MAP SPOTS (2026-12-15, branch `manual-map-spots` from CE main 36868e4b, w
 - Party Play rows "Planter Madness (Manual)" and "Grinds of Destiny (Manual)" added like Rock Blocks (Manual); their plain rows are
   titled "... (Revert)". challenge_lab --spatial prints the manual boxes too.
 - Checks: hidden two-player games on DownTown / Industrial (both Manual rows full games, both Revert rows short); ctest 258 / 258.
-- State: committed on the branch, NOT merged, not pushed.
+- State: MERGED into CE main (fast-forward to 4168ab49) on the user's word ("make sure everythings in main par the performance shi and rebuild playtest", CE main session, 2026-12-15). In playtest 880260. Not pushed.
 HOST OPTIONS ANYWHERE + COPY LOBBY CODE (2026-12-15, branch `host-options-anywhere` from CE main 9371383a, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "Make it so when you click lobby code in host options copy it to clipboard, also make it
   so host options is always available even in a challenge"). Details: research/ONLINE.md "Lobby codes and the session list".
@@ -575,7 +583,7 @@ POP RECORDER FOR OTHER PLAYERS: THE TU3 TRACE MOD RECORDS THE PAD AS THE GAME RE
   deck looking at it, shots bl_chase / bl_manual / low_ollie / bl_air in step; pad chords marked, game saw no BACK / D-pad.
   The last DLL (beeps silenced in unattended runs) was not run in the game again (one-line change).
 - Package: `Native build\Skate 3 pop recorder (friend package)` (+ Skate3-pop-recorder.zip).
-- State: committed on the branch (37fe1038), not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Marker Return` (build 932763, the user's gamedata copied in, updates off).
+- State: MERGED into CE main as 01d7199d on the user's word ("make sure everythings in main par the performance shi and rebuild playtest", CE main session, 2026-12-15); in playtest 880260. Not pushed. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Marker Return` (build 932763, the user's gamedata copied in, updates off).
 - Phase 2 (2026-12-13), the friend's first recording (old Nov 22 mod; skate 3 cpp\research\private\tu3\pop-recordings-20261212):
   13 tries of one line from an off-board session marker (return, LT drop, run, X jump, Y speed-glitch mount, boneless, pop).
   FOUND: CE's Go To Marker return reached Teleporting 702 one tick early (TU3: 14 ticks after LB + D-pad up, 13 of 13; CE 13),
