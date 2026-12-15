@@ -225,4 +225,10 @@ std::optional<std::array<float, 3>> read_skate1_sun(const std::filesystem::path&
 // the database or a field is missing, or the values are no range.
 std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::path& data_dir);
 
+// ==== skate 1 programs ==== (research/SHADER_LEAN.md 23) Skate 1's missing texture: `missingtexture.Texture` of
+// data/content/textures/missingtexture.rx2 (256 x 256), which its scopeman.cpp binds to a material's shader input whose texture is
+// not loaded (TextureMan's mMissingTextureAssetID; sk8appman.cpp names it). RGBA8, rows as decoded. nullopt when the file is
+// missing or does not decode.
+std::optional<SkateTexture> read_skate1_missing_texture(const std::filesystem::path& data_dir);
+
 } // namespace skate3::assets

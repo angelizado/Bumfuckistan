@@ -12,8 +12,10 @@
 #include "skate3/assets/cas_parts.hpp"
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/park_models.hpp"
+#include "skate3/assets/xenos_texture.hpp" // decode_texture_level (apply_skate1_programs)
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <string_view>
 #include <cctype>
 #include <bit>
@@ -964,10 +966,9 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
     std::uint32_t bank_id=0;
     for(std::size_t t=0;t<map.textures.size();++t)if(map.textures[t].name=="__native_world_inputs"){bank_id=static_cast<std::uint32_t>(t+1);break;}
     if(!bank_id){std::cout<<"SKATE1_PROGRAMS off: the map has no material bank\n";return 0;}
-    auto& bank=map.textures[bank_id-1];
-    if(bank.rgba.size()<map.materials.size()*words_per_material*4)throw std::runtime_error("skate 1 programs: the material bank is smaller than the map's materials");
-    auto word=[&](std::size_t row,unsigned index,std::uint32_t value){
-        auto* p=bank.rgba.data()+(row*words_per_material+index)*4;
+    if(map.textures[bank_id-1].rgba.size()<map.materials.size()*words_per_material*4)throw std::runtime_error("skate 1 programs: the material bank is smaller than the map's materials");
+    auto word=[&](std::size_t row,unsigned index,std::uint32_t value){ // (the bank by index: missing_texture / flat_cube append textures)
+        auto* p=map.textures[bank_id-1].rgba.data()+(row*words_per_material+index)*4;
         for(unsigned j=0;j<4;++j)p[j]=static_cast<std::uint8_t>(value>>(8*j));
     };
     auto four=[&](std::size_t row,unsigned index,const std::array<float,4>& v){
@@ -998,6 +999,34 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
     const auto where=[&](std::size_t material){std::string s;
         for(const auto& v:map.geometry.vertices)if(v.material==material+1){s=" at "+std::to_string(v.position[0])+','+std::to_string(v.position[1])+','+std::to_string(v.position[2]);break;}
         return s;};
+    // ==== the 415 the reader left without a texture ==== (research/SHADER_LEAN.md 23)
+    // Skate 1's missing texture, appended once (0: the data folder has none).
+    std::uint32_t missing_id=0;bool missing_tried=false;std::size_t missing_bound=0,flat_bound=0;
+    const auto missing_texture=[&]()->std::uint32_t{
+        if(!missing_tried){missing_tried=true;
+            if(auto t=assets::read_skate1_missing_texture(skate1_data)){t->name="__skate1_missing";map.textures.push_back(std::move(*t));missing_id=static_cast<std::uint32_t>(map.textures.size());}}
+        return missing_id;};
+    // A flat picture bound as the `environment` cube (321 materials: trafficlight_b_e, semi_trailer_e, megapark_cubemap, a
+    // placeholder arrow ...). HOST, INFERRED: what the console's cube fetch returns from a 2D texture is not known; here every
+    // face of the cube shows the whole picture (the face index has no slice to pick in a flat texture). Square faces of the
+    // picture's shorter side, point sampled. One strip a picture.
+    std::map<std::uint32_t,std::uint32_t> flat_cubes;
+    const auto flat_cube=[&](std::uint32_t id)->std::uint32_t{
+        if(const auto it=flat_cubes.find(id);it!=flat_cubes.end())return it->second;
+        std::uint32_t made=0;
+        {const auto& src=map.textures[id-1];
+         const std::vector<std::uint8_t> px=src.original?assets::decode_texture_level(*src.original,0):src.rgba;
+         const std::uint32_t w=src.original?src.original->width:src.width,h=src.original?src.original->height:src.height,s=std::min(w,h);
+         if(s&&px.size()>=std::size_t(w)*h*4){
+            assets::SkateTexture strip;strip.name="__skate1_flat_cube_"+std::to_string(id);strip.width=s;strip.height=6*s;strip.colour_space=src.colour_space;
+            strip.rgba.resize(std::size_t(s)*6*s*4);
+            for(std::uint32_t y=0;y<s;++y)for(std::uint32_t x=0;x<s;++x){
+                const auto* from=px.data()+(std::size_t(std::uint64_t(y)*h/s)*w+std::size_t(std::uint64_t(x)*w/s))*4;
+                for(std::uint32_t face=0;face<6;++face)std::memcpy(strip.rgba.data()+((std::size_t(face)*s+y)*s+x)*4,from,4);
+            }
+            map.textures.push_back(std::move(strip));made=static_cast<std::uint32_t>(map.textures.size());
+         }}
+        return flat_cubes[id]=made;};
     std::uint32_t any_ramp=0; // the first of the loader's lightmap ramp textures
     for(std::size_t k=0;k<map.textures.size()&&!any_ramp;++k)if(map.textures[k].name.starts_with("__skate1_lightmap_ramp_"))any_ramp=static_cast<std::uint32_t>(k+1);
     std::map<std::string,std::size_t> applied,skipped;
@@ -1028,14 +1057,25 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
         // the grey (0.33, 0.34, 0.33): `c` below. The ramp's colours are the same in every ramp texture (they differ in alpha only).
         if(lit&&!ramp_id)ramp_id=any_ramp;
         const auto texture=[&](std::string_view role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
-        bool complete=!lit||(ramp_id&&ramp_id<=map.textures.size()&&texture("lightmap"));
+        if(lit&&!(ramp_id&&ramp_id<=map.textures.size()&&texture("lightmap"))){++skipped["no lightmap"];continue;}
+        // Its textures. One that is not loaded (the material names a texture the disc does not have) is the game's missing
+        // texture, as scopeman.cpp binds it. The environment is a cube for the program (texCUBE): a strip of six faces
+        // (visual_map's cube slot, as Skate 2's programs take it); a material that binds a flat picture there gets flat_cube's.
+        bool complete=true;
+        std::vector<std::pair<std::string_view,std::uint32_t>> rebound;
         for(const auto role:spec.textures){
-            const auto id=texture(role);
-            if(!id||id>map.textures.size())complete=false;
-            // the environment cube: a strip of six faces (visual_map's cube slot), as Skate 2's programs take it
-            else if(role=="environment"&&(!map.textures[id-1].width||map.textures[id-1].height!=6*map.textures[id-1].width))complete=false;
+            auto id=texture(role);
+            if(!id||id>map.textures.size()){id=missing_texture();if(id)++missing_bound;}
+            if(id&&role=="environment"&&(!map.textures[id-1].width||map.textures[id-1].height!=6*map.textures[id-1].width)){id=flat_cube(id);if(id)++flat_bound;}
+            if(!id){complete=false;break;}
+            if(id!=texture(role))rebound.emplace_back(role,id);
         }
         if(!complete){++skipped["a texture missing"];continue;}
+        for(const auto& [role,id]:rebound){ // (the binding itself: visual_map's cube slot and the plain path read it)
+            auto& all=m.retail->bindings;
+            const auto at=std::find_if(all.begin(),all.end(),[&](const assets::RetailTextureBinding& x){return x.role==role;});
+            if(at==all.end())all.push_back({std::string(role),id,0u,false,false});else at->texture=id;
+        }
         for(std::size_t n=0;n<spec.constants.size();++n)four(i,kSkate1Slots[n],rule->second->constants[slot_of(spec.constants[n])]);
         four(i,8,sun);
         word(i,24,program_id("skate1/"+stem+"_psh"));word(i,25,spec.layout);word(i,26,0);word(i,27,0);word(i,31,signature);
@@ -1060,6 +1100,8 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
     std::cout<<"SKATE1_PROGRAMS "<<total<<" materials on Skate 1's own programs:";
     for(const auto& [stem,count]:applied)std::cout<<' '<<stem<<' '<<count;
     for(const auto& [why,count]:skipped)std::cout<<"; "<<count<<' '<<why;
+    if(missing_bound)std::cout<<"; "<<missing_bound<<" textures the disc does not have drawn with its missingtexture.Texture";
+    if(flat_bound)std::cout<<"; "<<flat_bound<<" flat environment pictures as cubes ("<<flat_cubes.size()<<" pictures)";
     std::cout<<'\n';
     return total;
 }

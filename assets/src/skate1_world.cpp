@@ -3,6 +3,7 @@
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/game_volume.hpp"
+#include "skate3/assets/park_models.hpp" // decode_named_rx2_texture
 #include "skate3/assets/rx2_ui_textures.hpp"
 #include "skate3/io/long_path.hpp"
 
@@ -661,6 +662,15 @@ std::vector<std::uint8_t> slurp_skate1_db(const std::filesystem::path& data_dir,
     return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 } // namespace
+
+std::optional<SkateTexture> read_skate1_missing_texture(const std::filesystem::path& data_dir) {
+    std::error_code ec;
+    const auto path = data_dir / "content" / "textures" / "missingtexture.rx2";
+    if (!skate3::io::is_regular_file(path, ec)) return std::nullopt;
+    skate3::io::ifstream in(path, std::ios::binary);
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return decode_named_rx2_texture(bytes, "missingtexture.Texture");
+}
 
 std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::path& data_dir) {
     const auto vlt = slurp_skate1_db(data_dir, "skater.vlt"), bin = slurp_skate1_db(data_dir, "skater.bin");

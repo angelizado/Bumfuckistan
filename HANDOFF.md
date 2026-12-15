@@ -106,8 +106,12 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   than before; now within 5 % of the old look there.
 - Built 2026-12-15 (SHADER_LEAN.md 22; user: "Last 5 skate programs then we're done right?"): diffuse, lightcone,
   trafficlightmaterial, glare (with its camera-facing card in map.vert) and diffusezclip (the far city). Skate 1: 32
-  programs, 32,600 materials; 415 left for a missing texture.
-- CONVERSION STATE: every world pixel program Skate 1 and Skate 2 use is wired bar Skate 2's decalterrain (15 materials).
+  programs, 32,600 materials.
+- Built 2026-12-15 (SHADER_LEAN.md 23; user: "do the games program directly please"): the last 415. 94 named a texture
+  the disc does not have: the game's own missingtexture.Texture, as its scopeman.cpp binds it; 321 bind a flat picture
+  as the environment cube: a cube whose six faces show the picture (INFERRED: the console's behaviour is unknown).
+  Skate 1: 33,015 materials, none on the stand-in.
+- CONVERSION STATE: every world material of Skate 1 runs its own program; Skate 2's bar decalterrain (15 materials).
   Small things left: Skate 1's light cones' turn and traffic light state, the sky's alpha in the exposure meter, the
   video screens in Performance Mode, TU3's videoscreen effect. NOT conversion, but open before this branch can go to
   testers: the full world shader now takes ~2 minutes to compile on a first boot (the start-up set draws meanwhile:

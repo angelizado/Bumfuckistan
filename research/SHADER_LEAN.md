@@ -742,5 +742,29 @@ the stand-in for a missing texture.
   traffic state). diffusezclip.vsh's depth push (+ 0.01) is left out.
 - **Checked:** the five skipped (`SKATE3_SKATE1_SKIP`) against the commit before **0 px** (spawn and long view); 0
   validation messages; ctest 258 / 258. Not compared with a picture of the real game.
-- **Left for Skate 1:** the 415 materials with a missing texture, the light cones' turn, the traffic lights' state, the
+- **Left for Skate 1:** (the 415 materials with a missing texture: section 23) the light cones' turn, the traffic lights' state, the
   sky's alpha in the exposure meter, the X Games exposure set, Performance Mode (plain path by design).
+
+## 23. Skate 1: the last 415 materials (built 2026-12-15, session "performance bugs"; user: "do the games program directly please")
+
+**33,015 materials, every one of San Van's world materials with a Skate 1 pixel program, run it.** None is left on the
+stand-in for a texture.
+
+- **94 named a texture the disc does not have** (89 a specular: fall_tree_trunk_s, metal_pipe02_s ...; 4 `lightmap`
+  materials their diffuse, obj_metal_rusty_01_d; 4 decalspec have no specular parameter at all). Searched: the BAM and
+  DIST_ProxyHulls streams (`skate3_district_check --skate1-textures`) and `data/content/textures` (missingtexture.rx2,
+  globaltextures.rx2 = three UI textures, cubemap.rx2, particle / splash). The game's own answer, Skate 1 source
+  `sk8/code/render/materials/scopeman.cpp`: a channel whose texture is not loaded is bound to
+  `GfxMan->mMissingTextureAssetID` = "missingtexture.Texture" (sk8appman.cpp; `data\content/textures/missingtexture.rx2`,
+  256 x 256). `read_skate1_missing_texture` reads it and `apply_skate1_programs` binds it for a needed texture that is not
+  loaded (the binding itself, so the plain path shows it too).
+- **321 bind a flat picture as the `environment` cube** (five pictures: trafficlight_b_e 256 x 256, trafficlight_a_e and
+  semi_trailer_e 128 x 128, megapark_cubemap 1024 x 256, a placeholder `arrow` 64 x 64). The programs fetch it with
+  texCUBE. **HOST, INFERRED:** what the console's cube fetch returns from a 2D texture is not known; here every face of the
+  cube shows the whole picture (a flat texture has no slice for the face index to pick), as a six-face strip made once a
+  picture (`flat_cube`: square faces of the shorter side, point sampled).
+- The bank is addressed by index in `apply_skate1_programs` (these helpers append textures).
+- **Seen:** traffic light poles, the bus shelter and the mega park's wood take their programs (0.05 % of the Library spawn,
+  0.2 % of the long downtown view); nothing stands out.
+- **Checked:** 0 validation messages; ctest 258 / 258. No "skipped" switch for these, so no 0 px comparison: the stills
+  differ from the commit before only at those materials. Not compared with a picture of the real game.
