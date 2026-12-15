@@ -131,11 +131,15 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   HOST simplifications inside (named in 25 / 26): no traffic light cycle (lamps off), flags and Skate 2's vertexanimate
   do not sway, Skate 1's video screens show their own texture, the occluders have no depth, god rays / Skate 2 adverts
   use the face normal.
-  Small things left: Skate 1's light cones' turn and traffic light state, the sky's alpha in the exposure meter, the
-  video screens in Performance Mode, TU3's videoscreen effect. NOT conversion, but open before this branch can go to
-  testers: the full world shader now takes ~2 minutes to compile on a first boot (the start-up set draws meanwhile:
-  per-game modules or per-program pipelines), nothing is compared with pictures of the real Skate 1 / 2, AMD / Intel
-  untested. Then the tree / foliage performance work the user asked to leave until the shaders are converted.
+  FIRST BOOT (SHADER_LEAN.md 27): the base set too holds only the games this run's maps have needed (start-up:
+  Skate 3's alone; a map of another game: the wider set from the cache, else the stand-in set again while it
+  compiles). Cold, salted masks, BelowNormal: DownTown's own variant ready after 36 s, its base set after 117 s
+  (with every game's programs in it the base set's world library took 942 s); San Vanelona 106 s / 350 s.
+  Small things left: Skate 1's light cones' turn, the sky's alpha in the exposure meter, the video screens in
+  Performance Mode, and the HOST simplifications above. Open before this branch can go to testers: nothing is
+  compared with pictures of the real games, AMD / Intel untested, a first boot still shows the start-up look for
+  half a minute to two minutes. Then the tree / foliage performance work the user asked to leave until the shaders
+  are converted.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

@@ -929,5 +929,31 @@ ten minutes on this PC. A map never runs another game's programs, so two bits of
 `s3_frame_off` (map.frag `S3_NO_SKATE1_PROGRAMS` 1 << 25, `S3_NO_SKATE2_PROGRAMS` 1 << 26) leave them out of the
 frame's variants: the generated switch tests them, `vk_renderer.cpp map_frame_off` sets them from the map's census
 (`VisualMapData::skate1_programs / skate2_programs`: a material on that game's programs, or its sky). A Skate 3 map's
-variant is Skate 3's programs alone. The whole base set (mask 0, compiled once behind the stand-in set at a first
-boot) still holds all three: that compile is the long one, in the background.
+variant is Skate 3's programs alone.
+
+**The base set too** (the set a frame draws with until its own variant is compiled, and the only one with the ONE /
+ONE pipeline). It was compiled once with mask 0, every game's programs: 942 s for its world fragment library here
+(a cold scratch cache, BelowNormal, another build running), in the background behind the stand-in set, and a game
+closed meanwhile waits for it. Now `compile_map_pipelines(..., base_set)` takes the same two bits:
+
+- the start-up compile (the map is not known yet) is Skate 3's programs alone (`map_game_bits`), from the cache or
+  the stand-in set as before;
+- `map_base_want_off` loses a game's bit when a map with that game's programs is uploaded (never gains one), and the
+  whole-base compile behind the stand-in set takes that mask;
+- `ensure_base_games()` (at the end of a map upload, before its first frame): when the base set lacks a game this map
+  needs, the wider set comes from the pipeline cache, else the stand-in set is drawn again and the wider base set
+  compiles behind it, exactly as at a first boot. A base compile that finishes without a game a map now needs is
+  dropped and started again.
+
+So a player who only opens Skate 3's maps never compiles Skate 1's or Skate 2's programs.
+
+**Measured** (the scratch pipeline cache, masks salted so nothing is cached, 4 workers at BelowNormal; scratch
+`walk\base_test.ps1`): DownTown: the stand-in set after 7 s, its own variant after 36 s, the base set (Skate 3's
+programs) after 117 s. San Vanelona: 106 s / 350 s (Skate 3 + Skate 2). Skate 1's world: its variant after 119 s, its
+base set more than 6 minutes (not finished in the run). **Checked:** one run University -> San Vanelona -> University
+(`SKATE3_TEST_TELEPORT`): "this map needs another game's programs: the stand-in set until the wider base set is
+compiled", the variant, the wider base set, back again with the pipelines reused; a later start in San Vanelona takes
+"the wider base set from the pipeline cache"; the same travel with `--validation`: 0 messages. Full build + ctest
+258 / 258. A game closed while a set compiles does not wait for it ("the pipeline compile left running ends with the
+process"). **Not done:** the start-up compile does not remember which games the last run needed (a player who starts
+in San Vanelona takes the wider set from the cache at the map's load, not at start-up).
