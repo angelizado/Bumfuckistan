@@ -1,3 +1,13 @@
+RENDER VIDEO: NO FPS COUNTER / NOW-PLAYING CARD; THE REPLAYED TIMER NO LONGER SEE-THROUGH (2026-12-15, branch `render-hud` from CE
+  main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "dont show fps or media player in demo rendering", "timer is
+  partially transparent in demo rendering or replay editor"). Details: research/DEMO_FILES.md, the section of that name.
+- `PauseMenuHost::rendering_video` (set for a demo render) skips the FPS counter and the now-playing card (chyron).
+- demo_hud.hpp `timer()`: `set_text(nullopt)` only when the timer shows text; before, every applied frame hid it and re-ran its
+  intro (the faint first frame). Affects the Replay Editor's HUD row and online demos (a Party Play demo's timer is live).
+- Checks: renders with fps_counter on (CE main: "242 FPS", here none); an online demo (local server) rendered by both exes: the
+  white timer see-through on CE main, solid here. The card not seen in a test. Worktree ctest 258 / 258.
+- State: committed on the branch, NOT merged (needs the user's word). Not pushed.
+
 PLAYTEST 844859 (2026-12-14, user: "pulldown driftys changes then make playtest"): Drifty's GitHub main d111b180 (Sun Rays, God
   Rays, AGENTS.md) merged into CE main as bef5290a (HANDOFF conflict only, both sides kept); main-checkout ctest 259 / 259. Rebuilt
   in place from bef5290a: .sig verified; launcher pytest 271; smoke clean (University, 0 validation messages). Discord notes

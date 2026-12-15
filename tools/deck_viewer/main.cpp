@@ -17085,6 +17085,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         replay::studio::FrameBlender render_blender(g_render_supersample,g_render_blur);
         if(demo_render&&demo_file){
             demo_notice_text.clear(); // no "Playing demo" over the video
+            if(menu)menu->rendering_video=true; // ==== demo render ==== no FPS counter, no now-playing card in the video
             viewer.set_offline_render(1.0/(static_cast<double>(render_fps)*render_blender.plan().renders),[&](const render::Capture& raw){
                 if(!render_take||render_failed){render_blender.reset();return;}
                 try{
