@@ -923,3 +923,21 @@ in-process windows (`SKATE3_EARLY_ALPHA=ab`, scratch tree\ab.ps1) gave the blend
 alpha ~0.3: nothing is under the cutoff, and the quad rule keeps the rest. So the blended fences' cost is their shading
 itself (a third of the GPU frame at Pinky's), not their holes. Drawing them front to back would let the depth test drop the
 layers behind, but then what is behind a fence's half-clear pixels disappears: not done.
+
+**Tried and dropped: a finer front-to-back order of the cut-outs** (user: "Leaf pre-pass order"). `sort_world_nearest_first`
+orders the visible ranges by model (a HOST map: a material run), nearest box first; inside one run the clusters keep their
+stored order. Two variants, counted with `SKATE3_MAP_FRAGMENTS=1` (fragment shader runs a screen pixel, all opaque map draws):
+
+| view | model order (kept) | a piece a cut-out cluster, by its centre | the same, cut-outs after all solid ranges |
+|---|---|---|---|
+| Skate 1 park under the trees | 5.31 | 5.11 (draw calls 665 -> 1,665) | 5.40 (720 -> 469) |
+| Skate 1 park, game camera | 3.41 | | 3.52 |
+| Skate 2 foliage cell (925,-925) | 3.44 | | 4.04 |
+| Skate 2 spawn | 2.31 | | 2.34 |
+
+Why it does not pay: the order is already tree by tree (Skate 1's world is 252,144 clusters in 33,154 runs, ~20 triangles a
+cluster, a run about one tree's leaves), and smaller blocks change nothing for the same reason (`256 triangles / 32 m` is
+never reached). Interleaved, the 4 % is solid fragments hidden behind leaves drawn earlier, paid for with 1,000 more draw
+calls; with the cut-outs last every solid fragment behind a leaf runs again. So the pre-pass's 2.8 leaf fragments a pixel
+are the cards' own layers in front of the first solid texel, not an ordering loss. What could still cut them is not exact:
+a lighter alpha fetch (implicit gradients: section 17's "102 px"), fewer cards at a distance, or a foliage quality setting.
