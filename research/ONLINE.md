@@ -2548,3 +2548,25 @@ game, no round loading or running (`Session::round_busy`, no round host), not a 
   switch on and off.
 - Not checked: a real pad, skating out (only the test teleport), Downtown's walls or out-of-bounds ground online, DLC /
   custom / Skate 2 places, the official server.
+
+## Skate 2 places: the turn that never ended (2026-12-15, branch claude/s2-turn-stall-0139cc)
+
+User: a turn on a Skate 2 map "can get stalled at the end of a players run and not switch to the next player leaving everyone
+looking at a player with no timer left but infinate time", on a few Skate 2 maps.
+
+- RETAIL (Skate 2 db.big ChallengeCore.bin, the Own the Spot handlers read with the Rust repo's tools/career luadump): in
+  `challenge_running`, `timerexpired` ends the turn at once; `wipeout` (the turn player, not a physics teleport) hides the timer,
+  removes MainTimerID, sets IsWipedOut; `wipeoutover` of the turn player removes the indicators and changes to `end_turn`.
+- Cause: the Skate 2 timer cut (online_challenge.hpp local_frame, 060c0abf) took a removed timer for a run out
+  (`party_play::run_timer_ran_out`), so a bail started the cut, and the cut sent `standing_frame` of its first frame every tick
+  until the skater was pinned. That frame says "wiping out" forever and never `hom_bail_completed`, so no game posted
+  `wipeoutover`: the turn stayed in `challenge_running` with the timer gone. Every `skate2_own` round (all Skate 2 places).
+- Fix: during the cut the local skater's facts are live minus what scores (`net::scoreless_frame`: finished air / grind /
+  manual / powerslide, ended tricks, gesture, begun or landed line, banked points); the bail's end, teleports and a bailed line's
+  end go through. All games run on the sent facts, so they agree on the turn's end. No script timeout added: the rounds are shared
+  with the Skate 2 port's players, who would not run it.
+- Test: online_net_tests facts() "Skate 2 timer cut" block (the held frames never end the bail; the cut frames do, through
+  type 9's FactsCoder; a cut line scores nothing). - RUN (hidden, local 0.3.7 server, throwaway key, a test bail at round tick 1500 in turn 1): before, f_1a_01_ots_pj01_books
+  stalled in that turn until the bailing game quit; after, f_1a_01_ots_pj01_books and f_1a_02_ots_wf01_artstructure_ol end the
+  turn at @1770 and play 6 turns over 3 rounds to "Challenge Complete!", both games on the same ticks.
+

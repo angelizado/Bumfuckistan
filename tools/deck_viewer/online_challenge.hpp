@@ -1473,16 +1473,18 @@ private:
         if (barrier_break && challenge_.type == 4 && !skate2_graph_) frame.is_offboard_and_not_hippy_jumping = frame.was_offboard_and_not_hippy_jumping = false;
         // ==== Skate 2 finished ==== while it skates freely after its run every game hears it stand as it was pinned (its first
         // frame since, without events): no trick, bail or trigger of the free skating reaches the round
-        // ==== Skate 2 timer cut ==== (party_play::run_timer_ran_out) a Skate 2 challenge's run past its timer: held the same way, so no
-        // game of the round scores what it does in the wait after the timer
+        // ==== Skate 2 timer cut ==== (RunTimerCut: only the run whose timer was seen running) a Skate 2 challenge's run past its timer: no
+        // game of the round scores what it does in the wait after the timer. Only the scoring goes (net::scoreless_frame): Skate 2's Own
+        // the Spot removes the run timer at a bail and ends the turn at its wipeoutover, so facts held from the bail's first frame never
+        // ended the bail and the round stalled on that turn with no timer (user 2026-12-15). Updated every frame so the cut sees the run.
         const bool cut = skate2_own_ && context_ && runtime_ && cut_.update(*context_, *runtime_, pinned_);
-        if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("ONLINE_CHALLENGE the local skater's run timer ran out: nothing more it does scores (a Skate 2 challenge)");
-        if (finished_free_ || cut) {
+        if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("ONLINE_CHALLENGE the local skater's run timer ran out or was taken away: nothing more it does scores (a Skate 2 challenge)");
+        if (finished_free_) {
             if (!held_facts_) held_facts_ = frame;
             return net::standing_frame(*held_facts_);
         }
         held_facts_.reset();
-        return frame;
+        return cut ? net::scoreless_frame(frame) : frame;
     }
 
     net::MissionFrame standing_of(int index) const {

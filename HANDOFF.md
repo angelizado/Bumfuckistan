@@ -324,6 +324,28 @@ NO OBJECT DROPPER IN PARTY PLAY (2026-12-13, branch `pp-no-dropper` from CE main
   free skate on University with the same hook still opens it (WORLD_SPAWNER PushState(55)). Not checked by hand.
 - State: MERGED into CE main 92d1fe80 on the user's word ("merge into main after main sessions done with playtest this can go in
   the next build", 2026-12-13), after playtest 744847. Not pushed; not in a playtest yet.
+SKATE 2 PLACES ONLINE: A TURN NEVER ENDED AFTER A BAIL (NO TIMER, "INFINITE TIME") (2026-12-15, branch `claude/s2-turn-stall-0139cc`
+  from main adf5d71c; user: "the game can get stalled at the end of a players run and not switch to the next player", "Happened on a
+  few skate 2 maps not just one"). Details: research/ONLINE.md "Skate 2 places: the turn that never ended".
+- Cause (every Skate 2 place's Own the Spot, not one map): Skate 2's own `challenge_running` `wipeout` handler removes the run
+  timer at the turn player's bail and the turn ends at its `wipeoutover`. The Dec 13 timer cut (060c0abf) read the removed timer
+  as "ran out" and from then sent `standing_frame` of the bail's first frame, which clears `hom_bail_completed`: no game of the
+  round (Skate 2 port players too) ever got `wipeoutover`.
+- Fix: the cut sends the live facts minus scoring (`net::scoreless_frame`, online/facts.cpp; online_challenge.hpp local_frame).
+  No extra script timeout: these rounds are shared with Skate 2 port players, who would not run it (split round); the 4 s
+  bail limit already ends every bail, and its end now reaches everyone.
+- Checked: build/game Release (clean), ctest -E world_query_candidate 257/257; online_net_tests: the stall case (held facts never
+  end the bail), the cut's bail end and teleport reach the other games, a cut line still scores nothing.
+- RUN live (two hidden clients, local 0.3.7 skate2-server built with a throwaway key, --online-start 10, SKATE3_ONLINE_TEST_BAIL=1500
+  on both = a bail in turn 1): BEFORE the fix, f_1a_01_ots_pj01_books stalled: "run timer ran out" at the bail, then no state change
+  until the bailing game quit (the other game's turn ended at round tick 23505, by playerdisconnected). AFTER, f_1a_01_ots_pj01_books
+  and f_1a_02_ots_wf01_artstructure_ol: the bailed turn ends at @1770, then 6 turns, 3 rounds, "Challenge Complete!" (the second
+  map went on into its next game), both games on the same ticks.
+- build/game's SKATE3_ONLINE_KEY_DIR is back to local/online (reconfigured; deck_viewer not rebuilt since: rebuild before using it).
+- Not checked: a real pad, a Skate 2 port player in the round, S.K.A.T.E. / Hall of Meat on Skate 2 places, the official server.
+- The user's last_run.log had no such stall (a Skate 3 spot on Skate 2's script, quit 1 s after a bail).
+- State: committed on the branch; not merged, not pushed.
+
 ONLINE FREE ROAM TOGGLE: NO PLAY AREA IN ONLINE FREE SKATE (2026-12-14, branch `online-free-roam` on top of `spectate-lb-b`,
   same worktree; user: "can u get rid of the online bounds on the skate 3 map so u can go anywhere in said district").
   Details: research/ONLINE.md "Online Free Roam".
