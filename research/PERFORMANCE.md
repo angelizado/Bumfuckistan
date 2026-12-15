@@ -909,3 +909,17 @@ cut-out clusters (the depth test drops what is behind a leaf already written), t
 the blended fences of Skate 2 (568 k triangles, sorted and shaded layer by layer) through the same pre-pass.
 
 Diagnostic added: `SKATE3_HIDE=alpha1` / `alpha2` collapses every alpha-tested / blended world material (what do they cost).
+
+**The pre-pass reads the bank from its buffer** (map_depth.frag). It still took the diffuse picture's id from the bank TEXTURE
+(a texelFetch a cut-out fragment, with a dependent fetch after it); map.frag has read the storage buffer since SHADER_LEAN.md 6.
+Same value: the tree view's tick-paced still against the exe before, 0 px. Not timed (the user's game on the GPU moved the
+same view between 2.2 and 6.2 ms that hour); strictly less work a fragment.
+
+**Tried and dropped: an early drop of Skate 2's fence holes.** The blended, alpha-tested effects (transparentenvironment:
+oC0.w = its i_diffuse texel's alpha squared; decalzbias: the alpha) run their whole program before the alpha test, layer by
+layer; the early alpha test with their formulas was exact (Pinky's fence, on against off: 0 px) and saved nothing: paired
+in-process windows (`SKATE3_EARLY_ALPHA=ab`, scratch tree\ab.ps1) gave the blend pass x1.01 at Pinky's fence (0.74 ms of a
+2.25 ms frame) and x0.90 at Slappy's (0.04 ms of 6.7). A chain-link fence a few metres away is minified into a sheet of
+alpha ~0.3: nothing is under the cutoff, and the quad rule keeps the rest. So the blended fences' cost is their shading
+itself (a third of the GPU frame at Pinky's), not their holes. Drawing them front to back would let the depth test drop the
+layers behind, but then what is behind a fence's half-clear pixels disappears: not done.
