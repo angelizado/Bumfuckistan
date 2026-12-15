@@ -1,3 +1,24 @@
+QUICK CHANGE (2026-12-15, branch `quick-change` from CE main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "a quick
+  change thing in the edit skater menu, where It pulls up like a overlay it only allows U to change your style stance posture trucks
+  and wheels and gestures, no like clothing items", then with a photo of the team box: "Remove this box and shift the skater boxes up
+  to make room").
+- Edit Skaters menu: a last row "Quick Change" (after Swap Skater; TeamManagementScreen::quick_change). A opens Game Settings' own
+  list as an overlay over the screen (PauseMenuHost::open_quick_change: host screen core:skater/quick, open_on + push_overlay, the
+  Edit Skater Filter popup's pattern); B closes it. Rows = Edit Skater's riding rows in retail order and steps: Gesture Up / Right /
+  Left / Down (Skate Style's 49..52), Stance, Style, Posture, then Trucks and Wheels sliders (tenths). No clothing.
+- Each change saves the record as Finish does (CasSession::save_record: record.txt + SKATER.P slot 0, no save icon) and bumps
+  quick_change_revision(); main.cpp applies it on the next tick as at spawn (truck, wheel hardness, set_customisation, gestures; the
+  posture through its Play Begin latch) for the player's own skater only, and updates skater_setup so the next demo header has it.
+  A demo history that crosses a change is tainted ("the riding set-up changed (Quick Change)"); not recorded as a mid-run change.
+- Edit Skaters layout: the team header (mContent.mHeader: logo box + team name) hidden, mPlayerCards up 40 (81 -> 41) so four rows
+  clear the button bar (fit_edit_menu). Y New Team Logo / X New Team Name still work (the logo grid shows; the header stays hidden).
+- PauseFrontEnd::render draws a pushed overlay last (screens_ sorts by name: GameSettings drew under MyCareerTeam).
+- Checks (test folder "Skate 3 Community Edition - Quick Change", build 504143, the user's data, scratch profile): every row stepped,
+  saved, applied after the menu closed (QUICK_CHANGE applied, CAS_RECORD posture 2, history tainted); a second run spawned with the
+  saved values; a stance changed live gives the same pose as a skater spawned in it. Shots: scratchpad quick\shots-q1, dev3.
+  Not run: ctest (at merge), a change mid-trick, Party Play / online (the own-skater rule keeps a party pro unchanged).
+- State: commits 8a386de8, 0bdd375f (+ this note). NOT merged; waiting for the user's playtest.
+
 PLAYTEST 844859 (2026-12-14, user: "pulldown driftys changes then make playtest"): Drifty's GitHub main d111b180 (Sun Rays, God
   Rays, AGENTS.md) merged into CE main as bef5290a (HANDOFF conflict only, both sides kept); main-checkout ctest 259 / 259. Rebuilt
   in place from bef5290a: .sig verified; launcher pytest 271; smoke clean (University, 0 validation messages). Discord notes
