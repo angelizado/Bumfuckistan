@@ -3,6 +3,7 @@
 // an independent API cross-check; no gesture-based awards or host-drawn art.
 #include "skate3/assets/trick_display.hpp"
 #include "skate3/assets/apt_script.hpp"
+#include "skate3/assets/fe_format.hpp"
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -94,17 +95,37 @@ void TrickDisplayScreen::update(double seconds){
 void TrickDisplayScreen::render(std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b)const{if(input_.available)player_->render(v,b);}
 AptValue TrickDisplayScreen::global(std::string_view name){
     for(const char* object:{"ScreenManager","TrickDisplay","Tricks","HUDComponents","FELanguage","Stats","Audio"})if(name==object)return AptValue::path("_global."+std::string(name));
-    if(name=="Screen_EdgeOffset")return AptValue::of(apt_hud_edge_offset());return {};
+    if(name=="Screen_EdgeOffset")return AptValue::of(apt_hud_edge_offset());
+    // ==== HUD Style ==== the enums Skate 2's trickdisplay2 compares the popup facts with (context_tricks_skate2): the port's numbering
+    static constexpr std::string_view thresholds[]={"ManualLength","GrindLength","PowerslideLength","HandplantHeight","GrabTime","AirTime",
+        "AirHorizontalDistance","AirHeight","AirStepUp","AirStepDown","SequenceSize","GrassGap","StairGap","HighGap","VeryHighGap"};
+    static constexpr std::string_view groups[]={"Pedestrian","Vehicle","Skater","DynamicObject","StaticObject"};
+    if(!foreign_)return {};
+    for(int i=0;i<15;++i)if(name.starts_with("eScoreThresholdType_")&&name.substr(20)==thresholds[i])return AptValue::of(static_cast<double>(i));
+    for(int i=0;i<5;++i)if(name.starts_with("eContextEntityGroup_")&&name.substr(20)==groups[i])return AptValue::of(static_cast<double>(i));
+    if(name=="eScoreThreshold_Big")return AptValue::of(0.0);
+    if(name=="eScoreThreshold_Huge")return AptValue::of(1.0);
+    return {};
 }
 AptValue TrickDisplayScreen::invoke(const AptValue& object,std::string_view method,std::span<const AptValue> args){
     if(object.text=="_global.ScreenManager"&&method=="OnLoaded"){if(args.size()>1)screen_=args[1];return {};}
     if(object.text=="_global.FELanguage"&&method=="GetLanguage")return AptValue::of(apt_language());
+    // ==== HUD Style ==== Skate 2's popup words: GetLocalizedFormatString(id, 0) a big trick's label, which the movie follows with its
+    // value (Skate 3's "Tricks in Sequence {0:d}" = Skate 2's "Tricks in Sequence" + the slot, so the slot is dropped), and
+    // GetLocaleText(id) "Over:" and the entity group (the movie adds the '#' itself)
+    if(object.text=="_global.FELanguage"&&(method=="GetLocalizedFormatString"||method=="GetLocaleText")&&!args.empty()){
+        const auto id=args[0].to_string();
+        auto words=movie_->localization?fe_utf8(movie_->localization->find(id).value_or(std::u16string(id.begin(),id.end()))):id;
+        if(const auto open=words.find('{');open!=std::string::npos)if(const auto close=words.find('}',open);close!=std::string::npos)words.erase(open,close-open+1);
+        while(!words.empty()&&words.back()==' ')words.pop_back();
+        return AptValue::of(method=="GetLocaleText"?words:"#"+words);
+    }
     if(object.text=="_global.HUDComponents"&&method=="TrickDisplay_GetSequenceMultiplier")return AptValue::of(input_.multiplier);
     // ==== HUD Style ==== Skate 2's big-trick distance text (TrickDisplay_GetFormatDistance(metres)): as the game's stats write a distance
     // (stats_backend.cpp: one decimal, m, or ft at x3)
     if(object.text=="_global.HUDComponents"&&method=="TrickDisplay_GetFormatDistance"){
         const double metres=args.empty()?0.0:args[0].to_number();const bool feet=imperial&&imperial();
-        char text[32];std::snprintf(text,sizeof text,"%.1f %s",metres*(feet?3.0:1.0),feet?"ft":"m");return AptValue::of(std::string(text));
+        char text[32];std::snprintf(text,sizeof text,"#%.1f %s",metres*(feet?3.0:1.0),feet?"ft":"m");return AptValue::of(std::string(text)); // the movie drops the first character (the '#')
     }
     if(trace_)std::cout<<"HUD_STYLE_TRACE native "<<object.text<<"."<<method<<" (sequence "<<input_.sequence_score<<" line "<<input_.line_score
                        <<" timer "<<input_.line_time<<"/"<<input_.line_capacity<<" x"<<input_.multiplier<<")\n";
@@ -142,7 +163,7 @@ AptValue TrickDisplayScreen::invoke(const AptValue& object,std::string_view meth
         if(method=="GetCurrentTrickStance"){std::vector<AptValue> values;for(bool b:input_.stance)values.push_back(AptValue::of(b));return array(std::move(values));}
         if(method=="GetCurrentTrickName")return AptValue::of("#"+input_.localized_trick_name);
         if(method=="GetCurrentTrickMetrics"){std::vector<AptValue> values(input_.metrics.begin(),input_.metrics.end());values[0]=AptValue::of("#"+input_.localized_trick_name);return array(std::move(values));}
-        if(method=="TrickDisplay_GetAllTrickData")return array(input_.context_tricks);
+        if(method=="TrickDisplay_GetAllTrickData")return array(foreign_&&!skate1_?input_.context_tricks_skate2:input_.context_tricks);
     }
     if(object.text=="_global.Stats"&&method=="GetNewPersonalBests")return array({}); // ==== HUD Style ==== Skate 1: none
     if(object.text=="_global.Audio")return {};                                      // its personal-best sounds: none

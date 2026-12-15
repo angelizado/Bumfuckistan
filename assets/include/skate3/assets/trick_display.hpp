@@ -16,6 +16,9 @@ struct TrickDisplayInput {
     std::string localized_trick_name;
     std::array<AptValue,5> metrics{};
     std::vector<AptValue> context_tricks;
+    // ==== HUD Style ==== the same popups as Skate 2's trickdisplay2 asks for them (it writes the text itself): [count, then per entry
+    // on, kind (0 big trick, 1 context), threshold type, achievement (0 big, 1 huge), measurement, entity group, is entity, objects, context type (0 Over)]
+    std::vector<AptValue> context_tricks_skate2;
 };
 struct TrickDisplayEvents { bool new_trick{},modified_trick{},close_tricks{},context_changed{}; }; // context_changed: TrickDisplay.ContextTrickDone
 class TrickDisplayScreen final:public AptHost {

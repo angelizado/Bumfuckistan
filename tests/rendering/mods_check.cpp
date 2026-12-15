@@ -11,6 +11,7 @@
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/custom_fonts.hpp"
+#include "skate3/assets/fe_format.hpp"
 #include "skate3/assets/host_graphics.hpp"
 #include "skate3/assets/host_settings.hpp"
 #include "skate3/assets/local_cas_graphics.hpp"
@@ -1400,6 +1401,29 @@ int main() {
                 std::cout << "    event log:" << state << '\n';
                 return state.find("line0=shown '[Tester]: hello chat'") != std::string::npos;
             };
+            // Skate 2's big-trick popups (user 2026-12-15: "when it has like the tricks in a sequence it just says undefined"): a 5-trick
+            // sequence and a pedestrian cleared, as context_tricks_skate2, written by the movie itself
+            const auto popups = [&] {
+                auto* hud = host->trick_display_screen();
+                if (!hud) return std::string();
+                assets::TrickDisplayInput in;
+                in.available = true; in.localized_trick_name = "Kickflip";
+                in.context_tricks_skate2 = {assets::AptValue::of(7.0)};
+                for (int i = 0; i < 7; ++i)
+                    for (const double v : i == 0 ? std::vector<double>{1, 0, 10, 0, 5, 0, 0, 1, 0} : i == 1 ? std::vector<double>{1, 1, 0, 0, 0, 0, 0, 1, 0}
+                                                                                                 : std::vector<double>(9, 0.0))
+                        in.context_tricks_skate2.push_back(assets::AptValue::of(v));
+                hud->publish(in, {.new_trick = true, .context_changed = true});
+                for (int i = 0; i < 40; ++i) hud->update(1. / 60.);
+                std::string shown;
+                for (const char* path : {"bigTrick_mc0.dmo1_mc.title", "bigTrick_mc1.dmo1_mc.title"}) {
+                    const auto* field = hud->player()->root().find(path);
+                    shown += (shown.empty() ? "" : " | ") + (field ? assets::fe_utf8(field->text()) : std::string("(none)"));
+                }
+                hud->publish({});
+                std::cout << "    Skate 2 popups: " << shown << '\n';
+                return shown;
+            };
             using G = assets::HudGame;
             check(host->hud_game() == G::skate3 && source().ends_with("hud2/trickdisplay2.apt") && !source().starts_with("[Skate") && draws() &&
                       chat_shows(),
@@ -1412,11 +1436,12 @@ int main() {
             press(assets::FeInput::right);
             tick();
             check(style_storage().find("game\ts:skate2") != std::string::npos && has(u"Skate 2"), "Right: Skate 2, saved");
-            if (assets::hud_game_available(G::skate2))
+            if (assets::hud_game_available(G::skate2)) {
                 check(host->hud_game() == G::skate2 && source().starts_with("[Skate 2] ") && source().ends_with("hud2/trickdisplay2.apt") && draws() &&
                           host->hud_central_screen() && host->hud_leaderboard_screen() && host->hud_countdown_screen() && chat_shows(),
                       "Skate 2's HUD: its trickdisplay2 runs and draws, the other HUD screens are there, its chat line is shown");
-            else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
+                check(popups() == "Tricks in Sequence 5 | Over: Pedestrian", "Skate 2's big-trick popups: \"Tricks in Sequence 5\", \"Over: Pedestrian\" (not undefined)");
+            } else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
             press(assets::FeInput::right);
             tick();
             check(style_storage().find("game\ts:skate1") != std::string::npos && has(u"Skate 1"), "Right: Skate 1, saved");
