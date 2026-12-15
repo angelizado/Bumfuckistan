@@ -8,7 +8,7 @@ SAVED SKATERS IN THE LAUNCHER (2026-12-15, branch `saved-skaters` from CE main d
 - Checks: skater_setups_tests; launcher pytest 274 passed, 1 failed (test_cosmetic_builder fit-the-window: fails on CE main too, not
   this branch); end to end on test folder "Skate 3 Community Edition - Saved Skaters" (the user's data, untouched: a scratch launcher
   copy and profile) incl. the imported skater in Swap Skater wearing the transported pack. Not run: full ctest (at merge).
-- State: NOT merged; test folder ready. The quick-change branch (above) is separate and not merged either.
+- State: NOT merged; test folder ready. Branch quick-change (Edit Skaters > Quick Change) is separate and not merged either.
 
 PLAYTEST 844859 (2026-12-14, user: "pulldown driftys changes then make playtest"): Drifty's GitHub main d111b180 (Sun Rays, God
   Rays, AGENTS.md) merged into CE main as bef5290a (HANDOFF conflict only, both sides kept); main-checkout ctest 259 / 259. Rebuilt
