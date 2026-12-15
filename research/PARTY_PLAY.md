@@ -1240,3 +1240,57 @@ games the lists have places of), `take_party_pick` fills the map again and puts 
 (it opens no setup page). HOST. Checked (hidden run, pause > Party Play): 181 challenges; Skate 1 26, Skate 2 63, Skate 3 87,
 Custom Maps 5 (Example Plaza: Ledge Lord, Bank Session under "Example Plaza Session Spots"). research/ONLINE.md "Custom maps on the
 Online Challenge Map; the Game filter".
+
+## 33. Rock Blocks: TU3's manual boxes, and Rock Blocks (Manual) (2026-12-15, branch `rock-blocks-manual`)
+
+User: "rock blocks now player 1 it's a manual map so they can hold a manual and it doesn't drop the points and player 2 it's revert
+map ... look at tu3 code and find wtf is wrong w it", "It's whoever is "red" player so the player with the red square", and "add
+another version of rock blocks that's the opposite of what rock blocks is ATM".
+
+- **RECOVERED (TU3, names from sk83_tu3 symbols; code read in tu3-mapped.bin).** `Sk8::Challenge::cSequenceConnectorManager`
+  (vtable 822FF348; ctor 8256C278) decides each player's manuals rule (the player row byte +116 = ExternalInput +0xAE4 bit 30):
+  - `RunMainActivity` 8256C918 (the challenge activity's start; not for ChallengeType 8 Best Trick or 15): when the global data
+    has `SetManualAndWalkAsConnector` (= Hash_0661A17AA0E5C774, the name hashed at run time by Attrib::hash64 from the string at
+    0x82235520) `SetGlobalManualConnectorForChallenge` 8256C840 gives rows 0..6 its value; true also turns the boxes off (+1104).
+    Then `AddSpotVolumes` 8256C738 lists the local data's `ManualWalkConnectInSpotVolumes` (= Hash_0A67561520C85C04, named by
+    Num_ManualWalkConnectInSpotVolumes 8255E468; missions/skate2_challenge.cpp calls it "LocalSpotVolumes") and resets each one's
+    trigger state (cTriggerVolumeManager::ResetTriggerVolumeCollisionState 82DD7EB8). The per-player counts (+1072, 7 ints) start at 0.
+  - `ReceiveTriggerEnterCollisionMessage` 8256CBF0 / `...Exit...` 8256CC60 (message ids 0x5EAD1B62 / 0xE961529A, subscribed in the
+    ctor): for a listed volume, `AdjustManualConnector(on, msg.PlayerID)` 8256CB60: the first box entered sets the row to 1 (manuals
+    connect), the last one left sets it to 0; leaving the last one while in a manual (Score::IsDoingATrickOfType 82DA1838, type 8)
+    sets row byte +117 (the line is ended). Activity end 8256CAB0 sets every row back to 1.
+  - Wispp's Skate 2 port has the same manager (`skate 2 rust rewrite` crates/skate2-core/src/challenge/sequence_connector.rs,
+    Skate 2 addresses), the same rules.
+  - The ids agree: the trigger message's PlayerID is the tester's Actor +1768 (cTriggerVolumeMessageGroup::Update 82DD70E8: tester
+    vt+8 82594600 -> Actor vt+44 8258E8E8), and the scoring's row is Actor +1768 too (8275F670: PhysicalPlayerHiLOD vt+104 82DB8860
+    -> its +1924, the Actor's IActorQuery (+56, the Actor ctor's Init_IPhysical +36) vt+20 825A1200 -> 8258E8E8).
+- **Rock Blocks' data.** ots_indu_02_ol sets SetManualAndWalkAsConnector false (a revert map, as Library Exit) and lists its spot box
+  (ots_indu_02_spotvolume_01, 0008938203e38706, the same box as its SpotVolumes; 31.7 x 5 x 11.2 m) as a manual box. So by design
+  Rock Blocks is a manual map inside its spot and a revert map outside it. ots_dwtn_01_ol and ots_indu_01 / 03 / 04 / 05_ol list
+  manual boxes too; univ_01..05 and dwtn_02..04 / 06 do not (challenge_lab --all-fields).
+- **What can break it (RECOVERED code, INFERRED effect).** The Spot Battle graph's `challenge_running` stateenter calls
+  `Trigger.ResetTriggerVolumeState` on every SpotVolumes box at each turn's start; cTriggerVolumeMessageGroup::ResetTriggerVolumeState
+  82DD7018 erases the box from every tester's "inside" list and posts no exit. A skater still marked inside then gets a second enter
+  (count 2) or never gets its exit, so its count cannot get back to 0: its manuals connect everywhere until the challenge ends.
+  The connector manager is never told about the reset.
+- **Why only the red player (INFERRED, the last step not proven).** Nothing in this code treats player 0 apart: the counts, rows
+  and ids are per player. What differs is where the players stand when the challenge starts. Rock Blocks' marker (its Location,
+  ots_indu_02_challengelocator_01, 374.58, 69.59, -40.93: where Party Play loads player 1, the online sign-up ribbon) is in the
+  middle of the box, 0.2 m above its top; the start / waiting locator (377.09, 66.31, -59.78, both the same) is 0.75 m outside it
+  (the tester is a 0.34 m cylinder from 0.07 m below the feet). A hidden CE Party Play game from the marker logs "player 1 entered
+  ots_indu_02_spotvolume_01" at its first frame (CE tests the deck point, smaller than TU3's tester), player 2 never. So at
+  RunMainActivity's box reset only player 1 is inside: count 1. If that player's exit is lost (the move to the start happens while
+  the trigger test keeps the old list, and challenge_running's ResetTriggerVolumeState wipes "inside" before an exit is posted),
+  the count stays 1 for the whole game: manuals connect everywhere for player 1 only, while the others get the box as designed
+  (manuals connect only inside it, and leaving it in a manual ends the line). Not proven: that the exit is lost (needs the row
+  bytes, table [0x83067068] + 168 * player + 116, and the counts, manager +1072, per tick in a real two-player game). Prediction:
+  the other two spots whose manual box is their spot box and whose marker is inside it, Planter Madness (ots_dwtn_01_ol, marker
+  inside by 1.3 m) and Grinds of Destiny (ots_indu_01_ol, inside by 0.2 m), do the same; Library Exit (no box) does not. Park
+  This, Splitter and Concrete Playground (indu_03 / 04 / 05) list a different manual box from their spot.
+- **CE.** Party Play and online apply only the record's rule (manuals_rule_), not the boxes: CE's Rock Blocks is a revert map for
+  every player, inside the spot too. **Rock Blocks (Manual)** (party_play_host.hpp kManualVariants): a second Spot Battle row,
+  "ots_indu_02_ol~manual", the same game with the rule true for every player; its own title and PB key. Party Play only. The
+  game's own row (and its banner / results) is titled "Rock Blocks (Revert)" (user: "call 1 Rock Blocks (Manual) and 1 Rock
+  Blocks(Revert)"); online keeps the retail title.
+  Checked: hidden two-player game from the marker: "manuals keep a combo going", six turns, results, leaderboard, clean
+  shutdown; PB key party|ots_indu_02_ol~manual|University; demo label "Rock Blocks (Manual)" with no revert tag. ctest 258/258.

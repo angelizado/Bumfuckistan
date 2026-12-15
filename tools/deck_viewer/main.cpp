@@ -22984,7 +22984,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     menu->party_map_place=[&](const assets::PartyPlaySetupScreen::Location& party_at){
                         if(party_at.world.starts_with("custom:")||party_at.world==assets::kSkate1WorldStem)return viewer::host::PauseMenuHost::PartyMapPlace{};
                         if(party_at.world==assets::kSkate2WorldStem||!mission_host)return viewer::host::PauseMenuHost::default_party_place(party_at);
-                        const auto party_p=mission_host->party_place(party_at.challenge,party_at.world,party_at.start);
+                        const auto party_p=mission_host->party_place(std::string(party_play::base_challenge(party_at.challenge)),party_at.world,party_at.start); // (==== Rock Blocks (Manual) ==== the game's own description)
                         if(party_at.challenge.starts_with(viewer::challenge_packs::kPrefix)) // ==== custom challenges ==== its pack's line, its place on the map
                             return viewer::host::PauseMenuHost::PartyMapPlace{viewer::host::PauseMenuHost::default_party_place(party_at).description,party_p.map_offset};
                         return viewer::host::PauseMenuHost::PartyMapPlace{party_p.description,party_p.map_offset};};
