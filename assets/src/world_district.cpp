@@ -396,11 +396,13 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
         const XenosVertexElement* pos = nullptr;
         std::vector<std::pair<std::size_t, const XenosVertexElement*>> texcoords;
         const XenosVertexElement* tangent = nullptr;
+        const XenosVertexElement* binormal = nullptr; // ==== skate 1 programs ==== BINORMAL (usage 7): Skate 1's meshes carry T and B
         for (std::size_t k = 0; k < decl.elements.size(); ++k) {
             const auto& e = decl.elements[k];
             if (e.usage == 0 && !pos) pos = &e;
             if (e.usage == 5) texcoords.emplace_back(k, &e);
             if (e.usage == 6 && e.gpu_format() == 16 && !tangent) tangent = &e;
+            if (e.usage == 7 && !binormal) binormal = &e;
         }
         std::stable_sort(texcoords.begin(), texcoords.end(), [](const auto& a, const auto& b) {
             return a.second->usage_index != b.second->usage_index ? a.second->usage_index < b.second->usage_index : a.first < b.first;
@@ -578,6 +580,44 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
                     o.tangent_frame[3] = static_cast<std::int8_t>(hand > 0 ? 127 : -127);
                 }
             }
+        } else if (layout == Rx2Layout::skate1 && tangent && binormal && binormal->gpu_format() == 16) {
+            // ==== skate 1 programs ==== (research/SHADER_LEAN.md 20) Skate 1's tangent-frame meshes (VS_IN_TBN_UV_LM: TANGENT and
+            // BINORMAL, no NORMAL; vtx_tbn_uv_lm.vsh: vNormal = GetNormal(T, B) = cross(T, B), both passed on as stored). Kept as the
+            // port's frame (map.vert: N, the stored B, T = cross(B, N) x w): the normal cross(T, B) normalised, B and the sign that
+            // gives T back. HOST: the int8 frame; a T not at right angles to B comes back squared to it. A vertex whose T or B is
+            // not a direction (the 11:11:10 decode far from unit length) is counted in a note: the format guess (TANGENT's) is wrong then.
+            const auto vector_of = [&](const XenosVertexElement* e, std::size_t v) -> Vec3 {
+                const std::uint32_t bits = be32(data, base + v * stride + e->offset);
+                const auto part = [&](unsigned shift, unsigned nbits) { int x = static_cast<int>((bits >> shift) & ((1u << nbits) - 1u)); if (x >= (1 << (nbits - 1))) x -= 1 << nbits; return float(x); };
+                return {part(0, 11) / 1023.f, part(11, 11) / 1023.f, part(22, 10) / 511.f};
+            };
+            std::size_t odd = 0;
+            for (std::size_t v = 0; v < count; ++v) {
+                const Vec3 t = vector_of(tangent, v), b = vector_of(binormal, v);
+                const float lt = norm(t), lb = norm(b);
+                if (lt < .5f || lt > 1.5f || lb < .5f || lb > 1.5f) ++odd;
+                const Vec3 n = normalise(cross(t, b));
+                const Vec3 bn = normalise(b), back = cross(bn, n);
+                const float sign = back[0] * t[0] + back[1] * t[1] + back[2] * t[2] < 0.f ? -1.f : 1.f;
+                auto& o = md.vertices[v];
+                for (int k = 0; k < 3; ++k) {
+                    o.normal[k] = n[std::size_t(k)];
+                    o.tangent_frame[k] = static_cast<std::int8_t>(std::lround(std::clamp(bn[std::size_t(k)], -1.f, 1.f) * 127.f));
+                }
+                o.tangent_frame[3] = static_cast<std::int8_t>(sign > 0.f ? 127 : -127);
+            }
+            if (odd * 4 > count) out.notes.push_back("skate 1 frames: " + asset + " mesh " + std::to_string(mi) + ": " + std::to_string(odd) + " of " + std::to_string(count) + " vertices have a tangent or binormal that is no direction");
+            // the same check on the direction: cross(T, B) must look the way the triangles face (a wrong component order or cross
+            // order still gives unit vectors)
+            std::size_t away = 0;
+            for (std::size_t f = 0; f + 2 < md.faces.size(); f += 3) {
+                const auto& v0 = md.vertices[md.faces[f]];
+                const auto* p1 = md.vertices[md.faces[f + 1]].position;
+                const auto* p2 = md.vertices[md.faces[f + 2]].position;
+                const Vec3 g = cross({p1[0] - v0.position[0], p1[1] - v0.position[1], p1[2] - v0.position[2]}, {p2[0] - v0.position[0], p2[1] - v0.position[1], p2[2] - v0.position[2]});
+                if (g[0] * v0.normal[0] + g[1] * v0.normal[1] + g[2] * v0.normal[2] < 0.f) ++away;
+            }
+            if (away * 6 > md.faces.size()) out.notes.push_back("skate 1 frames: " + asset + " mesh " + std::to_string(mi) + ": " + std::to_string(away) + " of " + std::to_string(md.faces.size() / 3) + " triangles face away from cross(T, B)");
         } else { // mdl_parser._compute_vertex_normals, then map_writer.normalise; zero frame
             std::vector<Vec3> sum(count, Vec3{});
             std::vector<Vec3> face_normal(md.faces.size() / 3);

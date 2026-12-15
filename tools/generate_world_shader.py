@@ -79,13 +79,24 @@ SKATE2_WATER = ['ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS']
 # ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) Skate 1's own world pixel programs (its big/render.big
 # shaders\final\<stem>.psh.o, named <stem>_psh by the translator), for San Van's materials by their effect's pixel program
 # (viewer/src/retail_world.cpp apply_skate1_programs). Function s3_world_skate1_<name>, id program_id('skate1/' + name).
-SKATE1_PROGRAMS = ['lightmap_psh', 'transparentlightmap_psh']
-# A Skate 1 program's constants are its material's attribute fields of the same name: one bank layout for every program,
-# word 48 + 4 x index (assets skate1_world.hpp kSkate1MaterialConstants is the same list).
-SKATE1_CONSTANTS = ['ambient_color', 'diffuse_scale', 'exposure', 'palette', 'shadow_color', 'shadow_bias', 'fog_near_taper_max', 'fog_colour']
+# The wired programs are the lines of viewer/src/skate1_programs.inc (the viewer's bank rows read the same file): stem ->
+# (vertex program, layout, its material constants in bank slot order, its textures). A Skate 1 program's constants are its
+# material's attribute fields of the same name; the i-th of a line goes to bank word SKATE1_SLOTS[i] (retail_world.cpp
+# kSkate1Slots). adapt() checks each line against the translated program.
+SKATE1_TABLE = {m[1]:(m[2],int(m[3]),m[4].split(),m[5].split()) for m in re.finditer(
+    r'^SKATE1_PROGRAM\((\w+),\s*(\w+),\s*(\d+),\s*"([^"]*)",\s*"([^"]*)"\)',
+    (Path(__file__).resolve().parents[1]/'viewer/src/skate1_programs.inc').read_text(),re.M)}
+SKATE1_PROGRAMS = [stem+'_psh' for stem in SKATE1_TABLE]
+SKATE1_SLOTS = [48,52,56,60,64,68,72,76,80,84,92,0,4,12,16,20]
+# The constants the engine sets (not material fields): the camera, the lightmap channel vector, the sun, the clock, the
+# cascades' rows.
+SKATE1_ENGINE = {'vViewPos':'vec4(pc.camera_position.xyz,1)','monoLightmap_Dot':'s3_world_four(profile,material,88)',
+                 'vLightDir':'s2_world_light_dir(profile,material)','animationTime':'s3_frame.water_time',
+                 **{k:'vec4(0)' for k in ('CSM_0_Mat_Row0','CSM_0_Mat_Row1','CSM_0_Mat_Row2','CSM_1_Mat_Row0','CSM_1_Mat_Row1','CSM_2_Mat_Row0','CSM_2_Mat_Row1')}}
 # Its texture names in the bank's slots (ROLES): the lightmap's colour ramp in i_chromaticity's, `transparent` in i_noise's.
 SKATE1_ROLES = {'diffuse':'i_diffuse','lightmap':'i_lightmap','lightmapLUTTexture':'i_chromaticity','transparent':'i_noise',
-                'normal':'i_normal','specular':'i_specular','decal':'i_decal','detail':'i_detail','environment':'i_environment'}
+                'normal':'i_normal','specular':'i_specular','decal':'i_decal','detail':'i_detail','environment':'i_environment',
+                'diffuse2':'i_diffuse2','normal2':'i_normal2','decal2':'i_decal2'}
 # The `default` program of each park effect -> its `foreground` program (s3_world_foreground_program).
 FOREGROUND = {'environmentparkdecal_defaultPS':'environmentparkdecal_foregroundPS',
               'environmentparkdiffuse_defaultPS':'environmentparkdiffuse_foregroundPS',
@@ -235,10 +246,14 @@ def adapt(name,meta,source,game=''):
     # cascades' rows zero: the shadow fetch is bridged like Skate 2's) and the material's own (SKATE1_CONSTANTS); exposure.x = the
     # material's times the frame's
     if game=='skate1_':
-        dynamic.update({'vViewPos':'vec4(pc.camera_position.xyz,1)','monoLightmap_Dot':'s3_world_four(profile,material,88)',
-                        **{k:'vec4(0)' for k in ('CSM_0_Mat_Row0','CSM_0_Mat_Row1','CSM_0_Mat_Row2','CSM_1_Mat_Row0','CSM_1_Mat_Row1','CSM_2_Mat_Row0','CSM_2_Mat_Row1')},
-                        **{k:f's3_world_four(profile,material,{48+4*i})' for i,k in enumerate(SKATE1_CONSTANTS)}})
-        dynamic['exposure']='('+dynamic['exposure']+'*(uintBitsToFloat(pc.extra.z)*uintBitsToFloat(pc.extra.y)))'
+        vertex,layout,constants,textures=SKATE1_TABLE[name[:-4]]
+        own=list(dict.fromkeys(c['name'].split('[')[0] for c in meta['float_constants'] if 'literal_words' not in c and c['name'].split('[')[0] not in SKATE1_ENGINE))
+        sampled=sorted({x['name'] for x in meta['textures']}-{'lightmap','lightmapLUTTexture','shadowTexture_CSM0'})
+        if sorted(own)!=sorted(constants) or sampled!=sorted(textures) or len(constants)>len(SKATE1_SLOTS):
+            raise ValueError(f'viewer/src/skate1_programs.inc: {name[:-4]} reads constants {own} and textures {sampled}')
+        dynamic.update(SKATE1_ENGINE)
+        dynamic.update({k:f's3_world_four(profile,material,{SKATE1_SLOTS[i]})' for i,k in enumerate(constants)})
+        if 'exposure' in constants: dynamic['exposure']='('+dynamic['exposure']+'*(uintBitsToFloat(pc.extra.z)*uintBitsToFloat(pc.extra.y)))'
     if game and name=='sky_defaultPS':
         dynamic.update({'m_params[0]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[2]:vec4(0.75,1.6,0.0,0.0))',
                         'm_params[1]':'(s3_frame.skate2_environment[4].x!=0.0?s3_frame.skate2_environment[3]:vec4(1.0))',
@@ -260,7 +275,7 @@ def adapt(name,meta,source,game=''):
     for tf,role in bindings.items():
         index,component=divmod(tf*6+2,4)
         extent='uint(size.x-1)' if name=='sky_defaultPS' and role=='i_specular' else 'uint(size.x-1)|(uint(size.y-1)<<13)'
-        kind='samplerCube' if role=='i_environment' else 'sampler2D'
+        kind='samplerCube' if (SKATE1_ROLES.get(role,role) if game=='skate1_' else role)=='i_environment' else 'sampler2D'
         setup.append(f'{{ivec2 size=textureSize({kind}({image(role)},{sampler(role)}),0);fetch[{index}][{component}]=({extent});}}')
     return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n')+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':game+name,'id':program_id((game.rstrip('_')+'/' if game else '')+name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
 

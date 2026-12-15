@@ -2318,6 +2318,22 @@ void main() {
         // 20 = vtx_uv_lm_pos: TEXCOORD0 (uv, lightmap uv), TEXCOORD1 the world position, TEXCOORD2 Fog = (world y, length(view
         // position.xz)). HOST: the fog distance is the distance to the camera (the view's xz length needs the camera's up axis).
         if(park_vs==20u){inputs[1]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
+        // 22 = vtx_tbn_uv_lm: TEXCOORD1 the normal (cross(T, B)), TEXCOORD2 the tangent, TEXCOORD3 the binormal, TEXCOORD4 the world
+        // position, TEXCOORD5 Fog
+        if(park_vs==22u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(native_t,0);inputs[3]=vec4(native_b,0);inputs[4]=vec4(world_position,1);
+            inputs[5]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);inputs[6]=vec4(0);}
+        // 23 = vtx_decal_tbn: TEXCOORD1 the decal uv, TEXCOORD2 N, 3 T, 4 B, 5 the world position, 6 Fog; 24 = vtx_decal: TEXCOORD1 the
+        // decal uv, 2 Fog, 3 the world position; 25 = incandescent.vsh (and vtx_uv_lm): TEXCOORD1 Fog
+        if(park_vs>=23u&&park_vs<=25u){
+            const vec4 s1_fog=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);
+            const vec4 s1_decal=vec4(decal_uv.x,1.0-decal_uv.y,0,0);
+            for(int i=1;i<8;++i)inputs[i]=vec4(0);
+            if(park_vs==23u){inputs[1]=s1_decal;inputs[2]=vec4(native_n,0);inputs[3]=vec4(native_t,0);inputs[4]=vec4(native_b,0);inputs[5]=vec4(world_position,1);inputs[6]=s1_fog;}
+            else if(park_vs==24u){inputs[1]=s1_decal;inputs[2]=s1_fog;inputs[3]=vec4(world_position,1);}
+            else inputs[1]=s1_fog;
+        }
+        // 21 = vtx_n_uv_lm_pos: TEXCOORD1 the vertex normal, TEXCOORD2 the world position, TEXCOORD3 Fog
+        if(park_vs==21u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,1);inputs[3]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=4;i<7;++i)inputs[i]=vec4(0);}
         // 11 = baseenvironment_defaultVS: o1 (N, i_macroOverlayUVScale), o2 (T, i_macroOverlayOpacity), o3 (B, i_detailNormalUVScale) as
         // Skate 3's (bank 20 / 22 / 21), o4 position, o5 fog, o6 i_monoLightmap_Dot; 12 = decalenvironment_defaultVS: the same with o5
         // the decal uv (TEXCOORD0.zw), o6 fog, o7 i_monoLightmap_Dot

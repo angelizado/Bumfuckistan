@@ -572,7 +572,7 @@ Nothing of Skate 1's draws differently yet. What is in place and what was found:
   `material_model` collection (the generated class header in the source dump lists them: ambient_color, diffuse_scale,
   exposure, fog_colour, fog_near_taper_max, palette, shadow_bias, shadow_color, the spec_* set, normal_map_brightness ...),
   resolved through the collection's parents. `Skate1MaterialRule::constants` holds the ones the wired programs read
-  (`kSkate1MaterialConstants`, the generator's `SKATE1_CONSTANTS`: bank word 48 + 4 x index, one layout for every program).
+  (since section 20: the names in `viewer/src/skate1_programs.inc`, each program's own slot order).
   Read from the disc: fog_near_taper_max (70, 0.001, 0.45, 0.7) and fog_colour (0.713, 0.767, 0.897) on most (Skate 1 has
   a distance fog, up to 45 %, that the stand-in never drew), shadow_color.x 0.49, shadow_bias (-0.0005, 10, 25, 0.002) (its
   cascade shadow fades out 25 to 35 m from the camera), diffuse_scale 1.7, exposure (1, 1, 0, 0), palette white but tinted
@@ -606,3 +606,50 @@ Nothing of Skate 1's draws differently yet. What is in place and what was found:
   environmentsimplemap 1,559, specmap 329, spectransmap 77. The view matrix: tree 2,026. **The tangent frame (the reader
   keeps none for Skate 1): 16,800** (specnormalmap 4,680, environmentmap 3,565, d3s1n2uv3 2,264, decalground 1,438 ...).
   Skate 1's auto exposure (rendering tonemap_*) is not run.
+
+## 20. Skate 1: 24 more programs, the tangent frame, one brightness level (built 2026-12-15, session "performance bugs")
+
+**29,627 of San Van's ~33,000 materials** now run Skate 1's own pixel programs (26 programs; 415 left out for a missing
+texture).
+
+- **One table.** `viewer/src/skate1_programs.inc`: one line a wired program, `SKATE1_PROGRAM(stem, vertex program, layout,
+  "constants", "textures")`. `apply_skate1_programs` includes it (bank rows) and `generate_world_shader.py` reads it and
+  checks every line against the translated program's own constants and textures: a wrong line fails the build. The i-th
+  constant of a line goes to bank word `kSkate1Slots[i]` (48, 52 .. 84, 92, 0, 4, 12, 16, 20); this replaces section 19's
+  fixed list (`kSkate1MaterialConstants` is gone, `read_skate1_material_rules` takes the names). Wiring another program =
+  one line, when its layout exists.
+- **Engine constants** (not material fields): vViewPos the camera, monoLightmap_Dot bank 88, vLightDir the frame's sun or
+  bank 8..11 (Skate 1's `rendering` default LightPosition, toward the sun), animationTime the frame's water clock, the
+  cascades' rows zero (shadow fetch bridged as section 19).
+- **Layouts** (map.frag): 20 vtx_uv_lm_pos; 21 vtx_n_uv_lm_pos (normal, position, fog); 22 vtx_tbn_uv_lm and decal.vsh
+  (N, T, B, position, fog); 23 vtx_decal_tbn (decal uv, N, T, B, position, fog); 24 vtx_decal (decal uv, fog, position);
+  25 incandescent (fog).
+- **The tangent frame.** Skate 1's meshes carry TANGENT and BINORMAL (11:11:10, as its TANGENT) and no NORMAL; its vertex
+  programs make the normal as cross(T, B). `world_district.cpp` keeps them for `Rx2Layout::skate1`: normal = cross(T, B),
+  the frame = B and the sign that gives T back. Self-checks, as district notes (`skate 1 frames: ...`, printed by the
+  viewer): a T or B that is no direction on more than a quarter of a mesh's vertices (2 meshes of 33,153), and more than
+  half of a mesh's triangles facing away from cross(T, B) (8 meshes; with the order of the components or of the cross
+  wrong it would be most of them).
+- **Programs now wired:** lightmap 11,337, specnormalmap 4,672, environmentmap 3,278, d3s1n2uv3 2,186, environmentsimplemap
+  1,551, decalground 1,438, transparentlightmap 775, detaillightmap 645, detailspeclightmap 642, groundlayereddiffuse 383,
+  decal 354, decalspec 344, decalterrain 337, specmap 329, environmenttransmap 269, detailnormallightmap 198, terrain 196,
+  decallightmap 142, specnormaltransmap 141, incandescent 105, decalenvironmentmap 87, spectransmap 77,
+  decalgroundlayereddiffuse 73, decaldetailspeclightmap 33, diffuseanimmap 20, layeredlightmap 15.
+- **FOUND: the stand-in drew most of Skate 1 1.41 x too bright.** With these programs the plaza ground and most buildings
+  come out darker than before (ground 52, 54, 65 -> 37, 39, 47). Not an input error: with the bump term, the specular
+  terms and the cascade shadow each switched off the ground stays the same; the same materials drawn by section 19's
+  `lightmap` program (which matched the stand-in on its own materials) give the same value; and per pixel the new picture
+  is 0.71..0.73 x the old with no offset = 1 / 1.41. Every Skate 1 program has the same base term, cDiffuse x
+  lightmapLUT(lm_val) x diffuse_scale; the stand-in had taken its / 1.41 (section 4 of SKATE1_WORLD.md) only on the
+  `lightmap` effect's materials. All of Skate 1's world is now on one level, the game's at exposure 1. Skate 1's auto
+  exposure (0.89 .. 1.31) is section 21.
+- **Read from the source while checking:** environmentmap takes mask / 3 off the lightmap before adding the cube's
+  reflection x fresnel (shiny walls are darker and take the sky); HackDiffuse_NDotL's light direction is
+  normalize(167, 167, 1) in tangent space (normal_map_brightness.x = 167): it only draws the normal map's relief, 0 on a
+  flat one (the normal maps are BC1, mean (127, 128, 249)).
+- **Seen:** the Library spawn and the long downtown view: glass towers reflect the sky, pavement and walls show their
+  normal maps' relief and sun speckle, far streets take the fog; decals (road markings, signs) sit as before.
+- **Checked:** the new programs skipped (`SKATE3_SKATE1_SKIP`) against the commit before **0 px** (spawn and long view);
+  0 validation messages; ctest 258 / 258. Not compared with a picture of the real game.
+- **Left:** tree 2,026 (needs the camera's axes: its fog and wind use matV's z), diffusezclip 486 (proxyClipXZ), diffuse
+  235, trafficlight 104, glare 101, lightcone 21, the 415 materials with a missing texture, Performance Mode (plain path).

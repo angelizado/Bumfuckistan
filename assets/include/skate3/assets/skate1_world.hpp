@@ -170,11 +170,6 @@ std::optional<SkateTexture> read_skate1_photo(const std::filesystem::path& data_
 //    (CCD_rampConcreteART, decal coordinate -0.15..1.15 x -1.06..2.06) drew its mural as smeared stripes with the clamp.
 //  - diffuse_scale: material_model `diffuse_scale` (1.7 for nearly every world material, through the inheritance chain): the factor
 //    of the lightmap ramp's colour in GetLightMap (common_lighting.h: lm_col = lightmapLUTTexture(lm_val) x diffuse_scale).
-// ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) A Skate 1 pixel program's constants are its material's attribute fields of
-// the same name (class material_model, Vector4 each, through the collection's parents): the ones the wired programs read, in the bank
-// order (word 48 + 4 x index; tools/generate_world_shader.py SKATE1_CONSTANTS is the same list).
-inline constexpr std::array<std::string_view, 8> kSkate1MaterialConstants{"ambient_color", "diffuse_scale", "exposure", "palette",
-                                                                         "shadow_color",  "shadow_bias",   "fog_near_taper_max", "fog_colour"};
 struct Skate1MaterialRule {
     std::array<float, 2> uv_speed{};
     bool decal = false;
@@ -184,9 +179,11 @@ struct Skate1MaterialRule {
     enum class Cull : std::uint8_t { unknown, none, clockwise, counter_clockwise };
     Cull cull = Cull::unknown;
     // ==== skate 1 programs ==== pass 0 of the effect's default technique (its .fxml): the vertex and pixel program stems and the
-    // blend state; and the collection's kSkate1MaterialConstants (zeros for a field it has not)
+    // blend state. `constants`: the collection's fields the caller named (read_skate1_material_rules `constants`, the same order;
+    // Vector4 each, through the collection's parents; zeros for a field it has not): a Skate 1 pixel program's constants are its
+    // material's attribute fields of the same name.
     std::string vertex_program, pixel_program, blend_state;
-    std::array<std::array<float, 4>, kSkate1MaterialConstants.size()> constants{};
+    std::vector<std::array<float, 4>> constants;
 };
 // ==== skate 1 lighting ==== Skate 1's lightmap colour ramp (RECOVERED: RenderMan::CreateLightmapLUTTexture 0x82EE7D90 makes a 32 x 4
 // A8R8G8B8 texture, RenderMan::Update_LightmapLUTTexture 0x82EE7550 fills each row from the `rendering` attribute collection: texels
@@ -203,7 +200,8 @@ struct Skate1LightmapRamp {
 // Empty when the database is missing. Throws on a malformed database. `ramp` (optional) receives the lightmap ramp when the database
 // holds it.
 std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rules(const std::filesystem::path& data_dir, std::span<const std::string> shaders,
-                                                                                   std::optional<Skate1LightmapRamp>* ramp = nullptr);
+                                                                                   std::optional<Skate1LightmapRamp>* ramp = nullptr,
+                                                                                   std::span<const std::string_view> constants = {});
 
 // ==== skate 1 unlocks ==== (research/SKATE1_WORLD.md "Locked areas") The env instances Skate 1 shows only while an area is locked: every
 // collection under the challenges class's `unlock` template (0xBC5F68B2AE65F212: he_u5_regspark01 (Regs's skatepark), fp_pe_megacompound01

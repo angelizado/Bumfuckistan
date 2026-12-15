@@ -86,6 +86,7 @@ if(SKATE3_HAVE_GAME_FILES AND SKATE3_PYTHON)
     DEPENDS skate3_xenos_translate "${SKATE3_RETAIL_DATA_DIR}/big/shaders_final.big" ${_skate2_render_depends} ${_skate1_render_depends}
             "${_skate3_native_tools}/setup/generate_native_shaders.py" "${_skate3_native_tools}/shader_math.py" "${_skate3_native_tools}/shader_fold.py"
             "${_skate3_native_tools}/generate_world_shader.py" "${_skate3_native_tools}/generate_shadow_shader.py"
+            "${_skate3_native_tools}/../viewer/src/skate1_programs.inc"
             "${_skate3_native_tools}/generate_character_shader.py"
     COMMENT "Making the native world, shadow and character shader equations from your shaders_final.big"
     VERBATIM)

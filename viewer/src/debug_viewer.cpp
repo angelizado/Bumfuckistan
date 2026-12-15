@@ -2385,7 +2385,8 @@ struct DebugViewer::Impl {
                           << st.textures << " textures, " << st.collision_meshes << " collision meshes, " << st.rails << " rails; "
                           << (st.bytes_read >> 20) << " MB read in " << st.read_ms << " ms, total " << native.ms << " ms, notes " << native.district.notes.size() << '\n';
                 for (std::size_t n = 0; n < native.district.notes.size(); ++n) // (the first five, and Skate 1's effect census wherever it is)
-                    if (n < 5 || native.district.notes[n].starts_with("SKATE1_EFFECTS")) std::cout << "WORLD_DISTRICT note " << native.district.notes[n] << '\n';
+                    if (n < 5 || native.district.notes[n].starts_with("SKATE1_EFFECTS") || native.district.notes[n].starts_with("skate 1 frames"))
+                        std::cout << "WORLD_DISTRICT note " << native.district.notes[n] << '\n';
                 skate = std::move(native.district.map);
                 native_cull = native.cull;
                 if (native.start) {

@@ -516,7 +516,8 @@ std::vector<std::uint64_t> read_skate1_locked_instances(const std::filesystem::p
 }
 
 std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rules(const std::filesystem::path& data_dir, std::span<const std::string> shaders,
-                                                                                   std::optional<Skate1LightmapRamp>* ramp) {
+                                                                                   std::optional<Skate1LightmapRamp>* ramp,
+                                                                                   std::span<const std::string_view> constants) {
     std::vector<std::pair<std::string, Skate1MaterialRule>> out;
     const auto slurp = [&](const char* name) {
         std::error_code ec;
@@ -604,8 +605,9 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
         rule.cull = states.cull;
         rule.decal_wrap = states.decal_wrap;
         rule.vertex_program = states.vertex_program; rule.pixel_program = states.pixel_program; rule.blend_state = states.blend_state;
-        for (std::size_t n = 0; n < kSkate1MaterialConstants.size(); ++n)
-            if (const auto f = db.resolve_field(*collection, kSkate1MaterialConstants[n]); f && f->value && f->value->raw.size() >= 16)
+        rule.constants.resize(constants.size());
+        for (std::size_t n = 0; n < constants.size(); ++n)
+            if (const auto f = db.resolve_field(*collection, constants[n]); f && f->value && f->value->raw.size() >= 16)
                 for (std::size_t k = 0; k < 4; ++k) {
                     const float v = std::bit_cast<float>(be32(f->value->raw.data() + 4 * k));
                     rule.constants[n][k] = std::isfinite(v) ? v : 0.f;
