@@ -520,6 +520,37 @@ F10 "SAVE YOUR LAST RUN" SAVED THE WRONG ROUND OF A SOLO PARTY PLAY: A ROUND GOI
   Full ctest not run (main.cpp + one header). Not checked live: LB + Up, a line going at the buzzer (unit tests only).
 - State: MERGED into CE main 7c5c9978 on the user's word ("merge that shi", 2026-12-13). Not pushed; playtest not rebuilt. Test folder `.TESTING BUILDS\Skate 3 Community Edition - F10 Last Run`
   (build 546689, the user's game data copied in, updates off).
+POP RECORDER FOR OTHER PLAYERS: THE TU3 TRACE MOD RECORDS THE PAD AS THE GAME READ IT, EVERY FRAME, THE CAMERA, AND KEEPS FULL
+  DETAIL AROUND "THAT WAS THE POP" MARKS (2026-12-12, branch `pop-capture` from CE main c1030a48, worktree ..\.CLAUDE
+  WORKSPACES\skate3-ce-pop-capture; task from the CE main session: playtesters say pops are wrong, a friend records real ones).
+- tools/recomp_trace_mod: build check (refuses any recomp build but Skate3Recomp-Windows 2026-06-14, message box + STATUS.txt),
+  XamInputGetState / VdSwap hooked through skate3.exe's import table (pad of any controller driver; .frames.tsv per rendered frame),
+  the rumble answer under TU3_TRACE_NO_PAD, camera watches / blocks (CameraMan = 830CFD94 * +A4 * +110 * +0 *, capture hook
+  CameraMan::Update 82DFEC90 = phase 10), difficulty, HUD trick name, marks (hold BACK + D-pad; F7 / F8 / F9; marks.tsv),
+  blocks_mode=marked (memory chunks, written by the worker thread around marks), one folder per game start, split / size caps,
+  settings.toml copy, %USERPROFILE% in written paths. make_package.py builds the package (privacy scan of the DLL). README.md
+  "Pop capture". Camera chain evidence: shared notes pop-capture.md (capstone listings, no IDA copy left).
+- Checked: build-recomp-mod Release, no warnings; tu3_trace_selftest all + marked, tu3_blocks.py verify 0 bad (63000 / 29400
+  captures); two hidden real-game runs on the stand-in M:\S3T\recomp-popcap (user data M:\S3T\ud-popcap): the Nate pop line of
+  2026-11-22 matches that recording tick for tick to line tick 404, then within 1.6 cm (same states); camera 1.7-2.0 m behind the
+  deck looking at it, shots bl_chase / bl_manual / low_ollie / bl_air in step; pad chords marked, game saw no BACK / D-pad.
+  The last DLL (beeps silenced in unattended runs) was not run in the game again (one-line change).
+- Package: `Native build\Skate 3 pop recorder (friend package)` (+ Skate3-pop-recorder.zip).
+- State: committed on the branch (37fe1038), not merged. Test folder `.TESTING BUILDS\Skate 3 Community Edition - Marker Return` (build 932763, the user's gamedata copied in, updates off).
+- Phase 2 (2026-12-13), the friend's first recording (old Nov 22 mod; skate 3 cpp\research\private\tu3\pop-recordings-20261212):
+  13 tries of one line from an off-board session marker (return, LT drop, run, X jump, Y speed-glitch mount, boneless, pop).
+  FOUND: CE's Go To Marker return reached Teleporting 702 one tick early (TU3: 14 ticks after LB + D-pad up, 13 of 13; CE 13),
+  so the whole attempt ran a tick early and an LT drop 10 ticks after the return was taken (TU3 ignores it): no speed glitch,
+  boneless 38 vs 62 air ticks. FIX: main.cpp `marker_step` sets the reply one physics tick after the hold fires
+  (`send_marker_teleport`, TU3's TeleportToPosition message hop; `--host-marker-teleport-now` = old). research/SESSION_MARKER.md
+  "Return latency". tools/recomp_trace_mod/pop_compare.py: first parting tick / field and every pop, real vs CE (CE pad-record
+  rows are one tick behind TU3's: --ce-lag 1).
+- Checked (worktree build\game Release, cmake --preset game, /m:8): the marked attempt now matches state for state on the same
+  ticks through the boneless (63 vs 62 air ticks, rise 0.79 vs 0.77 m; first parting 2.1 cm at 4767, running with the board);
+  its landing bails in CE and lands in TU3 (TU3 bails 7 of its 13 boneless landings of this line). The 3867 attempt: states
+  identical through the boneless, the speed glitch lower (take-off 7.63 vs 9.04 m/s). A new demo with a marker place + return
+  verifies (541 ticks bit for bit); old demos keep their recorded teleport ticks (playback ignores the live marker). ctest not
+  rerun (main.cpp only). Open: the ~2 cm drift running off board with the board in hand, before the speed-glitch mount.
 
 THE GAME FAST-FORWARDED WHEN A SLOW PC'S FRAME RATE ROSE: THE TICK LOOP OWED THE TIME PAST ITS 8 TICKS A FRAME; NOW DROPPED
   (2026-12-12, branch `game-clock` from CE main c0f0a72a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user, with a tester's

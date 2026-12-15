@@ -51,12 +51,48 @@ from listings. Host tooling only; it reads guest memory and swaps function point
 
 ## Keys (only while the game window has focus)
 
-- F8: load the replay script and play it from the next tick (pad 0 is overridden until it ends).
-- F7: marker comment in the script. F6: start a new set of recording files (from the next tick).
+- F7: mark "that was the pop" (`# tick N: marker pop (F7)` in the script, a row in the session's `marks.tsv`); F8: mark
+  "it looked wrong"; F9: mark "it looked right"; F6: start a new set of recording files (from the next tick).
+- Ctrl+F8: load the replay script and play it from the next tick (pad 0 is overridden until it ends). (F8 alone before
+  2026-12-12.)
+- On the pad (`pad_marks=1`): hold BACK and tap the D-pad: Down = pop, Left = wrong, Right = right, Up = new files. The game
+  sees neither BACK nor those D-pad presses; BACK alone reaches the game for 6 reads after it is released.
+
+## Pop capture (2026-12-12): recordings by other players
+
+Made so a player can record pops in the real game and send them back (CE pop parity). `make_package.py --dll
+build-recomp-mod/Release/tu3_trace.dll --out <folder>` builds the package (DLL, an ini with the values below, README.txt,
+`Zip recordings.bat`); it refuses a DLL holding an absolute path, a PDB record or this PC's user name.
+
+- Build check: the mod hooks only the Skate3Recomp-Windows build of 2026-06-14 (skate3.exe / rexruntime.dll PE time stamp
+  and image size, `kKnownExe` / `kKnownRuntime`), and only when the Player vtable 82328688 slots 7..16 are TU3's (when
+  readable). Otherwise nothing is installed; tu3_trace.log, STATUS.txt and a message box say why. `allow_unknown_build=1`
+  overrides the build list.
+- Import-table hooks: skate3.exe calls the runtime's exports through its IAT (guest import thunks are `jmp [IAT]` stubs).
+  `__imp__XamInputGetState` records the pad as the game read it (every driver the runtime has: XInput, SDL, keyboard /
+  mouse mode; `game_pad=1`; the user index is 0 or the first that answers); `__imp__VdSwap` marks a rendered frame.
+- `.frames.tsv`: one row per VdSwap (before the swap): frame, us, dt_us, next_tick (the next row of the .trace.tsv), ticks
+  since the previous frame, then `frame_watch=` columns (camera, frame dt). Blocks may be captured per frame (phase list
+  `frame` = phase 31).
+- Camera (listings of the TU3 image, notes `pop-capture.md` in the CE session notes): CameraMan = `830CFD94 * +A4 * +110 *
+  +0 *`; `capture_hook=82DFEC90 10` (CameraMan::Update, vtable 8232A830 slot +4, once per game tick) captures the camera
+  blocks as phase 10 with r3 = the CameraMan (chain start `cap`). Drawn matrix rows CameraMan +10 / +20 (up) / +30 (look) /
+  +40 (position), FOV +34C, ShotManager +254 (active shot name at +290, transition +5940 / +594C / +597C). The camera type
+  is `83085450 * +14`, the difficulty `8306707C * +B4`, the frame dt `gm +78`. Watch type `str` reads a name (32 chars).
+- `blocks_mode=marked`: block records collect in memory chunks (`chunk_s`, each starting with a full copy of every
+  block) and are written only around marks (`mark_before_s` before .. `mark_after_s` after); a recording then has gaps.
+  `tu3_blocks.py` reads it unchanged (header line `mode marked`).
+- Recordings sit in `recordings/<start time>/` (one folder per game start) with `marks.tsv`; `split_minutes` starts a new
+  set of files, `blocks_max_mb` starts one too (it used to stop block capture), `recordings_max_gb` stops recording.
+  Every set gets `.settings.toml` (the recomp's cvars: field of view, frame limiter ...) next to `.SKATER.P`.
+- Paths inside the Windows profile are written as `%USERPROFILE%` in the log and the recordings.
+- `tu3_trace_selftest.exe OUT 4000 marked` + `tu3_blocks.py verify OUT` checks the marked mode (simulated clock, three
+  marks, one reaching back into the previous set of files; `required.tsv` = the rows each window must hold).
 
 ## Chains
 
-`this` (r3 of the tick hook), `gm` (the GameModule, needs `context_hook`) or a guest hex address, then `+HEX` / `-HEX`
+`this` (r3 of the tick hook), `gm` (the GameModule, needs `context_hook`), `cap` (r3 of the last `capture_hook` call) or a
+guest hex address, then `+HEX` / `-HEX`
 (add) and `*` (read a u32 guest pointer), separated by spaces. Example: `deck=this +1A4 * +18 * +4C *` (illustrative only).
 
 ## Blocks, phases, call probes (2026-11-22)
@@ -128,9 +164,9 @@ process ends this long after the script), `poke ADDR VALUE` / `pokeptr PTR OFFSE
 hex). Run it through `run_hidden.ps1` on a stand-in copy of the recomp, never on the user's folder. Example files and
 the two recordings of 2026-11-22: `research/private/tu3/natepop-realrun/` (see research/NATE_POP_TIMING.md section 18).
 
-Check the recording's `.script.txt` before trusting a run: it holds the pad the game last read before each tick. With no
-controller switched on (2026-11-23) the runtime probes XInput about once a second; under `TU3_TRACE_NO_PAD` the mod now also
-answers XInputGetCapabilities / GetKeystroke / GetBatteryInformation for user 0, which brings the front end back to a read on
-every poll (the 6-tick menu presses work), but in game the pad was still taken only every ~67 ticks (the sim runs ~170 ticks a
-second there), too coarse for tricks. The 2026-11-22 runs did not show this; a switched-on controller is the untested guess
-(research/BUGFIX_NOV20B.md round 5).
+Check the recording's `.script.txt` before trusting a run: it holds the pad the game last read before each tick. Under
+`TU3_TRACE_NO_PAD` the mod answers XInputGetCapabilities / GetKeystroke / GetBatteryInformation and (since 2026-12-12 in the
+repo; found 2026-12-08) XInputSetState for user 0: rexruntime's XInput driver blanks a user for 1100 ms after any
+ERROR_DEVICE_NOT_CONNECTED, and the game rumbles in play, so without the SetState answer the in-game reads dropped to ~7 a
+second. The log's "rumbles" count shows it working; "pad reads" should keep up with "sampler polls". The auto file's
+`mark LINE_TICK KIND` posts a mark when the line reaches that tick (checks the marked mode unattended).
