@@ -1,3 +1,22 @@
+SKATE 2 PLACES ONLINE: A TURN NEVER ENDED AFTER A BAIL (NO TIMER, "INFINITE TIME") (2026-12-15, branch `claude/s2-turn-stall-0139cc`
+  from main adf5d71c; user: "the game can get stalled at the end of a players run and not switch to the next player", "Happened on a
+  few skate 2 maps not just one"). Details: research/ONLINE.md "Skate 2 places: the turn that never ended".
+- Cause (every Skate 2 place's Own the Spot, not one map): Skate 2's own `challenge_running` `wipeout` handler removes the run
+  timer at the turn player's bail and the turn ends at its `wipeoutover`. The Dec 13 timer cut (060c0abf) read the removed timer
+  as "ran out" and from then sent `standing_frame` of the bail's first frame, which clears `hom_bail_completed`: no game of the
+  round (Skate 2 port players too) ever got `wipeoutover`.
+- Fix: the cut sends the live facts minus scoring (`net::scoreless_frame`, online/facts.cpp; online_challenge.hpp local_frame).
+  No extra script timeout: these rounds are shared with Skate 2 port players, who would not run it (split round); the 4 s
+  bail limit already ends every bail, and its end now reaches everyone.
+- Checked: build/game Release (clean), ctest -E world_query_candidate 257/257; online_net_tests: the stall case (held facts never
+  end the bail), the cut's bail end and teleport reach the other games, a cut line still scores nothing.
+- NOT checked: the live run. Two hidden clients on a local 0.3.7 server (throwaway key, scratchpad) joined Skate 2's
+  f_1a_01_ots_pj01_books, then were stopped before the round began (user's game lagged). To do: show turns cycling on two
+  Skate 2 maps (f_1a_01_ots_pj01_books, f_1a_02_ots_wf01_artstructure_ol) with SKATE3_ONLINE_TEST_BAIL.
+- build/game's SKATE3_ONLINE_KEY_DIR is set to the throwaway key (scratchpad); set it back to local/online before using build/game.
+- The user's last_run.log had no such stall (a Skate 3 spot on Skate 2's script, quit 1 s after a bail).
+- State: committed on the branch; not merged, not pushed.
+
 ONLINE FREE ROAM TOGGLE: NO PLAY AREA IN ONLINE FREE SKATE (2026-12-14, branch `online-free-roam` on top of `spectate-lb-b`,
   same worktree; user: "can u get rid of the online bounds on the skate 3 map so u can go anywhere in said district").
   Details: research/ONLINE.md "Online Free Roam".

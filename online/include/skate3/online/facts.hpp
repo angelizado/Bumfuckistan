@@ -203,6 +203,11 @@ private:
 // with nothing new happening in it.
 MissionFrame standing_frame(const MissionFrame& frame);
 
+// ==== Skate 2 timer cut ==== a frame whose tricks score nothing (no finished air / grind / manual / powerslide, ended tricks,
+// gesture, begun or landed line, banked points) and that keeps everything else live: the bail's end (wipeoutover), the
+// teleports and a bailed line's end, which the round's script waits on to end the turn.
+MissionFrame scoreless_frame(const MissionFrame& frame);
+
 // A player's frames as they are coded, each against the one before; alike on the sending and receiving side.
 class FactsCoder {
 public:
