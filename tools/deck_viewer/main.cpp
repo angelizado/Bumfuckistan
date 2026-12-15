@@ -8035,6 +8035,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // new-career flow yet) and the default skater keeps the old defaults (regular, no style call, 0.7 / 0.7).
         std::optional<std::array<float,2>> cas_equipment;
         bool cas_custom_skater=false;int cas_applied_posture=-1;int cas_test_posture=-1; // ==== skate3-phys ==== the riding posture follows the record
+        // ==== quick change ==== Edit Skaters > Quick Change (PauseMenuHost::quick_change_revision): the revision applied last, how many
+        // changes were applied (the history notes it at its start) and whether the rider is the player's own skater (not a demo's, the
+        // set's or a party's pro: the record's stance / style / posture / gestures are theirs only, as at spawn)
+        std::uint64_t quick_change_seen=0,quick_change_applied=0;bool quick_change_own=false;
         // ==== demo files ==== the set-up this run applies, in one place: a played demo brings its own (the header's "set" lines:
         // what the recording applied) and takes nothing of the local profile's; a recording writes it into its header. MEASURED:
         // without it a demo recorded with a saved skater differed from tick 130 on a PC with another profile.
@@ -8079,6 +8083,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // picker) also takes the record's stance (+8208, 1 regular) and style (+8212) through GetCACSettings 0x82590B50.
         // HOST: only once the player has saved a record (Create-A-Skater Finish); without one the port has no profile (no
         // new-career flow yet) and the default skater keeps the old defaults (regular, no style call, 0.7 / 0.7).
+        quick_change_own=!demo_header&&!scene_picker&&!(session.active&&session.regular_stance)&&(party_initial_recipe.empty()||party_initial_recipe=="player");
         if(!demo_header&&!scene_picker){auto& cas=viewer::host::PauseMenuHost::cas_session();
             if(cas.saved()&&cas.ensure_loaded()){ // a skater saved in SKATER.P or private/cas/record.txt
                 skater_setup.record=true;skater_setup.truck=cas.record.truck;skater_setup.wheel=cas.record.wheel;
@@ -9509,7 +9514,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::uint64_t surface_vote_changes=0,special_surface_65=0,special_surface_69=0,water_ticks=0;
         std::uint32_t last_collision_16=0;
         // ==== end surfaces ====
-        const float wheel_hardness_2764=cas_equipment?(*cas_equipment)[1]:rf::bits(0x3F333333u); // Processed2764: the record's wheel hardness (82593994), 0.7 without one
+        float wheel_hardness_2764=cas_equipment?(*cas_equipment)[1]:rf::bits(0x3F333333u); // Processed2764: the record's wheel hardness (82593994), 0.7 without one
         float audio_launch_velocity{}; // actual launched vertical speed, sampled by Contacts' takeoff poster
         float audio_footstep_strength{};
         std::uint32_t audio_contact_flags{};
@@ -11968,6 +11973,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             gs::TickOutput out;
             if(graph)graph->set_manual_board_target(manual_on_board); // ==== skate3-phys ==== graph family
+            if(graph&&menu&&quick_change_own&&menu->quick_change_revision()!=quick_change_seen){ // ==== quick change ==== as at spawn (ApplyPlayerAttributes)
+                quick_change_seen=menu->quick_change_revision();++quick_change_applied;
+                const auto& r=viewer::host::PauseMenuHost::cas_session().record;
+                skater_setup.record=skater_setup.custom=true;skater_setup.truck=r.truck;skater_setup.wheel=r.wheel;skater_setup.regular=r.stance==1;
+                skater_setup.style=skater_setup.animation_style=r.style;skater_setup.posture=r.posture;
+                std::array<std::uint32_t,4> gestures{};for(std::size_t k=0;k<4;++k)gestures[k]=static_cast<std::uint32_t>(skater_setup.gestures[k]=std::clamp(r.gestures[k],0,36));
+                cas_equipment={r.truck,r.wheel};wheel_hardness_2764=r.wheel;graph->set_truck_tightness(r.truck);
+                graph->set_customisation(skater_setup.regular,skater_setup.style);graph->set_gesture_selections(gestures);
+                cas_custom_skater=true;cas_test_posture=-1; // the posture: the latch below (the next Play Begin)
+                std::cout<<"QUICK_CHANGE applied: truck tightness "<<r.truck<<", wheel hardness "<<r.wheel<<", stance "<<(skater_setup.regular?"regular":"goofy")
+                         <<", style "<<r.style<<", posture "<<r.posture<<", gestures "<<gestures[0]<<' '<<gestures[1]<<' '<<gestures[2]<<' '<<gestures[3]<<'\n';}
             if(graph&&cas_custom_skater){ // ==== skate3-phys ==== a posture changed in Edit Skater applies to the next Play Begin
                 const int p=cas_test_posture>=0?cas_test_posture:viewer::host::PauseMenuHost::cas_session().record.posture;
                 if(p!=cas_applied_posture){graph->set_posture(p);cas_applied_posture=p;std::cout<<"CAS_RECORD posture "<<p<<" (1 stiff, 2 slouch, 3 buff)\n";}}
@@ -16184,7 +16200,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // keeps one too since 2026-11-30 (F10 saves a player's last run there); since 2026-12-06 a Party Play or online run re-runs (its
         // party set-up in the header, its round and party events), and only a career challenge's is "unverifiable" (history_watch).
         const bool history_allowed=!demo_play_path&&!scene_picker&&!cas_scene&&!trick_guide_scene&&!call_skater_scene&&!swap_skater_scene;
-        lw::Settings history_lw_start;bool history_v10_start=false;
+        lw::Settings history_lw_start;bool history_v10_start=false;std::uint64_t history_quick_change_start=0;
         // ==== demo files v2 ==== THE LAST RUN OF A CHALLENGE (user, 2026-11-30: "if you're in a challenge either online or party play and
         // you click f10 after its your round make it save the full last run instead of saving the flashback length"): F10 saves this
         // player's last run of the challenge, not the last two minutes (replay/challenge_run.hpp: what a run is, how long it is kept).
@@ -16269,7 +16285,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)line+=(r+k?",":"")+hex(l.rows[r][k]);
                     h.world.push_back(line);}
             }
-            history.begin(std::move(h));history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;
+            history.begin(std::move(h));history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;
             demo_round_noted=DemoRound{}; // ==== round events ==== a new run notes from a free skater with nothing of a round's
             // a teleport asked before the first tick (a map travel's arrival at a Challenge Map location: the new run puts the skater
             // there before it ticks) belongs to the start: the history's first event, at tick 0 (a playback asks for it there too)
@@ -16293,6 +16309,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(mission_host&&mission_host->active_mission()){taint("a challenge ran");return;}
 #endif
             if(v10_bounce_pop!=history_v10_start){taint("the 1.0 bounce pop was switched (F5)");return;}
+            if(quick_change_applied!=history_quick_change_start){taint("the riding set-up changed (Quick Change)");return;} // ==== quick change ==== (the header has the start's)
             if(lw_settings_text(lw_settings_now())!=lw_settings_text(history_lw_start)){taint("the pedestrian / traffic / AI skater settings or a cheat changed");return;}
             if(menu&&menu->object_dropper_open()){taint("the object dropper was open");return;}
             if(park_editor::hand&&park_editor::hand->active()){taint("the park editor was open");return;}

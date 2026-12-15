@@ -1716,6 +1716,7 @@ std::optional<AptValue> TeamManagementScreen::native(std::string_view object, st
         if (option == 0 && edit_skater) edit_skater();
         else if (option == 1) open_name_entry(false); // ID_TEAM_MANAGEMENT_ENTER_NEW_TEAMMATE_NAME
         else if (option == 2 && swap_skater) swap_skater(); // ==== skater setups ==== HOST (TU3's option 2, Import Skater, is dropped)
+        else if (option == (swap_skater ? 3 : 2) && quick_change) quick_change(); // ==== quick change ==== the last row
         return AptValue{};
     }
     if (object != "TeamManagement") return std::nullopt;
@@ -1727,10 +1728,12 @@ std::optional<AptValue> TeamManagementScreen::native(std::string_view object, st
     if (method == "GetEditSkaterOptions") { // 825C39E8: the option ids at 0x83025ECC
         // HOST: no Import Skater (TU3's third id, ID_TEAM_MANAGEMENT_IMPORT_SKATER); ==== skater setups ==== a "Swap Skater" third
         // row instead (a literal: '#' marks an unlocalised string), when the host runs it
-        if (swap_skater)
-            return array({AptValue::of(3), AptValue::of("ID_CAC_EDITSKATER_TITLE"), AptValue::of("ID_TEAM_MANAGEMENT_CHANGE_NAME"),
-                          AptValue::of("#Swap Skater")});
-        return array({AptValue::of(2), AptValue::of("ID_CAC_EDITSKATER_TITLE"), AptValue::of("ID_TEAM_MANAGEMENT_CHANGE_NAME")});
+        // ==== quick change ==== then "Quick Change" last, when the host runs it
+        std::vector<AptValue> rows{AptValue::of(0), AptValue::of("ID_CAC_EDITSKATER_TITLE"), AptValue::of("ID_TEAM_MANAGEMENT_CHANGE_NAME")};
+        if (swap_skater) rows.push_back(AptValue::of("#Swap Skater"));
+        if (quick_change) rows.push_back(AptValue::of("#Quick Change"));
+        rows[0] = AptValue::of(static_cast<int>(rows.size()) - 1);
+        return array(std::move(rows));
     }
     if (method == "GetNumTeamLogos") return AptValue::of(static_cast<int>(logos_.size())); // 825C3BA0
     if (method == "GetLogoAssetID") { // 825C3BC0: out of range -> the current logo
