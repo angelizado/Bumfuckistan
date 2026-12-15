@@ -998,6 +998,8 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
     const auto where=[&](std::size_t material){std::string s;
         for(const auto& v:map.geometry.vertices)if(v.material==material+1){s=" at "+std::to_string(v.position[0])+','+std::to_string(v.position[1])+','+std::to_string(v.position[2]);break;}
         return s;};
+    std::uint32_t any_ramp=0; // the first of the loader's lightmap ramp textures
+    for(std::size_t k=0;k<map.textures.size()&&!any_ramp;++k)if(map.textures[k].name.starts_with("__skate1_lightmap_ramp_"))any_ramp=static_cast<std::uint32_t>(k+1);
     std::map<std::string,std::size_t> applied,skipped;
     std::set<std::string> logged;
     std::size_t total=0;
@@ -1010,17 +1012,21 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
         const auto& stem=rule->second->pixel_program;
         const auto found=programs.find(stem);
         if(found==programs.end()||skip.find(','+stem+',')!=std::string::npos)continue;
-        if(rule->second->vertex_program!=found->second.vertex){++skipped["another vertex program"];continue;}
+        {const std::string_view want=found->second.vertex,have=rule->second->vertex_program; // (a name ending in *: a prefix)
+         if(want.ends_with('*')?!have.starts_with(want.substr(0,want.size()-1)):have!=want){++skipped["another vertex program"];continue;}}
         const Spec& spec=found->second;
         // A program reads the lightmap (its channel vector and colour ramp) exactly when it has diffuse_scale: true of all 42 the
         // world uses (checked against their bindings). The others (incandescent, diffuseanimmap ...) need none of the three.
         const bool lit=std::find(spec.constants.begin(),spec.constants.end(),std::string_view("diffuse_scale"))!=spec.constants.end();
         const auto* channel=r.parameter(assets::kSkate2LightmapChannel);
         const bool channel_ok=channel&&!channel->values.empty()&&channel->values.front().size()==1&&channel->values.front()[0]>='0'&&channel->values.front()[0]<='3';
-        if(lit&&!channel_ok){++skipped["no lightmap channel"];continue;}
         const auto* ramp=r.parameter("__skate1_ramp");
         std::uint32_t ramp_id=0;
         if(ramp&&!ramp->values.empty())ramp_id=static_cast<std::uint32_t>(std::strtoul(ramp->values.front().c_str(),nullptr,10));
+        // A lightmap bound without a raster channel (the far city's diffusezclip materials: the reader names no channel and no ramp
+        // for them): Skate 1's scopeman.cpp takes LightMapDot[m_uiImageChannel & 3] whatever the field holds, so 0xFFFF is entry 3,
+        // the grey (0.33, 0.34, 0.33): `c` below. The ramp's colours are the same in every ramp texture (they differ in alpha only).
+        if(lit&&!ramp_id)ramp_id=any_ramp;
         const auto texture=[&](std::string_view role)->std::uint32_t{const auto* b=r.binding(role);return b?b->texture:0u;};
         bool complete=!lit||(ramp_id&&ramp_id<=map.textures.size()&&texture("lightmap"));
         for(const auto role:spec.textures){
@@ -1040,6 +1046,9 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
         four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
         m.native_world_params=bank_id;m.skate2_program=true;
         if(stem=="diffuseanimmap")m.uv_scroll_params=0; // its pixel program scrolls the uv itself (waterspeed x animationTime): not map.vert's too
+        // glare.vsh builds a camera-facing card from each quad: map.vert does (its uv-scroll step reads the bank: speeds 0, word 30 = 1)
+        word(i,28,0);word(i,29,0);word(i,30,stem=="glare"?1u:0u);
+        if(stem=="glare")m.uv_scroll_params=bank_id;
         if(logged.insert(std::string(stem)).second){
             std::cout<<"SKATE1_PROGRAMS "<<stem<<" ("<<r.shader<<", "<<rule->second->blend_state<<")";
             for(std::size_t n=0;n<spec.constants.size();++n){const auto& v=rule->second->constants[slot_of(spec.constants[n])];

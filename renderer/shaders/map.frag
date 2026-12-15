@@ -2353,6 +2353,8 @@ void main() {
             else if(park_vs==24u){inputs[1]=s1_decal;inputs[2]=s1_fog;inputs[3]=vec4(world_position,1);}
             else inputs[1]=s1_fog;
         }
+        // 26 = diffusezclip.vsh: TEXCOORD0 the world position, TEXCOORD1 uv + lightmap uv, TEXCOORD2 Fog
+        if(park_vs==26u){inputs[1]=inputs[0];inputs[0]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
         // 21 = vtx_n_uv_lm_pos: TEXCOORD1 the vertex normal, TEXCOORD2 the world position, TEXCOORD3 Fog
         if(park_vs==21u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,1);inputs[3]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=4;i<7;++i)inputs[i]=vec4(0);}
         // 11 = baseenvironment_defaultVS: o1 (N, i_macroOverlayUVScale), o2 (T, i_macroOverlayOpacity), o3 (B, i_detailNormalUVScale) as

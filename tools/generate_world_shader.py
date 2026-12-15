@@ -84,7 +84,7 @@ SKATE2_WATER = ['ocean_defaultPS', 'water_defaultPS', 'flowingwater_defaultPS']
 # material's attribute fields of the same name; the i-th of a line goes to bank word SKATE1_SLOTS[i] (retail_world.cpp
 # kSkate1Slots). adapt() checks each line against the translated program.
 SKATE1_TABLE = {m[1]:(m[2],int(m[3]),m[4].split(),m[5].split()) for m in re.finditer(
-    r'^SKATE1_PROGRAM\((\w+),\s*(\w+),\s*(\d+),\s*"([^"]*)",\s*"([^"]*)"\)',
+    r'^SKATE1_PROGRAM\((\w+),\s*(\w+\*?),\s*(\d+),\s*"([^"]*)",\s*"([^"]*)"\)',
     (Path(__file__).resolve().parents[1]/'viewer/src/skate1_programs.inc').read_text(),re.M)}
 SKATE1_PROGRAMS = [stem+'_psh' for stem in SKATE1_TABLE]
 SKATE1_SLOTS = [48,52,56,60,64,68,72,76,80,84,92,0,4,12,16,20]
@@ -92,6 +92,7 @@ SKATE1_SLOTS = [48,52,56,60,64,68,72,76,80,84,92,0,4,12,16,20]
 # cascades' rows, the view matrix's registers (map.frag s1_world_view_row; `matV` alone = the name the table check drops).
 SKATE1_ENGINE = {'vViewPos':'vec4(pc.camera_position.xyz,1)','monoLightmap_Dot':'s3_world_four(profile,material,88)',
                  'vLightDir':'s2_world_light_dir(profile,material)','animationTime':'s3_frame.water_time',
+                 'proxyClipXZ':'vec4(1.0,-1.0,1.0,-1.0)', # (min above max: no pixel is inside; the district reader cuts the far city by cell)
                  'matV':'','matV[0]':'s1_world_view_row(0)','matV[1]':'s1_world_view_row(1)','matV[2]':'s1_world_view_row(2)',
                  **{k:'vec4(0)' for k in ('CSM_0_Mat_Row0','CSM_0_Mat_Row1','CSM_0_Mat_Row2','CSM_1_Mat_Row0','CSM_1_Mat_Row1','CSM_2_Mat_Row0','CSM_2_Mat_Row1')}}
 # Its texture names in the bank's slots (ROLES): the lightmap's colour ramp in i_chromaticity's, `transparent` in i_noise's.
@@ -144,7 +145,8 @@ def adapt(name,meta,source,game=''):
       'xe_uniform_system_constants.texture_swizzled_signs':'signs',
       'xe_out_fragment_data_0':'native_out','sampler2DArray(':'sampler2D(',
       'textureGrad(samplerCube(':'s3_world_cube_grad(samplerCube(', 'textureLod(samplerCube(':'s3_world_cube_lod(samplerCube(',
-      'textureGrad(':'s3_world_grad(','textureLod(':'s3_world_lod('}
+      'textureGrad(':'s3_world_grad(','textureLod(':'s3_world_lod(',
+      'demote;':'discard;'} # (a program's kill: Skate 1's diffusezclip; spirv-cross writes the SPIR-V demote, which needs an extension)
     for a,b in substitutions.items(): body=body.replace(a,b)
     body=re.sub(r'xe_in_interpolator_(\d+)\b',r'inputs[\1]',body)
     # Converted world assets flip rows; runtime CSM atlases do not. Route the

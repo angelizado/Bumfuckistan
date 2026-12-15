@@ -714,3 +714,33 @@ foliage turns from the stand-in's blue-green to the lightmap ramp's warm green a
   normal)), trafficlight 104 (the vertex program picks the lit uv from the lights' state), glare 101 and lightcone 21
   (billboards built in the vertex program), 415 materials with a missing texture; the sky's alpha in the meter; the X
   Games exposure set; Performance Mode (plain path).
+
+## 22. Skate 1's last five programs (built 2026-12-15, session "performance bugs"; user: "Last 5 skate programs then we're done right?")
+
+**32 programs, 32,600 of San Van's materials.** Every pixel program its world materials use is wired; 415 materials stay on
+the stand-in for a missing texture.
+
+- **diffuse 235, lightcone 21, trafficlightmaterial 104, glare 101** (layout 25: uv, fog; checked in the listings, the
+  COLOR that diffuse.vsh writes is not read). diffuse and lightcone look their shadow up at the world's origin ("NO
+  VPOS" in the source), so it only bites within 35 m of it. glare has no fog and no exposure. The table's vertex name may
+  end in `*` (trafficlightmaterial_1 / _2).
+- **diffusezclip 486** = the far city (DIST_ProxyWorld's pieces; layout 26: position, uv + lightmap uv, fog). Its
+  proxyClipXZ rectangle is given as one nothing is inside: the district reader already leaves out the pieces of the loaded
+  block (SKATE1_WORLD.md "Far city"). Its `kill` leaves spirv-cross as `demote;` (an extension): the generator writes
+  `discard;`. Its materials bind their lightmap with no raster channel, so the reader gave them no channel and no ramp:
+  Skate 1's `scopeman.cpp` takes `LightMapDot[m_uiImageChannel & 3]` whatever the field holds, 0xFFFF = entry 3, the grey
+  (0.33, 0.34, 0.33); `apply_skate1_programs` does the same and takes any of the loader's ramp textures (their colours are
+  equal). The far hills take the ramp, Skate 1's fog (45 %) and the exposure: paler than the stand-in drew them.
+- **The glare's card** (glare.vsh; the only vertex program whose work the port's own vertex shader did not already do):
+  each quad lies flat, 1 x 1 m, around its lamp; the vertex program turns it into a card facing the camera, centre + UV1.x
+  (UV0.x - 0.5) right - UV1.y (UV0.y - 0.5) up, its depth the nearer of its own and the point UV1.x / 4 toward the camera.
+  map.vert does it inside its uv-scroll step (the material flags have no free bit: glare sets uv_scroll with speeds 0) for a
+  row with word 31 = 'S1PG' and word 30 = 1; UV0 / UV1 = the vertex's uv / lightmap uv with v flipped back (checked on the
+  data: uv1 (2, -1) = a 2 x 2 m card). Seen: the Library sign's lamps are round glows, before flat streaks.
+- **HOST, not reproduced:** lightcone.vsh turns the cone about its own origin (matWorld) toward the camera, and the reader
+  bakes instances into the world (no pivot kept): the cones stand as placed. Traffic lights draw their unlit picture (no
+  traffic state). diffusezclip.vsh's depth push (+ 0.01) is left out.
+- **Checked:** the five skipped (`SKATE3_SKATE1_SKIP`) against the commit before **0 px** (spawn and long view); 0
+  validation messages; ctest 258 / 258. Not compared with a picture of the real game.
+- **Left for Skate 1:** the 415 materials with a missing texture, the light cones' turn, the traffic lights' state, the
+  sky's alpha in the exposure meter, the X Games exposure set, Performance Mode (plain path by design).

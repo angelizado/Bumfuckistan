@@ -104,10 +104,15 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   too dark in shade under an overcast). And the user's brightness setting (exposure_ev; the test folder has -1) now
   counts by its square root on Skate 1's display-space programs and sky: with -1 they had come out a quarter darker
   than before; now within 5 % of the old look there.
-- Next: Skate 1's last small programs need vertex-program work (diffusezclip 486, diffuse 235, trafficlight 104,
-  glare 101, lightcone 21), the sky's alpha in the exposure meter. Also open: Skate 2's decalterrain 15, the video screens in
-  Performance Mode, TU3's videoscreen effect, per-program world pipelines during the first-boot stand-in. Then the
-  tree / foliage performance work the user asked to leave until every game's shaders are converted.
+- Built 2026-12-15 (SHADER_LEAN.md 22; user: "Last 5 skate programs then we're done right?"): diffuse, lightcone,
+  trafficlightmaterial, glare (with its camera-facing card in map.vert) and diffusezclip (the far city). Skate 1: 32
+  programs, 32,600 materials; 415 left for a missing texture.
+- CONVERSION STATE: every world pixel program Skate 1 and Skate 2 use is wired bar Skate 2's decalterrain (15 materials).
+  Small things left: Skate 1's light cones' turn and traffic light state, the sky's alpha in the exposure meter, the
+  video screens in Performance Mode, TU3's videoscreen effect. NOT conversion, but open before this branch can go to
+  testers: the full world shader now takes ~2 minutes to compile on a first boot (the start-up set draws meanwhile:
+  per-game modules or per-program pipelines), nothing is compared with pictures of the real Skate 1 / 2, AMD / Intel
+  untested. Then the tree / foliage performance work the user asked to leave until the shaders are converted.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main
