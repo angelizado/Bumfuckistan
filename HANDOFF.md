@@ -1,3 +1,17 @@
+ROCK BLOCKS (MANUAL) + WHY TU3'S ROCK BLOCKS IS A MANUAL MAP FOR THE RED PLAYER ONLY (2026-12-15, branch `rock-blocks-manual` from CE
+  main d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "rock blocks now player 1 it's a manual map ... player 2 it's
+  revert map ... look at tu3 code", "It's whoever is "red" player", "add another version of rock blocks that's the opposite").
+  Details: research/PARTY_PLAY.md section 33.
+- TU3: cSequenceConnectorManager. Rock Blocks is a revert map (SetManualAndWalkAsConnector false) with its spot box listed in
+  ManualWalkConnectInSpotVolumes: inside the box manuals connect, per player, by a count of boxes entered. Player 1 starts on the
+  marker inside the box; the Spot Battle script's per-turn ResetTriggerVolumeState can lose that player's exit, leaving the count
+  at 1 (manuals everywhere). The lost exit itself is INFERRED, not traced.
+- CE: Party Play gets a second Spot Battle row "Rock Blocks (Manual)" (party_play_host.hpp kManualVariants, name
+  "ots_indu_02_ol~manual"): Rock Blocks with manuals keeping the combo for every player, own title / PB key. Rock Blocks stays a
+  revert map for everyone. Not online.
+- Checks: hidden two-player Party Play game of the variant (six turns, leaderboard, clean); worktree ctest 258 / 258.
+- State: committed on the branch, NOT merged (needs the user's word). Not pushed.
+
 PLAYTEST 844859 (2026-12-14, user: "pulldown driftys changes then make playtest"): Drifty's GitHub main d111b180 (Sun Rays, God
   Rays, AGENTS.md) merged into CE main as bef5290a (HANDOFF conflict only, both sides kept); main-checkout ctest 259 / 259. Rebuilt
   in place from bef5290a: .sig verified; launcher pytest 271; smoke clean (University, 0 validation messages). Discord notes
