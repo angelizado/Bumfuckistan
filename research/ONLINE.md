@@ -848,6 +848,17 @@ ticks every twentieth of a second) and the others keep seeing the player where i
 animation; during the two loads (into the set and back) only Busy goes out, so the puppet can blink out for the load.
 RUN: the watcher's PNG while the other client was in Edit Skater shows it standing in the lobby (st_W d2300.png).
 
+**Pulled out of Edit Skater (2026-12-15, branch `edit-skater-online`).** User: "when someone's in edit skater and the map
+switches it bugs the whole lobby out, make it so if the lobby is gonna switch maps or start the challenge it pulls the client
+out of edit skater". Before: the session's move to another district travelled straight from the set (a plain map load with the
+set's arguments), and a round that loaded while the set was up was declined (`round_loaded(false)`: out of that round). Now,
+while Edit Skater is up and the session has a move (`travel_pending`) or a round to load (`round_load_pending`), main.cpp runs
+Edit Skater's Finish without its question (`CreateSkaterScreen::finish_now`: any popup closed, the record saved, the skater
+built, the take_cas_exit path) and goes back into play (no crossbar). Neither is taken on the set; `Session::configure` keeps
+them on the way back (`back_from_scene`: no travel reset; a loading round is not left), so the world then travels or loads the
+round (the server waits up to 90 s for every player's load, `LOAD_TIMEOUT`). The set's other screens (Free Play picker, Call /
+Swap Skater, Trick Guide) keep the old behaviour.
+
 **RUN** (hidden clients on a local Rust server, PNGs looked at): Edit Skater signed in and inside a joined game; two port
 clients, a pro and a created skater, each drawn on the other's screen; a jacket changed in Edit Skater mid-session shown on
 the other client; the real Rust game joining this game's lobby with its default skater and with a created skater (a copy of
