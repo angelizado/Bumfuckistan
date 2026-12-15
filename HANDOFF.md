@@ -8,7 +8,7 @@ ROCK BLOCKS (MANUAL) + WHY TU3'S ROCK BLOCKS IS A MANUAL MAP FOR THE RED PLAYER 
   at 1 (manuals everywhere). The lost exit itself is INFERRED, not traced.
 - CE: Party Play gets a second Spot Battle row "Rock Blocks (Manual)" (party_play_host.hpp kManualVariants, name
   "ots_indu_02_ol~manual"): Rock Blocks with manuals keeping the combo for every player, own title / PB key. Rock Blocks stays a
-  revert map for everyone. Not online.
+  revert map for everyone, its row now titled "Rock Blocks (Revert)". Not online (online keeps "Rock Blocks").
 - Checks: hidden two-player Party Play game of the variant (six turns, leaderboard, clean); worktree ctest 258 / 258.
 - State: committed on the branch, NOT merged (needs the user's word). Not pushed.
 

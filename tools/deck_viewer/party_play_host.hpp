@@ -71,9 +71,11 @@ inline std::map<std::string, int>& one_up_round_counts() { static std::map<std::
 // ==== Rock Blocks (Manual) ==== (user 2026-12-15: "add another version of rock blocks that's the opposite of what rock blocks is
 // ATM") CE's Rock Blocks is a revert map for every player (its record's SetManualAndWalkAsConnector false; CE does not run TU3's
 // ManualWalkConnectInSpotVolumes boxes). "<game>~manual" is that game with manuals keeping the combo going for every player: its
-// own row next to it, its own title and PB key (the name), the retail game's record, volumes and spot.
+// own row next to it, its own title and PB key (the name), the retail game's record, volumes and spot. The game's own row is
+// titled as the revert one (user: "call 1 Rock Blocks (Manual) and 1 Rock Blocks(Revert)").
 inline constexpr std::string_view kManualSuffix = "~manual";
-inline constexpr std::array<std::pair<std::string_view, std::string_view>, 1> kManualVariants{{{"ots_indu_02_ol", "#Rock Blocks (Manual)"}}};
+struct ManualVariant { std::string_view game, manual_title, revert_title; };
+inline constexpr std::array<ManualVariant, 1> kManualVariants{{{"ots_indu_02_ol", "#Rock Blocks (Manual)", "#Rock Blocks (Revert)"}}};
 inline std::string_view base_challenge(std::string_view name) { return name.ends_with(kManualSuffix) ? name.substr(0, name.size() - kManualSuffix.size()) : name; }
 
 inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(const std::filesystem::path& big_dir) {
@@ -149,8 +151,11 @@ inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(
             out[static_cast<std::size_t>(event - types.begin())].push_back({c.name, c.title_id, stream, start});
             // a Session Spot (the Party Play map's heading, as retail's Versus list splits the Spot Battles): CumulativeScoring
             if (c.type == 53) try { if (const auto self = db.data(c)) if (const auto f = self->field("CumulativeScoring")) out[0].back().session_spot = f->truthy(); } catch (const std::exception&) {}
-            for (const auto& [game, title] : kManualVariants) // ==== Rock Blocks (Manual) ==== its row beside the game's
-                if (c.type == 53 && c.name == game) { auto row = out[0].back(); row.challenge += kManualSuffix; row.title = title; out[0].push_back(std::move(row)); }
+            for (const auto& v : kManualVariants) // ==== Rock Blocks (Manual) ==== its row beside the game's (now "... (Revert)")
+                if (c.type == 53 && c.name == v.game) {
+                    out[0].back().title = v.revert_title;
+                    auto row = out[0].back(); row.challenge += kManualSuffix; row.title = v.manual_title; out[0].push_back(std::move(row));
+                }
             if (c.type == 32) try { one_up_round_counts()[c.name] = tweaks::round_count(*db.data(c)); } catch (const std::exception&) {} // Better Party Play
             if (trace) std::printf("PARTY_PLAY location key %016llX source %d %s %s at %s\n", static_cast<unsigned long long>(c.key), c.source, c.name.c_str(), stream.c_str(), start.c_str());
         }
@@ -436,10 +441,9 @@ public:
             if (!ch) { error = "no challenge " + challenge + " in db.big"; return false; }
             challenge_ = *ch;
             const bool manual_variant = base.size() != challenge.size();
-            if (manual_variant) { // ==== Rock Blocks (Manual) ==== its own name (PB key, demo label) and title (banner, results)
-                challenge_.name = challenge;
-                for (const auto& [game, title] : kManualVariants) if (game == base) challenge_.title_id = title;
-            }
+            if (manual_variant) challenge_.name = challenge; // ==== Rock Blocks (Manual) ==== its own name (PB key, demo label)
+            for (const auto& v : kManualVariants) // and both rows' titles (banner, results)
+                if (v.game == base) challenge_.title_id = manual_variant ? v.manual_title : v.revert_title;
             skate1_observer_ = imported ? imported->observer_locator : std::string();
             skate1_scene_big_.clear();
             index_ = std::move(prepared.index);

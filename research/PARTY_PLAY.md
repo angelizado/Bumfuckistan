@@ -1289,6 +1289,8 @@ another version of rock blocks that's the opposite of what rock blocks is ATM".
   This, Splitter and Concrete Playground (indu_03 / 04 / 05) list a different manual box from their spot.
 - **CE.** Party Play and online apply only the record's rule (manuals_rule_), not the boxes: CE's Rock Blocks is a revert map for
   every player, inside the spot too. **Rock Blocks (Manual)** (party_play_host.hpp kManualVariants): a second Spot Battle row,
-  "ots_indu_02_ol~manual", the same game with the rule true for every player; its own title and PB key. Party Play only.
+  "ots_indu_02_ol~manual", the same game with the rule true for every player; its own title and PB key. Party Play only. The
+  game's own row (and its banner / results) is titled "Rock Blocks (Revert)" (user: "call 1 Rock Blocks (Manual) and 1 Rock
+  Blocks(Revert)"); online keeps the retail title.
   Checked: hidden two-player game from the marker: "manuals keep a combo going", six turns, results, leaderboard, clean
   shutdown; PB key party|ots_indu_02_ol~manual|University; demo label "Rock Blocks (Manual)" with no revert tag. ctest 258/258.
