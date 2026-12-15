@@ -219,4 +219,10 @@ std::vector<std::uint64_t> read_skate1_locked_instances(const std::filesystem::p
 // sun vector, research/SKATE2_WORLD.md 3e). nullopt when the database or the field is missing or zero.
 std::optional<std::array<float, 3>> read_skate1_sun(const std::filesystem::path& data_dir);
 
+// ==== skate 1 exposure ==== (research/SHADER_LEAN.md 21) Skate 1's auto exposure tuning: tonemap_desiredluminance, tonemap_MinExposure,
+// tonemap_MaxExposure, tonemap_damping of the `rendering` collection its PostProcessor holds as m_ToneMap (0x8D222C04395B48CC on the
+// disc: 0.3, 0.89, 1.31, 0.2; the class's other tone map collection, 0x5133EA95720CD990, is the X Games one: 0.29 .. 0.9). nullopt when
+// the database or a field is missing, or the values are no range.
+std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::path& data_dir);
+
 } // namespace skate3::assets

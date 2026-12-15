@@ -89,9 +89,10 @@ SKATE1_TABLE = {m[1]:(m[2],int(m[3]),m[4].split(),m[5].split()) for m in re.find
 SKATE1_PROGRAMS = [stem+'_psh' for stem in SKATE1_TABLE]
 SKATE1_SLOTS = [48,52,56,60,64,68,72,76,80,84,92,0,4,12,16,20]
 # The constants the engine sets (not material fields): the camera, the lightmap channel vector, the sun, the clock, the
-# cascades' rows.
+# cascades' rows, the view matrix's registers (map.frag s1_world_view_row; `matV` alone = the name the table check drops).
 SKATE1_ENGINE = {'vViewPos':'vec4(pc.camera_position.xyz,1)','monoLightmap_Dot':'s3_world_four(profile,material,88)',
                  'vLightDir':'s2_world_light_dir(profile,material)','animationTime':'s3_frame.water_time',
+                 'matV':'','matV[0]':'s1_world_view_row(0)','matV[1]':'s1_world_view_row(1)','matV[2]':'s1_world_view_row(2)',
                  **{k:'vec4(0)' for k in ('CSM_0_Mat_Row0','CSM_0_Mat_Row1','CSM_0_Mat_Row2','CSM_1_Mat_Row0','CSM_1_Mat_Row1','CSM_2_Mat_Row0','CSM_2_Mat_Row1')}}
 # Its texture names in the bank's slots (ROLES): the lightmap's colour ramp in i_chromaticity's, `transparent` in i_noise's.
 SKATE1_ROLES = {'diffuse':'i_diffuse','lightmap':'i_lightmap','lightmapLUTTexture':'i_chromaticity','transparent':'i_noise',

@@ -651,15 +651,37 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
     return out;
 }
 
+namespace {
+// db/skater.vlt or db/skater.bin of Skate 1's data folder (empty when missing)
+std::vector<std::uint8_t> slurp_skate1_db(const std::filesystem::path& data_dir, const char* name) {
+    std::error_code ec;
+    const auto path = data_dir / "db" / name;
+    if (!skate3::io::is_regular_file(path, ec)) return {};
+    skate3::io::ifstream in(path, std::ios::binary);
+    return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+} // namespace
+
+std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::path& data_dir) {
+    const auto vlt = slurp_skate1_db(data_dir, "skater.vlt"), bin = slurp_skate1_db(data_dir, "skater.bin");
+    if (vlt.empty() || bin.empty()) return std::nullopt;
+    const auto db = AttribDatabase::load(vlt, bin, vlt, bin);
+    const auto* c = db.find_collection(attrib_hash64("rendering"), 0x8D222C04395B48CCull);
+    if (!c) return std::nullopt;
+    std::array<float, 4> v{};
+    const std::string_view fields[4]{"tonemap_desiredluminance", "tonemap_MinExposure", "tonemap_MaxExposure", "tonemap_damping"};
+    for (std::size_t k = 0; k < 4; ++k) {
+        const auto f = db.resolve_field(*c, fields[k]);
+        if (!f || !f->value || f->value->raw.size() < 4) return std::nullopt;
+        v[k] = f->value->as_float();
+        if (!std::isfinite(v[k])) return std::nullopt;
+    }
+    if (!(v[0] > 0.f) || !(v[1] > 0.f) || !(v[2] >= v[1]) || !(v[3] >= 0.f)) return std::nullopt;
+    return v;
+}
+
 std::optional<std::array<float, 3>> read_skate1_sun(const std::filesystem::path& data_dir) {
-    const auto slurp = [&](const char* name) {
-        std::error_code ec;
-        const auto path = data_dir / "db" / name;
-        if (!skate3::io::is_regular_file(path, ec)) return std::vector<std::uint8_t>{};
-        skate3::io::ifstream in(path, std::ios::binary);
-        return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    };
-    const auto vlt = slurp("skater.vlt"), bin = slurp("skater.bin");
+    const auto vlt = slurp_skate1_db(data_dir, "skater.vlt"), bin = slurp_skate1_db(data_dir, "skater.bin");
     if (vlt.empty() || bin.empty()) return std::nullopt;
     const auto db = AttribDatabase::load(vlt, bin, vlt, bin);
     const auto* c = db.find_collection(attrib_hash64("rendering"), attrib_hash64("default"));

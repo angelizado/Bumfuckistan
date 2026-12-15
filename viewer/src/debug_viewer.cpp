@@ -962,6 +962,25 @@ static constexpr float skate2_meter_luminance(const std::array<std::uint8_t, 204
 static_assert([] { std::array<std::uint8_t, 2048> white{}; for (auto& v : white) v = 255; const float l = skate2_meter_luminance(white);
                    return l > 1.5396f && l < 1.5398f && skate2_meter_luminance({}) == 0.f; }());
 
+// ==== skate 1 exposure ==== (research/SHADER_LEAN.md 21) the luminance Skate 1's PostProcessor reads: the mean alpha of its
+// smallest bloom buffer, which its bloom extract (the 0x27C-byte program at 0x821129B0 of its executable) writes as
+// saturate((0.3 r + 0.5 g + 0.2 b) x (0.5 + a)) of the scene, a the scene's own alpha: the world programs' brightness
+// saturate(dot(rgb, (0.3, 0.6, 0.1)) / 8) (PS_Fog_Bloom_Tone). HOST: the 32 x 16 scene meter's picture, which holds the scene
+// before the last pass's x 1.41 (so x 1.41 here); the specular programs' extra alpha (spec_bias) is left out.
+static constexpr float skate1_meter_luminance(const std::array<std::uint8_t, 2048>& texels) {
+    float sum = 0.f;
+    for (unsigned i = 0; i < 512; ++i) {
+        const auto* px = texels.data() + i * 4u;
+        const float r = std::min(px[0] / 255.f * 1.41f, 1.f), g = std::min(px[1] / 255.f * 1.41f, 1.f), b = std::min(px[2] / 255.f * 1.41f, 1.f);
+        const float alpha = std::clamp((.3f * r + .6f * g + .1f * b) / 8.f, 0.f, 1.f);
+        sum += std::clamp((.3f * r + .5f * g + .2f * b) * (.5f + alpha), 0.f, 1.f);
+    }
+    return sum / 512.f;
+}
+// a white picture reads 1 x (0.5 + 1 / 8), a black one 0
+static_assert([] { std::array<std::uint8_t, 2048> white{}; for (auto& v : white) v = 255; const float l = skate1_meter_luminance(white);
+                   return l > .6249f && l < .6251f && skate1_meter_luminance({}) == 0.f; }());
+
 struct DebugViewer::Impl {
     std::chrono::steady_clock::time_point constructed_at = std::chrono::steady_clock::now(); // ==== loading times ==== offload at_ms
     DebugViewerOptions options;
@@ -1269,8 +1288,12 @@ struct DebugViewer::Impl {
     // the renderer's scene meter (FrameParams::scene_meter), a few frames old as the game's is delayed.
     // The tuning is the painted area's (WorldPainter layer eExposure at the camera, as the colour cube / fog / sky: its `rendering`
     // collection, the default set on a miss), each value blended in over 5 s (BlendAttribCollection, RenderMan 0x82854268).
+    // ==== skate 1 exposure ==== (research/SHADER_LEAN.md 21) the same rule runs Skate 1's world (PostProcessor's PostFX update, Skate 1
+    // source sk8/code/render/PostProcessor.cpp: exposure = clamp(((tonemap_desiredluminance - luminance) x tonemap_damping + 1) x
+    // exposure, min, max), written to its materials' exposure.x), with its one tuning set (read_skate1_tonemap) and its own
+    // luminance (skate1_meter_luminance): `skate1`.
     struct Skate2Exposure {
-        bool on = false;
+        bool on = false, skate1 = false;
         float target = 0.f, min = 0.f, max = 0.f, damping = 0.f, exposure = 1.f, luminance = -1.f, time = 0.f;
         std::uint64_t serial = 0;
         std::uint64_t area = 0; // the area's collection key (0: the default set)
@@ -3639,7 +3662,22 @@ struct DebugViewer::Impl {
             }
             // ==== skate 1 world ==== Skate 1 lights its lightmapped world with the same stand-in (visual_map.cpp, the lightmap's colour ramp is
             // not read): drawn at University's 2.5 the world is blown out, so it takes Skate 2's fixed 1. PROVISIONAL.
-            else if(skate1_world){params.world_exposure=1.f;auto_exposure.enabled=false;std::cout<<"WORLD_EXPOSURE Skate 1 world: 1 (PROVISIONAL, as Skate 2's)\n";}
+            else if(skate1_world){
+                params.world_exposure=1.f;auto_exposure.enabled=false;
+                // ==== skate 1 exposure ==== its own tuning; SKATE3_SKATE1_EXPOSURE=0 (HOST A/B): the fixed 1 of before
+                static const bool exposure_off=[]{char* v=nullptr;std::size_t n=0;const bool off=_dupenv_s(&v,&n,"SKATE3_SKATE1_EXPOSURE")==0&&v&&*v=='0';std::free(v);return off;}();
+                if(!exposure_off&&!skate1_data_dir.empty())try{
+                    if(const auto set=assets::read_skate1_tonemap(skate1_data_dir)){
+                        const auto& v=*set;
+                        skate2_exposure.on=skate2_exposure.skate1=true;skate2_exposure.defaults=skate2_exposure.from=skate2_exposure.to=v;
+                        skate2_exposure.target=v[0];skate2_exposure.min=v[1];skate2_exposure.max=v[2];skate2_exposure.damping=v[3];
+                        skate2_exposure.exposure=std::clamp(1.f,v[1],v[2]);params.world_exposure=skate2_exposure.exposure;
+                    }
+                }catch(const std::exception& e){std::cout<<"SKATE1_EXPOSURE unavailable: "<<e.what()<<'\n';}
+                if(skate2_exposure.on)std::cout<<"SKATE1_EXPOSURE on: desired luminance "<<skate2_exposure.target<<" min "<<skate2_exposure.min<<" max "<<skate2_exposure.max
+                                               <<" damping "<<skate2_exposure.damping<<" [Skate 1's rendering tone map; HOST scene meter]\n";
+                else std::cout<<"WORLD_EXPOSURE Skate 1 world: 1 (no auto exposure)\n";
+            }
             std::cout<<"WORLD_EXPOSURE "<<params.world_exposure<<" [fixed authored maximum; reference baseline, not adaptive Xbox verification]\n";
         }
         params.glass_response = options.glass_response;
@@ -4498,8 +4536,8 @@ struct DebugViewer::Impl {
         }
         if (skate2_exposure.on) { // ==== skate 2 exposure ==== PostFX::Tonemap's luminance and step
             params.scene_meter = true;
-            params.skate2_tone = true; // the stand-in paths without their extra gain: the picture the game's meter saw
-            if (skate2_grade) { // the painted area's set
+            params.skate2_tone = !skate2_exposure.skate1; // the stand-in paths without their extra gain: the picture the game's meter saw
+            if (skate2_grade && !skate2_exposure.skate1) { // the painted area's set
                 const auto area = skate2_grade->layer_key(assets::Skate2Layer::exposure, camera.position.x, camera.position.z);
                 if (area != skate2_exposure.area) {
                     skate2_exposure.area = area;
@@ -4520,7 +4558,7 @@ struct DebugViewer::Impl {
             std::array<std::uint8_t, 2048> texels;
             if (const auto serial = renderer->scene_meter(texels); serial && serial != skate2_exposure.serial) {
                 skate2_exposure.serial = serial;
-                skate2_exposure.luminance = skate2_meter_luminance(texels);
+                skate2_exposure.luminance = skate2_exposure.skate1 ? skate1_meter_luminance(texels) : skate2_meter_luminance(texels);
             }
             skate2_exposure.time += dt;
             if (skate2_exposure.luminance >= 0.f && skate2_exposure.time >= 1.f / 60.f) { // one step a frame at most (no catching up: it would swing)
@@ -4532,7 +4570,7 @@ struct DebugViewer::Impl {
             skate2_exposure.time = std::min(skate2_exposure.time, 1.f / 60.f);
             params.world_exposure = skate2_exposure.exposure;
             static const bool trace = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_EXPOSURE_TRACE") == 0 && v; std::free(v); return on; }();
-            if (trace && presented % 30 == 0) std::cout << "SKATE2_EXPOSURE frame " << presented << " exposure " << skate2_exposure.exposure << " luminance " << skate2_exposure.luminance << "\n";
+            if (trace && presented % 30 == 0) std::cout << (skate2_exposure.skate1 ? "SKATE1_EXPOSURE frame " : "SKATE2_EXPOSURE frame ") << presented << " exposure " << skate2_exposure.exposure << " luminance " << skate2_exposure.luminance << "\n";
         }
         if (auto_exposure.enabled) { // ==== auto exposure ==== ease toward the metered goal (damping as a time constant, INFERRED)
             params.world_exposure += (auto_exposure.goal - params.world_exposure) * (1.f - std::exp(-dt / std::max(auto_exposure.damping, .01f)));

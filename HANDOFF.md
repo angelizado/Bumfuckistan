@@ -96,9 +96,14 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   layouts 20..25. FOUND: the stand-in drew every Skate 1 material outside the `lightmap` effect 1.41 x too bright;
   the programs put the whole world on the game's level, so Skate 1 is DARKER than the user has seen it (ground
   52,54,65 -> 37,39,47). Its auto exposure (0.89 .. 1.31) follows in section 21.
-- Next: Skate 1's tree (needs the camera's axes: 2,026), diffusezclip 486, diffuse 235, trafficlight / glare /
-  lightcone. Also open: Skate 2's decalterrain 15, the video screens in Performance Mode, TU3's videoscreen effect,
-  per-program world pipelines during the first-boot stand-in.
+- Built 2026-12-15 (SHADER_LEAN.md 21): Skate 1's auto exposure (its PostProcessor's rule; tuning 0.3 / 0.89 / 1.31 /
+  0.2 from its vault; the luminance from the bloom programs inside its executable) and its trees (27 programs, 31,653
+  materials). At the Library the exposure sits at 1.31: the ground is about where the stand-in had it, the sky
+  brighter (clouds clip: the sky's own brightness constants are not read yet). SKATE3_SKATE1_EXPOSURE=0 = before.
+- Next: Skate 1's last small programs need vertex-program work (diffusezclip 486, diffuse 235, trafficlight 104,
+  glare 101, lightcone 21), the sky's brightness constants. Also open: Skate 2's decalterrain 15, the video screens in
+  Performance Mode, TU3's videoscreen effect, per-program world pipelines during the first-boot stand-in. Then the
+  tree / foliage performance work the user asked to leave until every game's shaders are converted.
 - Not checked: other maps, the user's settings, AMD / Intel drivers, the variant sets. Scratch tools: notes folder
   shader-rewrite-tools\ (perf_run.ps1, pxdiff.py, apply_loose.py, apply_bankx2.py).
 LAUNCHER: IMPORT SEVERAL .SCE FILES; DROP THEM ON THE WINDOW WITH AN OVERLAY (2026-12-14, branch `multi-sce-import` from CE main

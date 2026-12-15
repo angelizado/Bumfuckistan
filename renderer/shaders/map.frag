@@ -435,6 +435,16 @@ vec4 s3_dmo_params=vec4(1.0,0.0,0.0,0.0);
 struct S3HostPush { mat4 view_projection; vec4 camera_position; uvec4 mode; uvec4 extra; };
 S3HostPush s3_host_pc;
 #define pc s3_host_pc
+// ==== skate 1 programs ==== (research/SHADER_LEAN.md 21) register k of Skate 1's matV (c4 + k): the vector its vertex programs dot a
+// world position with for the view's x (0: the camera's right), y (1: up) and z (2: forward), w its offset. From the frame's
+// view-projection (renderer camera.cpp: row 0 = right x f / aspect, row 1 = -up x f, row 3 = forward). HOST: a jittered frame's
+// rows 0 / 1 carry the jitter x row 3 (under 1 / 1000 of their length). tree.psh reads .z of the three: matV[2].xyz.
+vec4 s1_world_view_row(int k){
+    const int row=k==2?3:k;
+    vec3 v=vec3(pc.view_projection[0][row],pc.view_projection[1][row],pc.view_projection[2][row]);
+    if(k!=2)v=normalize(v)*(k==1?-1.0:1.0);
+    return vec4(v,-dot(v,pc.camera_position.xyz));
+}
 // ==== skate 2 programs ==== g_vLightDir of Skate 2's world programs: its own sun of the frame (host_sun.w = 1, FrameParams::world_sun,
 // research/SKATE2_WORLD.md 3e; as the characters' bank sun is replaced), else the bank's (words 8..11)
 vec4 s2_world_light_dir(uint profile,uint material){
@@ -2717,7 +2727,9 @@ void main() {
     // (2026-11-29: 36 % of the sky's pixels pure white at the Library). Marked by m3.z == 1 (visual_map __skate1_sky).
     if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && m3.z == 1u && pc.mode.x == VIEW_LIT) {
         const vec2 suv = vec2(uv.x, clamp(uv.y, 0.0, 1.0));
-        colour = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb / uintBitsToFloat(0x3fb47ae1u);
+        // ==== skate 1 exposure ==== sky.psh ends in PS_Fog_Tone: x exposure.x, the frame's exposure (as its world programs take it)
+        colour = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb / uintBitsToFloat(0x3fb47ae1u)
+               * (uintBitsToFloat(pc.extra.z) * uintBitsToFloat(pc.extra.y));
     } else
     if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && pc.mode.x == VIEW_LIT) {
         // the WorldPainter sky blend's m_params (FrameParams::skate2_sky, eSky at the camera, 5 s) when the frame has them

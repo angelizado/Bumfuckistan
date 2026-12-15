@@ -3,7 +3,7 @@
 // - the constants are the material's attribute fields of the same name (class material_model), in bank slot order: the i-th goes to
 //   bank word kSkate1Slots[i] (retail_world.cpp; SKATE1_SLOTS in tools/generate_world_shader.py);
 // - the textures are the ones it samples besides lightmap, lightmapLUTTexture and shadowTexture_CSM0;
-// - the layout is map.frag's interpolator layout of that vertex program (20 vtx_uv_lm_pos, 21 vtx_n_uv_lm_pos, 22 vtx_tbn_uv_lm / decal, 23 vtx_decal_tbn, 24 vtx_decal, 25 incandescent).
+// - the layout is map.frag's interpolator layout of that vertex program (20 vtx_uv_lm_pos, 21 vtx_n_uv_lm_pos, 22 vtx_tbn_uv_lm / decal, 23 vtx_decal_tbn, 24 vtx_decal, 25 incandescent / vtx_uv_lm).
 // Read by viewer/src/retail_world.cpp apply_skate1_programs (the bank rows) and by tools/generate_world_shader.py, which checks every
 // line against the translated program's own constants and textures: a wrong line fails the build.
 SKATE1_PROGRAM(lightmap, vtx_uv_lm_pos, 20, "fog_near_taper_max fog_colour shadow_bias ambient_color diffuse_scale exposure palette shadow_color", "diffuse")
@@ -35,3 +35,5 @@ SKATE1_PROGRAM(decalgroundlayereddiffuse, vtx_decal_tbn, 23, "ambient_color shad
 SKATE1_PROGRAM(decaldetailspeclightmap, vtx_decal_tbn, 23, "ambient_color shadow_bias spec_tint spec_power diffuse_scale normal_map_brightness fog_near_taper_max fog_colour exposure spec_multiplier spec_tint_sheen spec_shadow_mintapermax palette shadow_color normal_map_multiplier", "diffuse decal detail specular")
 SKATE1_PROGRAM(decallightmap, vtx_decal, 24, "fog_near_taper_max fog_colour shadow_bias ambient_color diffuse_scale exposure palette shadow_color", "diffuse decal")
 SKATE1_PROGRAM(incandescent, incandescent, 25, "fake_bloom_color_dot fog_near_taper_max fog_colour exposure", "diffuse")
+// tree.psh shades by matV's z column (the generator's SKATE1_ENGINE: map.frag s1_world_view_row)
+SKATE1_PROGRAM(tree, vtx_uv_lm, 25, "fog_colour exposure diffuse_scale fog_near_taper_max palette Tree_Sunlight_Direction Tree_Sunlight_Mid_Range", "diffuse")

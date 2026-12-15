@@ -653,3 +653,47 @@ texture).
   0 validation messages; ctest 258 / 258. Not compared with a picture of the real game.
 - **Left:** tree 2,026 (needs the camera's axes: its fog and wind use matV's z), diffusezclip 486 (proxyClipXZ), diffuse
   235, trafficlight 104, glare 101, lightcone 21, the 415 materials with a missing texture, Performance Mode (plain path).
+
+## 21. Skate 1's auto exposure and its trees (built 2026-12-15, session "performance bugs")
+
+**Exposure.** Skate 1's world now runs the game's own auto exposure, as Skate 2's does (section 11).
+
+- **The rule** (Skate 1 source `sk8/code/render/PostProcessor.cpp`, the PostFX update): each frame it locks last frame's
+  smallest bloom buffer, takes the mean of its alpha as the luminance, and sets
+  `exposure = clamp(((tonemap_desiredluminance - luminance) x tonemap_damping + 1) x exposure, min, max)`, written into
+  the material class's `exposure.x`, which every world program and the sky multiply their colour by (PS_Fog_Tone /
+  PS_Fog_Bloom_Tone).
+- **The tuning** (`rendering` collection 0x8D222C04395B48CC, the one its m_ToneMap holds; `read_skate1_tonemap`): desired
+  luminance 0.3, min 0.89, max 1.31, damping 0.2 (characters the same range). The class's other tone map collection,
+  0x5133EA95720CD990 (0.29 .. 0.9, characters 2 .. 4), is the X Games one and is not used here.
+- **The luminance** was the open point of section 20's notes: the bloom programs are not in the shader archive but in the
+  executable. Method: `default.xex` from the disc image, mapped with `skate3_xex_dump`; 23 pixel programs found by their
+  container magic (0x102A1100); the bloom extract is the 0x27C-byte one at 0x821129B0 (constants `coefficients`,
+  `sampleOffsets`): four taps averaged, rgb x saturate((alpha - threshold) / (1 - threshold)), and
+  **alpha = saturate((0.3 r + 0.5 g + 0.2 b) x (0.5 + alpha))**. The scene's alpha is the world programs' brightness,
+  saturate(dot(rgb, (0.3, 0.6, 0.1)) / 8) (+ the specular programs' spec bias). The two 0x200-byte programs after it
+  average that down (the one at 0x82116C50 keeps alpha; the one at 0x82112C38 writes alpha 1 and cannot be the meter's).
+- **The port** (`debug_viewer.cpp`): `skate1_meter_luminance` over the renderer's 32 x 16 scene meter (the scene before the
+  last pass's x 1.41, so x 1.41), a static_assert on white / black; the step and state are Skate 2's (`Skate2Exposure`
+  with `skate1`), no areas. The sky step multiplies Skate 1's sky by the frame's exposure too. HOST: spec bias left out;
+  the meter is a sparse sample; stand-in materials take the exposure through Skate 3's tone path.
+  `SKATE3_SKATE1_EXPOSURE=0` = the fixed 1 of before; `SKATE3_EXPOSURE_TRACE=1` prints it.
+- **Seen:** at the Library spawn and over downtown the luminance reads 0.17 .. 0.24, under the 0.3 it wants, so the
+  exposure sits at its maximum 1.31: the plaza ground is 50, 52, 62 (section 20: 37, 39, 47 at exposure 1; the old
+  stand-in 52, 54, 65). The sky is 1.31 x brighter too and its clouds clip to white: the game's rule, but the sky's own
+  brightness constants (sky_bloom_power_multiplier_base) are still not read, so the clouds may be brighter than the
+  game's.
+
+**Trees.** `tree` (2,026 materials: effects tree and stenciltree) runs its program: diffuse x palette x the lightmap
+(one tap) x (dot(matV[2].xyz, normalize(Tree_Sunlight_Direction)) x Tree_Sunlight_Mid_Range.y + .x). The microcode reads
+.z of registers c4..c6: the camera's right, up and forward z, dotted with a world-space direction (the game's own
+mix-up, kept). Engine constants `matV[0..2]` = map.frag `s1_world_view_row` (from the frame's view-projection rows). The
+foliage turns from the stand-in's blue-green to the lightmap ramp's warm green and shades with the view. 27 programs,
+**31,653 materials**.
+
+- **Checked:** exposure off + tree skipped against the commit before **0 px** (spawn and long view); 0 validation
+  messages; ctest 258 / 258. Not compared with a picture of the real game.
+- **Left:** diffusezclip 486 (its vertex program pushes depth, proxyClipXZ), diffuse 235 (a vertex colour = dot(sun,
+  normal)), trafficlight 104 (the vertex program picks the lit uv from the lights' state), glare 101 and lightcone 21
+  (billboards built in the vertex program), 415 materials with a missing texture; the sky's brightness constants; the X
+  Games exposure set; Performance Mode (plain path).
