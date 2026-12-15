@@ -134,9 +134,24 @@ void folder_tests() {
 
 } // namespace
 
+// ==== saved skaters ==== the custom ids a setup's skater wears: its worn parts and the host text's part lines
+void custom_id_tests() {
+    SkaterSetupData setup;
+    setup.name = "Custom";
+    setup.record = record(true, 0, .5f);
+    setup.record.installed[0] = {0xa841a65d5c4dd593ull, 0xce5c123456789abcull};  // a pack item on a retail model
+    setup.record.installed[1] = {0xce5e0000deadbeefull, 0x000044e203e38817ull};  // a mesh wear style's model
+    setup.host = "part\t13\t0xCE61AABBCCDDEEFF\t0x0000000000000001\nextra\t13\t0xce5c123456789abc\t1234567890abcdef0\n";
+    setup.record.owned[2] = {{0xa841a65d5c4dd593ull, 0xce5c00000000beefull}}; // only owned: not worn, left out
+    const auto ids = skater_setup_custom_ids(encode_skater_setup(setup));
+    CHECK((ids == std::vector<std::uint64_t>{0xce5c123456789abcull, 0xce5e0000deadbeefull, 0xce61aabbccddeeffull}));
+    CHECK(skater_setup_custom_ids(encode_skater_setup({"Plain", record(true, 0, .5f), std::nullopt, {}})).empty());
+}
+
 int main() {
     file_tests();
     folder_tests();
+    custom_id_tests();
     if (failures) {
         std::cerr << failures << " check(s) failed\n";
         return 1;

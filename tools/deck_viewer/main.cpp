@@ -26281,6 +26281,40 @@ static int deck_viewer_main(int argc,char** argv){
             skate3::io::ofstream file(*report,std::ios::trunc);file<<line<<'\n';}
         return code;
     }
+    // ==== saved skaters ==== --setup-packs SETUP_FILE [--cosmetics-dir DIR] [--game-data BIG_DIR] [--export-report FILE] (the launcher's
+    // Saved Skaters export): the cosmetics packs of the items the setup's skater wears, read from the packs in DIR (the launcher passes its
+    // installed mods), then exit. FILE: "pack <id>" per pack, "unknown <hex>" per custom id no pack there has, then "ok" (else "failed: ...").
+    for(std::size_t i=1;i+1<arguments.size();++i)if(arguments[i]=="--setup-packs"){
+        std::optional<std::filesystem::path> big,report;
+        for(std::size_t k=1;k+1<arguments.size();++k){
+            if(arguments[k]=="--game-data")big=arguments[k+1];
+            if(arguments[k]=="--dlc-dir")assets::set_dlc_root(arguments[k+1]);
+            if(arguments[k]=="--export-report")report=arguments[k+1];}
+        if(!big)big=default_game_big_dir();
+        if(big){assets::set_cas_createacharacter(assets::find_createacharacter_big(*big));assets::set_cas_game_data(*big);}
+        std::ostringstream out;int code=1;
+        try{
+            skate3::io::ifstream in(std::filesystem::path(arguments[i+1]),std::ios::binary);
+            if(!in)throw std::runtime_error("cannot open "+arguments[i+1]);
+            const auto bytes=skate3::io::read_rest(in);
+            const auto sources=assets::cas_sources(); // (the packs are applied to its database: the registries below)
+            if(!sources||!sources->db)throw std::runtime_error("the game's Create-A-Skater data (createacharacter.big) was not found");
+            std::set<std::string> packs;
+            for(const auto id:assets::skater_setup_custom_ids(bytes)){
+                std::string pack;
+                if(const auto* item=assets::custom_cosmetic_by_material(id))pack=item->pack;
+                else if(const auto* model=assets::custom_cosmetic_model(id))pack=model->pack;
+                else if(const auto character=assets::full_character(id))pack=character->pack;
+                if(pack.empty()){char hex[20];std::snprintf(hex,sizeof hex,"%016llx",static_cast<unsigned long long>(id));out<<"unknown "<<hex<<'\n';}
+                else packs.insert(pack);}
+            for(const auto& p:packs)out<<"pack "<<p<<'\n';
+            out<<"ok\n";code=0;
+        }catch(const std::exception& e){out<<"failed: "<<e.what()<<'\n';}
+        std::cout<<"SETUP_PACKS "<<out.str()<<std::flush;
+        if(report){std::error_code ec;if(report->has_parent_path())skate3::io::create_directories(report->parent_path(),ec);
+            skate3::io::ofstream file(*report,std::ios::trunc);file<<out.str();}
+        return code;
+    }
     // ==== last position ==== (read_last_position) a plain start of the default map (University) goes to the Port Carverton district the
     // player last skated in; run_viewer then starts at the spot. Anything that places the player itself keeps its map.
     if(arguments.size()>=3&&last_position_same_map(arguments[2],"University.skate")){
