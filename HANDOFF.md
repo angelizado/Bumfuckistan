@@ -1,3 +1,12 @@
+PLAYTEST 433026 (2026-12-15, CE main e8c182e7; user: "pulldown driiftys changes and then rebuild the playtest, remove the old
+  discord notes and sig and make some new ones"):
+- Merged for it: origin/main ca95fb96 (Drifty: Skate 2 places online, a turn ends after the turn player's bail). Conflicts:
+  HANDOFF (both sides kept) and online_challenge.hpp local_frame (CE's RunTimerCut + Drifty's scoreless_frame). Still NOT
+  merged: shader-rewrite (HELD).
+- Checks: main-checkout ctest 259 / 259; make_test_folder build 433026 (launcher pytest 276 passed); .sig valid (both exes
+  match); hidden smoke exit 0, SHUTDOWN clean presented=600, validation_messages=0. Discord notes build-dist\discord-433026.md
+  (since 844859 = v.0.3.0); 880260's notes and .sig removed from build-dist (copies in the shared notes folder). Not pushed.
+
 PLAYTEST 880260 (2026-12-15, CE main 3dbc1cae; user: "make sure everythings in main par the performance shi and rebuild playtest"):
 - Merged for it: manual-map-spots (ff 4168ab49), pop-capture (01d7199d: Go To Marker return one tick later + pop recorder tools),
   origin/main adf5d71c (3dbc1cae: No Invisible Walls, Online Free Roam, LB + B spectating, Sun / God Rays Lighting page). HANDOFF
@@ -344,7 +353,9 @@ SKATE 2 PLACES ONLINE: A TURN NEVER ENDED AFTER A BAIL (NO TIMER, "INFINITE TIME
 - build/game's SKATE3_ONLINE_KEY_DIR is back to local/online (reconfigured; deck_viewer not rebuilt since: rebuild before using it).
 - Not checked: a real pad, a Skate 2 port player in the round, S.K.A.T.E. / Hall of Meat on Skate 2 places, the official server.
 - The user's last_run.log had no such stall (a Skate 3 spot on Skate 2's script, quit 1 s after a bail).
-- State: committed on the branch; not merged, not pushed.
+- State: on GitHub main ca95fb96 (Drifty); merged into CE main as e8c182e7 (user: "pulldown driiftys changes and then rebuild the
+  playtest", 2026-12-15): local_frame keeps CE's RunTimerCut (one run's cut, updated every frame) with net::scoreless_frame.
+  In playtest 433026.
 
 ONLINE FREE ROAM TOGGLE: NO PLAY AREA IN ONLINE FREE SKATE (2026-12-14, branch `online-free-roam` on top of `spectate-lb-b`,
   same worktree; user: "can u get rid of the online bounds on the skate 3 map so u can go anywhere in said district").
