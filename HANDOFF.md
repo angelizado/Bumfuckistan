@@ -1,3 +1,15 @@
+ONLINE: A LOBBY MOVE OR A ROUND'S LOAD PULLS THE PLAYER OUT OF EDIT SKATER (2026-12-15, branch `edit-skater-online` from CE main
+  d66f67ef, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip; user: "when someone's in edit skater and the map switches it bugs the
+  whole lobby out, make it so if the lobby is gonna switch maps or start the challenge it pulls the client out of edit skater").
+  Details: research/ONLINE.md "Pulled out of Edit Skater".
+- Edit Skater up + the session's move or a round to load: Edit Skater's Finish without its question (CreateSkaterScreen::finish_now:
+  saved, built, back into play, no crossbar). Session::configure keeps the move / loading round over the return from the set, so the
+  world travels or loads the round then. The set's other screens (Free Play picker, Call / Swap Skater) are unchanged.
+- Checks (local server, two hidden games): host moves to Rock Blocks -> client pulled out, both in the ots_indu_02_ol lobby;
+  host starts The Kink -> client pulled out, round played by both (results 2 rows). Worktree ctest 258 / 258. Test aid:
+  SKATE3_ONLINE_TEST_START=<seconds>.
+- State: committed on the branch, NOT merged (needs the user's word). Not pushed. Separate from `rock-blocks-manual`.
+
 PLAYTEST 844859 (2026-12-14, user: "pulldown driftys changes then make playtest"): Drifty's GitHub main d111b180 (Sun Rays, God
   Rays, AGENTS.md) merged into CE main as bef5290a (HANDOFF conflict only, both sides kept); main-checkout ctest 259 / 259. Rebuilt
   in place from bef5290a: .sig verified; launcher pytest 271; smoke clean (University, 0 validation messages). Discord notes
