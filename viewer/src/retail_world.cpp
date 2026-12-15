@@ -638,6 +638,15 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
         std::cout<<"NATIVE_DMO materials: "<<dmo_default<<" with `default` (dynamicobject*_defaultPS), "<<dmo_park_only<<" `skatepark` only (one m_params row), "
                  <<dmo_unsupported<<" unsupported [state-0 technique by RenderMan+0x34786 = the world's IsSkatePark; shadowWorld = the static world-shadow map]\n";
     std::cout<<"NATIVE_WORLD materials="<<selected.size()<<" input_bank="<<bank_id<<" exposure="<<globals[2][0]<<" [authored inputs; runtime exposure/probes unverified]\n";
+    { // the materials left on the stand-in, by effect: what a world (a DLC one) would need a new program for (research/SHADER_LEAN.md 24)
+        const std::set<std::size_t> on(selected.begin(),selected.end());std::map<std::string,std::size_t> left;
+        for(std::size_t i=0;i<map.materials.size();++i)if(map.materials[i].retail&&!on.contains(i)){
+            const auto& shader=map.materials[i].retail->shader;const auto it=resolved.find(shader);
+            ++left[it!=resolved.end()&&it->second&&it->second->effect?*it->second->effect:shader.substr(0,shader.find('.'))+" (not in the database)"];
+        }
+        std::cout<<"NATIVE_WORLD without a Skate 3 program:";for(const auto& [effect,count]:left)std::cout<<' '<<effect<<' '<<count;
+        std::cout<<(left.empty()?" none\n":"\n");
+    }
     if(ocean_materials||ocean_reflections||ocean_unsupported)
         std::cout<<"NATIVE_OCEAN materials: "<<ocean_materials<<" ocean_defaultPS, "<<ocean_reflections<<" oceanreflection_defaultPS (blended), "<<ocean_unsupported
                  <<" unsupported [translated programs; PCA tables "<<(lighting.has_water?"loaded":"missing")<<"]\n";
@@ -949,6 +958,15 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
     for(const auto& [why,count]:skipped)std::cout<<"; "<<count<<' '<<why;
     if(reader_alpha)std::cout<<"; "<<reader_alpha<<" building ceilings made opaque (their effect's state)";
     std::cout<<'\n';
+    { // the materials left without one, by effect: what a world (a DLC one) would need a new program for (research/SHADER_LEAN.md 24)
+        std::map<std::string,std::size_t> left;
+        for(const auto& m:map.materials)if(m.retail&&!m.skate2_program){
+            const auto it=resolved.find(m.retail->shader);
+            ++left[it!=resolved.end()&&it->second&&it->second->effect?*it->second->effect:m.retail->shader.substr(0,m.retail->shader.find('.'))+" (no lightmap channel / not in the vault)"];
+        }
+        std::cout<<"SKATE2_PROGRAMS without a Skate 2 program:";for(const auto& [effect,count]:left)std::cout<<' '<<effect<<' '<<count;
+        std::cout<<(left.empty()?" none\n":"\n");
+    }
     return total;
 }
 
@@ -1103,6 +1121,15 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
     if(missing_bound)std::cout<<"; "<<missing_bound<<" textures the disc does not have drawn with its missingtexture.Texture";
     if(flat_bound)std::cout<<"; "<<flat_bound<<" flat environment pictures as cubes ("<<flat_cubes.size()<<" pictures)";
     std::cout<<'\n';
+    { // the materials left without one, by pixel program (research/SHADER_LEAN.md 24)
+        std::map<std::string,std::size_t> left;
+        for(const auto& m:map.materials)if(m.retail&&!m.skate2_program){
+            const auto rule=by_shader.find(m.retail->shader);
+            ++left[rule!=by_shader.end()?rule->second->pixel_program:m.retail->shader.substr(0,m.retail->shader.find('.'))+" (no Skate 1 material rule)"];
+        }
+        std::cout<<"SKATE1_PROGRAMS without a Skate 1 program:";for(const auto& [stem,count]:left)std::cout<<' '<<stem<<' '<<count;
+        std::cout<<(left.empty()?" none\n":"\n");
+    }
     return total;
 }
 }

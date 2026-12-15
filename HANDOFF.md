@@ -111,7 +111,18 @@ DO NOT MERGE `shader-rewrite` (2026-12-14): a permanent, separate branch. The us
   the disc does not have: the game's own missingtexture.Texture, as its scopeman.cpp binds it; 321 bind a flat picture
   as the environment cube: a cube whose six faces show the picture (INFERRED: the console's behaviour is unknown).
   Skate 1: 33,015 materials, none on the stand-in.
-- CONVERSION STATE: every world material of Skate 1 runs its own program; Skate 2's bar decalterrain (15 materials).
+- Checked 2026-12-15 (SHADER_LEAN.md 24; user: "double check the skate 3/2 dlcs don't need new shaders"): the DLC
+  packs hold no shader files and their worlds name no effect the base worlds lack. The check found that the counts
+  above missed materials the wiring code never looked at; each game's function now logs them
+  (`... without a Skate N program:`). scratch walk\dlc_check.ps1 loads all 23 worlds. Full build + ctest 258 / 258
+  (covers the recording aids of 78ac6f10 too).
+- CONVERSION STATE (corrected): NOT on their game's programs yet: Skate 1: ten small programs, 137 materials
+  (occlusion, decal2ground, decalincandescent, default, watermap, decal2environmentmap, diffusevideo, decal2spec,
+  transparentincandescent, decalnormal). Skate 2: proxyworld 501 (on Skate 3's), glare 177, trafficlight 71, godray 46,
+  decalterrain 15 (+ 56 in the Classic pack's worlds), 93 skipped for a texture / environment cube (the five DLC
+  worlds: 106 more). Skate 3 itself (as on CE main, never in this branch's scope so far): glass, advertisement,
+  videoscreen, traffic lights, transparentincandescent, vertexanimate, environmentparkwater (755 materials in the
+  three districts; the DLC worlds use the same ones).
   Small things left: Skate 1's light cones' turn and traffic light state, the sky's alpha in the exposure meter, the
   video screens in Performance Mode, TU3's videoscreen effect. NOT conversion, but open before this branch can go to
   testers: the full world shader now takes ~2 minutes to compile on a first boot (the start-up set draws meanwhile:

@@ -768,3 +768,56 @@ stand-in for a texture.
   0.2 % of the long downtown view); nothing stands out.
 - **Checked:** 0 validation messages; ctest 258 / 258. No "skipped" switch for these, so no 0 px comparison: the stills
   differ from the commit before only at those materials. Not compared with a picture of the real game.
+
+## 24. The DLC worlds, and what no count had looked at (2026-12-15, session "performance bugs"; user: "double check the skate 3/2 dlcs don't need new shaders")
+
+**The DLC packs need no shader of their own.** No pack holds a shader file (Skate 3's 9 packs, Skate 2's 6: no entry
+named shader / .fxo / .fxml / _psh / _vsh / render), and every effect a DLC world's materials name is one the base
+game's worlds name too.
+
+**CORRECTION to 20..23 and 10..17:** the counts there ("none on the stand-in", "bar decalterrain") were the materials
+the wiring code looked at. A material whose effect is in no table, or that has no lightmap channel, was skipped
+without a count. Each of the three functions now prints what it left, by effect / pixel program
+(`NATIVE_WORLD without a Skate 3 program:`, `SKATE2_PROGRAMS without a Skate 2 program:`,
+`SKATE1_PROGRAMS without a Skate 1 program:`). One hidden load a world (23 worlds, scratch `walk\dlc_check.ps1`,
+`SKATE2_DLC` = the test folder's `gamedata\skate2\DLC`):
+
+| world | on its game's programs | without one |
+| --- | --- | --- |
+| University | 9,599 | advertisement 10, transparentenvironment 19, transparentenvironmentreflective 24, videoscreen 4, model_default 1 |
+| DownTown | 14,230 | transparentenvironment 433, transparentincandescent 80, trafficlight_one 15, trafficlight_two 17, advertisement 16, vertexanimate 6, videoscreen 4 |
+| Industrial | 8,359 | transparentenvironment 103, videoscreen 12, transparentincandescent 9, advertisement 2 |
+| base parks (7) | 253..1,715 | SkateSchool none; videoscreen 2..7; advertisement 9 (MegaPark); transparentenvironment 4 (Black Box), 29 (Downtown park); environmentparkwater 3 (the four skate.Park worlds) |
+| MaloofMoneyCupDLC | 815 | videoscreen 1 |
+| AGPark | 3,404 | transparentenvironment 34, model_default 8 |
+| Zen | 1,583 | transparentenvironment 8, environmentparkwater 3, videoscreen 2 |
+| SanitariumDLC | 1,705 | transparentenvironment 212, model_default 2 |
+| BackLotParkDLC | 1,641 | transparentenvironment 14, environmentparkwater 3, videoscreen 2 |
+| DownTownSkateParkNightDLC | 1,550 | transparentenvironment 14, environmentparkwater 3, videoscreen 2 |
+| DLC_DW_MegaCompund | 1,066 | transparentenvironment 7 |
+| San Vanelona (Skate 2) | 42,514 | proxyworld 501, glare 177, trafficlight 71, godray 46, decalterrain 15, model_default 6; 93 skipped for a texture / environment cube (baseenvironment 65, transparentenvironment 18, decalenvironment 6, defaultenvironment 4) |
+| DLC_Community_Center | 2,221 | decalterrain 33, proxyworld 5, trafficlight 4, model_default 2; 19 skipped (texture 8, cube 11) |
+| DLC_School | 2,533 | decalterrain 23, trafficlight 9, proxyworld 7, model_default 1; 36 skipped (texture 17, cube 19) |
+| DLC_Parkade | 1,730 | proxyworld 6, glare 4, model_default 4; 36 skipped (texture 10, cube 26) |
+| DLC_Rob_Fantasy_Plaza | 1,006 | trafficlight 10, proxyworld 9; 11 skipped (texture 10, cube 1) |
+| DLC_MaloofMoneyCup (Skate 2) | 241 | 4 skipped (texture) |
+| San Vanelona (Skate 1) | 33,015 | occlusion 46, decal2ground 28, decalincandescent 26, default 9, watermap 8, decal2environmentmap 6, diffusevideo 5, decal2spec 4, transparentincandescent 3, decalnormal 2, default_default 1 |
+
+- In every Skate 1 / 2 world the lines also list `dynamicobject 122` (Skate 3's own movable objects, on Skate 3's
+  programs), `sky 1` (its own path) and two `baseincandescent` / `incandescent` without a lightmap channel.
+- **Skate 3** (never part of this branch's conversion: these draw on map.frag's hand-written paths, as on CE main):
+  glass (`transparentenvironment`, `transparentenvironmentreflective`; families 13 / 16, docs/rendering/GLASS.md),
+  `advertisement`, `videoscreen`, `trafficlight_one` / `_two`, `transparentincandescent`, `vertexanimate`,
+  `environmentparkwater`. About 750 materials of the three districts' 32,900 (2.3 %); After Dark's Sanitarium has the
+  largest share of any world (212 of 1,919, its windows).
+- **Skate 2**: `glare`, `godray` (godrayspotlight), `trafficlight` (_one / _two) and `proxyworld` have no lightmap
+  channel, so `apply_skate2_programs` never looked at them; 499 of the 501 proxyworld materials run Skate 3's
+  proxyworld program. `decalterrain` (taken out in 14: no patch could be put on screen) has 33 materials in the
+  Community Center and 23 in the School: places to check it. The DLC worlds skip more materials for a missing
+  environment cube than the city does (Parkade 26): not looked into (a pack's cube that the DLC loader does not find,
+  or one the pack lacks).
+- **Skate 1**: ten pixel programs with 137 materials were never in `skate1_programs.inc` (0.4 %). `occlusion` may be
+  geometry the game never draws (not looked into).
+- **Checked:** all 23 loads exit 0 (the DLC worlds' movable objects: 0 unsupported); the lines are log only; full
+  build + ctest 258 / 258 (this also covers the recording aids of 78ac6f10). Not loaded: the packs' clothing and
+  characters (the character programs' own path).
