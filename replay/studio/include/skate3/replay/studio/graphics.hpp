@@ -36,7 +36,7 @@ struct OverhaulSettings {
     int sun_kelvin = 0, lamp_kelvin = 0; // 0 = the light's own colour, else 2000..12000
     int fog = 1;                     // 0 off, 1 light, 2 medium, 3 heavy
     float light_bloom = 1.f;         // 0..2
-    int foliage_season = 0;          // 0 original, 1 spring, 2 summer, 3 autumn, 4 winter
+    int foliage_season = 0;          // 0 original, 1 spring, 2 summer, 3 autumn, 4 winter, 5 cherry blossom
     bool operator==(const OverhaulSettings&) const = default;
 };
 

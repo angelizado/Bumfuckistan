@@ -1,3 +1,13 @@
+GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
+  "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.
+- Foliage Season (Graphics Overhaul > Enhancements, and Replay Studio) gains Cherry Blossom (`foliage_season` cherry_blossom = 5):
+  map.frag's season tint, pale-to-mid pink varying smoothly by world position, trunks untouched. Other seasons unchanged.
+- Tint only: pines turn pink too. A real look needs blossom textures for broadleaf leaf cards; no leaf-fall effect to reuse (no petals).
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (mods_check: Cherry Blossom reaches the renderer and
+  persists); hidden University / DownTown / Industrial shots, heavy fog, Christmas lights on; GPU cost within noise.
+- Not checked: a night sky (no night HDRI here), by hand in the menu.
+- State: committed on the branch; not merged, not pushed (user: "dont push anything").
+
 IMPOSSIBLES TRICK PACK: TRICK PACKS (`tricks` .sce) AND THE USER'S RIPPED IMPOSSIBLES (2026-12-16, branch `claude/impossible-mod-02dab5`
   from main 459d1324; user: "can u find my impossible animations i ripped", "port the trick into the game", "all of the imposibles /
   i want it to be a s3ce mod / sce"). Details: research/TRICK_MOD.md; docs/MODDING.md "Trick packs".

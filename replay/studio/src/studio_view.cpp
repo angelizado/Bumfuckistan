@@ -508,7 +508,7 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
         r.take_top(4.f);
         section(r, "ATMOSPHERE");
         if (const int pick = choices("gfx-fog", "Fog", {"Off", "Light", "Medium", "Heavy"}, s.fog); pick >= 0 && pick != s.fog) { edit(); s.fog = pick; }
-        if (const int pick = choices("gfx-season", "Foliage Season", {"Original", "Spring", "Summer", "Autumn", "Winter"}, s.foliage_season);
+        if (const int pick = choices("gfx-season", "Foliage Season", {"Original", "Spring", "Summer", "Autumn", "Winter", "Cherry Blossom"}, s.foliage_season);
             pick >= 0 && pick != s.foliage_season) { edit(); s.foliage_season = pick; }
         section(r, "DETAIL");
         toggles("gfx-skin", "Subsurface Skin", s.subsurface_skin, "Surface Detail", &s.surface_detail);
