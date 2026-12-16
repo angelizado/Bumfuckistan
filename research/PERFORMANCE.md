@@ -1006,3 +1006,25 @@ leaves are 1-3 %. A setting that thinned the far trees instead of removing them 
 Where that leaves the trees: with section 17's pre-pass, section 18's fix and section 19's cull, these views take 1.0-1.75 ms
 of GPU passes and 0.6-0.9 ms of CPU record a frame here. What a leaf still costs is its own card layers in front of the
 first solid texel at full resolution; the remaining knob that scales it is the game's Resolution Scale (section 14).
+
+## 21. Skate 1's Mega Park: looking forward against looking at the ground (2026-12-16, branch `shader-rewrite`)
+
+The user's test ("megapark skate 1 look forward then look at the ground compare the difference"), run for them on a quiet PC:
+the dev exe at 450cd164's renderer, their settings, 2560x1440 hidden, uncapped, 2,400 frames a view, the median of the last
+1,500 frame times (`SKATE3_FRAME_TIMES`) and of the GPU pass times. The Mega Park's place (`fe:skate1_z_megapark`) is
+-139.546,142.667,-972.481, the top of the ramp; the eye stands 3 m ahead of the skater (-136.5,144.3,-972.481) so he is
+behind the camera in every view (an eye in his head fills the screen with him and adds 0.3-0.9 ms of character pass).
+
+| view | draw calls | opaque triangles | pre-pass + world ms | all GPU passes ms | frame ms (fps) | the same with the pre-pass off |
+|---|---|---|---|---|---|---|
+| forward, level (+x: palms, trees, the forest) | 861 | 170,724 | 1.333 | 1.499 | 1.435 (697) | 1.857 (539) |
+| 45 degrees down | 444 | 61,083 | 1.249 | 1.427 | 1.387 (721) | |
+| straight down at the ramp | 46 | 4,817 | 1.064 | 1.344 | 1.288 (776) | 1.326 (754) |
+| the other seven level directions (45 degree steps) | 290-601 | | 1.09-1.37 | 1.43-1.58 | 1.38-1.51 (661-726) | 135 degrees: 1.920 (521) |
+
+Forward costs 0.15 ms a frame more than the ground (0.22 ms in the worst direction): 10-15 % at these rates. With
+`SKATE3_ALPHA_PREPASS=0`, which is how the first test build (951008) drew Skate 1's leaves, the same pair is 539 against
+754 fps (0.53 ms, 29 %): section 18's fix took away about three quarters of what the trees cost here.
+
+What is left is not the trees: a screen of bare ramp with 46 draw calls still takes 1.06 ms of the world pass, so some four
+fifths of the forward view's world pass is the world shader's cost a pixel at this resolution. Not looked into here.
