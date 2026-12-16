@@ -386,6 +386,16 @@ int main() {
         o.mute_audio = true;
         auto host = viewer::host::PauseMenuHost::load(o);
         check(bool(host), "front end loaded");
+        { // ==== location photos ==== the generated photos' names (LP_<name> resources; none in a test exe), Skate 2's own photos
+            check(viewer::host::PauseMenuHost::location_photo_name("fe:skate1_Z_ArtGallery") == "skate1_z_artgallery" &&
+                  viewer::host::PauseMenuHost::location_photo_name("fe:skate2_dlc_c_1x_41_jam-comm") == "skate2_dlc_c_1x_41_jam_comm", "location photo names");
+            if (assets::find_skate2_data()) {
+                check(host->map_photo_exists("fe\\skate2\\ss_sh_0_soho"), "Skate 2 photo ss_sh_0_soho not read from fe/locations.big");
+                check(host->map_photo_exists("fe\\skate2\\ss_dt_9_theater"), "Skate 2 photo ss_dt_9_theater (only its _sm ships) not found");
+                check(!host->map_photo_exists("fe\\skate2\\no_such_photo"), "a missing Skate 2 photo was found");
+                std::cout << "ok Skate 2 location photos\n";
+            } else std::cout << "Skate 2 location photos not checked (no Skate 2 data)\n";
+        }
         auto* options = host->options_screen();
         options->free_play = true;
         auto tick = [&](int n = 45) { for (int i = 0; i < n; ++i) host->update_for_test(1. / 60.); };

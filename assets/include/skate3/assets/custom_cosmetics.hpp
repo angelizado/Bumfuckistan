@@ -320,6 +320,8 @@ std::optional<SkateTexture> decode_image_file(const std::filesystem::path& path,
 // ==== foreign cosmetics ==== the same of an image built into the exe: its RCDATA resource `name` (a resource script the build writes);
 // nullopt when the exe has no such resource (a test, a tool) or it does not decode.
 std::optional<SkateTexture> decode_image_resource(std::string_view name, std::uint32_t width = 0, std::uint32_t height = 0);
+// Whether the exe has that RCDATA resource (nothing decoded).
+bool has_image_resource(std::string_view name);
 // The same from the bytes of a PNG / JPEG held in memory (art built into the game).
 std::optional<SkateTexture> decode_image_memory(std::span<const unsigned char> bytes, std::uint32_t width = 0, std::uint32_t height = 0);
 // PNG encode (WIC) of an RGBA8 top-down image (the cosmetics tool's templates). False when it cannot be written.

@@ -371,6 +371,11 @@ public:
         for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)out.push_back(location.id+"="+location_world(d,location));
         return out;
     }
+    // ==== location photos ==== a Locations row (any world) by id
+    const missions::MapLocation* map_location(std::string_view id)const{
+        for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)if(location.id==id)return &location;
+        return nullptr;
+    }
     std::string destination_district(std::string_view id)const{
         for(const auto& location:catalog_.locations)if(location.id==id)return catalog_.district;
         for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)if(location.id==id)return location_world(d,location);
@@ -703,7 +708,7 @@ public:
             assets::ChallengeMapModel::Item district;district.text=text(d.title);district.helper=text(d.helper);
             // A location row has no helper text (HasHelper 826485A0: map_filter / map_listing only); its description and photo
             // show in the details panel (CIC, ChallengeMapScreen::location_image).
-            for(const auto& location:d.locations){assets::ChallengeMapModel::Item row;row.mission_id=location.id;row.text=text(location.title);row.description=text(location.description);
+            for(const auto& location:d.locations){assets::ChallengeMapModel::Item row;row.mission_id=location.id;row.text=text(location.title);row.description=text(location.description);row.image=location.image;
                 const auto world=location_world(d,location);row.can_travel=!world.empty()&&(iequals(world,active_district_)||!district_map(world).empty());
                 // A skate.Park row draws no map icon: the icon block is suppressed for IsSkatePark worlds (their rows show a park screenshot).
                 if(!location.id.starts_with("park:"))row.map_offset=map_offset(d.world,location.transform[12],location.transform[14]);

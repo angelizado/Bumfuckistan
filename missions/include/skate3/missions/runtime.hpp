@@ -141,7 +141,8 @@ struct Mission {
 struct MapFilter { std::string id,label,helper,source; };
 // section (HOST, not serialized): the sub-heading the row is listed under inside its district's list ("" = none). Rows keep the
 // sections' first-seen order, each section sorted by title under a header row (viewer/examples/mission_host.hpp).
-struct MapLocation { std::string id,title,description,locator; std::array<float,16> transform{}; std::string section; };
+// image (HOST): the row's photo (CIC.GetImage) when its world's own data names one outside Skate 3's fe_locations (Skate 2's)
+struct MapLocation { std::string id,title,description,locator; std::array<float,16> transform{}; std::string section; std::string image; };
 // group (HOST): the Locations tab's category the district is listed under ("" = the tab itself; "Skater XL Maps" for those maps)
 struct MapDistrict { std::string world,title,helper; std::vector<MapLocation> locations; std::string group; };
 struct ProgressionOperation { std::string method,target; };

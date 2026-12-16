@@ -3054,6 +3054,30 @@ const std::vector<std::pair<std::uint64_t,std::string>> g_test_teleport=[]{
     }
     std::free(v);return out;}();
 std::size_t g_test_teleport_next=0;
+// ==== location photos ==== HOST tool hook SKATE3_LOCATION_PHOTOS=<folder> (tools/render_location_photos.py; run with --no-hud): every
+// Challenge Map Locations row of Skate 1 / 2 / 3 and their DLC worlds (not skate.Park worlds, custom or Skater XL maps) with no photo in any game's files
+// (PauseMenuHost::map_photo_exists; Skate 3's "locked" stand-in counts as none) is teleported to (a travel for another world, one
+// world after another) and photographed from behind its locator, the skater hidden, once the world has streamed in:
+// <folder>\<PauseMenuHost::location_photo_name>.png. The run closes after the last one.
+// SKATE3_LOCATION_PHOTOS_MANUAL=1 (user 2026-12-16: "spawn me at the location in debug cam and ill point the game camera and press after
+// that move me to the next one"): at each row the F2 debug camera opens on that view; A (or Enter) takes the photo, B (or Esc) skips the row.
+struct LocationPhotos{std::filesystem::path folder;bool manual=false;std::vector<std::string> todo;std::size_t next=0;bool listed=false;std::string current;
+    std::uint64_t shoot_at=0,last_frame=0;bool enter_camera=false,captured=false;};
+std::optional<LocationPhotos> g_location_photos=[]()->std::optional<LocationPhotos>{
+    char* v=nullptr;std::size_t n=0;std::optional<LocationPhotos> out;
+    if(_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS")==0&&v&&*v)out=LocationPhotos{std::filesystem::path(v)};
+    std::free(v);v=nullptr;
+    if(out&&_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS_MANUAL")==0&&v&&*v=='1')out->manual=true;
+    std::free(v);return out;}();
+// ==== location photos ==== the photo the player framed: the scene alone (no HUD, menu or blur), then the next row
+void location_photo_take(viewer::DebugViewer& viewer){
+    if(!g_location_photos)return;
+    const auto png=g_location_photos->folder/(viewer::host::PauseMenuHost::location_photo_name(g_location_photos->current)+".png");
+    viewer.request_capture([png](const render::Capture& image){
+        if(image.width&&image.height)render::write_png_rgba(png,image.rgba,image.width,image.height);
+        if(g_location_photos)g_location_photos->captured=true;},true);
+    std::cout<<"LOCATION_PHOTOS "<<g_location_photos->current<<" -> "<<png.string()<<std::endl;
+}
 // ==== startup sequence ==== the boot (ESRB, EA / Black Box, Press Start) has been offered in this process (it runs before the first
 // scene's play only, never again after a map travel)
 bool g_boot_offered=false;
@@ -5776,6 +5800,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             static std::vector<skate3::missions::MapDistrict> skate2_districts;
             if(skate2_districts.empty())if(const auto skate2_data=skate3::assets::find_skate2_data()){
                 if(!online_skate2_db)online_skate2_db=std::make_shared<skate3::missions::Skate2Database>(*skate2_data/"db"/"db.big");
+                const auto location_images=skate3::missions::skate2_location_images(*online_skate2_db); // ==== location photos ==== by locator
                 skate3::assets::WorldArchive skate2_world(skate3::assets::skate2_world_location(*skate2_data));
                 const auto skate2_locations=skate3::assets::read_skate2_locations(skate2_world);
                 std::size_t skate2_count=0,skate2_groups=0;
@@ -5786,6 +5811,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::size_t placed=0;
                     for(const auto& place:group.places)if(const auto* l=skate3::assets::find_skate2_location(skate2_locations,place.locator)){
                         skate3::missions::MapLocation ml;ml.id="fe:skate2_"+place.name;ml.title=place.title_id.empty()?place.name:place.title_id;ml.locator=place.locator;ml.transform=l->transform;
+                        {std::string image=place.image,where=place.locator;for(auto& c:where)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c))); // ==== location photos ==== Skate 2's own
+                            if(const auto found=location_images.find(where);image.empty()&&found!=location_images.end())image=found->second; // (PauseMenuHost::map_photo_bytes)
+                            if(!image.empty())ml.image="fe\\skate2\\"+image;}
                         ml.section=section;
                         d.locations.push_back(std::move(ml));++skate2_count;++placed;}
                     if(placed)++skate2_groups;
@@ -5812,6 +5840,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 if(where.empty()||std::find(seen.begin(),seen.end(),where)!=seen.end())continue;
                                 seen.push_back(where);
                                 skate3::missions::MapLocation ml;ml.id="fe:skate2_dlc_"+p.name;ml.title=p.title_id.empty()?p.name:p.title_id;ml.locator=p.location;ml.transform=p.transform;
+                                // its challenge's FELargeImage, else (the DLC challenges name "default") its fe_locations record's
+                                std::string image=p.image=="default"?std::string():p.image;
+                                if(const auto found=location_images.find(where);image.empty()&&found!=location_images.end())image=found->second;
+                                if(!image.empty())ml.image="fe\\skate2\\"+image;
                                 ml.section=free_skates?"Free Skate":"Challenges";
                                 dd.locations.push_back(std::move(ml));}
                         if(dd.locations.empty()){ // no place of its own: the world's start
@@ -18599,9 +18631,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     hud_editor_was_open = hud_layout_editing;
                 }
                 const bool apply_camera_request = requested_camera && *requested_camera != debug_cam.has_value();
+                // ==== location photos ==== (SKATE3_LOCATION_PHOTOS_MANUAL) the camera opens on the next row's view, menus closed
+                const bool photo_camera = g_location_photos && g_location_photos->enter_camera && !debug_cam && !menu_up;
+                if (photo_camera) g_location_photos->enter_camera = false;
                 const bool manual_camera_toggle = !requested_camera &&
-                    (viewer.key_pressed(VK_F2) || test_f2 || mod_toggle) && (debug_cam || !menu_up);
-                if ((debug_cam || debug_camera_enabled || assets::host_graphics().debug_camera) &&
+                    (viewer.key_pressed(VK_F2) || test_f2 || mod_toggle || photo_camera) && (debug_cam || !menu_up);
+                if ((debug_cam || debug_camera_enabled || assets::host_graphics().debug_camera || photo_camera) &&
                     (apply_camera_request || manual_camera_toggle)) {
                     if(debug_cam){debug_cam_fov=debug_cam->frame.fov_degrees;debug_cam.reset();std::cout<<"DEBUG_CAMERA off (F2), the skater stays\n";}
                     else{
@@ -18658,8 +18693,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         v.fov_y=debug_cam->frame.fov_degrees*0.017453292519943295f;
                     }
                     const bool b_pressed=(g.wButtons&XINPUT_GAMEPAD_B)&&!(debug_cam->previous_buttons&XINPUT_GAMEPAD_B);
+                    const bool a_pressed=(g.wButtons&XINPUT_GAMEPAD_A)&&!(debug_cam->previous_buttons&XINPUT_GAMEPAD_A);
                     debug_cam->previous_buttons=g.wButtons;
-                    if ((b_pressed || test_b || viewer.key_pressed(VK_ESCAPE)) && light_panel.title.empty()) {
+                    // ==== location photos ==== (SKATE3_LOCATION_PHOTOS_MANUAL) A / Enter: this view is the row's photo; B / Esc: no photo;
+                    // once it is taken (or skipped) the camera closes and the next row comes (main loop, g_location_photos)
+                    if (g_location_photos && g_location_photos->manual && !g_location_photos->current.empty()) {
+                        if (g_location_photos->captured) { debug_cam.reset(); camera_force_reset = true; }
+                        else if (a_pressed || viewer.key_pressed(VK_RETURN)) location_photo_take(viewer);
+                        else if (b_pressed || viewer.key_pressed(VK_ESCAPE)) { std::cout << "LOCATION_PHOTOS skipped " << g_location_photos->current << std::endl; g_location_photos->captured = true; debug_cam.reset(); camera_force_reset = true; }
+                    }
+                    else if ((b_pressed || test_b || viewer.key_pressed(VK_ESCAPE)) && light_panel.title.empty()) {
                         const auto& c=debug_cam->camera;
                         debug_cam_fov=debug_cam->frame.fov_degrees;
                         if (respawn && wipeout && graph && lab.skater()) {
@@ -21781,6 +21824,38 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(id=="list"){std::cout<<"TEST_TELEPORT locations:";for(const auto& l:mission_host->location_ids())std::cout<<' '<<l;std::cout<<'\n';}
                     else{std::cout<<"TEST_TELEPORT frame "<<viewer.presented_frames()<<" -> "<<id<<'\n';menu->mission_map_model().teleport_request=id;}
                 }
+                // ==== location photos ==== SKATE3_LOCATION_PHOTOS (g_location_photos): the rows without a photo, listed once; each row's
+                // Teleport, its shot 300 frames later (480 after a travel: the new scene counts its frames from 0), then the next row
+                if(g_location_photos&&mission_host&&menu->mission_map_screen()){
+                    auto& lp=*g_location_photos;const auto frame=viewer.presented_frames();
+                    if(!lp.listed){lp.listed=true;
+                        const auto& image=menu->mission_map_screen()->location_image;
+                        std::vector<std::pair<std::string,std::string>> rows; // (world, "" for this one), id
+                        for(const auto& entry:mission_host->location_ids()){
+                            const auto eq=entry.rfind('=');const auto id=entry.substr(0,eq),row_world=entry.substr(eq+1);
+                            if(viewer::host::custom_challenges::custom_location(id)||id.starts_with("park:")||row_world.empty())continue; // (user: "dont do the parks")
+                            auto name=image?image(id):std::string{};
+                            if(name.empty())if(const auto* l=mission_host->map_location(id))name=l->image;
+                            if(!name.empty()&&!name.ends_with("\\locked")&&menu->map_photo_exists(name))continue;
+                            rows.push_back({viewer::host::MissionHost::iequals(row_world,mission_host->active_district())?std::string():row_world,id});}
+                        std::stable_sort(rows.begin(),rows.end(),[](const auto& a,const auto& b){return a.first<b.first;}); // one travel a world
+                        for(auto& row:rows)lp.todo.push_back(std::move(row.second));
+                        std::error_code ec;skate3::io::create_directories(lp.folder,ec);
+                        std::cout<<"LOCATION_PHOTOS "<<lp.todo.size()<<" rows without a photo -> "<<lp.folder.string()<<std::endl;}
+                    if(frame<lp.last_frame&&!lp.current.empty())lp.shoot_at=frame+480;
+                    lp.last_frame=frame;
+                    // a same-world Teleport toggles the pause menu (open when a player picks it; closed here): closed again before the shot
+                    if(!lp.current.empty()&&frame+120==lp.shoot_at&&menu->active())menu->toggle();
+                    if(!lp.current.empty()&&frame==lp.shoot_at){
+                        if(lp.manual){lp.enter_camera=true;std::cout<<"LOCATION_PHOTOS frame "<<lp.current<<" ("<<lp.next<<" of "<<lp.todo.size()<<"): A takes it, B skips"<<std::endl;}
+                        else location_photo_take(viewer);}
+                    // that shot is drawn: the next row, or the end (never under the start-up sequence or a menu: a Teleport toggles the pause menu)
+                    if(!boot_seq&&!menu->active()&&(lp.manual?(lp.current.empty()?frame>=120:lp.captured):frame>=lp.shoot_at+2&&frame>=120)){
+                        lp.captured=false;
+                        if(lp.next<lp.todo.size()){lp.current=lp.todo[lp.next++];menu->mission_map_model().teleport_request=lp.current;lp.shoot_at=frame+300;
+                            std::cout<<"LOCATION_PHOTOS teleport "<<lp.current<<std::endl;}
+                        else{std::cout<<"LOCATION_PHOTOS done"<<std::endl;viewer.request_close();g_location_photos.reset();}}
+                }
                 if(mission_host&&anywhere_start_at&&viewer.presented_frames()==*anywhere_start_at&&!mission_host->start_anywhere(anywhere_test))
                     std::cout<<"ANYWHERE_PHOTO test: "<<anywhere_test<<" not startable (locked or not an Anywhere photo)"<<'\n';
                 if(mission_host){const WORD pb=found_slot>=0?pad_state.Gamepad.wButtons:0;mission_host->set_bumpers((pb&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0,(pb&XINPUT_GAMEPAD_RIGHT_SHOULDER)!=0);}
@@ -22806,6 +22881,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         viewer.set_player_hidden(true);}
                 }
                 if(fixed_camera_at&&fixed_camera_look){FreeFlyCamera fc=cam;fc.position=*fixed_camera_at;fc.look_at(*fixed_camera_look);fc.roll=0.f;viewer.set_gameplay_camera(fc);frame_camera=fc;}
+#if defined(SKATE3_HAS_MISSIONS)
+                // ==== location photos ==== (SKATE3_LOCATION_PHOTOS) from eye height over the row's locator: the most open of 16 level
+                // directions (collision rays out to 40 m; the locator's own Z row, the way the skater is put facing, counts up to twice),
+                // the camera pulled back against it as far as there is room (5 m at most) and up to 1 m higher, looking 10 m ahead and a
+                // little down; the skater hidden. (A fixed 4 m back put the camera inside walls and ramps.)
+                if(g_location_photos&&mission_host&&!g_location_photos->current.empty())if(const auto* ph_row=mission_host->map_location(g_location_photos->current)){
+                    const auto& m=ph_row->transform;const Vec3 ph_eye{m[12],m[13]+1.6f,m[14]};
+                    const auto ph_room=[&](Vec3 ph_d,float ph_most){const auto ph_hit=viewer.collision().debug_raycast(ph_eye,ph_d,ph_most,false);return ph_hit?ph_hit->distance:ph_most;};
+                    const float ph_face=std::atan2(m[8],m[10]);float ph_best=-1.f;Vec3 ph_dir{std::sin(ph_face),0.f,std::cos(ph_face)};
+                    for(int ph_k=0;ph_k<16;++ph_k){const float ph_turn=static_cast<float>(ph_k)*.39269908f;const Vec3 ph_d{std::sin(ph_face+ph_turn),0.f,std::cos(ph_face+ph_turn)};
+                        if(const float ph_score=ph_room(ph_d,40.f)*(1.5f+.5f*std::cos(ph_turn));ph_score>ph_best){ph_best=ph_score;ph_dir=ph_d;}}
+                    const float ph_back=std::max(0.f,ph_room({-ph_dir.x,0.f,-ph_dir.z},5.6f)-.6f),ph_up=std::clamp(ph_room({0.f,1.f,0.f},1.6f)-.6f,0.f,1.f);
+                    FreeFlyCamera ph_cam=cam;ph_cam.position={ph_eye.x-ph_dir.x*ph_back,ph_eye.y+ph_up,ph_eye.z-ph_dir.z*ph_back};ph_cam.look_at({ph_eye.x+ph_dir.x*10.f,ph_eye.y-.8f,ph_eye.z+ph_dir.z*10.f});ph_cam.roll=0.f;
+                    viewer.set_gameplay_camera(ph_cam);viewer.set_gameplay_camera_previous(ph_cam);frame_camera=ph_cam;viewer.set_player_hidden(true);}
+#endif
                 if(mission_leader_cam&&lw_system)if(const auto lp=lw_system->leader_position()?lw_system->leader_position():lw_system->rider_position(1)){ // (no follow leader: challenge rider 1)
                     FreeFlyCamera lc=cam;const Vec3 at{(*lp)[0],(*lp)[1]+.9f,(*lp)[2]};
                     lc.position=at+(inspection_offset?*inspection_offset:Vec3{2.5f,.6f,2.5f});lc.look_at(at+(inspection_look?*inspection_look:Vec3{}));lc.roll=0.f;viewer.set_gameplay_camera(lc);frame_camera=lc;}

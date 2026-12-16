@@ -38,6 +38,7 @@ struct Place {
     // ==== skate 2 dlc ==== the world the place is in: kSkate2WorldStem (San Vanelona), or a DLC world's stream (DLC_Community_Center
     // ...: its <stream>_Sim.loc or its pack's global locators hold the location); `area` is then the DLC world's title
     std::string world{skate3::assets::kSkate2WorldStem};
+    std::string image; // ==== location photos ==== its FELargeImage (Skate2OwnGame::image)
 };
 
 // Where player `slot` of an online game at a place starts.
@@ -188,7 +189,7 @@ inline const Catalog& catalog(std::shared_ptr<const skate3::missions::Skate2Data
                 if (!found) continue; // a location of another world (the training facility) or none
                 ++dlc_places;
             }
-            Place p{g.name, g.key, g.net_type, g.game_type, g.title_id, g.location, area, transform, {}, place_world};
+            Place p{g.name, g.key, g.net_type, g.game_type, g.title_id, g.location, area, transform, {}, place_world, g.image};
             for (std::string h : g.hulls) {
                 h = h.substr(0, 30);
                 for (auto& c : h) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));

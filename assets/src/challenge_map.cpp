@@ -490,7 +490,8 @@ void ChallengeMapScreen::refresh_cic() {
     cic_description_text_.clear();
     if (model_.selected < 0 || static_cast<std::size_t>(model_.selected) >= model_.items.size()) return;
     const auto& item = model_.items[static_cast<std::size_t>(model_.selected)];
-    cic_image_name_ = !item.image.empty() ? item.image : location_image ? location_image(item.mission_id) : std::string{};
+    if (location_image) cic_image_name_ = location_image(item.mission_id);
+    if (cic_image_name_.empty()) cic_image_name_ = item.image;
     if (cic_image_name_.size() > 255) cic_image_name_.resize(255); // byte_830B88B1: 256 bytes
     cic_image_ = !cic_image_name_.empty();
     // byte_830B89B2 holds 400 bytes of the string id (fe_locations) or localized text (challenges); the port's rows carry the
