@@ -219,21 +219,7 @@ void ActionHost::begin(graph::BehaviorId behavior, const graph::Context&, const 
     if (const auto* trick = std::get_if<op::CreateTrickIntentFromGesture>(&instance->operation)) {
         if (stance) {
             std::optional<std::string_view> override_name;
-            bool pack = false;
-            if (host_clip_tag) { // ==== trick packs ====
-                host_clip_tag->clear();
-                if (host_pack_pending > 0 && !trick->override_name)
-                    if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second))
-                        if (const auto it = host_pack_flicks.find(*chosen); it != host_pack_flicks.end()) {
-                            override_name = it->second.route;
-                            *host_clip_tag = it->second.tag;
-                            host_pack_pending = 0;
-                            pack = true;
-                        }
-                host_trick_tag = *host_clip_tag;
-            }
-            if (pack) {
-            } else if (trick->override_name) override_name = *trick->override_name;
+            if (trick->override_name) override_name = *trick->override_name;
             else if (host_random_flip && !action_intents.contains("DarkCatch") && !action_intents.contains("Underflip"))
                 if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second)) // HOST (CE): shxsta
                     if (const auto random = input::random_flip_trick(*chosen, *host_random_flip)) {

@@ -143,12 +143,6 @@ class GameLauncher:
             if prepared.challenges_mods or prepared.challenges_copied:
                 log.info("Challenge packs in the game's challenges folder: %s (copied now: %s)", ", ".join(prepared.challenges_mods) or "none",
                          ", ".join(prepared.challenges_copied) or "none")
-            if prepared.tricks_mods or prepared.tricks_copied:  # ==== trick packs ====
-                log.info("Trick packs in the game's tricks folder: %s (copied now: %s)", ", ".join(prepared.tricks_mods) or "none",
-                         ", ".join(prepared.tricks_copied) or "none")
-            if prepared.tricks_blocked:
-                log.warning("Trick packs not copied (a folder of the same name is already in the game's tricks folder): %s",
-                            ", ".join(prepared.tricks_blocked))
             if prepared.challenges_blocked:
                 log.warning("Challenge packs not copied (a folder of the same name is already in the game's challenges folder): %s",
                             ", ".join(prepared.challenges_blocked))

@@ -10,7 +10,6 @@
 // The per-field decisions are tabulated in tools/deck_viewer/README.md.
 #include "skate3/anim/playback_tree.hpp"
 #include "skate3/anim/input/intent_map.hpp"
-#include "skate3/anim/input/gesture.hpp"
 #include "skate3/anim/sqt.hpp"
 #include "skate3/realistic_tuning.hpp"
 #include "skate3/deck_lab.hpp"
@@ -23,7 +22,6 @@
 #include <functional>
 #include <optional>
 #include <limits>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -639,19 +637,6 @@ public:
     // (anim::input::random_flip_trick, ActionHost::host_random_flip); off = TU3. take_random_flip: the last swap (selected, begun).
     void set_random_flips(bool on);
     std::optional<std::pair<std::string, std::string>> take_random_flip();
-    // ==== trick packs ==== HOST (trick_pack.hpp, research/TRICK_MOD.md): a trick pack's flicks for this skater's pad. While on and
-    // the modifier is held, the pack's patterns are matched (GestureInput::set_pack) and its trick plays on its route with the
-    // pack's twin clips (ActionHost / MotionHost host_clip_tag). Off, or no pack: TU3.
-    struct TrickPack {
-        anim::input::GestureInput::PackGestures gestures;
-        std::map<std::string, std::pair<std::string, std::string>, std::less<>> flicks; // selected trick -> (tag, route)
-        std::uint16_t modifier_buttons{}; // XInput buttons held together (none: the triggers only)
-        std::uint8_t modifier_triggers{}; // bit 0 the left trigger, bit 1 the right
-    };
-    void set_trick_pack(TrickPack pack);
-    void set_trick_pack_on(bool on);
-    // The pack tag of the skater's last gesture trick ("" for a stock one): its HUD names.
-    std::string trick_pack_tag() const;
     void set_gesture_selections(const std::array<std::uint32_t, 4>& up_down_left_right); // the record's D-pad gestures (+8220..+8232)
     std::uint32_t checkpoint_stance() const;
     std::uint32_t natural_checkpoint_stance() const; // ==== Party Play ==== the natural stance's leading foot (1 regular, 0 goofy)

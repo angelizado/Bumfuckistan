@@ -227,10 +227,10 @@ struct Config {
 };
 
 // ==== mods ==== the [mods] keys: one per mod built into the game (skate3::modding::builtin_mods' config_key).
-inline constexpr std::array<std::string_view, 15> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
+inline constexpr std::array<std::string_view, 14> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
                                                            "party_play_plus", "media_controls", "realistic_mod", "weather", "christmas",
                                                            "movable_hud", "custom_font", "hud_style", "custom_challenges",
-                                                           "pb_leaderboard", "trick_packs"};
+                                                           "pb_leaderboard"};
 
 // ==== speed wobble ==== the [dev] tuning ranges (HOST; 1 / 0 / 1 = TU3).
 inline constexpr float speed_wobble_strength_max = 5.f, speed_wobble_start_min = -20.f, speed_wobble_start_max = 50.f, speed_camera_shake_max = 5.f;
@@ -397,9 +397,6 @@ inline const char* default_text =
     "# you skate, or the PBs row of the Party Play and online pause menus); your PB skates beside you as a ghost and a new PB\n"
     "# saves its own demo (Game Settings > Mods > PB Leaderboard switches both).\n"
     "pb_leaderboard = on\n"
-    "# Trick Packs: new flick tricks from the trick packs you install (Impossibles.sce: the impossibles); install a tricks .sce\n"
-    "# in the launcher, hold the pack's button and flick its pattern. Off: every flick is the game's own.\n"
-    "trick_packs = on\n"
     "\n"
     "# Custom maps: every .blend file in the maps folder is a map. The game reads them with Blender (blender.org). Leave\n"
     "# this empty to let the game find Blender, or give the path to blender.exe.\n"

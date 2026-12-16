@@ -94,28 +94,6 @@ int main(int argc, char** argv) {
                     std::printf("  %s t %.4f %.4f %.4f\n", full.bone_names.size() > 1 ? full.bone_names[1].c_str() : "bone 1", f((*frame)[1][7]), f((*frame)[1][8]), f((*frame)[1][9]));
             return 0;
         }
-        // --dump NAME: every frame's local sample per bone (scale, rotation xyzw, translation), for the trick-mod converter's checks
-        // (tools/trick_mod). A pose name dumps its one frame.
-        if (argc >= 4 && std::string_view(argv[2]) == "--dump") {
-            const auto f = [](std::uint32_t word) { return std::bit_cast<float>(word); };
-            const auto print_frame = [&](std::size_t index, const std::vector<skate3::anim::SqtWords>& frame) {
-                for (std::size_t b = 0; b < frame.size(); ++b) {
-                    const auto& s = frame[b];
-                    std::printf("F %zu %zu %.7g %.7g %.7g %.7g %.7g %.7g %.7g %.7g %.7g %.7g\n", index, b, f(s[0]), f(s[1]), f(s[2]), f(s[3]), f(s[4]), f(s[5]),
-                                f(s[6]), f(s[7]), f(s[8]), f(s[9]));
-                }
-            };
-            for (std::size_t b = 0; b < frames.bone_names.size(); ++b) std::printf("B %zu %s %d\n", b, frames.bone_names[b].c_str(), frames.parents[b]);
-            if (const auto clip = bank->clip(argv[3])) {
-                const auto& c = frames.clip(argv[3]);
-                std::printf("C fps %.7g frames %.7g speed %.7g flags %08X attributes %u\n", f(clip.data->fps_bits), f(clip.data->frame_count_bits),
-                            f(clip.data->base_speed_bits), clip.data->flags, unsigned(clip.data->attribute_count));
-                for (std::size_t i = 0; i < c.frames.size(); ++i) print_frame(i, c.frames[i]);
-            } else {
-                print_frame(0, frames.named_pose(argv[3]).samples);
-            }
-            return 0;
-        }
         std::size_t n = 0;
         for (const auto name : frames.clip_names()) {
             bool show = argc < 3;

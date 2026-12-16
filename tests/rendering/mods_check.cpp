@@ -85,7 +85,7 @@ int main() {
                 {"custom-font", "custom_font", true}, {"custom-logos", "custom_logos", true}, {"graphics-overhaul", "graphics_overhaul", true},
                 {"hud-colours", "hud_colours", true}, {"hud-style", "hud_style", true}, {"media-controls", "media_controls", false},
                 {"movable-hud", "movable_hud", true}, {"party-play-plus", "party_play_plus", true}, {"pb-leaderboard", "pb_leaderboard", true},
-                {"realistic-mod", "realistic_mod", false}, {"trick-packs", "trick_packs", true},
+                {"realistic-mod", "realistic_mod", false},
                 {"weather", "weather", true}};
             bool ids = all.size() == std::size(expected), keys = ids, defaults = ids;
             for (std::size_t i = 0; ids && i < all.size(); ++i) {
@@ -93,8 +93,8 @@ int main() {
                 keys = keys && all[i].config_key == expected[i].key;
                 defaults = defaults && all[i].default_on == expected[i].on;
             }
-            check(ids, "the game has fifteen built-in mods (Regular Board Catch and the Skater Trail taken out 2026-12-08, HUD Style and Custom "
-                       "Challenges in 2026-12-09, PB Leaderboard 2026-12-11, Trick Packs 2026-12-16)");
+            check(ids, "the game has fourteen built-in mods (Regular Board Catch and the Skater Trail taken out 2026-12-08, HUD Style and Custom "
+                       "Challenges in 2026-12-09, PB Leaderboard 2026-12-11)");
             check(keys, "each has its on / off key for the launcher's config.ini");
             check(defaults, "every mod starts on but Media Controls and the Realistic Mod");
             check(modding::mod_id("Graphics_Overhaul") == std::optional<std::string>("graphics-overhaul") && !modding::mod_id("nope"),

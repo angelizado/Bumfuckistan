@@ -1,19 +1,3 @@
-IMPOSSIBLES TRICK PACK: TRICK PACKS (`tricks` .sce) AND THE USER'S RIPPED IMPOSSIBLES (2026-12-16, branch `claude/impossible-mod-02dab5`
-  from main 459d1324; user: "can u find my impossible animations i ripped", "port the trick into the game", "all of the imposibles /
-  i want it to be a s3ce mod / sce"). Details: research/TRICK_MOD.md; docs/MODDING.md "Trick packs".
-- New mod type `tricks` and built-in mod Trick Packs (`trick_packs`, on by default; off online). A pack adds flick tricks whose clips
-  are twins of a stock trick's ("IMPO_B_KICKFLIP_IN_G"); its patterns are matched only while its modifier is held (every circle is a
-  stock pop shuvit first), published as a stock flick so mirroring / nollie / holds / dark catch / underflip work.
-- `tools/trick_mod`: the dingo (skate. 2024) clip reader, the retarget onto Skate 3's rig (136 clips: impossible, front foot,
-  nollie, nollie back foot; 17 kickflip-family slots x low/high) and make_pack.py. The rip and the built .sce are NOT committed.
-- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (anim_input_unit "trick packs", mods_builtin); launcher tests/test_tricks.py + test_challenges.py 20 passed; the .sce
-  inspects and installs through backend Services (no warnings). Hidden University runs (LB held): each of the four fires from its
-  circle, wraps and lands with its name ("Front Foot Impossible", "Nollie Back Foot Impossible"); held = "Double Impossible"; no
-  pack, or the pack without LB: the same circle is retail's Pop Shuvit and a kickflip is a Kickflip.
-- Not checked: by hand with a pad, triples / dark catch / underflip / switch and fakie in a run, the uflip end pose, goofy.
-- Open: late impossibles, from-grind impossibles and the rip's mid height not converted; HUD names English only; no flick pictures.
-- Hidden runs with --record: G:\Skate 3 recomp\tmp_impossibles_runs (deleted after).
-
 NO BOARD MAGNETISM TOGGLE (MODS > OTHER) (2026-12-15, branch `no-board-magnetism` from main ca95fb96, worktree
   .claude/worktrees/no-board-magnetism; user: "can u make a togleable mod in other to stop all magnitisation to jumping on your board").
   Details: research/MOUNT_STANCE.md "No Board Magnetism".

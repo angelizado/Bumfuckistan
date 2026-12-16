@@ -19,13 +19,9 @@ MotionHost MotionHost::from_graph(const graph::LoadedGraph& graph, MotionSetting
     bind_states(graph, operations);
 
     // MotionAnimation::from_metadata: stock trees from the bank metadata.
-    auto clip_tag = std::make_shared<std::string>();
-    MotionHost host(MotionAnimation([metadata, clip_tag](const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) {
-        auto tree = build_stock_tree(*metadata, name, construction);
-        if (!clip_tag->empty()) use_twin_clips(tree, *clip_tag, *metadata); // ==== trick packs ====
-        return tree;
+    MotionHost host(MotionAnimation([metadata](const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) {
+        return build_stock_tree(*metadata, name, construction);
     }));
-    host.host_clip_tag = clip_tag;
     host.metadata = std::move(metadata);
     host.playback_context = std::move(playback_context);
 

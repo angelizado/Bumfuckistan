@@ -284,9 +284,6 @@ struct GraphSkater::Impl {
     // a recording; main.cpp keeps it out of playbacks and online games)
     bool random_flips{};
     std::mt19937 random_flip_rng{std::random_device{}()};
-    // ==== trick packs ==== (set_trick_pack)
-    std::optional<GraphSkater::TrickPack> trick_pack;
-    bool trick_pack_on{};
     float previous_board_at_y{};
     float heading_adjust_factor{}; // Processed2740 (82DB5E10)
     // ==== slide/revert ==== SlideGround's own SteeringTilt pair (SlideState steering_push / damped_turn;
@@ -601,23 +598,6 @@ void GraphSkater::set_realistic(const RealisticTuning& tuning) { // ==== Realist
 }
 float GraphSkater::realistic_trick_rate() const { return impl_->realistic_trick_rate; }
 void GraphSkater::set_random_flips(bool on) { impl_->random_flips = on; } // ==== cheat codes ==== shxsta
-// ==== trick packs ====
-void GraphSkater::set_trick_pack(TrickPack pack) {
-    auto& I = *impl_;
-    if (auto& g = I.listener.gestures()) g->set_pack(pack.gestures);
-    if (I.skater) {
-        I.skater->action.host_pack_flicks.clear();
-        for (const auto& [chosen, tag_route] : pack.flicks)
-            I.skater->action.host_pack_flicks[chosen] = {tag_route.first, tag_route.second};
-        I.skater->action.host_clip_tag = I.skater->motion.host_clip_tag;
-    }
-    I.trick_pack = std::move(pack);
-}
-void GraphSkater::set_trick_pack_on(bool on) { impl_->trick_pack_on = on; }
-std::string GraphSkater::trick_pack_tag() const {
-    const auto& I = *impl_;
-    return I.skater ? I.skater->action.host_trick_tag : std::string();
-}
 std::optional<std::pair<std::string, std::string>> GraphSkater::take_random_flip() {
     if (!impl_->skater) return std::nullopt;
     return std::exchange(impl_->skater->action.host_random_flip_picked, std::nullopt);
@@ -731,15 +711,6 @@ void GraphSkater::set_pinned(bool pinned) { impl_->pinned = pinned; }
 
 std::optional<std::vector<std::array<float, 2>>> GraphSkater::pattern(const std::string& file, const std::string& name) const {
     const auto it = impl_->patterns.find(file);
-    // ==== trick packs ==== "tricks" (--script-input flick NAME tricks): a trick pack's patterns (IMPO, 90_IMPO, N90_IMPO ...)
-    if (file == "tricks" && impl_->trick_pack)
-        for (const auto& patterns : impl_->trick_pack->gestures.patterns)
-            for (const auto& p : patterns)
-                if (p.name == name) {
-                    std::vector<std::array<float, 2>> out;
-                    for (const auto& point : p.points) out.push_back({point[0], -point[1]});
-                    return out;
-                }
     if (it == impl_->patterns.end()) return std::nullopt;
     for (const auto& p : it->second)
         if (p.name == name) {
@@ -1349,8 +1320,6 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
 #endif
     if (phase == PhysicalPhase::grind || phase == PhysicalPhase::grind_trick) I.realistic_after_grind = true; // ==== Realistic Mod ====
     else if (phase != PhysicalPhase::air) I.realistic_after_grind = false;
-    // ==== trick packs ==== a landing ends the pack trick: later kickflip clips (a late flip, a grind's flip out) are the game's own
-    if (I.previous_phase == PhysicalPhase::air && phase != PhysicalPhase::air && skater.motion.host_clip_tag) skater.motion.host_clip_tag->clear();
     I.previous_phase = phase;
     I.plant_reckoning.reset(); // ==== plants: one call per completed tick ====
     I.grind_trick_rotation.reset(); // ==== grind trick: one call per completed tick ====
@@ -1414,20 +1383,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // Actor::GenerateActionGraphIntents 82594310 (RECOVERED): the intents are cleared, the pad is filled only when the actor is
     // not pinned (Actor+0x770 bit 0x04000000; or when its PhysOut byte +0x4B is clear: not identified, PROVISIONAL treated as
     // set), and a pinned actor gets Skater::ForceBrakeIntent (830BE1C8) = 1. The ActionGraph's ForceBrake state brakes the board.
-    // ==== trick packs ==== the pack's flicks while its modifier is held (set_trick_pack); off: TU3
-    if (auto& g = I.listener.gestures(); g && I.trick_pack) {
-        bool held = false;
-        if (I.trick_pack_on && device < pads.size() && pads[device]) {
-            const auto& p = *pads[device];
-            const auto need = I.trick_pack->modifier_buttons;
-            const auto t = I.trick_pack->modifier_triggers;
-            held = (need || t) && (p.buttons & need) == need && (!(t & 1) || p.left_trigger > 64) && (!(t & 2) || p.right_trigger > 64);
-        }
-        g->set_pack_modifier(held);
-    }
     auto intents = I.pinned ? input::TickIntents{} : I.listener.tick(remapped, context);
-    if (auto& g = I.listener.gestures(); g && I.trick_pack && g->take_pack_flick()) skater.action.host_pack_pending = 15;
-    else if (skater.action.host_pack_pending > 0) --skater.action.host_pack_pending;
     if (I.pinned) {
         intents.action_intents.insert("ForceBrake", 1.f);
         intents.published.push_back({"ForceBrake", 1.f});
