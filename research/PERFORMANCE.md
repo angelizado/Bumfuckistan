@@ -1027,4 +1027,6 @@ Forward costs 0.15 ms a frame more than the ground (0.22 ms in the worst directi
 754 fps (0.53 ms, 29 %): section 18's fix took away about three quarters of what the trees cost here.
 
 What is left is not the trees: a screen of bare ramp with 46 draw calls still takes 1.06 ms of the world pass, so some four
-fifths of the forward view's world pass is the world shader's cost a pixel at this resolution. Not looked into here.
+fifths of the forward view's world pass is the world shader's cost a pixel at this resolution. SKATE3_MAP_FRAGMENTS=1:
+2.23 fragment shader runs a pixel straight down (all of them the full world shader: the ramp and what lies under it), 3.51
+forward (most of them the pre-pass's cheap ones). Why a bare ramp is shaded 2.2 times a pixel is not looked into here.
