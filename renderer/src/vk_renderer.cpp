@@ -837,7 +837,9 @@ struct VulkanRenderer::Impl {
                                   [](const DrawCluster& d, std::uint32_t first) { return d.first < first; });
         for (const auto& r : visible.ranges) {
             const std::uint32_t end = r.first + r.count;
-            while (c != clusters.end() && c->first < r.first) ++c;
+            // (a binary search from where the last range ended: walking there read every cluster between two visible ranges, all
+            // 252,144 of Skate 1's world a frame, 0.5 ms: research/PERFORMANCE.md 19)
+            c = std::lower_bound(c, clusters.end(), r.first, [](const DrawCluster& d, std::uint32_t first) { return d.first < first; });
             std::uint32_t at = r.first;
             while (at < end) {
                 if (c == clusters.end() || c->first != at) { // not on a cluster boundary: keep the rest of the range whole
@@ -9934,6 +9936,17 @@ struct VulkanRenderer::Impl {
         // rewritten. The opaque clusters that pass become indirect draws; only the blended triangles of visible clusters are sorted
         // (a stable sort of the survivors keeps the order the full sort gave them).
         const auto cull_start = std::chrono::steady_clock::now();
+        // HOST diagnostic (SKATE3_CULL_PROFILE=1): where cull_ms goes, a line every 120 frames (research/PERFORMANCE.md 19)
+        static const bool cull_profile = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_CULL_PROFILE") == 0 && v && *v == '1'; std::free(v); return on; }();
+        static std::array<double, 6> cull_lap{};
+        static unsigned cull_laps = 0;
+        auto cull_mark = cull_start;
+        const auto lap = [&](std::size_t k) {
+            if (!cull_profile) return;
+            const auto now = std::chrono::steady_clock::now();
+            cull_lap[k] += std::chrono::duration<double, std::milli>(now - cull_mark).count();
+            cull_mark = now;
+        };
         const std::uint64_t recorded_calls = g_draw_calls, recorded_items = g_draw_items; // the previous frame's recording
         g_draw_calls = g_draw_items = 0;
         const ViewFrustum view = view_frustum(p.view_projection, p.camera_position);
@@ -9982,6 +9995,7 @@ struct VulkanRenderer::Impl {
         if (frame_cull && p.show_map) select_anti_frustums(map_curtains, view, p.curtain_radius, anti_frustums, cull_options.resident);
         else anti_frustums.clear();
         cull_options.anti_frustums = anti_frustums;
+        lap(0);
         {
             // ==== living-world instances ==== TU3 culls every scene-view entity's AABB with the camera FrustumParams, anti-frustums
             // included (827FA630), and each CSM cascade's entities with the cascade frustum (827FC0E0); a hidden instance is not drawn at
@@ -10084,6 +10098,7 @@ struct VulkanRenderer::Impl {
                 }
             }
         }
+        lap(1);
         if (p.show_map && map_opaque_indices) {
             // HOST performance: a map of HOST blocks (a custom map: no TU3 islands) is drawn nearest first (ClusterCullOptions::
             // front_to_back): its export order put walls in front of ground drawn later, three fragments shaded per pixel
@@ -10096,11 +10111,13 @@ struct VulkanRenderer::Impl {
             scene_options.split_class = map_opaque_split = map_lean_pipeline != VK_NULL_HANDLE; // ==== performance ==== the lean world pipeline's ranges
             scene_options.split_alpha = map_alpha_split = alpha_prepass_on && !host_performance_mode(); // ==== performance ==== the alpha pre-pass's
             cull_clusters(map_opaque_clusters, map_opaque_groups, view, scene_options, map_opaque_visible);
+            lap(2);
             if (!scene_options.front_to_back) sort_world_nearest_first(map_opaque_visible, p.camera_position); // ==== gpu load ==== retail islands: nearest model first
             VkDrawIndexedIndirectCommand* commands_out = map_indirect_mapped[frame];
             for (std::size_t r = 0; r < map_opaque_visible.ranges.size(); ++r)
                 commands_out[r] = {map_opaque_visible.ranges[r].count, 1, map_opaque_visible.ranges[r].first, 0, 0};
         } else map_opaque_visible = {};
+        lap(3);
         { // HOST mod Live Reflections: this frame's cube face, culled like the scene (no anti-frustums: they are the camera's)
             const bool live = live_reflections && p.show_map && map_opaque_indices && reflect_pipeline && reflect_image &&
                               reflect_indirect_mapped[frame] && map_set;
@@ -10156,6 +10173,7 @@ struct VulkanRenderer::Impl {
                 }
             }
         }
+        lap(4);
         if (!blend_triangles.empty() && p.show_map) {
             // This frame's fence has completed: its host-visible index buffer may be
             // rewritten without touching the other frame in flight.
@@ -10178,6 +10196,12 @@ struct VulkanRenderer::Impl {
             check(vkMapMemory(device, b.memory, 0, b.size, 0, &mapped), "vkMapMemory(blend indices)");
             std::memcpy(mapped, sorted.data(), sorted.size() * sizeof(std::uint32_t));
             vkUnmapMemory(device, b.memory);
+        }
+        lap(5);
+        if (cull_profile && ++cull_laps == 120) {
+            std::printf("CULL_PROFILE ms a frame: residency + curtains %.3f, actors + decorations %.3f, world cull %.3f (%zu groups, %zu clusters), order + commands %.3f, reflections %.3f, blend cull + sort %.3f (%u triangles)\n",
+                        cull_lap[0] / 120, cull_lap[1] / 120, cull_lap[2] / 120, map_opaque_groups.size(), map_opaque_clusters.size(), cull_lap[3] / 120, cull_lap[4] / 120, cull_lap[5] / 120, map_blend_drawn / 3);
+            cull_lap = {}; cull_laps = 0;
         }
         read_render_stats(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cull_start).count(), recorded_calls,
                           recorded_items);

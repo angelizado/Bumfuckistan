@@ -941,3 +941,39 @@ never reached). Interleaved, the 4 % is solid fragments hidden behind leaves dra
 calls; with the cut-outs last every solid fragment behind a leaf runs again. So the pre-pass's 2.8 leaf fragments a pixel
 are the cards' own layers in front of the first solid texel, not an ordering loss. What could still cut them is not exact:
 a lighter alpha fetch (implicit gradients: section 17's "102 px"), fewer cards at a distance, or a foliage quality setting.
+
+## 19. The frame's cull on the CPU: the order's cluster walk, the blended triangles' sort (2026-12-16, branch `shader-rewrite`)
+
+User (through the CE main session): "performance to keep going". RENDER_STATS had shown cull_ms 1.0-1.3 of a cpu_record_ms of
+1.5-1.9 in the Skate 1 / Skate 2 worlds. `SKATE3_CULL_PROFILE=1` (new: a `CULL_PROFILE` line every 120 frames) splits that
+time by stage. Measured with nothing else running, the user's settings, 2560x1440 hidden, uncapped (scratch tree\perf.ps1):
+
+| view | stage | before | after |
+|---|---|---|---|
+| Skate 1 park (252,144 clusters in 32,771 groups) | world cull | 0.180 | 0.153 |
+| | order + draw commands | **0.589** | 0.151 |
+| | blended cull + sort (360 triangles) | 0.028 | 0.010 |
+| | all stages | 0.84 | 0.35 |
+| San Vanelona spawn (71,628 clusters) | order + draw commands | 0.069 | 0.030 |
+| | blended cull + sort (10,642 triangles) | **0.890** | 0.202 |
+| | all stages | 1.12 | 0.37 |
+| San Vanelona, Pinky's fence | blended cull + sort (7,400 triangles) | **0.593** | 0.146 |
+| | all stages | 0.97 | 0.42 |
+| University (16,677 clusters) | all stages | 0.21 | 0.16 |
+
+Two causes, both fixed with the same output:
+
+1. **The nearest-first order walked every cluster.** `sort_world_nearest_first` found each visible range's first cluster by
+   stepping from the last range's end, so it read every cluster between two visible ranges: the whole list a frame, 252,144
+   in Skate 1's world. A binary search from the same place (the clusters are in index order) finds the same cluster.
+2. **The blended triangles' sort.** `sort_blend_triangles` ran a comparison sort of the visible blended triangles every
+   frame and worked the clip-space w out twice a comparison. Now one key a triangle (its class, then w as a sortable
+   integer) and a stable radix sort (11 + 11 + 10 bits, then the four classes): the same list, since equal depths keep the
+   list's order in both. tests/rendering `test_blend_sort_matches_comparison` holds the two against each other on 4,000
+   triangles with equal depths, both signs and exact zeros.
+
+Picture: tick-paced stills against the exe before, Skate 1's park under the trees 0 px, Pinky's fence (the blended view)
+0 px; `SKATE3_VERIFY_CULL=1` reports no mismatch. Full build, ctest 258 / 258.
+
+Left in the cull: the world cull itself (0.09-0.18 ms: 8 parallel chunks over the groups), the blended list's copy and
+upload (0.15-0.2 ms in San Vanelona), and whatever cpu_record_ms holds outside the cull (not split yet).

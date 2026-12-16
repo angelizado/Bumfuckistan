@@ -668,28 +668,41 @@ std::vector<BlendTriangle> build_blend_triangles(const VisualMapData& data) {
 
 std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> triangles, const std::array<float, 16>& vp, std::size_t* additive_first,
                                                 std::size_t* depth_write_end) {
-    std::vector<std::size_t> order(triangles.size());
-    std::iota(order.begin(), order.end(), std::size_t{0});
-    // Clip-space w of the centre (column-major view-projection, row 3).
-    const auto depth = [&](std::size_t i) {
-        const Vec3 p = triangles[i].centre;
-        return vp[3] * p.x + vp[7] * p.y + vp[11] * p.z + vp[15];
-    };
-    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-        if (triangles[a].additive != triangles[b].additive) return !triangles[a].additive; // the glow cards last
-        if (triangles[a].depth_write != triangles[b].depth_write) return triangles[a].depth_write; // the depth writers first
-        return depth(a) > depth(b);
-    });
-    std::vector<std::uint32_t> out;
-    out.reserve(triangles.size() * 3);
-    std::size_t additive = 0, writers = 0;
-    for (const auto i : order) {
-        additive += triangles[i].additive ? 1u : 0u;
-        writers += triangles[i].depth_write && !triangles[i].additive ? 1u : 0u;
-        out.insert(out.end(), triangles[i].indices.begin(), triangles[i].indices.end());
+    // HOST performance (research/PERFORMANCE.md 19): this was a comparison sort every frame that worked the clip-space w out twice a
+    // comparison (0.9 ms a frame for the 10,600 blended triangles in view at San Vanelona's spawn). The same order from one key a
+    // triangle and a stable radix sort: the class (the depth writers, the plain blend, the glow cards: additive last, and within
+    // each the depth writers first), then far to near, then the list's own order for equal depths.
+    struct Key { std::uint32_t key, index; };
+    thread_local std::vector<Key> keys, scratch;
+    thread_local std::vector<std::uint8_t> classes;
+    const std::size_t n = triangles.size();
+    keys.resize(n); scratch.resize(n); classes.resize(n);
+    std::array<std::size_t, 4> in_class{};
+    for (std::size_t i = 0; i < n; ++i) {
+        const BlendTriangle& t = triangles[i];
+        float w = vp[3] * t.centre.x + vp[7] * t.centre.y + vp[11] * t.centre.z + vp[15]; // clip-space w of the centre (column-major, row 3)
+        if (w == 0.f) w = 0.f; // (-0 and +0 are one depth)
+        const std::uint32_t bits = std::bit_cast<std::uint32_t>(w);
+        keys[i] = {~(bits ^ ((bits >> 31) ? 0xFFFFFFFFu : 0x80000000u)), static_cast<std::uint32_t>(i)}; // ascending key = descending w
+        ++in_class[classes[i] = static_cast<std::uint8_t>((t.additive ? 2 : 0) + (t.depth_write ? 0 : 1))];
     }
-    if (additive_first) *additive_first = out.size() - 3 * additive;
-    if (depth_write_end) *depth_write_end = 3 * writers;
+    for (unsigned shift = 0; shift < 32; shift += 11) { // 11 + 11 + 10 bits, least significant first
+        std::array<std::uint32_t, 2048> count{};
+        for (const Key& k : keys) ++count[(k.key >> shift) & 2047u];
+        std::uint32_t at = 0;
+        for (std::uint32_t& c : count) { const std::uint32_t here = c; c = at; at += here; }
+        for (const Key& k : keys) scratch[count[(k.key >> shift) & 2047u]++] = k;
+        keys.swap(scratch);
+    }
+    std::array<std::size_t, 4> slot{0, in_class[0], in_class[0] + in_class[1], in_class[0] + in_class[1] + in_class[2]};
+    std::vector<std::uint32_t> out(n * 3);
+    for (const Key& k : keys) {
+        const std::size_t to = 3 * slot[classes[k.index]]++;
+        const auto& indices = triangles[k.index].indices;
+        out[to] = indices[0], out[to + 1] = indices[1], out[to + 2] = indices[2];
+    }
+    if (additive_first) *additive_first = 3 * (in_class[0] + in_class[1]);
+    if (depth_write_end) *depth_write_end = 3 * in_class[0];
     return out;
 }
 
