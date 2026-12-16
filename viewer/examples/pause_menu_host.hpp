@@ -98,6 +98,7 @@
 #include <random> // ==== Party Play random ====
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -1720,7 +1721,7 @@ public:
         const auto& list=party_setup_->locations()[static_cast<std::size_t>(party_random_event_)];
         for(std::size_t i=0;i<list.size();++i){
             const auto kind=party_random_kind(party_random_event_,list[i]);
-            if((!kind.empty()&&party_random_off_.contains(kind))||party_random_off_.contains(party_random_game(list[i])))continue;
+            if((!kind.empty()&&party_random_off_.contains(kind))||party_random_off_.contains(party_random_game(list[i]))||party_random_off_.contains("map:"+list[i].challenge))continue;
             out.push_back(i);}
         return out;}
     // ==== Select Random ==== a Select Random popup's host screen "<owner>/random": its action rows (A acts), an On / Off row for each
@@ -1743,11 +1744,16 @@ public:
         skate3::io::ofstream f(random_storage_path());
         for(const auto& n:party_random_off_)f<<"party\t"<<n<<'\n';
         for(const auto& n:online_random_off_)f<<"online\t"<<n<<'\n';}
+    // ==== Custom Selection ==== (user 2026-12-16: "allow the user to pick out a "custom selection" where your able to disable specific
+    // maps") the popup's "Custom Selection" row opens "<owner>/random-maps": a page a game (and kind), each an On / Off row for each of
+    // its challenges (by letter when they are many). Off ones are "map:<key>" in the same `off` set (kept with the kinds / games); the
+    // last one left on stays on.
+    struct RandomMap{std::string key,game,kind,title;};
     static void register_random_screen(const std::string& owner,std::vector<std::pair<std::string,std::function<void()>>> actions,
                                        const std::vector<std::vector<std::string>>& groups,std::set<std::string>& off,std::function<std::size_t()> count,
-                                       std::function<void()> changed={}){
+                                       std::function<void()> changed={},std::vector<RandomMap> maps={}){
         auto& registry=assets::host_settings();
-        std::erase_if(registry.screens,[&](const assets::HostSettingsScreen& s){return s.key()==owner+"/random";});
+        std::erase_if(registry.screens,[&](const assets::HostSettingsScreen& s){return s.owner==owner&&s.id.starts_with("random");}); // its pages too
         assets::HostSettingsScreen screen;
         screen.owner=owner;screen.id="random";screen.listed=false;
         screen.title="Select Random"; // (the type's name in it ran past the popup's edge: "Random Hall Of Meat Battle")
@@ -1762,6 +1768,47 @@ public:
                     const auto on=std::count_if(group.begin(),group.end(),[&](const std::string& g){return !off.contains(g);});
                     if(on>1){off.insert(name);if(changed)changed();}}; // the last one on stays on
                 screen.rows.push_back(std::move(row));}}
+        if(maps.size()>1){ // ==== Custom Selection ==== pages of the type's challenges (`maps`), each On / Off ("map:<key>" in `off`)
+            constexpr std::array<std::string_view,5> order{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"};
+            const auto rank=[&](const RandomMap& m){return std::find(order.begin(),order.end(),m.game)-order.begin();};
+            const auto lower=[](std::string s){for(char& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;};
+            std::stable_sort(maps.begin(),maps.end(),[&](const RandomMap& a,const RandomMap& b){
+                return std::make_tuple(rank(a),a.kind=="Session Spots",lower(a.title))<std::make_tuple(rank(b),b.kind=="Session Spots",lower(b.title));}); // (the popup's order: Spot Battles first)
+            // the popup draws every row of its page and shrinks to fit them (no scrolling; ~200 rows were a thin bar): a page holds at
+            // most kPageRows rows, a longer list is pages by letter ("A - D", up to kPageRows of them, deeper when that is not enough)
+            constexpr std::size_t kPageRows=10;
+            const auto letter=[](const RandomMap& m){const unsigned char c=m.title.empty()?'?':static_cast<unsigned char>(m.title[0]);
+                return std::string(1,c<0x80?static_cast<char>(std::toupper(c)):'?');}; // (a UTF-8 lead byte alone is no letter)
+            std::function<void(const std::string&,std::span<const RandomMap>)> page_of=[&](const std::string& id,std::span<const RandomMap> list){
+                assets::HostSettingsScreen page;page.owner=owner;page.id=id;page.listed=false;page.title="Custom Selection";
+                if(list.size()<=kPageRows)for(const auto& m:list){
+                    assets::HostSettingRow row;row.title=m.title;row.select_toggles=true;
+                    row.text=[&off,key="map:"+m.key]{return std::string(off.contains(key)?"Off":"On");};
+                    row.change=[&off,key="map:"+m.key,count,changed](int){
+                        if(!off.erase(key)){off.insert(key);if(count()==0){off.erase(key);return;}} // the last challenge left on stays on
+                        if(changed)changed();};
+                    page.rows.push_back(std::move(row));}
+                else for(std::size_t per=std::max(kPageRows,(list.size()+kPageRows-1)/kPageRows),from=0;from<list.size();from+=per){
+                    const auto part=list.subspan(from,std::min(per,list.size()-from));
+                    const auto sub=id+"/"+std::to_string(from/per);
+                    page_of(sub,part);
+                    assets::HostSettingRow row;row.title=letter(part.front())+" - "+letter(part.back());row.opens=owner+"/"+sub;page.rows.push_back(std::move(row));}
+                registry.screens.push_back(std::move(page));};
+            // the first page: a row a game (and kind, in a game that has both: "Skate 3 Session Spots"), or that one list itself
+            std::vector<std::pair<std::string,std::span<const RandomMap>>> parts;
+            for(std::size_t i=0,j=0;i<maps.size();i=j){
+                while(j<maps.size()&&maps[j].game==maps[i].game&&maps[j].kind==maps[i].kind)++j;
+                const bool mixed=std::any_of(maps.begin(),maps.end(),[&](const RandomMap& m){return m.game==maps[i].game&&m.kind!=maps[i].kind;});
+                parts.push_back({mixed?maps[i].game+" "+maps[i].kind:maps[i].game,std::span<const RandomMap>(maps).subspan(i,j-i)});}
+            assets::HostSettingRow open;open.title="Custom Selection";open.opens=owner+"/random-maps";screen.rows.push_back(std::move(open));
+            if(parts.size()==1)page_of("random-maps",parts.front().second);
+            else{
+                assets::HostSettingsScreen first;first.owner=owner;first.id="random-maps";first.listed=false;first.title="Custom Selection";
+                for(std::size_t k=0;k<parts.size();++k){
+                    const auto id="random-maps/"+std::to_string(k);
+                    page_of(id,parts[k].second);
+                    assets::HostSettingRow row;row.title=parts[k].first;row.opens=owner+"/"+id;first.rows.push_back(std::move(row));}
+                registry.screens.push_back(std::move(first));}}
         assets::HostSettingRow left;left.label=true;
         left.title_now=[count=std::move(count)]{const auto n=count();return n==1?std::string("1 challenge to pick from"):std::to_string(n)+" challenges to pick from";};
         left.title=left.title_now();
@@ -1771,8 +1818,13 @@ public:
     void register_party_random_screen(){
         random_choices();
         const auto [kinds,games]=party_random_choices();
+        std::vector<RandomMap> maps;
+        if(party_setup_&&party_random_event_>=0)
+            for(const auto& at:party_setup_->locations()[static_cast<std::size_t>(party_random_event_)])
+                if(std::none_of(maps.begin(),maps.end(),[&](const RandomMap& m){return m.key==at.challenge;}))
+                    maps.push_back({at.challenge,party_random_game(at),party_random_kind(party_random_event_,at),at.title.starts_with('#')?at.title.substr(1):localize_utf8(at.title)});
         register_random_screen("core:party",{{"Pick Random",[this]{party_random_pick();}}},{kinds,games},party_random_off_,[this]{return party_random_matches().size();},
-                               [this]{save_random_choices();});}
+                               [this]{save_random_choices();},std::move(maps));}
     // Pick Random: one of the matches, as A on its row (the front end then closes the popup and opens the setup page: party_pick)
     void party_random_pick(){
         const auto matches=party_random_matches();
@@ -1788,7 +1840,7 @@ public:
     // action takes one of the places they leave at random, as that choice on its row would ("online:<name>" and the choice's
     // option: the game closes the menu and plays it); B closes the popup. Its kinds / games stay off between sessions (random_choices),
     // apart from the Party Play popup's. `places`: MissionHost::online_random_places; `actions`: (localization key, option).
-    struct RandomPlace{std::string name,kind,game;};
+    struct RandomPlace{std::string name,kind,game,title;};
     bool open_online_random(const std::string& type,std::vector<RandomPlace> places,const std::vector<std::pair<std::string,int>>& actions){
         if(!options_||places.empty()||actions.empty())return false;
         random_choices();
@@ -1800,8 +1852,10 @@ public:
         for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})if(has(&RandomPlace::game,g))games.push_back(g);
         std::vector<std::pair<std::string,std::function<void()>>> rows;
         for(const auto& [key,option]:actions)rows.push_back({localize_utf8(key),[this,option]{online_random_pick(option);}});
+        std::vector<RandomMap> maps;
+        for(const auto& p:online_random_places_)maps.push_back({p.name,p.game,p.kind,p.title.empty()?p.name:p.title});
         register_random_screen("core:online",std::move(rows),{kinds,games},online_random_off_,[this]{return online_random_matches().size();},
-                               [this]{save_random_choices();});
+                               [this]{save_random_choices();},std::move(maps));
         options_->open_on="core:online/random";
         if(!pause_fe->push_map_popup("GameSettings")){options_->open_on.clear();std::cout<<"ONLINE_RANDOM the popup could not be opened\n";return false;}
         std::cout<<"ONLINE_RANDOM popup for "<<type<<" ("<<online_random_matches().size()<<" of "<<online_random_places_.size()<<" to pick from)\n";
@@ -1810,7 +1864,7 @@ public:
         std::vector<std::size_t> out;
         for(std::size_t i=0;i<online_random_places_.size();++i){
             const auto& p=online_random_places_[i];
-            if((!p.kind.empty()&&online_random_off_.contains(p.kind))||online_random_off_.contains(p.game))continue;
+            if((!p.kind.empty()&&online_random_off_.contains(p.kind))||online_random_off_.contains(p.game)||online_random_off_.contains("map:"+p.name))continue;
             out.push_back(i);}
         return out;}
     void online_random_pick(int option){

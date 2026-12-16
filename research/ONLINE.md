@@ -2646,3 +2646,30 @@ manual zones have it set the same".
   Splitter online (dlc_game_duo.ps1 -Game ots_indu_04_ol: both travel to Industrial, game 1, "manuals do not keep"): each client's
   own player "in a manual box: manuals keep a combo going" on its turn, "left the manual boxes: manuals do not keep" as it rolled
   out; three turns in the run's two minutes, clean shutdowns. NOT checked: a real pad holding a manual across a box's edge.
+
+## Select Random: Smokey's Challenges back in a session; Custom Selection (2026-12-16, branch random-custom-select)
+
+User: "add smokeys challenges back to the random map selection, also allow the user to pick out a "custom selection" where your able
+to disable specific maps". HOST (retail has no Select Random).
+
+- **Challenge Packs back.** 241fde4d (2026-12-14) left the packs' and custom maps' games out of the host's Select Random while
+  others are in the session (a player without them is put out). The packs' games are in again (main.cpp, the "online:random:"
+  request): Smokey's Challenges ships with every Community Edition build. Custom maps stay out while others are in the session.
+  A player who switched the Custom Challenges mod off (or who lacks another pack) is put out as before 241fde4d.
+- **Custom Selection** (pause_menu_host.hpp `register_random_screen`, `RandomMap`): both popups (Online Challenge Map and Party
+  Play map) get a "Custom Selection" row before the count. Its first page is a row a game, split by kind where a game has both
+  ("Skate 3 Spot Battles", "Skate 3 Session Spots", "Skate 2", "Challenge Packs"; one game / kind: its list at once). A game's page
+  is an On / Off row for each of its challenges, sorted by title (case ignored). The popup draws every row of its page and shrinks
+  to fit them (no scrolling: one page of ~200 rows was a thin bar), so a page holds at most 10 rows: a longer list is pages by
+  letter ("A - M", "M - T", "T - T"), deeper when 10 such pages are not enough. B goes back a page; the popup's count follows.
+- A challenge switched off is "map:<key>" in the popup's Off set, kept in local/select-random.txt with the kinds / games
+  ("online<TAB>map:ots_dwtn_05_ol"); `online_random_matches` / `party_random_matches` skip it. The last challenge left on stays on
+  (a switch that would leave 0 is refused). Keys: online, the place's row name (MissionHost::OnlineRandomPlace now carries its row
+  `title`: the catalogue's, " (Manual)" / " (Revert)" for Rock Blocks' two rows); Party Play, the location's challenge id (a
+  challenge listed twice is one row).
+- Checked (two hidden games on a local server built from the Rust port's 0.3.8 source, made-up names, both in the district free
+  skate, A its host; menu-input online_map, tab_next, Spot Battle, Select Random): with B in the session A's popup lists Challenge
+  Packs and offers 193 games; an earlier blind run's Move to Challenge picked cc_s3c_ale_outskirts (Challenge Packs) and moved the
+  session. Custom Selection -> its four game rows -> Skate 3 Session Spots' letter pages -> a full page of 10 -> Aletown Alley
+  Off -> back: "192 challenges to pick from", select-random.txt held "online<TAB>map:ots_dwtn_05_ol" (the real file put back).
+- NOT checked: the Party Play map's Custom Selection in a run (same builder, its keys are the list's challenge ids); a real pad.

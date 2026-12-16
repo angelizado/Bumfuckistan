@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
 
 ENTRIES, NEWEST FIRST
+SELECT RANDOM: SMOKEY'S CHALLENGES BACK IN A SESSION; CUSTOM SELECTION OF THE MAPS (2026-12-16, branch `random-custom-select` from CE
+  main 3a60ee2d, worktree .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add smokeys challenges back to the random map selection,
+  also allow the user to pick out a "custom selection" where your able to disable specific maps"). Details: research/ONLINE.md
+  "Select Random: Smokey's Challenges back in a session; Custom Selection".
+- The host's Select Random keeps the challenge packs' games (Smokey's Challenges) with others in the session again; only custom maps
+  stay out (241fde4d had dropped both).
+- Both Select Random popups (Online Challenge Map, Party Play map) have a Custom Selection row: pages of On / Off rows, one a game
+  (and kind), by letter past 10 rows (the popup does not scroll, it shrinks). Off maps are kept in local/select-random.txt.
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (this fresh build tree); two hidden games on a local server: the host's popup
+  with a second player lists Challenge Packs (193 games); Custom Selection's pages drawn at full size, a map switched off -> 192, saved.
+- NOT checked: the Party Play popup's Custom Selection in a run; a real pad.
+- State: committed on the branch; NOT merged (waiting for the user's word); not pushed.
+
 GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
   "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.
 - Foliage Season (Graphics Overhaul > Enhancements, and Replay Studio) gains Cherry Blossom (`foliage_season` cherry_blossom = 5):

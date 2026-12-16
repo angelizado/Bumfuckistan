@@ -792,8 +792,8 @@ public:
     // every game's whatever the Game filter lists (populate_online_map, by type id): the Select Random popup's choices
     // (PauseMenuHost::open_online_random). `name` the row's place ("online:<name>"), `kind` a Spot Battle list's "Spot Battles" /
     // "Session Spots" (empty in the other types), `game` "Skate 3" / "Skate 2" / "Skate 1" / "Custom Maps" / "Challenge Packs"
-    // (the Party Play popup's names).
-    struct OnlineRandomPlace{std::string name,kind,game;};
+    // (the Party Play popup's names), `title` its row's title (Custom Selection's rows).
+    struct OnlineRandomPlace{std::string name,kind,game,title;};
     mutable std::map<std::string,std::vector<OnlineRandomPlace>,std::less<>> online_random_places_;
     std::vector<OnlineRandomPlace> online_random_places(std::string_view type)const{
         const auto found=online_random_places_.find(type);return found==online_random_places_.end()?std::vector<OnlineRandomPlace>{}:found->second;}
@@ -1035,13 +1035,16 @@ public:
                     auto& random_places=online_random_places_[type.id];random_places.clear();
                     {const bool spot=type.id=="spot";
                      const auto kind=[spot](bool session){return std::string(!spot?"":session?"Session Spots":"Spot Battles");};
-                     for(const auto& name:type.challenges)if(catalog_.find(name.substr(0,name.find('~'))))
-                         random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3"});
+                     for(const auto& name:type.challenges)if(const auto* m=catalog_.find(name.substr(0,name.find('~')))){
+                         std::string title=m->title.empty()?name:m->title; // as the row titles it (Rock Blocks' two rows below)
+                         if(name.find('~')!=std::string::npos)title+=" (Manual)";
+                         else if(std::find(type.challenges.begin(),type.challenges.end(),name+"~manual")!=type.challenges.end())title+=" (Revert)";
+                         random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3",title});}
                      // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
-                     if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2"});
-                     if(spot)for(const auto& p:online.skate1)random_places.push_back({p.name,kind(false),"Skate 1"});
-                     for(const auto& p:online.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps"});
-                     for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Challenge Packs"});}
+                     if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2",p.title});
+                     if(spot)for(const auto& p:online.skate1)random_places.push_back({p.name,kind(false),"Skate 1",p.title});
+                     for(const auto& p:online.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps",p.title.empty()?p.name:p.title});
+                     for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Challenge Packs",p.title.empty()?p.name:p.title});}
                     const bool random_row=!random_places.empty()&&(!online.in_session||online.host);
                     if(!online.in_session||random_row||filtering){
                         category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
