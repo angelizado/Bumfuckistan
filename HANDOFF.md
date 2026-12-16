@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
 
 ENTRIES, NEWEST FIRST
+GOD RAYS AT NIGHT: SHAFTS UNDER THE STREET LAMPS (2026-12-16, branch `claude/god-rays-trees-32e3d2`; asked through the CE main session,
+  user: "i also want the godrays to effect the lamps at night"). Details: research/modding/ATMOSPHERE.md "At night".
+- Under the God Rays toggle: a dark custom sky with Street Lamps on draws lamp_rays.frag shafts instead of the sun's.
+- Checks: build/game Release clean, ctest -E world_query_candidate all passed, hidden night captures at University (LAMP_RAYS, 11 lamps).
+- Not checked: played by hand / in motion (the set of 16 changes as you move), custom maps' lights, a custom lamp colour in game.
+
 GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
   "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.
 - Foliage Season (Graphics Overhaul > Enhancements, and Replay Studio) gains Cherry Blossom (`foliage_season` cherry_blossom = 5):

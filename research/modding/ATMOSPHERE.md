@@ -149,3 +149,12 @@ A HOST display choice, the overhaul's Lighting page (with Sun Rays): God Rays (o
 - Cost (RTX 3070, 2560 x 1440, University (310, 75, -408), the user's overhaul settings, `SKATE3_GPU_PASSES=1`,
   `SKATE3_HIDDEN_UNCAPPED=1`): mark 17 0.51..0.54 ms on a quiet GPU, 0.57..0.62 on a busy one; off: 0.000 (no pass, no shadow map).
   The redraw on a new cell (34 draws, 63k triangles) was not measured.
+
+### At night: shafts under the street lamps (2026-12-16; user: "i also want the godrays to effect the lamps at night")
+
+Same toggle and strength. With Street Lamps not Off and a dark custom sky (level below 0.375; the retail sky is day) the sun's rays give
+way to lamp shafts (`fit_lamp_rays`, lamp_rays.frag): the 16 lamps nearest the camera within 45 m, fading out before they leave the set.
+The god ray image holds 4 x 4 depth tiles of 512 (140 degrees, along the lamp: down, a spotlight its own way; 10 m of the map's casters,
+leaves cut out), redrawn only when the set or the casters change. Half size, 10 steps a lamp through its cone, same blur and blend as
+above (at most 0.5). Colour: the lamps' own, else Lamp Temperature's. Lamps only of the map (no skater, props, Christmas lights).
+Cost: 0.29 ms at 1440p (RTX 3070, University (310, 77, -408), 11 lamps). Not measured: the tile redraw when the set changes.
