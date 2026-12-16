@@ -376,6 +376,10 @@ public:
         for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)if(location.id==id)return &location;
         return nullptr;
     }
+    const missions::MapDistrict* map_location_district(std::string_view id)const{
+        for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)if(location.id==id)return &d;
+        return nullptr;
+    }
     std::string destination_district(std::string_view id)const{
         for(const auto& location:catalog_.locations)if(location.id==id)return catalog_.district;
         for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)if(location.id==id)return location_world(d,location);
