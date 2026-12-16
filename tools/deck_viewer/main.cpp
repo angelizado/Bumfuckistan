@@ -17449,6 +17449,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu_mouse=menu_mouse||(mission_host&&(mission_host->modal()||mission_host->objectives_view_open()));
 #endif
                 mouse_lock.set_menu(menu_mouse);
+                if(win32)win32->set_double_click_fullscreen(!menu_mouse); // (user, 2026-12-16) a double click in gameplay: fullscreen, as Alt+Enter
                 if(tas_trace){static std::optional<bool> was;if(was!=menu_mouse){was=menu_mouse; // test aid (--tas-trace): the cursor's state as it changes
                     std::cout<<"TAS mouse at frame "<<viewer.presented_frames()<<": "<<(menu_mouse?"free (a menu or host screen is up)":"gameplay (a Mouse Lock may lock it)")<<'\n';}}
             }

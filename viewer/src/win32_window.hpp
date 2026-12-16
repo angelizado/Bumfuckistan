@@ -67,6 +67,8 @@ public:
     // Alt+Enter: a borderless window covering its monitor, and back to the saved window (not for embedded child windows).
     void toggle_borderless();
     bool borderless() const { return borderless_; }
+    // A double click on the window does what Alt+Enter does while enabled (the host: gameplay only, menus time their own).
+    void set_double_click_fullscreen(bool enabled) { double_click_fullscreen_ = enabled; }
 
     // Called by the window procedure (WPARAM/LPARAM/LRESULT on x64).
     long long handle(void* hwnd, unsigned message, unsigned long long wparam, long long lparam);
@@ -90,6 +92,9 @@ private:
     std::optional<Click> click_;
     MouseState mouse_;
     bool tracking_leave_ = false; // TrackMouseEvent(TME_LEAVE) armed
+    bool double_click_fullscreen_ = false;
+    long last_press_time_ = -0x40000000; // GetMessageTime of the last left press (LONG)
+    Click last_press_;
     void release_capture_if_idle();
 };
 
