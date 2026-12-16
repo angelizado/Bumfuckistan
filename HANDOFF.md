@@ -1,3 +1,12 @@
+CHALLENGE MAP REOPEN FIX (2026-12-16, branch `map-reopen` from CE main dcf3e53a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip;
+  user: "teleporting to a place the challenge map doesnt reset its selection so going back into the menu sometimes gets you stuck
+  on the challenge"). The career map's model is not filled again on open, so a map closed inside a district's list (Teleport,
+  Start) or a search came back in that list with no list above it: B could not reach the districts until a district load. Fix:
+  ChallengeMapScreen::close() puts the model back on its top list at that row. Checks: hidden run before / after (old: reopened in
+  Downtown District's list, B dropped only the title; fixed: the districts, Downtown highlighted, one B leaves); a crossbar_tests
+  check, run with the cpp checkout's work\retail-ui + tu3-mapped.bin linked in (CE has neither, so ctest skips it): 1753 passed.
+- State: merged into CE main (user: "Merge it"); not pushed.
+
 SKATE 3 DLC GAMES ONLINE; TU3'S MANUAL BOXES (2026-12-16, branch `online-dlc-maps` from CE main dcf3e53a, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "skate 3 dlc maps are not on online and the map park this that has a manual
   zone isnt there so idk if any other maps with manual zones have it set the same"). Details: research/ONLINE.md "Skate 3 DLC games
