@@ -1,5 +1,5 @@
 """Photographs the Challenge Map Locations rows that have no photo in any game's files (Skate 1 / 2 / 3 and their DLC worlds; not
-custom or Skater XL maps) into assets/art/location_photos, 512 x 256 JPEGs the exe packs as resources LP_<name>
+custom or Skater XL maps) into assets/art/location_photos, 750 x 422 JPEGs (the details panel's 16:9 photo box at 1440p) the exe packs as resources LP_<name>
 (tools/deck_viewer/CMakeLists.txt; PauseMenuHost::location_photo_name names them). One hidden, muted run of the built game with
 SKATE3_LOCATION_PHOTOS (tools/deck_viewer/main.cpp): it teleports to each such row, one world after another, and takes a still from
 behind the row's spawn with the skater and HUD hidden. A row that already has a photo here (in the exe) is skipped, so delete a JPEG
@@ -14,8 +14,7 @@ The run uses the config's look (Graphics Overhaul and so on) with the weather of
 
 Framed by hand instead: start the game with SKATE3_LOCATION_PHOTOS=<folder> and SKATE3_LOCATION_PHOTOS_MANUAL=1 (a test folder's
 "Location Photos.bat"). At each row the F2 debug camera opens on the view this tool would take; A (or Enter) takes the photo, B (or
-Esc) skips the row. Then convert the folder with --from-renders. The photo is the middle 2:1 of the screen (a 16:9 screen loses a
-little at the top and the bottom).
+Esc) skips the row.Then convert the folder with --from-renders.
 """
 import argparse
 import os
@@ -29,7 +28,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'assets', 'art', 'location_photos')
 EXE = os.path.join(ROOT, 'build', 'game', 'tools', 'deck_viewer', 'Release', 'skate3_deck_viewer.exe')
-SIZE = (512, 256)  # the retail location photos' size
+SIZE = (750, 422)  # the details panel's photo box (16:9) as drawn at 1440p (PauseMenuHost kOwnPhotoWidth / Height)
 
 
 def write_config(source, path):
@@ -52,10 +51,10 @@ def convert(renders, out):
         with Image.open(os.path.join(renders, name)) as image:
             image = image.convert('RGB')
             w, h = image.size
-            if w > 2 * h:  # a 2:1 crop from the middle, then the photo size
-                image = image.crop(((w - 2 * h) // 2, 0, (w - 2 * h) // 2 + 2 * h, h))
-            elif w < 2 * h:
-                image = image.crop((0, (h - w // 2) // 2, w, (h - w // 2) // 2 + w // 2))
+            if w * 9 > h * 16:  # a 16:9 crop from the middle (a 16:9 screen keeps all of it), then the photo size
+                image = image.crop(((w - h * 16 // 9) // 2, 0, (w - h * 16 // 9) // 2 + h * 16 // 9, h))
+            elif w * 9 < h * 16:
+                image = image.crop((0, (h - w * 9 // 16) // 2, w, (h - w * 9 // 16) // 2 + w * 9 // 16))
             image.resize(SIZE, Image.LANCZOS).save(os.path.join(out, name[:-4] + '.jpg'), quality=85, optimize=True)
             made += 1
     return made
@@ -83,7 +82,7 @@ def main():
     write_config(args.config, config)
     env = dict(os.environ, SKATE3_LOCATION_PHOTOS=renders)
     command = [args.exe, 'retail', args.map, '--config', config, '--hidden', '--mute-audio', '--no-controller', '--no-hud',
-               '--window-size', '1024,512', '--profile-dir', profile, '--career-progress-save', profile]
+               '--window-size', '1280,720', '--profile-dir', profile, '--career-progress-save', profile]
     with open(os.path.join(work, 'log.txt'), 'w') as log:
         subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=4 * 3600,
                        creationflags=getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0))  # the PC stays free for other work
