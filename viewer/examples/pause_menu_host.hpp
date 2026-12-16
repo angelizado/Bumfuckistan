@@ -2521,6 +2521,7 @@ public:
         crossbar_model->facts.trick_analyzer=settings_.trick_analyzer; // On Screen Help labels (Enable / Disable)
         crossbar_model->facts.manual_meter=settings_.manual_meter;
         if(options_)options_->free_play=crossbar_model->mode().key.starts_with("FreePlay");
+        for(auto* screen:{options_,mods_})if(screen)screen->a_held=(buttons&XINPUT_GAMEPAD_A)!=0; // a host row's hold (HostSettingRow::held)
         pause_fe->update(dt);
         if(fe_engine){ // UpdateFEHudSplices once per frame: vol = level x Master output 0 / 1 (MixMap 0x40000020) x the sliders
             auto& engine=viewer::audio::rwac::AudioEngine::get();auto guard=engine.lock();

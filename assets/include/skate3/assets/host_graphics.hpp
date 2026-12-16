@@ -36,6 +36,7 @@ struct HostGraphics {
     int street_lamps = 0;      // Street Lamps: 0 off, 1 auto (lit below dusk with a custom sky), 2 always on (render/host_sky.hpp)
     float lamp_brightness = 1.f; // their light, x (0..4)
     int sun_temperature_kelvin = 0, lamp_temperature_kelvin = 0; // 0 = the light's original colour
+    float lamp_hue = -1.f, lamp_saturation = 1.f, lamp_value = 1.f; // the lamps' picked colour (lamp_editor_rgb) over the Kelvin; hue < 0 = none
     bool live_reflections = false; // reflections rendered live around the camera instead of the baked cube maps
     int fog = 0;                   // 0 off, 1 light, 2 medium, 3 heavy
     float light_bloom = 0.f;       // halos around lit lights: 0 off, 1 default, up to 2

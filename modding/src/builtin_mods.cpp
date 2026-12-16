@@ -466,6 +466,7 @@ class GraphicsOverhaul final : public Mod {
         std::string lamps = "auto";  // "auto", "on" or "off"
         double lamp_level = 5;       // 0..10, 5 = the default light (0 = dark lamps that still glow)
         int sun_kelvin = 0, lamp_kelvin = 0; // 0 selects Default
+        double lamp_hue = -1, lamp_saturation = 1, lamp_value = 1; // the lamps' picked colour (hold A on Lamp Temperature); hue < 0 = the Kelvin
         bool lamp_editor = false;    // not saved: off at every start
         std::string fog = "light";   // "off", "light", "medium" or "heavy"
         double bloom = 5;            // the halo around lit lamps at night: 0 (off) .. 10, 5 = the default
@@ -634,6 +635,9 @@ class GraphicsOverhaul final : public Mod {
     std::optional<Property> slider_input_;
     std::optional<std::size_t> selected_;
     std::optional<Light> colour_before_;
+    bool lamp_colour_a_held_ = false; // the A held to open it: not an Apply until let go (Enter only reaches the mod with the panel up)
+    bool lamp_colour_ = false; // the colour page edits every lamp's colour (lamp_swatch_ -> cfg_.lamp_*), opened by holding A on Lamp Temperature
+    Light lamp_swatch_;
     std::optional<Grab> grab_;
     bool editor_was_on_ = false, owns_camera_ = false, pointer_ui_ = false, pointer_mode_ = false;
     double check_clock_ = 0;
@@ -644,6 +648,8 @@ class GraphicsOverhaul final : public Mod {
         file.set("street_lamps", cfg_.lamps); file.set("lamp_brightness", cfg_.lamp_level); file.set("live_reflections", cfg_.reflections);
         file.set("sun_temperature_kelvin", static_cast<double>(cfg_.sun_kelvin));
         file.set("lamp_temperature_kelvin", static_cast<double>(cfg_.lamp_kelvin));
+        file.set("lamp_colour_hue", cfg_.lamp_hue); file.set("lamp_colour_saturation", cfg_.lamp_saturation); // (optional: none = the Kelvin)
+        file.set("lamp_colour_value", cfg_.lamp_value);
         file.set("fog", cfg_.fog); file.set("bloom_level", cfg_.bloom);
         // (optional in a preset, as water_shader: one saved before them loads with the fog's own look)
         file.set("fog_density", cfg_.fog_density); file.set("fog_start", cfg_.fog_start); file.set("fog_brightness", cfg_.fog_brightness);
@@ -675,6 +681,9 @@ class GraphicsOverhaul final : public Mod {
         cfg_.lamp_level = number("lamp_brightness", 5);
         cfg_.sun_kelvin = load_temperature(file.number("sun_temperature_kelvin", 0));
         cfg_.lamp_kelvin = load_temperature(file.number("lamp_temperature_kelvin", 0));
+        cfg_.lamp_hue = std::min(number("lamp_colour_hue", -1), .9999); // < 0: the Kelvin
+        cfg_.lamp_saturation = std::clamp(number("lamp_colour_saturation", 1), 0.0, 1.0);
+        cfg_.lamp_value = std::clamp(number("lamp_colour_value", 1), 0.0, 1.0);
         cfg_.fog = file.text("fog", "light");
         cfg_.bloom = number("bloom_level", 5);
         cfg_.fog_density = std::clamp(number("fog_density", 100), 10.0, 500.0);
@@ -892,6 +901,9 @@ class GraphicsOverhaul final : public Mod {
         g.lamp_brightness = static_cast<float>(std::clamp(cfg_.lamp_level / 5.0, 0.0, 4.0));
         g.sun_temperature_kelvin = cfg_.sun_kelvin;
         g.lamp_temperature_kelvin = cfg_.lamp_kelvin;
+        g.lamp_hue = static_cast<float>(cfg_.lamp_hue);
+        g.lamp_saturation = static_cast<float>(cfg_.lamp_saturation);
+        g.lamp_value = static_cast<float>(cfg_.lamp_value);
         const fs::path sky = cfg_.sky.empty() ? fs::path{} : data_dir / "skies" / from_utf8(cfg_.sky);
         if (!sky.empty() && assets::is_custom_sky_file(sky)) g.sky = to_utf8(sky);
         else g.sky.clear();
@@ -1322,6 +1334,7 @@ class GraphicsOverhaul final : public Mod {
                 colour_before_.reset();
             }
             grab_.reset();
+            lamp_colour_ = false;
             if (owns_camera_) assets::request_debug_camera_state(false);
             owns_camera_ = false;
             selected_.reset();
@@ -1439,11 +1452,37 @@ class GraphicsOverhaul final : public Mod {
         if (!grab.previewed || changed) { preview_grab(); grab.previewed = true; }
     }
 
+    Light* colour_light() { return lamp_colour_ ? &lamp_swatch_ : selected_light(); }
+    void colour_changed() {
+        if (!lamp_colour_) { show_lamps(lamps_); return; }
+        cfg_.lamp_hue = lamp_swatch_.hue; cfg_.lamp_saturation = lamp_swatch_.saturation; cfg_.lamp_value = lamp_swatch_.value;
+        apply();
+    }
+    void open_lamp_colour() { // hold A on Lamp Temperature: the colour page for every lamp (the menu closes with the editor's camera)
+        set_editor(true);
+        lamp_colour_ = true;
+        lamp_colour_a_held_ = true;
+        lamp_swatch_.hue = static_cast<float>(cfg_.lamp_hue);
+        lamp_swatch_.saturation = static_cast<float>(cfg_.lamp_hue < 0 ? .6 : cfg_.lamp_saturation);
+        lamp_swatch_.value = static_cast<float>(cfg_.lamp_value);
+        colour_before_ = lamp_swatch_;
+        colour_row_ = 1;
+        editor_page_ = EditorPage::colour;
+    }
+
     void finish_colour(bool apply_changes) {
-        auto* light = selected_light();
+        auto* light = colour_light();
         if (light && colour_before_ && !apply_changes) *light = *colour_before_;
         colour_before_.reset();
         colour_input_ = ColourInput::none;
+        if (lamp_colour_) {
+            colour_changed();
+            if (apply_changes) save();
+            say(cfg_.lamp_hue < 0 ? "lamp colour: Kelvin" : "lamp colour: hue " + number_text(cfg_.lamp_hue) + " saturation " +
+                number_text(cfg_.lamp_saturation) + " brightness " + number_text(cfg_.lamp_value));
+            set_editor(false);
+            return;
+        }
         editor_page_ = EditorPage::light;
         if (apply_changes) save_lamps();
         else show_lamps(lamps_);
@@ -1477,7 +1516,7 @@ class GraphicsOverhaul final : public Mod {
     }
 
     void colour_controls(bool clicked, int horizontal, int vertical, float dt) {
-        auto& light = *selected_light();
+        auto& light = *colour_light();
         const auto& pad = game->pad;
         const std::array<float, 3> before{light.hue, light.saturation, light.value};
         colour_row_ = static_cast<std::size_t>((static_cast<int>(colour_row_) + vertical + 3) % 3);
@@ -1520,7 +1559,7 @@ class GraphicsOverhaul final : public Mod {
             if (colour_row_ == 1) light.saturation = std::clamp(light.saturation + step, 0.f, 1.f);
             if (colour_row_ == 2) light.value = std::clamp(light.value + step, 0.f, 1.f);
         }
-        if (before != std::array{light.hue, light.saturation, light.value}) show_lamps(lamps_);
+        if (before != std::array{light.hue, light.saturation, light.value}) colour_changed();
     }
 
 
@@ -1590,7 +1629,7 @@ class GraphicsOverhaul final : public Mod {
         }
         case Action::apply_colour: finish_colour(true); break;
         case Action::inherit:
-            if (auto* light = selected_light()) { light->hue = -1.f; show_lamps(lamps_); }
+            if (auto* light = colour_light()) { light->hue = -1.f; colour_changed(); }
             break;
         }
     }
@@ -1747,9 +1786,10 @@ class GraphicsOverhaul final : public Mod {
                      field == property_, property_available(*light, field), fraction);
             }
             button(0, "Add light", "RB"); button(1, "Back", "B");
-        } else if (editor_page_ == EditorPage::colour && light) {
-            panel.title = "Light colour";
-            panel.detail = light->hue < 0.f ? "Using lamp temperature" : "Live preview";
+        } else if (editor_page_ == EditorPage::colour && colour_light()) {
+            light = colour_light();
+            panel.title = lamp_colour_ ? "Lamp colour" : "Light colour";
+            panel.detail = light->hue < 0.f ? (lamp_colour_ ? "Using Kelvin" : "Using lamp temperature") : "Live preview";
             panel.colour_wheel = true;
             panel.hue = std::max(light->hue, 0.f);
             panel.saturation = light->saturation;
@@ -1871,13 +1911,14 @@ class GraphicsOverhaul final : public Mod {
                 light_controls(*view, clicked, horizontal, vertical);
                 break;
             case EditorPage::colour:
-                if (game->pressed(kA)) dispatch(Action::apply_colour);
+                if (lamp_colour_a_held_ && !game->down(kA) && (game->previous_pad.buttons & kA)) lamp_colour_a_held_ = false; // let go
+                if (game->pressed(kA) && !lamp_colour_a_held_) dispatch(Action::apply_colour);
                 else if (game->pressed(kX)) dispatch(Action::inherit);
                 else colour_controls(clicked, horizontal, vertical, dt);
                 break;
             }
         }
-        update_editor_panel(*view);
+        if (cfg_.lamp_editor) update_editor_panel(*view); // (the lamp colour's Apply closes the editor)
     }
 
 
@@ -1913,6 +1954,16 @@ class GraphicsOverhaul final : public Mod {
                 save();
                 apply();
             });
+    }
+
+    // Lamp Temperature: the Kelvin steps as Sun Temperature's; holding A opens the colour picker (open_lamp_colour), its colour shown
+    // as "Custom Colour" until a left / right step goes back to the Kelvin.
+    assets::HostSettingRow lamp_temperature_row() {
+        auto row = temperature_row("Lamp Temperature", &Settings::lamp_kelvin);
+        row.text = [this, text = row.text] { return cfg_.lamp_hue >= 0 ? std::string("Custom Colour") : text(); };
+        row.change = [this, change = row.change](int direction) { cfg_.lamp_hue = -1; change(direction); };
+        row.held = [this] { open_lamp_colour(); };
+        return row;
     }
 
 public:
@@ -1955,7 +2006,7 @@ public:
             temperature_row("Sun Temperature", &Settings::sun_kelvin),
             mode_row("Street Lamps", &Settings::lamps, kLampModes, {"Auto", "On", "Off"}),
             slider_row("Lamp Brightness", 0, 10, 1, [this] { return cfg_.lamp_level; }, [this](double n) { cfg_.lamp_level = n; save(); apply(); }),
-            temperature_row("Lamp Temperature", &Settings::lamp_kelvin),
+            lamp_temperature_row(),
             slider_row("Light Bloom", 0, 10, 1, [this] { return cfg_.bloom; }, [this](double n) { cfg_.bloom = n; save(); apply(); }),
         }));
         screens.push_back(screen("sky", "Sky & Fog", {
@@ -2055,6 +2106,7 @@ public:
         g.sky_lighting = retail.sky_lighting; g.sky_rotation = retail.sky_rotation; g.sky_brightness = retail.sky_brightness;
         g.street_lamps = retail.street_lamps; g.lamp_brightness = retail.lamp_brightness;
         g.sun_temperature_kelvin = retail.sun_temperature_kelvin; g.lamp_temperature_kelvin = retail.lamp_temperature_kelvin;
+        g.lamp_hue = retail.lamp_hue;
         g.live_reflections = retail.live_reflections; g.subsurface_skin = retail.subsurface_skin; g.neon_indicators = retail.neon_indicators;
         g.surface_detail = retail.surface_detail; g.ambient_occlusion = retail.ambient_occlusion;
         g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof; g.sun_rays = retail.sun_rays; g.god_rays = retail.god_rays;
@@ -2101,7 +2153,7 @@ public:
             flush_lamp_saves();
             if (lamps_ && !grab_ && active_lamps().size() != lamps_->size()) show_lamps(lamps_);
         }
-        if (cfg_.lamp_editor && !district.empty()) {
+        if (cfg_.lamp_editor && (!district.empty() || lamp_colour_)) {
             editor_frame(std::clamp(static_cast<float>(dt), 0.f, .08f));
         } else if (editor_was_on_) {
             render::set_host_lamp_cursor(std::nullopt);
