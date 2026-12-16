@@ -597,15 +597,6 @@ if(TARGET skate3_missions)
   if(MSVC)
     target_compile_options(skate3_challenge_bridge_check PRIVATE /bigobj)
   endif()
-  # ==== DLC link ==== every DLC challenge the career can play opened from the start (dlc_link.hpp), checked over the user's own
-  # game files and DLC packs (SKATE3_FILES): the selection, and each one's completion on the retail progression
-  add_executable(skate3_dlc_link_tests dlc_link_tests.cpp)
-  target_link_libraries(skate3_dlc_link_tests PRIVATE skate3_challenge skate3_missions skate3_assets skate3_debug_viewer Xinput9_1_0)
-  target_compile_definitions(skate3_dlc_link_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-  if(MSVC)
-    target_compile_options(skate3_dlc_link_tests PRIVATE /bigobj)
-  endif()
-  add_test(NAME dlc_link_challenges COMMAND skate3_dlc_link_tests WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
   # ==== custom maps ==== what a custom map's challenges add of their own (the Hall of Meat and trick objective tests, the AI
   # line made from a drawn curve), on made-up telemetry: no game data needed
   add_executable(skate3_custom_challenges_tests custom_challenges_tests.cpp)

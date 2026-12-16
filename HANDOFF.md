@@ -26,8 +26,16 @@ CLEANUP 2026-12-16 (branch `cleanup-1216` from CE main a18c5a79, CE main session
   thats not in use, also clean up the codebases notes/unused code")
 - This file: every finished, merged entry is now a footnote (1b91b13f; 641 KB -> 70 KB; pointers checked). HANDOFF_NEW_CAREER.md removed.
 - Code (504da29a): 23 unused functions and 24 unreferenced files removed (list in the commit). ctest 257 / 257 in the worktree, 0 warnings.
-- NOT removed, needs the user's word: the career story code behind kCareerStory=false (~700 lines: main.cpp career_story_*, the
-  retail_career paths, viewer/examples/retail_career.hpp) and the living world's --lw-test-* peds / cars paths (Call Skater uses the rest).
+- Career story + living-world test paths (user: "Remove both"; branch `cleanup-features`): RetailCareer, kCareerStory, the story's
+  milestone / teammate / Preset Skaters screens' drivers, story teleports / movies / cutscene cast, --career-*, --play-movie,
+  --test-milestone / --test-teammate, wrap_career, dlc_link (+ its ctest dlc_link_challenges; config.ini dlc_challenges_all is a retired
+  key now) removed. KEPT (the challenge bridge and online use them): the catalogue, ChallengeBridge, high scores, story_nis / scene
+  info, restore_career, grant_story_rewards (user 2026-12-02: "keep the references ... online wise rely on career challenges").
+  Living world: --lw-test-ai/cars/peds/walk, --lw-camera-ai/car, --lw-list-clips, SKATE3_LW_CLIP_PROBE / _LINKS and the test actor
+  vectors removed; --living-world, the ambient population and Call Skater stay (old demos with `living_world 1` still replay).
+  Checked: Release build 0 warnings, ctest 257 / 257 in the worktree, hidden University run with --lw-skate-with danny_way (clean
+  SHUTDOWN, LIVING_WORLD bound, log kinds as CE main's). Left for later: pause_menu_host's now-unreached milestone / teammate screens
+  and the story_movie / map_tutorial_wait leftovers in main.cpp.
 - Outside the repo: CE .TESTING BUILDS kept only Location Photos (waits for the user) and Skate 2 Shaders (shader-rewrite, HELD);
   every merged worktree and 58 merged branches deleted; only main, location-photos, shader-rewrite (+ this branch) remain.
 

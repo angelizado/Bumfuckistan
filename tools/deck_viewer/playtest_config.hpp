@@ -215,7 +215,6 @@ struct Config {
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
-    std::optional<bool> dlc_challenges_all;        // ==== DLC link ==== unset = on (dlc_link.hpp)
     std::optional<float> input_delay_ms;           // [dev] ==== input delay ==== 0..input_delay_ms_max, unset = 0
     std::optional<int> pad_poll_hz;                // [dev] ==== pad poll rate ==== 0..pad_poll_hz_max, unset = default_pad_poll_hz
     std::optional<bool> startup_sequence;          // [dev] ==== startup sequence ==== unset = off (every build)
@@ -297,7 +296,6 @@ inline const char* default_text =
     "# Mega Compound: photos, films, contests, demos, Dominations, Own the Lots, Own the Spots) is open from the start of the\n"
     "# career. Off = the real game: each pack opens its challenges one at a time as you complete them. The DLC 1-Ups, Spot\n"
     "# Battles and S.K.A.T.E. are played in Party Play.\n"
-    "dlc_challenges_all = on\n"
     "\n"
     "# Field of view (percent of the game's camera, 70 to 130): 100 = the real game's view, higher = wider. Also in Game\n"
     "# Settings > Video Settings.\n"
@@ -684,11 +682,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "road_camera") { // ==== road camera ====
             config.road_camera = parse_bool(value);
             if (!config.road_camera) std::cout << "CONFIG line " << number << ": road_camera needs on or off, got \"" << value << "\"\n";
-        } else if (key == "living_world" || key == "classic_pedestrians" || key == "classic_traffic") { // (older files) read and ignored:
-            // the living world and the Skate 1 & 2 peds and traffic were removed 2026-12-11 (remove_retired_keys takes them out of the file)
-        } else if (key == "dlc_challenges_all") { // ==== DLC link ====
-            config.dlc_challenges_all = parse_bool(value);
-            if (!config.dlc_challenges_all) std::cout << "CONFIG line " << number << ": dlc_challenges_all needs on or off, got \"" << value << "\"\n";
+        } else if (key == "living_world" || key == "classic_pedestrians" || key == "classic_traffic" || key == "dlc_challenges_all") { // (older files)
+            // read and ignored: the living world and the Skate 1 & 2 peds and traffic were removed 2026-12-11, the career story's
+            // DLC link (dlc_challenges_all) 2026-12-16 (remove_retired_keys takes them out of the file)
         } else if (key == "discord_status") { // ==== discord ====
             config.discord_status = parse_bool(value);
             if (!config.discord_status) std::cout << "CONFIG line " << number << ": discord_status needs on or off, got \"" << value << "\"\n";
@@ -915,7 +911,7 @@ inline bool save_setting(const std::filesystem::path& path, std::string_view key
 // the living world and the Skate 1 & 2 peds and traffic (user, 2026-12-11: "people don't want it even as a option", "remove skate 3s
 // living world too"). The file is not written when it has none.
 inline constexpr std::array<std::string_view, 2> retired_mod_keys{"regular_board_catch", "skater_trail"};
-inline constexpr std::array<std::string_view, 3> retired_top_keys{"living_world", "classic_pedestrians", "classic_traffic"};
+inline constexpr std::array<std::string_view, 4> retired_top_keys{"living_world", "classic_pedestrians", "classic_traffic", "dlc_challenges_all"};
 inline bool remove_retired_keys(const std::filesystem::path& path) {
     std::vector<std::string> lines;
     {
