@@ -132,6 +132,24 @@ PlaybackTree build_stock_tree(const AnimationMetadata& metadata, const std::stri
     return build(metadata, name, construction, parents);
 }
 
+void use_twin_clips(PlaybackTree& tree, std::string_view tag, const AnimationMetadata& metadata) {
+    struct Visit {
+        std::string_view tag;
+        const AnimationMetadata& metadata;
+        void operator()(ClipNode& c) const {
+            std::string twin = std::string(tag) + "_" + c.name;
+            if (twin.size() <= 36 && metadata.source_for(twin)) c.name = std::move(twin);
+        }
+        void operator()(PhaseBlend& b) const { for (auto& child : b.children) std::visit(*this, child.node); }
+        void operator()(BlendSpace& b) const { for (auto& child : b.children) std::visit(*this, child.node); }
+        void operator()(SelectionSpace& s) const { for (auto& c : s.candidates) std::visit(*this, c.tree.node); }
+        void operator()(PlaybackTransition& t) const { box(t.from); box(t.to); }
+        void operator()(BindPose& b) const { box(b.motion); }
+        void box(TreeBox& b) const { if (auto* p = b.operator->()) std::visit(*this, p->node); }
+    };
+    std::visit(Visit{tag, metadata}, tree.node);
+}
+
 StockAnimation::StockAnimation(const std::filesystem::path& asset_root)
     : banks_(std::make_unique<AnimationBanks>(AnimationBanks::load(asset_root))),
       frames_(std::make_unique<AnimationFrames>(AnimationFrames::from_banks(*banks_))), metadata_(banks_->metadata()) {}
