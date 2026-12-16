@@ -55,7 +55,9 @@ struct ClientEvent {
 class ClientCore {
 public:
     // ask_items: ask the server for custom items (ce_items.hpp) at connect; a server without them ignores the ask.
-    ClientCore(std::uint64_t nonce, std::string_view nickname, std::string_view game_version, const Build& build, TimePoint now, bool ask_items = false);
+    // hardware: the IDs the sign-in carries (hardware::local() for a real connection; a 0.3.8 server takes none without).
+    ClientCore(std::uint64_t nonce, std::string_view nickname, std::string_view game_version, std::span<const hardware::HardwareId> hardware,
+               const Build& build, TimePoint now, bool ask_items = false);
 
     bool closed() const { return state_ == State::Closed; }
     bool connected() const { return state_ == State::Connected; }

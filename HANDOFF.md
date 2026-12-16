@@ -1,3 +1,16 @@
+ONLINE 0.3.8 / PROTOCOL 20 (2026-12-16, branch `online-038` from CE main ec4a3870, worktree ..\.CLAUDE WORKSPACES\skate3-ce-online-038;
+  user: Wispp's server update needs a new release so people keep playing online). Details: research/ONLINE.md "Protocol 20".
+- PROTOCOL_VERSION 19 -> 20; Hello carries the machine's hardware IDs (online/src/hardware.cpp, a port of the Rust port's
+  hardware.rs for Windows: HMAC-SHA-256 digests of MachineGuid and SMBIOS system UUID / serial / board serial, the Rust key, so
+  the same IDs as the Rust game). A 0.3.8 server refuses a sign-in without them.
+- Release version left at 0.3.7: Wispp's 0d9c701 still has Cargo.toml 0.3.7 (the secret's version). Check the v0.3.8 tag when
+  it is released; if Cargo.toml says 0.3.8, raise _online_release_default in online/CMakeLists.txt before the release build.
+- Checks: ctest 258 / 258 (online_net_tests: digests vs Python hmac, the Rust SMBIOS / placeholder cases, this PC's 2 IDs pass the
+  server's flaw check, Hello bytes). RUN: local skate2-server from 0d9c701 with the release key: the new probe signs in ("signed in
+  as ProbeNew ... 2 hardware IDs"); main's protocol-19 probe is refused (code 1). Not run: a game (hidden or real) online on it.
+- State: committed on the branch; not merged, not pushed. A protocol-20 build cannot join the CURRENT official server (19) until
+  Wispp updates it, so release it when the server switches.
+
 GITHUB MAIN 426b88fc MERGED (2026-12-16, CE main 128ae54a; user: "Pull them in"): Drifty's No Board Magnetism (Mods > Other) and
   Trick Packs (tricks .sce) + Impossibles converter. HANDOFF conflict only, both sides kept. Main-checkout ctest 259 / 259. GitHub
   release v.0.3.1 = build 280748 (the user, 2026-12-15): the next Discord notes start from 280748. Not in a playtest; not pushed.

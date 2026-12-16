@@ -1983,6 +1983,25 @@ this game plays as before.
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
 
+## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
+
+User: Wispp's server update needs a new release so players keep playing online. The 0.3.8 code (skate6743/skate2-rust-port
+0d9c701, pushed 2026-12-16, no tag or GitHub release yet) raises `PROTOCOL_VERSION` 19 -> 20 (transport.rs). The one wire change
+for clients: `Hello` (client message 0) ends with the machine's hardware IDs, a varint count (at most 16), then each `kind` (u8,
+1..5) and its 32-byte digest. A 0.3.8 server refuses a sign-in with none, an unknown kind, a digest twice, or a digest of fewer than
+16 different bytes (`hardware::flaw`), and refuses hardware-banned machines silently (the connection times out).
+- `online/src/hardware.cpp` ports hardware.rs for Windows: HMAC-SHA-256 under the Rust game's key `skate2-pc hardware id v1` over the
+  kind byte and the value (NULs dropped, white space runs one space, trimmed, uppercase), so a machine has the same IDs as in the
+  Rust game and one hardware ban covers both. Read once: `HKLM\SOFTWARE\Microsoft\Cryptography` MachineGuid (kind 1) and the
+  SMBIOS table in `HKLM\SYSTEM\CurrentControlSet\Services\mssmbios\Data` SMBiosData: type 1's serial (3) and UUID (2, its text
+  little-endian from SMBIOS 2.6), the first type 2's serial (4); placeholders ("To be filled by O.E.M.", counting UUIDs, ...) skipped.
+  Disks (5) are read on Linux only there. The server only ever sees digests.
+- Not taken: the server's moderation panel, ban lists and JSON (server side only); the Rust game's own UI changes.
+- The build secret is SHA-256 of the release key and Cargo.toml's version. At 0d9c701 that version still reads 0.3.7, so check the
+  v0.3.8 tag's Cargo.toml when Wispp releases: if it says 0.3.8, raise `_online_release_default` (online/CMakeLists.txt) to match.
+- Checks: online_net_tests (digests against Python's hmac, the Rust port's placeholder / SMBIOS cases, this machine's IDs pass
+  `flaw`, Hello's bytes with IDs). RUN on a local server built from 0d9c701 with the release key: see HANDOFF.md.
+
 ## The 1-Up's turn player and its fresh facts: the Rust port's 0.3.5 rules (2026-12-07, branch online-sync)
 
 User: "when playing online, other peoples games lagging make its so you just cant start your round, it will freeze and then

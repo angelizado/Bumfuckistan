@@ -18,7 +18,7 @@ using TimePoint = Clock::time_point;
 using Duration = Clock::duration;
 
 inline constexpr std::uint16_t MAGIC = 0x5332;        // identifies the protocol at the start of every datagram
-inline constexpr std::uint8_t PROTOCOL_VERSION = 19;  // a mismatch refuses the connection (19: the Rust port's 0.3.7; 17 was 0.3.6)
+inline constexpr std::uint8_t PROTOCOL_VERSION = 20;  // a mismatch refuses the connection (20: the Rust port's 0.3.8, hardware IDs in Hello; 19 was 0.3.7)
 inline constexpr std::size_t MAX_DATAGRAM = 1200;
 inline constexpr std::size_t MAX_FRAGMENT = 1000;     // the largest reliable fragment; longer messages are split
 inline constexpr std::size_t TRANSPORT_HEADER_BYTES = 12;

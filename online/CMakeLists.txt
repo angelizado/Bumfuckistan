@@ -1,10 +1,10 @@
 # Online play: the client of the Skate 2 Rust port's dedicated servers (research/ONLINE.md). No game code here: the
 # connection's encryption, the transport, the protocol's messages, the replay-frame codec and the threaded client.
 add_library(skate3_online STATIC src/crypto.cpp src/range.cpp src/frames.cpp src/protocol.cpp src/transport.cpp src/client.cpp src/facts.cpp
-  src/remote_look.cpp src/ce_items.cpp)
+  src/remote_look.cpp src/ce_items.cpp src/hardware.cpp)
 target_include_directories(skate3_online PUBLIC include)
 if(WIN32)
-  target_link_libraries(skate3_online PUBLIC ws2_32 bcrypt)
+  target_link_libraries(skate3_online PUBLIC ws2_32 bcrypt advapi32)
 endif()
 if(MSVC)
   target_compile_options(skate3_online PRIVATE /W4 /WX /permissive-)

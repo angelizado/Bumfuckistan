@@ -15,12 +15,16 @@
 #include "skate3/online/transport.hpp"
 
 #include <algorithm>
+#include <array>
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -419,7 +423,7 @@ void protocol() {
     for (const char* name : {"", " Rob", "Rob ", "---", "_ '", "Rob!", "a.b", "Tab\tName", "yyyyyyyyyyyyyyyyy"}) check(!valid_nickname(name), std::string("not a nickname: ") + name);
     check(valid_chat("hi") && valid_chat(std::string(CHAT_CHARACTERS, 'x')) && !valid_chat(std::string(CHAT_CHARACTERS + 1, 'x')) && !valid_chat("") && !valid_chat(" hi") && !valid_chat("hi\nthere"), "chat lines");
     // Messages as the Rust port encodes them (protocol.rs).
-    check(client_message::hello("Rob", "v1") == Bytes({0, 3, 'R', 'o', 'b', 2, 'v', '1'}), "Hello");
+    check(client_message::hello("Rob", "v1") == Bytes({0, 3, 'R', 'o', 'b', 2, 'v', '1', 0}), "Hello (protocol 20: no hardware IDs = a count of 0)");
     check(client_message::game_request(request::KICK_PLAYER, 77) == Bytes({5, 4, 77, 0, 0, 0, 0, 0, 0, 0}), "GameRequest");
     EncodedRun run;
     run.tick = 70;
@@ -595,7 +599,7 @@ void facts() {
 // Protocol 19 (the Skate 2 Rust port's 0.3.7, protocol.rs): the lobby listing carries its members' nicknames, the host
 // is told the game's lobby code, Enter Challenge and Join By Code, Join By Code's answers and the custom items kick.
 void protocol_19() {
-    check(PROTOCOL_VERSION == 19, "protocol 19");
+    check(PROTOCOL_VERSION == 20, "protocol 20 (the Rust port's 0.3.8; 19's wire changes below still hold)");
     const auto lobbies = [](std::uint8_t players, const std::vector<std::string>& names) {
         Writer w;
         w.u8(24);
@@ -1487,7 +1491,7 @@ void custom_items_client() {
     struct Run { ClientCore core; std::unique_ptr<Endpoint> server; };
     // a client, its connect, and the server's accept (with `grant` after the proof when given)
     const auto start = [&](bool ask, std::optional<items::Grant> grant, TimePoint now, Bytes& connect) {
-        Run run{ClientCore(77, "Tester", "v", build, now, ask), nullptr};
+        Run run{ClientCore(77, "Tester", "v", {}, build, now, ask), nullptr};
         run.core.update(now);
         const auto out = run.core.take_outgoing();
         connect = out.empty() ? Bytes{} : out[0];
@@ -1593,6 +1597,75 @@ void spectate_cycle() {
 
 } // namespace
 
+// ==== hardware IDs ==== (0.3.8 hardware.rs) digests from Python's hmac (HMAC-SHA-256, key "skate2-pc hardware id v1", the kind
+// byte then the normalized value), and the Rust port's own placeholder / SMBIOS cases.
+void hardware_ids() {
+    namespace hw = hardware;
+    const auto hex = [](const hw::HardwareId& id) {
+        std::string out;
+        char pair[3];
+        for (const std::uint8_t b : id.digest) std::snprintf(pair, sizeof pair, "%02x", b), out += pair;
+        return out;
+    };
+    check(hex(hw::id_of(hw::kind::BOARD_SERIAL, std::string_view("  pf2abc\0" "12 \t x ", 15))) == "78c0c39ced871c41b78a25c9f71c8e75eda6abc789bef514f93a94c540126b50",
+          "a hardware ID: keyed, NULs / white space / case passed over (Python's hmac)");
+    check(hw::id_of(hw::kind::SYSTEM_SERIAL, "PF2ABC12 X").digest != hw::id_of(hw::kind::BOARD_SERIAL, "PF2ABC12 X").digest, "the kind keeps IDs apart");
+    for (const char* placeholder : {"To be filled by O.E.M.", "Default string", "System Serial Number", "Base Board Serial Number", "Chassis Serial Number", "Not Specified",
+                                    "N/A", "None", "0123456789", "123456789", "987654321", "00000000", "FFFFFFFFFFFF", "........", "OEM", "Unknown", "INVALID", "  ", "1212"})
+        check(!hw::real_serial(placeholder), std::string("a placeholder serial: ") + placeholder);
+    for (const char* serial : {"PF2ABC12", "/7XJ2K12/CN1296317T00RS/", "MBX-1H5T9", "S467NX0M123456", "W1N4A0"}) check(hw::real_serial(serial), std::string("a serial: ") + serial);
+    const std::array<std::uint8_t, 16> uuid{0x44, 0x45, 0x4c, 0x4c, 0x37, 0x00, 0x10, 0x4d, 0x80, 0x52, 0xb4, 0xc0, 0x4f, 0x4d, 0x31, 0x32};
+    std::array<std::uint8_t, 16> counting{3, 0, 2, 0, 4, 0, 5, 0, 0, 6, 0, 7, 0, 8, 0, 9};
+    check(hw::real_uuid(uuid) && !hw::real_uuid({}) && !hw::real_uuid(std::array<std::uint8_t, 16>{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}) &&
+              !hw::real_uuid(counting), "system UUIDs");
+    check(hw::real_machine_id("{6BA7B810-9DAD-11D1-80B4-00C04FD430C8}") && !hw::real_machine_id("00000000-0000-0000-0000-000000000000") && !hw::real_machine_id("abc"), "machine ids");
+    check(hw::uuid_text(uuid, {2, 5}) == "44454c4c-3700-104d-8052-b4c04f4d3132" && hw::uuid_text(uuid, {3, 4}) == "4c4c4544-0037-4d10-8052-b4c04f4d3132", "UUID text by SMBIOS version");
+    // An SMBIOS table: a type 0, a type 1 (serial string 4, the UUID), two type 2s (only the first counts), the end (127), then one never read.
+    const auto structure = [](std::uint8_t type, std::vector<std::uint8_t> formatted, std::vector<std::string> strings) {
+        std::vector<std::uint8_t> bytes{type, static_cast<std::uint8_t>(formatted.size() + 4), 0, 1};
+        bytes.insert(bytes.end(), formatted.begin(), formatted.end());
+        for (const auto& s : strings) bytes.insert(bytes.end(), s.begin(), s.end()), bytes.push_back(0);
+        if (strings.empty()) bytes.push_back(0);
+        bytes.push_back(0);
+        return bytes;
+    };
+    std::vector<std::uint8_t> system{1, 2, 3, 4};
+    system.insert(system.end(), uuid.begin(), uuid.end());
+    system.insert(system.end(), {6, 5, 6});
+    std::vector<std::uint8_t> table;
+    for (const auto& part : {structure(0, {1, 2, 0, 3}, {"Vendor", "1.0", "01/01/2020"}), structure(1, system, {"Maker", "Model", "1.0", "PF2ABC12", "SKU", "Family"}),
+                             structure(2, {1, 2, 3, 4}, {"Maker", "Board", "1.0", "MBX-1H5T9"}), structure(2, {1, 2, 3, 4}, {"Maker", "Board", "1.0", "SECOND-BOARD-1"}),
+                             structure(127, {}, {}), structure(2, {1, 2, 3, 4}, {"After", "The", "End", "NEVER-READ-9"})})
+        table.insert(table.end(), part.begin(), part.end());
+    const auto ids = hw::smbios_ids(table, {3, 4});
+    check(ids.size() == 3 && ids[0].kind == hw::kind::SYSTEM_SERIAL && hex(ids[0]) == "7e28367412b21ab0aebdde7044ecf0969dec7d69d21604356bd3a43aa5cc9448" &&
+              ids[1].kind == hw::kind::SYSTEM_UUID && hex(ids[1]) == "d4ef122dfb6e7da51347e88fd0f7caa79f72635c923f3c197ba04d3d25607f00" &&
+              ids[2].kind == hw::kind::BOARD_SERIAL && hex(ids[2]) == "ec08848d8c1d60af8c992476b2a7da4a046664674cf38cf81cfd0a9f55402121",
+          "an SMBIOS table's system serial, UUID and first board serial");
+    const auto whole = structure(1, system, {"Maker", "Model", "1.0", "PF2ABC12"});
+    bool cut_clean = true;
+    for (std::size_t cut = 0; cut + 1 < whole.size(); ++cut) cut_clean = cut_clean && hw::smbios_ids(std::span(whole).first(cut), {3, 0}).empty();
+    check(cut_clean && hw::smbios_ids(structure(1, {1, 2}, {"A", "B"}), {3, 0}).empty() && hw::smbios_ids(std::vector<std::uint8_t>{1, 2, 0, 0, 0, 0}, {3, 0}).empty(),
+          "a cut or short SMBIOS table gives nothing");
+    // This machine: what a 0.3.8 server's hardware::flaw takes (1..16 IDs of kinds 1..5, no digest twice, 16+ different bytes each).
+    const auto& local = hw::local();
+    bool sound = !local.empty() && local.size() <= hw::MAX_IDS;
+    for (std::size_t i = 0; i < local.size(); ++i) {
+        sound = sound && local[i].kind >= hw::kind::MACHINE_ID && local[i].kind <= hw::kind::DISK && std::set<std::uint8_t>(local[i].digest.begin(), local[i].digest.end()).size() >= 16;
+        for (std::size_t j = 0; j < i; ++j) sound = sound && local[i].digest != local[j].digest;
+    }
+    check(sound, "this machine's hardware IDs pass a 0.3.8 server's check (" + std::to_string(local.size()) + " IDs)");
+    std::cout << "hardware IDs on this machine: " << local.size() << "\n";
+    // The sign-in carries them (protocol 20): the count, then each kind and digest.
+    const std::vector<hw::HardwareId> two{hw::id_of(hw::kind::MACHINE_ID, "3f2a9c0e7b2d4a6f8e1d5c3b2a190807"), ids[2]};
+    const Bytes hello = client_message::hello("Rob", "v1", two);
+    Bytes expected{0, 3, 'R', 'o', 'b', 2, 'v', '1', 2, hw::kind::MACHINE_ID};
+    expected.insert(expected.end(), two[0].digest.begin(), two[0].digest.end());
+    expected.push_back(hw::kind::BOARD_SERIAL);
+    expected.insert(expected.end(), two[1].digest.begin(), two[1].digest.end());
+    check(hello == expected, "Hello with hardware IDs");
+}
+
 int main(int argc, char** argv) {
     audio_records();
     spectate_cycle();
@@ -1607,6 +1680,7 @@ int main(int argc, char** argv) {
     facts();
     protocol_17();
     protocol_19();
+    hardware_ids();
     facts_scopes();
     for (const auto& [name, test] : {std::pair<const char*, void (*)()>{"custom items", custom_items}, {"custom items client", custom_items_client}}) {
         try { test(); } catch (const std::exception& e) { check(false, std::string(name) + " threw: " + e.what()); }

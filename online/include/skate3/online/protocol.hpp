@@ -4,10 +4,12 @@
 // the recipes and replay frames replace the lockstep. This side builds the client's messages and reads the server's.
 #include "skate3/online/crypto.hpp"
 #include "skate3/online/frames.hpp"
+#include "skate3/online/hardware.hpp"
 
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -163,7 +165,8 @@ struct FactsNotes {
 
 // The client's messages, encoded.
 namespace client_message {
-Bytes hello(std::string_view nickname, std::string_view game_version);
+// 0.3.8 (protocol 20): the sign-in carries the machine's hardware IDs (hardware.hpp), at most hardware::MAX_IDS.
+Bytes hello(std::string_view nickname, std::string_view game_version, std::span<const hardware::HardwareId> hardware = {});
 Bytes play_now_request(const PlayNow& play);
 Bytes cancel_play_now();
 Bytes leave_game();

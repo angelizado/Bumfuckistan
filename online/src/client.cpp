@@ -61,8 +61,9 @@ std::uint64_t read_u64(ByteSpan bytes, std::size_t at) {
 
 } // namespace
 
-ClientCore::ClientCore(std::uint64_t nonce, std::string_view nickname, std::string_view game_version, const Build& build, TimePoint now, bool ask_items)
-    : build_(build), hello_(client_message::hello(nickname, game_version)), nonce_(nonce), next_attempt_(now), deadline_(now + connect_timeout), epoch_(now),
+ClientCore::ClientCore(std::uint64_t nonce, std::string_view nickname, std::string_view game_version, std::span<const hardware::HardwareId> hardware,
+                       const Build& build, TimePoint now, bool ask_items)
+    : build_(build), hello_(client_message::hello(nickname, game_version, hardware)), nonce_(nonce), next_attempt_(now), deadline_(now + connect_timeout), epoch_(now),
       ask_items_(ask_items) {
     handshake_ = Handshake::create();
     if (!handshake_) {
@@ -559,7 +560,7 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
             for (const std::uint8_t byte : bytes) nonce = (nonce << 8) | byte;
         nonce |= 1;
     }
-    ClientCore core(nonce, nickname, game_version, build, Clock::now(), ask_items);
+    ClientCore core(nonce, nickname, game_version, hardware::local(), build, Clock::now(), ask_items);
     std::array<std::uint8_t, 2048> buffer;
     std::optional<TimePoint> loading;
     TimePoint alive_sent = Clock::now();
