@@ -1,4 +1,6 @@
 #pragma once
+#include <memory>
+#include <map>
 // Persistent ActionGraph host called by the stock ActionGraph controller.
 // Port of skate-game graph_host/action.rs (ActionHost) and the ActionGraph
 // half of skater_animation.rs SkaterAnimation::advance (actor Phase1/2/3
@@ -129,6 +131,17 @@ public:
     // host's log; the host clears it.
     std::optional<std::uint32_t> host_random_flip;
     std::optional<std::pair<std::string, std::string>> host_random_flip_picked;
+    // ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): while `host_pack_pending` > 0 (the host sets it when the gesture layer
+    // published a pack flick, and counts it down), the next gesture trick whose selection (the mapping, mirroring included) is one of
+    // `host_pack_flicks` begins that entry's route instead and puts its tag in `host_clip_tag` (the MotionHost's: its trees then play
+    // the pack's twin clips). Any other gesture trick clears the tag. No pack flicks = TU3.
+    struct PackFlick {
+        std::string tag, route;
+    };
+    std::map<std::string, PackFlick, std::less<>> host_pack_flicks;
+    int host_pack_pending = 0;
+    std::shared_ptr<std::string> host_clip_tag;
+    std::string host_trick_tag; // the last gesture trick's pack tag ("" for a stock trick): kept after the landing, for its HUD name
 
 private:
     const ActionInstance* operation(graph::BehaviorId id) const;

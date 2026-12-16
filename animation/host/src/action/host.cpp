@@ -219,14 +219,35 @@ void ActionHost::begin(graph::BehaviorId behavior, const graph::Context&, const 
     if (const auto* trick = std::get_if<op::CreateTrickIntentFromGesture>(&instance->operation)) {
         if (stance) {
             std::optional<std::string_view> override_name;
-            if (trick->override_name) override_name = *trick->override_name;
+            bool pack = false;
+            if (host_clip_tag) { // ==== trick packs ====
+                // No underflip out of a pack trick: its twin clips cover its own route only; the underflip flick does nothing.
+                if (!host_clip_tag->empty() && action_intents.contains("Underflip")) return;
+                host_clip_tag->clear();
+                if (host_pack_pending > 0 && !trick->override_name)
+                    if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second))
+                        if (const auto it = host_pack_flicks.find(*chosen); it != host_pack_flicks.end()) {
+                            override_name = it->second.route;
+                            *host_clip_tag = it->second.tag;
+                            host_pack_pending = 0;
+                            pack = true;
+                        }
+                host_trick_tag = *host_clip_tag;
+            }
+            if (pack) {
+            } else if (trick->override_name) override_name = *trick->override_name;
             else if (host_random_flip && !action_intents.contains("DarkCatch") && !action_intents.contains("Underflip"))
                 if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second)) // HOST (CE): shxsta
                     if (const auto random = input::random_flip_trick(*chosen, *host_random_flip)) {
                         override_name = *random;
                         host_random_flip_picked = std::pair<std::string, std::string>{std::string(*chosen), std::string(*random)};
                     }
-            apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, action_intents, stance->second));
+            if (pack && action_intents.contains("Underflip")) { // ==== trick packs ==== the pack trick itself, never its underflip
+                auto plain = action_intents;
+                plain.remove("Underflip");
+                apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, plain, stance->second));
+            } else
+                apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, action_intents, stance->second));
         } else {
             errors.push("CreateTrickIntentFromGesture requires published skater stance");
         }
