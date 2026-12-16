@@ -980,3 +980,29 @@ San Vanelona spawn 1.65 -> 0.77, Pinky's fence 1.49 -> 0.89, University 0.68 -> 
 
 Left in the cull: the world cull itself (0.09-0.18 ms: 8 parallel chunks over the groups), the blended list's copy and
 upload (0.15-0.2 ms in San Vanelona), and whatever cpu_record_ms holds outside the cull (not split yet).
+
+## 20. A foliage quality option: two ways tried, neither worth its picture change (2026-12-16, branch `shader-rewrite`)
+
+The user allowed an option that changes the leaves' edges ("Yes, try it"). Measured with nothing else running (the user's
+settings, 2560x1440 hidden, uncapped); both experiments are out of the code again.
+
+**A lighter alpha fetch in the cut-outs' pre-pass** (map_depth.frag: a plain trilinear fetch without anisotropy, and that one
+mip coarser), by turns a RENDER_STATS window against the exact fetch (scratch tree\ab.ps1), Skate 1's park under the trees:
+world pass x0.988 without anisotropy, x0.968 one mip coarser as well. The filter is not what a leaf fragment costs.
+
+**Fewer leaves far away.** As an upper bound, every cut-out cluster past a distance left out altogether (bare trees):
+
+| view | all leaves | within 200 m | within 100 m | within 50 m |
+|---|---|---|---|---|
+| Skate 1 park under the trees: world pass ms (runs a pixel) | 1.605 (5.31) | 1.600 (5.28) | 1.587 (5.25) | 1.561 (5.06) |
+| Skate 1 park, game camera | 1.183 (3.40) | 1.158 | 1.156 | 1.138 (3.26) |
+| San Vanelona, over the forest (eye 1000,230,-700 -> 1000,150,-1300) | 1.480 (5.02) | 1.349 (3.87) | 1.245 (2.60) | 1.166 (2.54) |
+| San Vanelona spawn | 1.209 (2.31) | 1.163 | 1.094 (2.27) | 1.088 (2.21) |
+| University under the trees | 0.818 (4.36) | 0.832 | 0.820 | 0.813 (4.27) |
+
+Half the forest view's fragment shader runs are leaves past 100 m, and they are 16 % of its world pass; near a tree the far
+leaves are 1-3 %. A setting that thinned the far trees instead of removing them would give a fraction of that. Not built.
+
+Where that leaves the trees: with section 17's pre-pass, section 18's fix and section 19's cull, these views take 1.0-1.75 ms
+of GPU passes and 0.6-0.9 ms of CPU record a frame here. What a leaf still costs is its own card layers in front of the
+first solid texel at full resolution; the remaining knob that scales it is the game's Resolution Scale (section 14).
