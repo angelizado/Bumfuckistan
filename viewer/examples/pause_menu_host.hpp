@@ -5583,10 +5583,10 @@ private:
     // ==== location photos ==== "fe/skate2/<image>": a photo of Skate 2's own front end, data/fe/source/images/locations/<image>.rx2
     // of its fe/locations.big, else of its DLC packs; the small one (<image>_sm) where only that ships (5 of the base game's)
     static constexpr std::string_view kSkate2PhotoPrefix="fe/skate2/";
-    // "fe/ce/<name>": a generated location photo in the exe (location_photo_name), 750 x 422: the details panel's 16:9 photo box as
-    // drawn at 1440p (the retail 512 x 256 photos are stretched into it)
+    // "fe/ce/<name>": a generated location photo in the exe (location_photo_name), 512 x 256 as the retail photos (user: "do it at
+    // skate 3s res"): a 16:9 shot squeezed, which the details panel's 16:9 photo box stretches back
     static constexpr std::string_view kOwnPhotoPrefix="fe/ce/";
-    static constexpr std::uint32_t kOwnPhotoWidth=750,kOwnPhotoHeight=422;
+    static constexpr std::uint32_t kOwnPhotoWidth=512,kOwnPhotoHeight=256;
     static std::string own_photo_resource(std::string_view key){return "LP_"+std::string(key.substr(kOwnPhotoPrefix.size()));}
     std::optional<std::vector<std::shared_ptr<const assets::BigArchive>>> map_skate2_bigs_; // opened on first Skate 2 lookup
     bool skate2_photo_bytes(std::string_view key,std::vector<std::uint8_t>& bytes){

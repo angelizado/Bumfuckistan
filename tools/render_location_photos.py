@@ -1,5 +1,6 @@
 """Photographs the Challenge Map Locations rows that have no photo in any game's files (Skate 1 / 2 / 3 and their DLC worlds; not
-custom or Skater XL maps) into assets/art/location_photos, 750 x 422 JPEGs (the details panel's 16:9 photo box at 1440p) the exe packs as resources LP_<name>
+custom or Skater XL maps) into assets/art/location_photos, 512 x 256 JPEGs as the retail photos (a 16:9 shot
+squeezed: the details panel's 16:9 photo box stretches it back) the exe packs as resources LP_<name>
 (tools/deck_viewer/CMakeLists.txt; PauseMenuHost::location_photo_name names them). One hidden, muted run of the built game with
 SKATE3_LOCATION_PHOTOS (tools/deck_viewer/main.cpp): it teleports to each such row, one world after another, and takes a still from
 behind the row's spawn with the skater and HUD hidden. A row that already has a photo here (in the exe) is skipped, so delete a JPEG
@@ -28,7 +29,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'assets', 'art', 'location_photos')
 EXE = os.path.join(ROOT, 'build', 'game', 'tools', 'deck_viewer', 'Release', 'skate3_deck_viewer.exe')
-SIZE = (750, 422)  # the details panel's photo box (16:9) as drawn at 1440p (PauseMenuHost kOwnPhotoWidth / Height)
+SIZE = (512, 256)  # the retail photos' size (PauseMenuHost kOwnPhotoWidth / Height); the 16:9 shot is squeezed into it
 
 
 def write_config(source, path):
@@ -51,7 +52,7 @@ def convert(renders, out):
         with Image.open(os.path.join(renders, name)) as image:
             image = image.convert('RGB')
             w, h = image.size
-            if w * 9 > h * 16:  # a 16:9 crop from the middle (a 16:9 screen keeps all of it), then the photo size
+            if w * 9 > h * 16:  # a 16:9 crop from the middle (a 16:9 screen keeps all of it), then squeezed to the photo size
                 image = image.crop(((w - h * 16 // 9) // 2, 0, (w - h * 16 // 9) // 2 + h * 16 // 9, h))
             elif w * 9 < h * 16:
                 image = image.crop((0, (h - w * 9 // 16) // 2, w, (h - w * 9 // 16) // 2 + w * 9 // 16))
