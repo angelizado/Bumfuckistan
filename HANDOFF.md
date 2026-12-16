@@ -1,3 +1,20 @@
+SKATE 3 DLC GAMES ONLINE; TU3'S MANUAL BOXES (2026-12-16, branch `online-dlc-maps` from CE main dcf3e53a, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "skate 3 dlc maps are not on online and the map park this that has a manual
+  zone isnt there so idk if any other maps with manual zones have it set the same"). Details: research/ONLINE.md "Skate 3 DLC games
+  online; manual boxes online", research/PARTY_PLAY.md section 35.
+- DLC maps: the online list kept only the three districts' games. Now a pack's online game (Spot Battle, 1-Up, S.K.A.T.E., Hall of
+  Meat) is listed when this install has its world's map: 15 here (Maloof 2010 NYC 3, The Art Gallery 6, After Dark 3, Danny Way's
+  Mega Compound 3; Danny Way's park has no map here), on the map stem its free skate places use, keys as the base game's.
+- Manual zones: CE never ran TU3's manual boxes (ManualWalkConnectInSpotVolumes). sm::ChallengeDatabase::manual_boxes; Party Play,
+  online and the career host now let manuals keep the combo going inside them (Park This / Splitter / Concrete Playground: their
+  scoring boundary; Planter Madness / Grinds of Destiny: the spot box; the career's Own the Spots at indu_01..05 too). Rock Blocks
+  kept as the user's two rows (Revert / Manual), no box.
+- Checked: build clean, ctest 258/258 (party_play_tweaks: the boxes; online_places_retail: a DLC Spot Battle row with the packs);
+  hidden Party Play of Splitter (enter / leave the box per player); two hidden clients on the local 0.3.8 server at The Art Gallery
+  (ots_artg_01_ol: travel, game 1, same seed, four turns on the same ticks) and at Splitter (each client's box lines on its turn).
+  NOT checked: a real pad holding a manual across a box's edge; a career Own the Spot in game; the Versus rows on screen.
+- State: committed on the branch; NOT merged (waiting for the user's word); not pushed.
+
 PARTY PLAY CHANGE SETTINGS FIX (2026-12-16, branch `pp-change-settings` from CE main ec4a3870, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; a player's report: "Complete a game of party play, go to settings, hit play. Better party
   play doesn't work and now play as a pro skater"). Change Settings reloads the district and opens the setup page at load, before

@@ -4368,19 +4368,35 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::vector<std::filesystem::path> online_packs;try{online_packs=assets::find_dlc_bigs();}catch(const std::exception&){}
             const skate3::missions::ChallengeDatabase online_db(*options.game_big_dir/"db.big",online_packs);
             std::vector<online_play::ChallengeInfo> online_list;
+            const auto online_w3=viewer::host::WorldDirectory::from_game_data(options.game_big_dir->parent_path(),{options.map.has_parent_path()?options.map.parent_path():std::filesystem::path(".")});
+            // ==== skate 3 dlc ==== a DLC world's map stem as its free skate places name it (the world's stream, lower case; empty when
+            // this install has no map of it)
+            const auto online_dlc_stem=[&](const std::string& online_world)->std::string{
+                const auto* online_w=online_w3.find(online_world);
+                if(!online_w||!viewer::map_available(online_w3.map(online_world),options.game_big_dir))return {};
+                std::string online_s=viewer::host::WorldDirectory::map_stem(online_w->stream.empty()?online_w->world:online_w->stream);
+                for(char& online_ch:online_s)online_ch=static_cast<char>(std::tolower(static_cast<unsigned char>(online_ch)));
+                return online_s;};
+            std::string online_dlc_games;
             for(const auto& c:online_db.challenges()){
                 const auto net_type=online_play::challenge_net_type(c.type);
-                if(!net_type||c.start_locator.empty()||!c.world.starts_with("dist_"))continue;
-                const std::string stem=c.world.substr(5);
-                if(stem!="university"&&stem!="downtown"&&stem!="industrial")continue;
+                if(!net_type||c.start_locator.empty())continue;
+                std::string stem=c.world.starts_with("dist_")?c.world.substr(5):std::string();
+                // ==== skate 3 dlc ==== (user 2026-12-16: "skate 3 dlc maps are not on online") a DLC pack's game in its world (The Art
+                // Gallery, After Dark, Maloof 2010 NYC, Danny Way's) when this install has the world's map, on that map, under the keys the
+                // base game's take (challenge_wire_key): only players whose build lists the game (it has the pack) are offered it
+                const bool online_dlc=stem!="university"&&stem!="downtown"&&stem!="industrial";
+                if(online_dlc&&(c.source==0||(stem=online_dlc_stem(c.world)).empty()))continue;
                 // the bank says which challenges are played online (global data AvailableOnline): 10 of the 13 1-Ups, 9 of 10 S.K.A.T.E.s ...
                 {const auto online_self=online_db.data(c);const auto online_flag=online_self?online_self->field("AvailableOnline"):std::nullopt;if(!online_flag||!online_flag->truthy())continue;}
+                if(online_dlc)online_dlc_games+=" "+c.name+" ["+stem+"]";
                 online_list.push_back({c.name,online_play::challenge_wire_key(c.name,*net_type,&assets::attrib_hash64,online_shared_one_up),*net_type,stem,c.title_id});
                 // a Session Spot (the map's own heading): a Spot Battle scored cumulatively (CumulativeScoring), as the retail list splits them
                 if(*net_type==online_play::net::challenge::OWN_THE_SPOT)if(const auto online_self=online_db.data(c))if(const auto online_cum=online_self->field("CumulativeScoring"))
                     online_list.back().session_spot=online_cum->truthy();
                 if(*net_type==online_play::net::challenge::ONE_UP)if(const auto online_self=online_db.data(c))if(const auto online_rot=online_self->field("StartLocationRotation")) // ==== online 0.3.6 ==== Round Lock's choices
                     online_list.back().rounds=static_cast<int>(online_rot->items.size());}
+            if(!online_dlc_games.empty())std::cout<<"ONLINE Skate 3 DLC games:"<<online_dlc_games<<'\n';
             // ==== Rock Blocks (Manual) ==== (user 2026-12-15: "if you add a challenge to party play add it to online") each Party Play
             // "<game>~manual" (party_play_host.hpp kManualVariants) online too, beside its game: this port's own key, Community Edition only
             for(const auto& online_v:party_play::kManualVariants)
@@ -4457,7 +4473,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // (WorldDirectory, as a Locations row travels), when this install has that map. Keys of this port's own (online_play.hpp).
             // Set before the custom maps' block below, whose refresh_locations makes this map's places known to the session.
             {std::vector<online_play::Skate3DlcFreeSkate> online_dlc_free3;std::string online_dlc_missing;
-                const auto online_w3=viewer::host::WorldDirectory::from_game_data(options.game_big_dir->parent_path(),{options.map.has_parent_path()?options.map.parent_path():std::filesystem::path(".")});
                 for(const auto& c:online_db.challenges()){
                     if(c.type!=22||!(c.name.starts_with("freeskate_dlc_")||c.name.starts_with("freeskate_afterdark_")))continue;
                     if(std::any_of(online_dlc_free3.begin(),online_dlc_free3.end(),[&](const auto& online_p){return online_p.name==c.name;}))continue; // (db.big's and a pack's copy)
@@ -24158,7 +24173,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(online_place.empty()||online_place==online_game.title_id){ // a free skate location: freeskate_<district>_<area>
                                 online_place=online_game.name;if(const auto cut=online_place.rfind('_');cut!=std::string::npos&&online_place.starts_with("freeskate_"))online_place=online_place.substr(cut+1);
                                 if(!online_place.empty())online_place[0]=static_cast<char>(std::toupper(static_cast<unsigned char>(online_place[0])));}
-                            const std::string online_district=online_game.map=="university"?"University":online_game.map=="downtown"?"Downtown":online_game.map=="industrial"?"Industrial":online_game.map=="skateschool"?"Skate School":online_game.map=="sanvanelona"?"New San Van":online_game.map=="sanvanelonaskate1"?"San Van":online_game.map;
+                            const std::string online_district=online_game.map=="university"?"University":online_game.map=="downtown"?"Downtown":online_game.map=="industrial"?"Industrial":online_game.map=="skateschool"?"Skate School":online_game.map=="sanvanelona"?"New San Van":online_game.map=="sanvanelonaskate1"?"San Van"
+                                :online_play::skate3_dlc_world(online_game.map)?online_play::skate3_dlc_world(online_game.map)->title:online_game.map; // ==== skate 3 dlc ====
                             std::string online_text=std::string(online_kind)+": "+online_place+" ("+online_district+(online_game.map==online.map()?"":", another district")+"). "
                                 +std::to_string(online_game.players)+" of "+std::to_string(online_game.max_players)+" skaters"+(online_game.in_progress?", a round is under way.":".");
                             std::vector<std::string> online_options{"#Join this game"};if(online_count>1)online_options.push_back("#Next game");online_options.push_back("#Stay here");

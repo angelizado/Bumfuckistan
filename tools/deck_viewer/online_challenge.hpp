@@ -262,6 +262,9 @@ public:
                 if (v.game == base) challenge_.title_id = manual_variant ? v.manual_title : v.revert_title;
             if (manual_variant) challenge_.name = challenge;
             manuals_rule_ = manual_variant ? std::optional<bool>(true) : db_->manuals_are_connectors(challenge_); // ==== manuals connect ==== (Library Exit: false)
+            manual_boxes_.clear(); // ==== manual boxes ==== (as party_play::Host: not Rock Blocks' two rows)
+            if (std::none_of(party_play::kManualVariants.begin(), party_play::kManualVariants.end(), [&](const party_play::ManualVariant& v) { return v.game == base; }))
+                manual_boxes_ = db_->manual_boxes(challenge_);
             loaded_ = true;
             return true;
         } catch (const std::exception& e) {
@@ -289,6 +292,7 @@ public:
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
             graph_ = db_->graph(challenge_);
             manuals_rule_ = party_play::Host::custom_manuals_rule(custom); // ==== manuals connect ==== a plain Spot Battle box: false
+            manual_boxes_.clear();
             log.push_back("ONLINE_CHALLENGE " + custom.id + (custom.id.starts_with("cc_") ? " (challenge pack)" : " (custom map)") + " runs on the retail game " + retail +
                           party_play::Host::custom_fields_text(custom) + "; " +
                           party_play::Host::place_custom(custom, *self_, challenge_.start_locator, index_).second);
@@ -324,6 +328,7 @@ public:
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
             graph_ = db_->graph(challenge_);
             manuals_rule_.reset(); // ==== manuals connect ==== Skate 1's battles: the Session Spot record it runs on sets none
+            manual_boxes_.clear();
             challenge_.name = challenge;
             challenge_.title_id = party_play::skate1::title(battle);
             challenge_.start_locator = battle.attempt_locator;
@@ -374,6 +379,7 @@ public:
     bool load_skate2_own(std::shared_ptr<const sm::Skate2Database> skate2, const std::filesystem::path& skate2_data, const std::string& challenge) {
         skate1_waiting_.clear();
         skate2_own_ = true; cut_.reset(); // ==== Skate 2 timer cut ==== (local_frame)
+        manual_boxes_.clear();
         try {
             std::string why;
             auto built = sm::build_skate2_own_challenge(std::move(skate2), challenge, &why);
@@ -460,6 +466,7 @@ public:
                 pending_votes_.clear();
             } else {
                 manuals_connect_ = manuals_rule_.value_or(true); // ==== manuals connect ==== the challenge's rule (TU3 8256C840)
+                manual_in_ = false; // ==== manual boxes ==== the count starts at 0 (RunMainActivity)
                 // Hall of Meat's bail visuals (its score over a bail) only in a Hall of Meat, as Party Play's context starts them (the
                 // round set them on for every TU3 game: a revert map's Spot Battle showed a Hall of Meat score on each bail, 2026-12-06)
                 hom_visuals_ = challenge_.type == 31 || challenge_.type == 33;
@@ -1613,6 +1620,7 @@ private:
         for (const auto& f : frames) {
             if (skate2_graph_) triggers_skate2(f);
             else triggers(f);
+            if (f.player == local_) manual_box(f);
         }
         for (const double hash : std::exchange(hud_loaded_, {})) {
             V m = V::table();
@@ -1686,6 +1694,17 @@ private:
             else s.inside.erase(vid);
             post_now(now ? "triggerentercollision" : "triggerexitcollision", {{"VolumeID", V::string(vid)}, {"PlayerID", V::number(f.player)}});
         }
+    }
+    // ==== manual boxes ==== (as party_play::Host, TU3 AdjustManualConnector 8256CB60) the local player's manuals keep the combo
+    // going while its tester base is inside one of the challenge's manual boxes; leaving them turns that off (the manual ends)
+    void manual_box(const net::MissionFrame& f) {
+        if (manual_boxes_.empty() || skate2_graph_ || !f.tester_valid) return;
+        const bool now = std::any_of(manual_boxes_.begin(), manual_boxes_.end(), [&](const std::string& vid) {
+            const auto it = index_.volumes.find(std::stoull(vid, nullptr, 16));
+            return it != index_.volumes.end() && inside(it->second, f.tester_base); });
+        if (std::exchange(manual_in_, now) == now) return;
+        manuals_connect_ = now;
+        log.push_back(std::string("ONLINE_CHALLENGE @") + std::to_string(processed_) + (now ? " in a manual box: manuals keep a combo going" : " left the manual boxes: manuals do not keep"));
     }
     // ==== online ==== cTriggerVolumeMessageGroup::Update as the Rust port runs it for every player from the facts
     // (selected_session_career.rs career_collisions / 2884-2909, challenge/trigger_tester.rs): the tester is a cylinder
@@ -1832,6 +1851,8 @@ private:
     // ==== online ==== a Skate 2 graph round (set_skate2_graph) and what its natives asked of the local skater
     bool skate2_graph_ = false, manuals_connect_ = true, hom_visuals_ = true;
     std::optional<bool> manuals_rule_; // ==== manuals connect ==== the loaded challenge's rule (sm::ChallengeDatabase::manuals_are_connectors)
+    std::vector<std::string> manual_boxes_; // ==== manual boxes ==== the loaded challenge's (volume ids, hex)
+    bool manual_in_ = false;                // the local player inside one of them
     bool cumulative_ = false;          // ==== demo files v2 ==== a Session Spot (cumulative()), as loaded
     static bool cumulative_of(const std::shared_ptr<const sm::ChallengeDataProvider>& data) {
         try {

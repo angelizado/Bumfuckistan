@@ -789,6 +789,8 @@ private:
 
     bool running_{};
     bool manuals_connect_ = true; // ==== manuals connect ==== the local player's row byte +0x74 while the challenge runs
+    std::vector<std::uint64_t> manual_boxes_; // ==== manual boxes ==== the running challenge's
+    bool manual_in_ = false;                  // the player inside one of them
     std::string id_;
     challenge::Activity* activity_{};
     missions::ObjectiveRuntime* adopted_{};
@@ -1517,9 +1519,27 @@ private:
         // manuals_are_connectors; one that does not leaves it (true). Own the Spot sets false: a landed trick banks after its
         // landing even into a manual (missions/challenge_data.hpp ChallengeDatabase::manuals_are_connectors).
         manuals_connect_ = true;
+        bool rule_on = false;
         if (activity_->records.global_data)
             if (const auto* v = db_.field(activity_->records.global_data, std::uint64_t{0x0661A17AA0E5C774ull}); v && !v->array && !v->raw.empty())
-                manuals_connect_ = v->raw.front() != 0;
+                manuals_connect_ = rule_on = v->raw.front() != 0;
+        // ==== manual boxes ==== (user 2026-12-16: "the map park this that has a manual zone isnt there"; missions/challenge_data.hpp
+        // ChallengeDatabase::manual_boxes) the local data's ManualWalkConnectInSpotVolumes (Hash_0A67561520C85C04): manuals keep the
+        // combo going inside them. None when the rule turned manuals on or for ChallengeType 8 / 15 (the career's Own the Spots at
+        // Industrial's spots, film_dwtn_03, otl_indu_02_tag_02 have boxes)
+        manual_boxes_.clear();
+        manual_in_ = false;
+        const auto* kind = activity_->records.global_data ? db_.field(activity_->records.global_data, "ChallengeType") : nullptr;
+        const auto type = kind && !kind->array && kind->raw.size() >= 4 ? static_cast<int>(kind->as_u32()) : -1;
+        if (!rule_on && type != 8 && type != 15 && activity_->records.local_data)
+            if (const auto* boxes = db_.field(activity_->records.local_data, std::uint64_t{0x0A67561520C85C04ull}); boxes && boxes->array)
+                for (const auto& item : boxes->array->items)
+                    if (item.size() >= 16) { // tTriggerVolumeInstanceID: the id at +8 (as SpotVolumes above)
+                        std::uint64_t box = 0;
+                        for (std::size_t i = 8; i < 16; ++i) box = box << 8 | item[i];
+                        if (box) manual_boxes_.push_back(box);
+                    }
+        if (!manual_boxes_.empty()) std::cout << "CHALLENGE_HOST " << id << ": manuals keep a combo going inside " << manual_boxes_.size() << " manual box(es)" << std::endl;
         finished_.reset();
         accumulator_ = 0.f;
         pinned_.clear();
@@ -1565,6 +1585,7 @@ private:
     void stop() {
         running_ = false;
         manuals_connect_ = true; // ==== manuals connect ==== the activity's end (TU3 8256CAB0): every row back to true
+        manual_boxes_.clear();
         adopted_ = nullptr;
         finished_.reset();
         host_.set_graph_timer(std::nullopt);
@@ -1652,6 +1673,17 @@ private:
             };
             test(0, host_.last_point());
             for (const auto& [player, rider] : riders_) test(player, rider.first);
+            if (!manual_boxes_.empty()) { // ==== manual boxes ==== AdjustManualConnector 8256CB60: the player in one, manuals connect
+                const auto at = host_.last_point();
+                bool now = false;
+                for (const auto id : manual_boxes_)
+                    for (const auto& volume : mission->volumes)
+                        now = now || (volume.id == id && volume.supported && volume.overlaps(at, at, 0.3f, 0.5f, 1.74f));
+                if (std::exchange(manual_in_, now) != now) {
+                    manuals_connect_ = now;
+                    std::cout << "CHALLENGE_BRIDGE [" << runtime_.frame() << "] " << (now ? "in a manual box: manuals keep a combo going" : "left the manual boxes: manuals do not keep") << std::endl;
+                }
+            }
         }
         // ---- one frame of the challenge system ----
         managers_.sync();

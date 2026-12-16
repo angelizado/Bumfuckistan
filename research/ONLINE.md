@@ -2615,3 +2615,34 @@ test").
   Madness (Manual) / (Revert), Rock Blocks (Manual) / (Revert), each pair together in the title order.
 - NOT RUN: a real pad, a Move to Challenge onto the Manual row, any run after the two rows were removed.
 
+
+## Skate 3 DLC games online; manual boxes online (2026-12-16, branch online-dlc-maps)
+
+User: "skate 3 dlc maps are not on online and the map park this that has a manual zone isnt there so idk if any other maps with
+manual zones have it set the same".
+
+- **Why the DLC maps were missing (HOST).** main.cpp's online list took only the challenges whose world is dist_university /
+  dist_downtown / dist_industrial. RETAIL data (skate3_challenge_lab <db.big> --challenges --dlc <pack>, then --fields
+  AvailableOnline): the packs hold 19 online games of the four online types, every one AvailableOnline: Maloof 2010 NYC
+  (dist_maloofmoneycupdlc) 1up_mmcn_01, ots_mmcn_01_ol, ots_mmcn_02_ol; The Art Gallery (dist_artgallerydlc) skate_artg_01,
+  1up_artg_01, ots_artg_01..04_ol; After Dark (dist_sanitariumdlc) ots_dark_01_ol, ots_dark_02_ol, 1up_dark_01; Danny Way's Mega
+  Compound (dlc_dw_megacompound) 1up_dwmc_01, ots_dwmc_01_ol, ots_dwmc_02_ol; Danny Way's park (dist_dannywaydlc) 1up_dwgh_01,
+  ots_dwgh_01_ol, hom_dwgh_01_ol, skate_dwgh_01. Their Dominations and Own the Lots are not online types here.
+- **Now.** A pack's game (Challenge::source != 0) in another world is listed when this install has that world's map, on the map stem
+  its free skate places use (WorldDirectory: the world's stream, lower case: agpark, sanitariumdlc, maloofmoneycupdlc,
+  dlc_dw_megacompund), so travel (`world_of` through the DLC free skates) and the session's map match. Keys as the base game's
+  (`challenge_wire_key`). The Versus rows come from the catalogue like the base game's, in the type's list by title. Here 15 (Danny
+  Way's park has no map here). Log: "ONLINE Skate 3 DLC games: <name> [<stem>] ...". The join prompt names the world.
+- **Manual boxes online.** online_challenge.hpp loads the challenge's manual boxes (sm::ChallengeDatabase::manual_boxes; research/
+  PARTY_PLAY.md section 35) and tests the local player's tester base against them each tick: inside one, manuals keep the combo
+  going, outside, the record's rule (off). Not Rock Blocks' two rows, not custom maps / Skate 1 / Skate 2 games. Log:
+  "ONLINE_CHALLENGE @<tick> in a manual box ..." / "... left the manual boxes ...".
+- Checked: ctest online_places_retail (The Art Gallery's ots_artg_01_ol is a Spot Battle row beside ots_univ_01_ol, the catalogue
+  read with the packs); two hidden clients on the local 0.3.8 server (scratchpad dlc_game_duo.ps1 -Game ots_artg_01_ol, both from
+  University via SKATE3_TEST_TELEPORT "300:online:ots_artg_01_ol@0"): both "travelling to DIST_AGPark", game 1 slots 0 / 1,
+  arrivals (72.61, 44.82, 62.39) / (71.76, 44.82, 63.24), play area of 4 points from the play pack, "ONLINE_CHALLENGE started
+  ots_artg_01_ol ... manuals keep a combo going" (a DLC spot sets no rule), the same seed, four turns on the same ticks on both,
+  clean shutdowns.
+  Splitter online (dlc_game_duo.ps1 -Game ots_indu_04_ol: both travel to Industrial, game 1, "manuals do not keep"): each client's
+  own player "in a manual box: manuals keep a combo going" on its turn, "left the manual boxes: manuals do not keep" as it rolled
+  out; three turns in the run's two minutes, clean shutdowns. NOT checked: a real pad holding a manual across a box's edge.
