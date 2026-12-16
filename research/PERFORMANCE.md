@@ -1027,6 +1027,53 @@ Forward costs 0.15 ms a frame more than the ground (0.22 ms in the worst directi
 754 fps (0.53 ms, 29 %): section 18's fix took away about three quarters of what the trees cost here.
 
 What is left is not the trees: a screen of bare ramp with 46 draw calls still takes 1.06 ms of the world pass, so some four
-fifths of the forward view's world pass is the world shader's cost a pixel at this resolution. SKATE3_MAP_FRAGMENTS=1:
-2.23 fragment shader runs a pixel straight down (all of them the full world shader: the ramp and what lies under it), 3.51
-forward (most of them the pre-pass's cheap ones). Why a bare ramp is shaded 2.2 times a pixel is not looked into here.
+fifths of the forward view's world pass is the world shader's cost a pixel at this resolution.
+
+**The ramp's millisecond** (user: "wtf it shouldnt Ben doing that", to a wrong reading of mine: `SKATE3_MAP_FRAGMENTS=1` gave
+2.23 fragment shader runs a pixel straight down and I took them all for the world shader). They are not:
+
+- `SKATE3_MAP_FRAGMENTS=2`, the world pass alone: **1.02** runs a pixel straight down, 1.18 forward. The other 1.2 (2.3
+  forward) are the depth pre-pass's (map_depth.frag: a buffer read, no colour). Nothing is shaded twice.
+- The pre-pass earns its place: `SKATE3_DEPTH_PREPASS=0` makes the pass 1.26 ms straight down (1.20 with it, the same batch)
+  and 1.79 ms forward (1.36 with it).
+- The ramp's material (`megapark_wood_ramp_01`) runs Skate 1's `environmentmap` (program 1917687072): diffuse, normal,
+  specular, four lightmap taps, the ramp, the port's cascade, a cube; 2,466 translated lines. The set compiled with that
+  program alone (`SKATE3_ONLY_PROGRAM=1917687072`): 1.21 ms, the same. So it is the program's own work, not the size of the
+  every-program shader.
+- CE main's exe (ec4a3870: Skate 1's world on the stand-in shading) from the same eye:
+
+| | world pass down / forward | all GPU passes | CPU record | frame ms |
+|---|---|---|---|---|
+| CE main | 0.275 / 0.499 | 0.459 / 0.637 | 0.88 | 1.618 / 1.724 |
+| this branch | 1.017 / 1.299 | 1.334 / 1.460 | 0.41 | 1.280 / 1.446 |
+
+  The game's own program costs a Skate 1 screen 3.7 times the stand-in, about what Skate 3's maps have always paid for
+  theirs (DownTown's world pass 1.1-1.25 ms, SHADER_LEAN.md 3 and 5). On this PC the branch's frame is still the shorter one
+  (section 19's cull: main's frame waits on the CPU); a GPU several times slower pays the difference in full, and has
+  Performance Mode (the stand-in shading) for it. SHADER_LEAN.md 3 already costed what freer arithmetic and sampling could
+  give the programs (2.3 % and 3.5 %, 102 px changed): no exact saving found here either.
+- Not a measurement: `--window-size 1280,720` did not change the hidden run's 2560x1440 (the still's size), so the
+  per-pixel scaling was not shown directly.
+
+## 22. A Skater XL map on this branch against CE main (2026-12-16, branch `shader-rewrite`)
+
+User: "you need to check a skater XL map too if your code has touched those shaders". It has: a Skater XL map draws with
+map.frag / map.vert / map_depth.frag and the frame's variant like every map (794 materials of Applewood Park run Skate 3's
+programs); the loader itself (assets/src/skaterxl_map.cpp, custom_map.cpp, unity_bundle.cpp) is unchanged on the branch.
+
+Applewood Park by Roartex (M:\games\SkaterXL\Maps, 1.8 M triangles), reached as the Challenge Map does
+(`SKATE3_TEST_TELEPORT=300:fe:cm_applewood_park_by_roartex_` from University.skate), fixed eye -59.49,19.0,34.06, tick-paced
+(`--script-input still2400.txt --script-live --frames 2000`), 2560x1440 hidden uncapped, each exe twice, both pipeline
+caches warmed first (the map's variant is a new mask, 0x63806fd here / 0x3806fd on main: OFF_DYNAMIC clear; its cold compile
+outlasts a 40 s run, so a first run measures the base set: 4.3 ms of world pass).
+
+| view | exe | world pass ms | all GPU passes ms | frame ms (fps) | still |
+|---|---|---|---|---|---|
+| forward (trees, buildings; 822,408 triangles in 32 draw calls) | this branch | 2.056, 2.077 | 2.259, 2.266 | 2.426, 2.439 (412, 410) | 0 px between its two runs |
+| | CE main | 2.135, 2.100 | 2.343, 2.284 | 2.397, 2.455 (417, 407) | 0 px between its two runs; **0 px against the branch** |
+| down at the paving (9,156 triangles) | this branch | 0.590, 0.591 | 0.839, 0.839 | 1.969, 1.979 | 0 px |
+| | CE main | 0.601, 0.606 | 0.853, 0.857 | 1.969, 1.980 | 0 px; **0 px against the branch** |
+
+Same picture to the pixel (3,686,400 px), same cost. One map, two views; scratch `tree\xl.ps1` / `xl_all.ps1` (perf.ps1
+`-Main` runs CE main's dev exe from its own scratch working folder). Seen in passing, the same on both: a Skater XL map
+draws whole meshes (822 k triangles in that view, 2.06 ms of world pass): its cull is the Skater XL work's, not this branch's.
