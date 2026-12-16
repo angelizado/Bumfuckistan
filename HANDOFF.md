@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD), `location-photos`.
 
 ENTRIES, NEWEST FIRST
+CLEANUP 2026-12-16 (branch `cleanup-1216` from CE main a18c5a79, CE main session; user: "clean up test builds and anything else
+  thats not in use, also clean up the codebases notes/unused code")
+- This file: every finished, merged entry is now a footnote (1b91b13f; 641 KB -> 70 KB; pointers checked). HANDOFF_NEW_CAREER.md removed.
+- Code (504da29a): 23 unused functions and 24 unreferenced files removed (list in the commit). ctest 257 / 257 in the worktree, 0 warnings.
+- NOT removed, needs the user's word: the career story code behind kCareerStory=false (~700 lines: main.cpp career_story_*, the
+  retail_career paths, viewer/examples/retail_career.hpp) and the living world's --lw-test-* peds / cars paths (Call Skater uses the rest).
+- Outside the repo: CE .TESTING BUILDS kept only Location Photos (waits for the user) and Skate 2 Shaders (shader-rewrite, HELD);
+  every merged worktree and 58 merged branches deleted; only main, location-photos, shader-rewrite (+ this branch) remain.
+
 CHALLENGE MAP REOPEN FIX (2026-12-16, branch `map-reopen` from CE main dcf3e53a, worktree ..\.CLAUDE WORKSPACES\skate3-ce-grip;
   user: "teleporting to a place the challenge map doesnt reset its selection so going back into the menu sometimes gets you stuck
   on the challenge"). The career map's model is not filled again on open, so a map closed inside a district's list (Teleport,
