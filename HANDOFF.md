@@ -35,10 +35,11 @@ LOCATION PHOTOS FOR EVERY TELEPORT (2026-12-16, branch `location-photos` from CE
   photos; photo mode with --physical-skater: no skater, overhaul off, the row's name at the top left.
 - State: merged into CE main (user: "Add the photos"); not pushed.
 
-PLAYTEST 927735 (2026-12-16, CE main 02b932cc; user: "can we make a playtest that will work on the old and the new server"): rebuilt in
-  place; launcher pytest 288 passed; .sig valid (both exes); smoke SHUTDOWN clean presented=600, validation 0; the playtest tree's probe
-  signs in to a local 0.3.7 and a local 0.3.8 server. Notes build-dist\discord-927735.md (since 280748 = v.0.3.1; the 280748 notes /
-  .sig moved to the shared notes folder). Not in it: location-photos (unmerged). Not published, nothing pushed.
+PLAYTEST 997639 (2026-12-16, CE main a6534e7b; user: "can we make a playtest that will work on the old and the new server", then "Add the
+  photos"): 927735 plus location-photos (merge a6534e7b, ctest 258 / 258). Rebuilt in place; launcher pytest 288 passed; .sig valid (both
+  exes); smoke SHUTDOWN clean presented=600, validation 0; release 0.3.8 with the 0.3.7 fallback secret (927735's probe signed in to a
+  local 0.3.7 and 0.3.8 server; the online code is unchanged since). Notes build-dist\discord-997639.md (since 280748 = v.0.3.1);
+  927735's notes / .sig moved to the shared notes folder. Not published, nothing pushed.
 
 ONLINE SWITCH-OVER BUILD: 0.3.8 FIRST, 0.3.7 WHEN REFUSED (2026-12-16, CE main session; user: "can we make a playtest that will work on
   the old and the new server as he hasnt updated atm, well only do this this build and next well be on the new server")
