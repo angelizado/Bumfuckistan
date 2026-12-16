@@ -9,11 +9,12 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
+#include <utility>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace skate3::anim::input {
@@ -186,6 +187,19 @@ public:
                                       std::vector<PublishedIntent>& published);
 
     const std::vector<std::pair<unsigned, GestureRecognizer>>& recognizers() const { return recognizers_; }
+    // ==== trick packs ==== HOST (research/TRICK_MOD.md): a trick pack's flicks. `patterns[k]` go beside stock file k (0 skater.pat,
+    // 1 skater90.pat, 2 skaterN90.pat; the pack names them), `publish_as` names the stock flick each is published as (the trick it
+    // rides: "Kickflip", "90_N_Kickflip", ...). They are matched only while the pack's modifier is held (set_pack_modifier), and
+    // then the three stock files' flicks are not published (their circles would take the pack's first: a pop shuvit is three points
+    // of an impossible's circle). Modifier released, or no pack: every stock flick exactly as TU3.
+    struct PackGestures {
+        std::array<std::vector<GesturePattern>, 3> patterns;
+        std::map<std::string, std::string, std::less<>> publish_as;
+    };
+    void set_pack(PackGestures pack);
+    void set_pack_modifier(bool held) { pack_modifier_ = held; }
+    // Whether a pack flick was published since the last call.
+    bool take_pack_flick() { return std::exchange(pack_flick_, false); }
     const std::optional<std::string>& held_pattern() const { return held_pattern_; }
     // ==== trick analyzer ==== the last publish's samples per stick ([0] left, [1] right): Y negated, dead zone applied, as
     // PlayerInput::UpdateInput 826962D8 push_fronts them into mSticksInputHistory.
@@ -194,6 +208,9 @@ public:
 private:
     std::array<std::array<float, 2>, 2> samples_{};
     std::vector<std::pair<unsigned, GestureRecognizer>> recognizers_;
+    std::vector<GestureRecognizer> pack_recognizers_; // ==== trick packs ==== (stick 1)
+    std::map<std::string, std::string, std::less<>> pack_publish_as_;
+    bool pack_modifier_{}, pack_was_on_{}, pack_flick_{};
     std::array<std::uint8_t, 2> maximum_misses_;
     // Only Kickflip/Heelflip/N_Kickflip/N_Heelflip are retained; never cleared.
     std::optional<std::string> held_pattern_;

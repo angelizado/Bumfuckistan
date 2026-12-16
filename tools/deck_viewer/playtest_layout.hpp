@@ -647,6 +647,9 @@ inline std::vector<std::string> arguments(const Layout& l, int argc, char** argv
                                   // ==== custom challenges ==== challenge packs (plain .sce mods the launcher keeps there,
                                   // launcher/backend/challenges.py; challenge_packs.hpp): Smokey's Challenges
                                   "--challenges-dir", u8(l.gamedata / "challenges"),
+                                  // ==== trick packs ==== tricks .sce mods the launcher keeps there (launcher/backend/tricks.py;
+                                  // trick_pack.hpp): Impossibles
+                                  "--tricks-dir", u8(l.gamedata / "tricks"),
                                   // ==== plugins ==== plugin mods (signed code in a .sce the launcher keeps there,
                                   // launcher/backend/plugins.py; plugin_host.hpp): First Person Bhop
                                   "--plugins-dir", u8(l.gamedata / "plugins"),

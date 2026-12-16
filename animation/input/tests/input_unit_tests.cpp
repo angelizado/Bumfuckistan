@@ -833,6 +833,38 @@ void gesture_mapping() {
         for (const char* stays : {"Ollie", "Nollie", "PopShuvit", "N_FS360PopShuvit", "360PopShuvit", "KickflipHold", "U_Kickflip", "kickflip", ""})
             check(!random_flip_trick(stays, 3), "random flips: ollies, shuvits and other names stay");
     }
+    // ==== trick packs ==== HOST (research/TRICK_MOD.md): a pack's circle (the impossible's) is matched only with its modifier held, and
+    // published as the stock flick it rides; without the modifier (or without a pack) the stock pop shuvit takes the same circle, as TU3
+    {
+        const auto stock = parse_gesture_patterns("global_tolerance_dist 0.4\npattern PopShuvit\ntolerance_dist 0.35\n"
+                                                  "coord 0.257143 0.942857\ncoord 0.862857 0.451429\ncoord 0.908571 -0.360000\n");
+        GesturePattern circle{"IMPO", {{0.f, .75f}, {.822724f, .475f}, {.822724f, -.475f}, {0.f, -.95f}, {-.822724f, -.475f}}, .16f};
+        const auto run = [&](bool pack, bool modifier, bool& pack_flick) {
+            GestureInput input({{1u, stock}, {1u, {}}, {1u, {}}}, {10, 10});
+            if (pack) {
+                GestureInput::PackGestures g;
+                g.patterns[0].push_back(circle);
+                g.publish_as["IMPO"] = "Kickflip";
+                input.set_pack(g);
+            }
+            input.set_pack_modifier(modifier);
+            std::vector<std::string> published;
+            for (int t = 0; t <= 40; ++t) { // the stick round the gate from the bottom (PAT +y = pulled down; the input's Y is negated)
+                const float a = 3.14159265f * std::min(t, 30) * 240.f / 180.f / 30.f;
+                IntentMap ag;
+                std::vector<PublishedIntent> out;
+                input.publish({{{0.f, 0.f}, {std::sin(a), -std::cos(a)}}}, 0, 0, 0, ag, out);
+                for (const auto& p : out)
+                    if (p.name != "Trick" && p.name != "GestureSpeed" && p.name != "HoldPattern") published.push_back(p.name);
+            }
+            pack_flick = input.take_pack_flick();
+            return published;
+        };
+        bool flick = false;
+        check(run(false, true, flick) == std::vector<std::string>{"PopShuvit"} && !flick, "trick packs: no pack, the stock flick");
+        check(run(true, false, flick) == std::vector<std::string>{"PopShuvit"} && !flick, "trick packs: modifier up, the stock flick");
+        check(run(true, true, flick) == std::vector<std::string>{"Kickflip"} && flick, "trick packs: modifier held, the pack's flick as its route");
+    }
 }
 
 // ---- graph_intents.rs / body_flip_signal.rs / animation_packet.rs / misc ----
