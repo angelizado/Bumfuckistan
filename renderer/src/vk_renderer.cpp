@@ -12149,7 +12149,6 @@ const std::string& VulkanRenderer::device_name() const { return impl_->device_na
 std::uint32_t VulkanRenderer::width() const { return impl_->extent.width; }
 std::uint32_t VulkanRenderer::height() const { return impl_->extent.height; }
 void VulkanRenderer::set_resolution(const RenderResolution& r) { impl_->options.resolution = r; }
-void VulkanRenderer::set_upscale(UpscaleFilter f) { impl_->options.upscale = f; }
 UpscaleFilter VulkanRenderer::upscale() const { return impl_->options.upscale; }
 const RenderResolution& VulkanRenderer::resolution() const { return impl_->options.resolution; }
 double VulkanRenderer::last_frame_gpu_ms() const { return impl_->budget_gpu_ms.load(std::memory_order_relaxed); } // ==== gpu load ====

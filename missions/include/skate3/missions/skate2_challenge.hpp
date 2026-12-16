@@ -47,16 +47,12 @@ private:
     int dlc_vaults_ = 0;
 };
 
-// The original offline Party Play Spot Battle roster, with all locations unlocked.
-std::vector<std::string> skate2_party_spot_battles(const Skate2Database&);
-
 // The Skate 3 game types the Rust port grafts onto a Skate 2 template (this file: the three that run a Skate 2 graph).
 struct Skate2OnlineTemplate {
     int game_type;          // Skate 3 eChallengeTypes: 4, 53, 31
     int net_type;           // the wire challenge_type: 5, 0, 7
     const char* template_name;
 };
-const Skate2OnlineTemplate* skate2_online_template(int skate3_game_type); // nullptr: not one of the three
 
 // One field of a built record, for listings.
 struct Skate2FieldReport {

@@ -2871,25 +2871,6 @@ public:
         if(loading_screen){std::cout<<" modules=";for(std::size_t i=0;i<loading_screen->shown_modules().size();++i)std::cout<<(i?",":"")<<loading_screen->shown_modules()[i];
             std::cout<<" coach_frank="<<(loading_screen->last_coach_frank().empty()?"-":loading_screen->last_coach_frank())<<" hint="<<(loading_screen->last_hint().empty()?"-":loading_screen->last_hint());}
         std::cout<<'\n'; }
-    // Legacy blocking presentation (kept for reference): plays the intro for at least `minimum_frames` presented frames.
-    bool show_loading(DebugViewer& viewer, unsigned minimum_frames = 72) {
-        if(!loading_screen) return true;
-        refresh_loading_stats();
-        loading_screen->restart();
-        render::ScreenBlur no_blur;
-        for(unsigned n=0;n<300&&(n<minimum_frames||!loading_screen->intro_complete());++n) {
-            loading_screen->update(1.0/60.0);
-            pause_vertices.clear(); pause_batches.clear();
-            if(compact_loading_)loading_screen->render_black_transition(pause_vertices,pause_batches);else loading_screen->render(pause_vertices,pause_batches);
-            viewer.set_ui_frame(pause_vertices,pause_batches);
-            viewer.set_screen_blur(no_blur);
-            if(!viewer.frame()) return false;
-        }
-        std::cout << "LOADING screen shown (original tiploader movie)\n";
-        for(const auto& m:loading_screen->missing())std::cout<<"LOADING unhandled host call "<<m<<"\n";
-        for(const auto& w:loading_screen->warnings())std::cout<<"LOADING warning "<<w<<"\n";
-        return true;
-    }
     const char* status() const {
         return pause_fe->active()?(pause_fe->in_challenge_map()?"PAUSED | Challenge Map | B back, Y legend":"PAUSED | Start resumes"):"";
     }

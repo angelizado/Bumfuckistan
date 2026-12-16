@@ -594,7 +594,6 @@ ObjectiveRuntime::ObjectiveRuntime(ObjectiveRuntime&&) noexcept=default;
 ObjectiveRuntime& ObjectiveRuntime::operator=(ObjectiveRuntime&&) noexcept=default;
 const Mission& ObjectiveRuntime::mission()const{return impl_->definition;}
 std::optional<int> ObjectiveRuntime::follow_indicator()const{return impl_->owned.shared.follow_indicator;}
-std::optional<int> ObjectiveRuntime::fraction_value()const{return impl_->owned.shared.fraction;}
 ObjectiveStatus ObjectiveRuntime::status(std::size_t objective,bool killed_it)const{
     if(killed_it&&impl_->killed_it.empty())return ObjectiveStatus::disabled;
     const auto& status=killed_it?impl_->killed_it.front()->status:impl_->owned.status;

@@ -101,7 +101,6 @@ const LampEditorPanel& lamp_editor_panel();
 void set_lamp_editor_panel(LampEditorPanel);
 void request_debug_camera_state(bool open);
 std::optional<bool> take_debug_camera_state();
-void request_debug_camera_toggle(); // a mod's toggle: main.cpp toggles the debug camera on the next frame (as F2)
 void set_debug_camera_active(bool);  // main.cpp, every frame: the debug camera is flying (the Lamp Editor works only then)
 bool debug_camera_active();
 bool take_debug_camera_toggle();

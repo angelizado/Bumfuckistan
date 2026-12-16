@@ -112,7 +112,6 @@ public:
     std::u16string menu_name(int menu) const;
     int num_options(int menu) const;
     std::u16string option_name(int option, int menu) const;
-    std::string option_icon_name(int option, int menu) const;
     const CrossbarItem* option_item(int option, int menu) const;
     bool item_enabled(int option, int menu) const;
     std::u16string option_helper_description() const;

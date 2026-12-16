@@ -88,8 +88,6 @@ struct GraphCapabilityReport {
     std::vector<std::string> unsupported_operations;
     std::vector<std::string> unsupported_conditions;
     std::vector<std::string> unsupported_hooks;
-    // Throws "<graph> contains unsupported authored features: ..." unless empty.
-    void require_complete(std::string_view graph) const;
     bool operator==(const GraphCapabilityReport&) const = default;
 };
 

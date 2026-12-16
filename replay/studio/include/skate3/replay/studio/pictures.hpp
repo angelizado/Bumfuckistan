@@ -21,6 +21,5 @@ assets::SkateTexture load_picture(const std::filesystem::path&, std::uint32_t ma
 assets::SkateTexture lut_from_cube(std::string_view text);
 assets::SkateTexture lut_from_picture(const assets::SkateTexture&);
 assets::SkateTexture load_lut(const std::filesystem::path&); // by its extension
-assets::SkateTexture neutral_lut();                          // changes nothing
 
 } // namespace skate3::replay::studio

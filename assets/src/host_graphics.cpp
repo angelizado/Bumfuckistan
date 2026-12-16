@@ -509,7 +509,6 @@ const LampEditorPanel& lamp_editor_panel() { return light_panel(); }
 void set_lamp_editor_panel(LampEditorPanel panel) { light_panel() = std::move(panel); }
 void request_debug_camera_state(bool open) { camera_state_request() = open; }
 std::optional<bool> take_debug_camera_state() { return std::exchange(camera_state_request(), std::nullopt); }
-void request_debug_camera_toggle() { debug_toggle_requested() = true; }
 namespace { bool& debug_flying() { static bool b = false; return b; } }
 void set_debug_camera_active(bool on) { debug_flying() = on; }
 bool debug_camera_active() { return debug_flying(); }

@@ -59,10 +59,6 @@ assets::SkateTexture resample_cube(int n, At at) {
 
 } // namespace
 
-assets::SkateTexture neutral_lut() {
-    return resample_cube(2, [](int r, int g, int b) { return std::array<float, 3>{static_cast<float>(r), static_cast<float>(g), static_cast<float>(b)}; });
-}
-
 assets::SkateTexture lut_from_cube(std::string_view text) {
     std::istringstream in{std::string(text)};
     std::string line;

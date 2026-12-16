@@ -779,10 +779,6 @@ const CrossbarItem* CrossbarMenuModel::option_item(int option, int menu) const {
     return option >= 0 && static_cast<std::size_t>(option) < r.size() ? r[static_cast<std::size_t>(option)] : nullptr;
 }
 
-std::string CrossbarMenuModel::option_icon_name(int option, int menu) const {
-    const auto* item = option_item(option, menu);
-    return item ? item->icon : std::string();
-}
 bool CrossbarMenuModel::item_enabled(int option, int menu) const {
     const auto r = rows(menu);
     if (option < 0 || static_cast<std::size_t>(option) >= r.size()) return false;

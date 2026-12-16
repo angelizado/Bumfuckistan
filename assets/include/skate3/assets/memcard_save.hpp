@@ -57,7 +57,6 @@ MemcardSave decode_memcard_save(std::span<const std::uint8_t> file, bool check_c
 // The file bytes: the tree laid out again (lengths, slack, terminators), CRCs recomputed. A save decoded and encoded unchanged
 // gives back its exact bytes.
 std::vector<std::uint8_t> encode_memcard_save(const MemcardSave&);
-MemcardSave read_memcard_save(const std::filesystem::path&);
 void write_memcard_save(const std::filesystem::path&, const MemcardSave&); // atomic replace
 // Crash-safe replace of `path`: the bytes go to a sibling temp file, are flushed to disk (FlushFileBuffers), and the temp
 // file then replaces `path` in one rename, so a crash or power loss leaves either the old file or the new one.

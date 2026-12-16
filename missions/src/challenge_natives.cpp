@@ -938,7 +938,6 @@ void ChallengeFades::loading_screen(bool open, bool instant) {
     reasons_ &= ~2u; // 0x825E6BF8(fader, 1, false)
     if (reasons_ == 0 && (alpha_ > 0.f || speed_ > 0.f)) speed_ = std::exchange(instant_out_, false) ? -1.f : -0.04f;
 }
-void ChallengeFades::open_loading_screen_now() { reasons_ |= 2u; alpha_ = 1.f; speed_ = 0.f; }
 void ChallengeFades::update(const Post& post) {
     amount_ = 0.f;
     if (skate2_rules) {

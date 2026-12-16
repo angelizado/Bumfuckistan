@@ -1286,11 +1286,6 @@ void correct_chunk(std::uint64_t handler, std::vector<std::uint8_t>& chunk) {
 
 } // namespace
 
-const Skate2OnlineTemplate* skate2_online_template(int skate3_game_type) {
-    for (const auto& g : grafts()) if (g.info.game_type == skate3_game_type) return &g.info;
-    return nullptr;
-}
-
 // ------------------------------------------------------------------------------------------------ build
 // Steps 3-5 of a Skate 2 challenge (shared by the Skate 3 graft and ==== skate 2 world ==== Skate 2's own challenges): the state graph
 // of `graph_key`'s States as `challenge` resolves them, the joined records (from Skate 3's database `s3p` when a Skate 3 game is
@@ -1678,33 +1673,6 @@ std::optional<Skate2OnlineChallenge> build_skate2_own_challenge(std::shared_ptr<
     if (auto why = finish_skate2_challenge(db, nullptr, {}, challenge, global, local, key, false, out)) return fail(std::move(*why));
     out.skate3.graph = out.graph.name;
     return out;
-}
-
-std::vector<std::string> skate2_party_spot_battles(const Skate2Database& skate2) {
-    constexpr std::uint64_t global_class = 0xA4F35B159D7432B5ull;
-    constexpr std::uint64_t spot_battle = 0xE107B17103FF61C1ull;
-    const Db& db = skate2.impl();
-    std::unordered_set<std::uint64_t> parents;
-    for (const auto& [key, entry] : db.collections)
-        if (key.first == global_class && entry.parent) parents.insert(entry.parent);
-
-    std::vector<std::string> names;
-    for (const auto& [key, entry] : db.collections) {
-        if (key.first != global_class || parents.contains(key.second) || !db.collection(kChallenges, key.second)) continue;
-        for (auto parent = entry.parent; parent;) {
-            if (parent == spot_battle) {
-                const auto name = resolve(db, plain_record(db, kChallenges, key.second), kName);
-                if (name && name->value.kind == ChallengeValue::Kind::String && !name->value.s.empty())
-                    names.push_back(name->value.s);
-                break;
-            }
-            const auto* ancestor = db.collection(global_class, parent);
-            if (!ancestor || ancestor->parent == parent) break;
-            parent = ancestor->parent;
-        }
-    }
-    std::sort(names.begin(), names.end());
-    return names;
 }
 
 std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database& skate2) {

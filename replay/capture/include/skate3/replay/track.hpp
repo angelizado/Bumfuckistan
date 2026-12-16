@@ -48,24 +48,6 @@ struct Reader {
         return v;
     }
 };
-inline void put_joint(Writer& w, const ActorPose::Joint& j) {
-    for (const auto v : j.q) w.put(v);
-    for (const auto v : j.t) w.put(v);
-    for (const auto v : j.s) w.put(v);
-}
-inline ActorPose::Joint get_joint(Reader& r) {
-    ActorPose::Joint j;
-    for (auto& v : j.q) v = r.get<std::int16_t>();
-    for (auto& v : j.t) v = r.get<std::int16_t>();
-    for (auto& v : j.s) v = r.get<std::uint16_t>();
-    return j;
-}
-inline void put_matrix(Writer& w, const render::Mat4& m) { for (const float v : m) w.put(v); }
-inline render::Mat4 get_matrix(Reader& r) {
-    render::Mat4 m{};
-    for (auto& v : m) v = r.get<float>();
-    return m;
-}
 } // namespace track_detail
 
 namespace track_detail {

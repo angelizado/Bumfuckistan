@@ -254,8 +254,6 @@ public:
     // Leader.AddFollowIndicator(n) / RemoveFollowIndicator(n) requests made by the objective scripts (host side
     // effect: the follow trail toward the leader). Empty when no indicator is requested.
     std::optional<int> follow_indicator() const;
-    // ObjectiveGameInfo.SetFractionValue(n): the HUD fraction numerator the scripts publish (host side effect).
-    std::optional<int> fraction_value() const;
     // The objective group (ObjectivesOwned, or a tutorial's Objectives list) with each objective's status, driven by the
     // challenge's ObjectiveFlow exactly as cChallengeObjectiveGroup::ActivateObjectives 0x82C6D168 (run at the start and after
     // every completion, OnObjectiveCompleted 0x82C6F7D8).

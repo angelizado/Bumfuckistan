@@ -380,10 +380,6 @@ public:
     // sectioned slot (the RX2 header, dictionary and names: enough for parse_rx2's texture names), or the whole raw slot.
     std::vector<std::uint8_t> read_asset(const StreamSlotIndex&, const StreamSlotRef&, bool cpu_only = false,
                                          std::uint32_t* cpu_size = nullptr) const;
-    // Points every cell of an index read back from a cache at its archive entry (read_asset then skips the name lookup).
-    void bind_entries(StreamSlotIndex&) const;
-    // A whole cell file (SFIL) of the index.
-    std::vector<std::uint8_t> read_cell(const StreamSlotIndex&, std::uint32_t cell) const;
     // A whole cell file by stem ("cPres_-350_-1050_high"), as stored (the SFIL bytes).
     std::vector<std::uint8_t> read_cell_file(std::string_view cell) const;
     // A file of the stream directory by name ("DIST_University_Tex.xss"); empty when absent.

@@ -36,8 +36,6 @@ ContainerKind identify_container(const std::filesystem::path& path);
 // Mounts `path` (once; a second call returns the same record) and installs the virtual file layer into skate3::io.
 // Throws std::runtime_error when it is not a disc image or package, or is damaged.
 MountedContainer mount_container(const std::filesystem::path& path);
-// Read only the gameplay files from an Xbox disc; skip the data/movies tree.
-MountedContainer mount_disc_gameplay(const std::filesystem::path& path);
 
 std::vector<MountedContainer> mounted_containers();
 
