@@ -1,3 +1,16 @@
+LOCATION PHOTOS FOR EVERY TELEPORT (2026-12-16, branch `location-photos` from CE main 88a18cf5, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "generate a photo for every teleport location on skate 1/2/3 and it's dlcs if it
+  doesn't have one", "dont do the parks", "do it at skate 3s res", then took the photos in a photo-mode test build: "ok photos done,
+  pack them in"). Details: research/CHALLENGE_MAP_PANEL.md section 6.
+- Skate 2 rows (New San Van and its DLC worlds) show Skate 2's own photos where it has one.
+- The 60 rows with no photo in any game (23 Skate 1, 35 Skate 2 DLC, 2 Danny Way; not skate.Park, custom or Skater XL rows) show
+  the user's photos: assets/art/location_photos, 512 x 256 JPEGs packed as RCDATA LP_<name>. The exe grows by 1.81 MB.
+- More later: the photo mode lists only rows with no photo (SKATE3_LOCATION_PHOTOS + SKATE3_LOCATION_PHOTOS_MANUAL=1, the test
+  folder's Location Photos.bat), then tools/render_location_photos.py --from-renders <folder>.
+- Checked: build clean; ctest 258 / 258; hidden runs: the Cathedral (Skate 1) and Poolside Kill (Community Center) panels show the
+  photos; photo mode with --physical-skater: no skater, overhaul off, the row's name at the top left.
+- State: not merged; not pushed.
+
 SKATE 3 DLC GAMES ONLINE; TU3'S MANUAL BOXES (2026-12-16, branch `online-dlc-maps` from CE main dcf3e53a, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-picture-edges; user: "skate 3 dlc maps are not on online and the map park this that has a manual
   zone isnt there so idk if any other maps with manual zones have it set the same"). Details: research/ONLINE.md "Skate 3 DLC games
