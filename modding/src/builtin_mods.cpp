@@ -568,7 +568,7 @@ class GraphicsOverhaul final : public Mod {
     static constexpr int kDofRanges[] = {0, 1, 2, 4, 8, 16, 32};
     static constexpr int kTemperatureStep = 500;
     static constexpr const char* kLampModes[] = {"auto", "on", "off"};
-    static constexpr const char* kSeasons[] = {"original", "spring", "summer", "autumn", "winter"};
+    static constexpr const char* kSeasons[] = {"original", "spring", "summer", "autumn", "winter", "cherry_blossom"};
     static constexpr const char* kFogModes[] = {"off", "light", "medium", "heavy"};
     struct SavedPreset { std::string name; fs::path file; };
     static constexpr std::size_t kPresetNameLength = 24;
@@ -2029,7 +2029,7 @@ public:
             toggle("Scene Refinements", &Settings::scene_refinements),
             toggle("Live Reflections", &Settings::reflections),
             mode_row("Foliage Season", &Settings::foliage_season, kSeasons,
-                     {"Original", "Spring", "Summer", "Autumn", "Winter"}),
+                     {"Original", "Spring", "Summer", "Autumn", "Winter", "Cherry Blossom"}),
             toggle("Subsurface Skin", &Settings::skin),
             toggle("Neon Indicators", &Settings::neon),
             toggle("Surface Detail", &Settings::detail),       // custom maps (Skater XL): normal, mask and height maps

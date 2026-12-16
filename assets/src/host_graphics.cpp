@@ -426,7 +426,7 @@ void publish() {
     l.ambient_occlusion = g.ambient_occlusion;
     l.neon_indicators = g.neon_indicators;
     l.scene_refinements = g.scene_refinements;
-    l.foliage_season = std::clamp(g.foliage_season, 0, 4);
+    l.foliage_season = std::clamp(g.foliage_season, 0, 5);
     l.water.shader = g.water_shader;
     l.water.ocean = g.water_ocean;
     l.water.reflection_detail = std::clamp(g.water_reflection_detail, 0, 3);

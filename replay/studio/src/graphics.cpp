@@ -115,7 +115,7 @@ Graphics graphics_from_json(const json::Value& root) {
         s.lamp_kelvin = clamp_kelvin(o->number("lamp_kelvin", 0.0));
         s.fog = std::clamp(static_cast<int>(std::lround(o->number("fog", d.fog))), 0, 3);
         s.light_bloom = std::clamp(static_cast<float>(o->number("light_bloom", d.light_bloom)), 0.f, 2.f);
-        s.foliage_season = std::clamp(static_cast<int>(std::lround(o->number("foliage_season", 0.0))), 0, 4);
+        s.foliage_season = std::clamp(static_cast<int>(std::lround(o->number("foliage_season", 0.0))), 0, 5);
     }
     if (const auto* r = root.get("render"); r && r->is_object()) {
         auto& q = g.quality;

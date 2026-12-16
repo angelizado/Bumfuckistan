@@ -331,7 +331,7 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 - **Enhancements**
   - **Scene Refinements** reduce shimmer on distant foliage and help scenery keep its detail as you move across streaming boundaries. They also soften cloth shine, tame distant truck highlights, vary window reflections with viewing angle, and add subtle haze, night sky fill and ripples along translucent water. They use the existing render passes.
   - **Live Reflections** reflect nearby scenery in water and other reflective surfaces. Ripples follow spillways and waterfalls. The two closest visible water levels can show mirrored scenery, while steep and distant water use the live environment cube. Water remains visible when surrounding scenery switches to low detail.
-  - **Foliage Season** recolours retail foliage with Original, Spring, Summer, Autumn or Winter palettes. Winter gives foliage a muted colour. The same trees and leaf animation carry through each season.
+  - **Foliage Season** recolours retail foliage with Original, Spring, Summer, Autumn, Winter or Cherry Blossom palettes (Cherry Blossom: pale-to-mid pink canopies that vary from tree to tree; trunks keep their colour). Winter gives foliage a muted colour. The same trees and leaf animation carry through each season.
   - **Subsurface Skin** softens the transitions from light to shadow on skin. Thin edges such as ears and fingers pick up a reddish tint from backlighting.
   - **Neon signs** keep their glow at night: the retail lit signs (every `incandescent` material: neon, backlit signs, the stadium
     ticker, video screens) are drawn at their own brightness whatever the sky, and the neon tubes of the two sign pages drawn as

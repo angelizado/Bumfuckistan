@@ -1,3 +1,13 @@
+GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
+  "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.
+- Foliage Season (Graphics Overhaul > Enhancements, and Replay Studio) gains Cherry Blossom (`foliage_season` cherry_blossom = 5):
+  map.frag's season tint, pale-to-mid pink varying smoothly by world position, trunks untouched. Other seasons unchanged.
+- Tint only: pines turn pink too. A real look needs blossom textures for broadleaf leaf cards; no leaf-fall effect to reuse (no petals).
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (mods_check: Cherry Blossom reaches the renderer and
+  persists); hidden University / DownTown / Industrial shots, heavy fog, Christmas lights on; GPU cost within noise.
+- Not checked: a night sky (no night HDRI here), by hand in the menu.
+- State: committed on the branch; merged into main locally 2026-12-16, not pushed (user: "dont push anything").
+
 NO BOARD MAGNETISM TOGGLE (MODS > OTHER) (2026-12-15, branch `no-board-magnetism` from main ca95fb96, worktree
   .claude/worktrees/no-board-magnetism; user: "can u make a togleable mod in other to stop all magnitisation to jumping on your board").
   Details: research/MOUNT_STANCE.md "No Board Magnetism".
