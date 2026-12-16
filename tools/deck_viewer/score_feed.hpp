@@ -707,10 +707,15 @@ private:
     // A scoring_trick collection's localized name (TrickName_HAL; tricks.csv carries the same localized label).
     std::string trick_label(std::string_view collection) const {
         if (collection.empty()) return {};
-        if (names_) if (const auto* r = names_->find(anim::encode_name(collection))) return r->display_name;
-        if (const auto* t = retail_->tricks.find(collection); t && !t->label.empty()) return text(t->label);
-        return std::string(collection);
+        std::string label = std::string(collection);
+        if (names_) if (const auto* r = names_->find(anim::encode_name(collection))) label = r->display_name;
+        if (label == collection) if (const auto* t = retail_->tricks.find(collection); t && !t->label.empty()) label = text(t->label);
+        return relabel ? relabel(collection, std::move(label)) : label;
     }
+public:
+    // ==== trick packs ==== HOST (trick_pack.hpp): a trick's name as the HUD shows it (a pack trick's own word); empty = TU3.
+    std::function<std::string(std::string_view collection, std::string label)> relabel;
+private:
     const TrickFeed* names_ = nullptr;
     Localize localize_;
     std::unique_ptr<viewer::RetailScoring> retail_;

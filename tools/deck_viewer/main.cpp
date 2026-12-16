@@ -116,6 +116,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/render/weather.hpp" // ==== weather ==== (research/modding/WEATHER.md)
 #include "weather_sound.hpp" // ==== weather ==== the thunder and the rain (through the audio engine)
 #include "weather_pack.hpp" // ==== weather ==== the Weather pack (.sce mod): the drops' / bolt's shaders and the recordings
+#include "trick_pack.hpp" // ==== trick packs ==== tricks from a tricks .sce (research/TRICK_MOD.md)
 #include "christmas_pack.hpp" // ==== christmas ==== the Christmas pack (.sce mod): the trees' and bulbs' models, where they stand
 #include "plugin_host.hpp" // ==== plugins ==== plugin mods: code from a .sce (First Person Bhop), docs/MODDING.md "Plugin mods"
 #include "skate3/modding/mod_manager.hpp"   // HOST: the Community Edition mods (docs/MODDING.md)
@@ -3113,6 +3114,14 @@ static bool custom_challenges_on(const std::map<std::string,bool>& launcher){
     if(const auto s=g_session_mods.find("custom-challenges");s!=g_session_mods.end())return s->second;
     if(const auto l=launcher.find("custom-challenges");l!=launcher.end())return l->second;
     return true;}
+// ==== trick packs ==== the built-in Trick Packs mod's switch at launch (trick_pack.hpp; the banks load only then): this launch's choice,
+// else config.ini, else on. Its tricks then follow the mod's switch live (mod_manager.is_running).
+static bool trick_packs_on(const std::map<std::string,bool>& launcher){
+    if(const auto s=g_session_mods.find("trick-packs");s!=g_session_mods.end())return s->second;
+    if(const auto l=launcher.find("trick-packs");l!=launcher.end())return l->second;
+    return true;}
+static skate3::viewer::trick_pack::Packs g_trick_packs; // ==== trick packs ==== the packs read at launch (empty: none / mod off)
+static std::string g_trick_pack_tag;                    // the player's pack trick now ("" none): its HUD names
 static bool party_play_plus_on(const std::map<std::string,bool>& launcher){
     if(const auto s=g_session_mods.find("party-play-plus");s!=g_session_mods.end())return s->second;
     if(const auto l=launcher.find("party-play-plus");l!=launcher.end())return l->second;
@@ -3256,6 +3265,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // into the scene (the weather's clock), at that distance and bearing (from +z, about +y)
         std::optional<std::pair<int,float>> weather_arg;
         std::vector<std::filesystem::path> weather_dirs; // --weather-dir DIR: where the Weather pack is (weather_pack.hpp; the playtest layout passes gamedata\weather)
+        std::vector<std::filesystem::path> tricks_dirs; // --tricks-dir DIR: where the trick packs are (trick_pack.hpp; the playtest layout passes gamedata\tricks)
         std::vector<std::filesystem::path> christmas_dirs; // --christmas-dir DIR: where the Christmas pack is (christmas_pack.hpp; the playtest layout passes gamedata\christmas)
         std::vector<std::filesystem::path> challenges_dirs; // ==== custom challenges ==== --challenges-dir DIR: challenge packs (challenge_packs.hpp; the playtest layout passes gamedata\challenges)
         std::vector<std::filesystem::path> plugin_dirs; // ==== plugins ==== --plugins-dir DIR: where plugin mods are (plugin_host.hpp; the playtest layout passes gamedata\plugins)
@@ -3316,7 +3326,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                               skater_parents=retail_cache?retail_cache->skater_parents:std::filesystem::path("private/skater-parents.s3parents");
         std::filesystem::path character_model="private/skater-skinned.s3skater";bool draw_character=true;
         unsigned actor_test_copies=0; // --actor-test N: diagnostic copies of the posed character (living world actor pool render check)
-        static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool no_invisible_walls=false; /* ==== no invisible walls ==== config.ini no_invisible_walls / --no-invisible-walls: the undrawn slabs at the map edges do not collide */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
+        static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool no_invisible_walls=false; /* ==== no invisible walls ==== config.ini no_invisible_walls / --no-invisible-walls: the undrawn slabs at the map edges do not collide */ static bool no_board_magnetism=false; /* ==== no board magnetism ==== config.ini no_board_magnetism / --no-board-magnetism: an on-foot jump is not bent onto the board */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
         static bool online_replay_editor=true; // ==== replay editor online ==== config.ini online_replay_editor / Mods > Other (default on)
         static bool online_free_roam=false; // ==== online free roam ==== (config.ini online_free_roam) no play area in online free skate
         static bool road_camera=false; // ==== road camera ==== config.ini road_camera only (default off): TU3's Low graph Road states on a road
@@ -3675,6 +3685,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 online_turn_trick=online_spec;continue;}
             if(arg=="--skate-out-of-bounds"){skate_out_of_bounds=true;continue;} // ==== skate out of bounds ==== (config.ini skate_out_of_bounds)
             if(arg=="--no-invisible-walls"){no_invisible_walls=true;continue;} // ==== no invisible walls ==== (config.ini no_invisible_walls)
+            if(arg=="--no-board-magnetism"){no_board_magnetism=true;continue;} // ==== no board magnetism ==== (config.ini no_board_magnetism)
             if(arg=="--online-free-roam"){online_free_roam=true;continue;} // ==== online free roam ==== (config.ini online_free_roam)
             if(arg=="--skate-barrier-break"){skate_barrier_break=true;continue;} // ==== barrier break ==== Skate 2's S.K.A.T.E. rule (config.ini skate_barrier_break)
             if(arg=="--online-1up-own"){online_shared_one_up=false;continue;}   // 1-Up games under this port's own key (its players only)
@@ -3989,6 +4000,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.skate_barrier_break)skate_barrier_break=*config.skate_barrier_break; // ==== barrier break ====
                 if(config.skate_out_of_bounds)skate_out_of_bounds=*config.skate_out_of_bounds; // ==== skate out of bounds ====
                 if(config.no_invisible_walls)no_invisible_walls=*config.no_invisible_walls; // ==== no invisible walls ====
+                if(config.no_board_magnetism)no_board_magnetism=*config.no_board_magnetism; // ==== no board magnetism ====
                 if(config.online_free_roam)online_free_roam=*config.online_free_roam; // ==== online free roam ====
                 if(config.online_replay_editor)online_replay_editor=*config.online_replay_editor; // ==== replay editor online ====
                 road_camera=config.road_camera.value_or(false); // ==== road camera ==== an older file without the key: off
@@ -4063,6 +4075,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const float level=comma==std::string::npos?5.f:std::stof(v.substr(comma+1));
                 weather_arg=std::pair{k,std::clamp(level,1.f,10.f)/10.f};continue;}
             if(arg=="--weather-dir"&&i+1<argc){weather_dirs.emplace_back(argv[++i]);continue;} // ==== weather ==== the Weather pack's folder
+            if(arg=="--tricks-dir"&&i+1<argc){tricks_dirs.emplace_back(argv[++i]);continue;} // ==== trick packs ====
             if(arg=="--christmas-dir"&&i+1<argc){christmas_dirs.emplace_back(argv[++i]);continue;} // ==== christmas ==== the Christmas pack's folder
             if(arg=="--challenges-dir"&&i+1<argc){challenges_dirs.emplace_back(argv[++i]);continue;} // ==== custom challenges ==== a folder of challenge packs
             if(arg=="--plugins-dir"&&i+1<argc){plugin_dirs.emplace_back(argv[++i]);continue;} // ==== plugins ==== a folder of plugin mods
@@ -4262,6 +4275,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.skate_barrier_break)skate_barrier_break=*s.skate_barrier_break;
             if(s.skate_out_of_bounds)skate_out_of_bounds=*s.skate_out_of_bounds;
             if(s.no_invisible_walls)no_invisible_walls=*s.no_invisible_walls;
+            if(s.no_board_magnetism)no_board_magnetism=*s.no_board_magnetism;
             if(s.online_free_roam)online_free_roam=*s.online_free_roam;
             if(s.online_replay_editor)online_replay_editor=*s.online_replay_editor; // ==== replay editor online ====
             if(s.msaa)options.msaa_samples=static_cast<std::uint32_t>(*s.msaa);
@@ -4307,6 +4321,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if (options.screenshot && !options.frames) options.frames = 240;
         std::cout<<"V10_BOUNCE_POP "<<(v10_bounce_pop?"on (1.0 KnownAir dismount, F5 toggles)":"off (TU3, F5 toggles)")<<'\n'; // ==== v10 bounce pop ====
         if(skate_out_of_bounds)std::cout<<"SKATE_OUT_OF_BOUNDS on (out-of-bounds and grass surfaces do nothing; in an online game only with Online Free Roam, in free skate)\n"; // ==== skate out of bounds ====
+        { // ==== trick packs ==== read once, before any skater loads the animation banks (their clips join the stock ones)
+            static bool read=false;
+            if(!read){read=true;
+                if(trick_packs_on(mod_launcher)){
+                    g_trick_packs=skate3::viewer::trick_pack::load(skate3::viewer::trick_pack::roots(tricks_dirs,playtest_layout::executable_path().parent_path()));
+                    skate3::anim::AnimationBanks::set_extra_banks(g_trick_packs.banks);
+                } else std::cout<<"TRICK_PACK the Trick Packs mod is off: retail tricks only\n";}
+        }
+        if(no_board_magnetism)std::cout<<"NO_BOARD_MAGNETISM on (an on-foot jump is not pulled onto the board; it catches only a jump already coming down on the deck, Y still gets you on; offline only)\n"; // ==== no board magnetism ====
         if(no_invisible_walls)std::cout<<"NO_INVISIBLE_WALLS on (the undrawn walls at the map edges do not collide; in an online game only with Online Free Roam, in free skate)\n"; // ==== no invisible walls ====
         if(online_free_roam)std::cout<<"ONLINE_FREE_ROAM on (no play area in an online free skate; rounds keep theirs)\n"; // ==== online free roam ====
         std::cout<<"ROAD_CAMERA "<<(road_camera?"on (TU3's Road camera states on a road)":"off (config.ini road_camera = on brings it back)")<<'\n'; // ==== road camera ====
@@ -6693,6 +6716,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== christmas ==== (docs/MODDING.md "Christmas")
         mod_host.pack_placements = [] { const auto& pack = viewer::christmas_pack::load({}); return pack ? pack->placements : std::string(); };
         // ==== custom challenges ==== the Custom Challenges mod's page: the packs installed (challenge_packs.hpp)
+        mod_host.trick_packs = [] { return g_trick_packs.names; }; // ==== trick packs ====
+        mod_host.trick_packs_how = [] {
+            if (g_trick_packs.empty()) return std::string();
+            std::string how = "Hold ";
+            const auto m = g_trick_packs.setup.modifier_buttons; const auto t = g_trick_packs.setup.modifier_triggers;
+            for (const auto& [w, bit] : std::initializer_list<std::pair<const char*, int>>{{"LB",0x0100},{"RB",0x0200},{"LS",0x0040},{"RS",0x0080},{"A",0x1000},{"B",0x2000},{"X",0x4000},{"Y",0x8000},{"Back",0x0020}})
+                if (m & bit) how += std::string(how.size() > 5 ? " + " : "") + w;
+            if (t & 1) how += std::string(how.size() > 5 ? " + " : "") + "LT";
+            if (t & 2) how += std::string(how.size() > 5 ? " + " : "") + "RT";
+            return how + " and flick the trick's circle with the right stick";
+        };
         mod_host.challenge_packs = [roots = viewer::challenge_packs::roots(challenges_dirs, playtest_layout::executable_path().parent_path())] {
             std::vector<std::string> out;
             for (const auto& p : viewer::challenge_packs::load(roots, false))
@@ -6800,6 +6834,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             other_rows.push_back(os::toggle_row("No Invisible Walls",[&]{return no_invisible_walls;},[&](bool on){
                 no_invisible_walls=on;g_session_config.no_invisible_walls=on;std::cout<<"OTHER no invisible walls "<<other_on_off(on)<<'\n';
                 other_keep("no_invisible_walls",other_on_off(on),"No invisible walls (on / off): the walls you cannot see at the edges of the map (Downtown) are gone. The ground past them can still teleport you back: Skate Out of Bounds turns that off. In an online game only with Online Free Roam, in free skate.");}));
+            // ==== no board magnetism ==== (user 2026-12-15: "can u make a togleable mod in other to stop all magnitisation to jumping on your board")
+            other_rows.push_back(os::toggle_row("No Board Magnetism",[&]{return no_board_magnetism;},[&](bool on){
+                no_board_magnetism=on;g_session_config.no_board_magnetism=on;std::cout<<"OTHER no board magnetism "<<other_on_off(on)<<'\n';
+                other_keep("no_board_magnetism",other_on_off(on),playtest_config::no_board_magnetism_description);}));
             other_rows.push_back(os::toggle_row("Online Free Roam",[&]{return online_free_roam;},[&](bool on){
                 online_free_roam=on;g_session_config.online_free_roam=on;std::cout<<"OTHER online free roam "<<other_on_off(on)<<'\n';
                 other_keep("online_free_roam",other_on_off(on),"Online free roam (on / off): in an online free skate the play area is gone, so you can skate anywhere in the district; Skate Out of Bounds and No Invisible Walls work there too. Rounds keep their play area.");}));
@@ -7985,6 +8023,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::array<float,2> hom_gesture{}; // PhysOut Trick wipeout gesture X / Y of the latest tick (Processed2916 / 2920), the body tweaks' input
         bool hom_camera_slowmo=false; // the camera subject's IsBrokenBoneSlowMo (Skate 2 port publication.rs: output +200 > 0 and bit 4)
         gs::ScoreFeed score_feed; // TU3 ScoreModule port (research/SCORING_1TO1.md); replaces trick_feed's provisional scoring
+        score_feed.relabel=[](std::string_view c,std::string label){ // ==== trick packs ==== the kickflip names of a pack trick
+            if(g_trick_pack_tag.empty()||!(c.starts_with("kickflip")||c.starts_with("n_kickflip")))return label;
+            return skate3::viewer::trick_pack::relabel(g_trick_packs,g_trick_pack_tag,std::move(label));};
         if(options.game_big_dir&&skate3::io::exists(*options.game_big_dir/"db.big")){
             const std::span<const std::uint8_t> image=session.retail_executable?std::span<const std::uint8_t>(*session.retail_executable):std::span<const std::uint8_t>{};
             try{if(score_feed.load(*options.game_big_dir/"db.big",{},trick_feed.loaded()?&trick_feed:nullptr,image)){
@@ -8025,6 +8066,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(scene_picker&&cas_graph&&cas_graph_key==key){graph=cas_graph;std::cout<<"CAS_LOAD graph reused\n";}
                 else {
                     graph=loading_work([&]{return gs::GraphSkater::load({anim_assets,db,physics_mode},*part_profile,profile,why);});
+                    if(graph&&!g_trick_packs.empty())graph->set_trick_pack(g_trick_packs.setup); // ==== trick packs ====
                     if(scene_picker&&graph){cas_graph=graph;cas_graph_key=key;}
                 }
                 std::cout<<"CAS_LOAD graph_ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<'\n';
@@ -11813,7 +11855,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(landing){
                         if(const auto wobble=obo::finish_landing(*offboard,c,u)){deck_wobble.trigger(wobble->near_deck,wobble->mirrored);
                             std::cout<<"DECK_WOBBLE near deck at tick "<<lab.ticks()<<(wobble->mirrored?" (reversed)":"")<<'\n';}
-                    } else obo::finish_air(*offboard,c);
+                    } else obo::finish_air(*offboard,c,no_board_magnetism&&!online_play::Session::instance().in_game()&&!demo_round_playing()); // ==== no board magnetism ==== (Mods > Other); offline only
                     biped_call=u.reckoning;
                     if(graph)graph->set_skeleton_root(roots.animation_to_world);
                     if(offboard_trace){
@@ -15269,6 +15311,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // must repeat its run, nor an online game, whose other players see this game's pose but run their own graphs)
                 const bool random_flips=session.cheats.shxsta&&!realistic_from_file&&!online_play::Session::instance().connected()&&!online_play::Session::instance().in_game();
                 graph->set_random_flips(random_flips); // every tick: a rebuilt graph starts off
+                // ==== trick packs ==== the pack's flicks while the mod runs, offline (an online game's other players run their own graphs)
+                graph->set_trick_pack_on(!g_trick_packs.empty()&&mod_manager.is_running("trick-packs")&&!online_play::Session::instance().in_game());
+                if(auto tag=graph->trick_pack_tag();tag!=g_trick_pack_tag){g_trick_pack_tag=std::move(tag);
+                    if(!g_trick_pack_tag.empty())std::cout<<"TRICK_PACK trick "<<g_trick_pack_tag<<" ("<<g_trick_packs.by_tag[g_trick_pack_tag].name<<", tick "<<lab.ticks()<<")\n";}
                 if(random_flips!=cheat_random_flips){cheat_random_flips=random_flips;
                     std::cout<<"CHEAT shxsta random flips "<<(random_flips?"on":"off")<<" (tick "<<lab.ticks()<<")\n";}
                 if(const auto swap=graph->take_random_flip())std::cout<<"CHEAT shxsta flip "<<swap->first<<" -> "<<swap->second<<" (tick "<<lab.ticks()<<")\n";}

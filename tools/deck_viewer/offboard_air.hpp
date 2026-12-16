@@ -2103,7 +2103,7 @@ struct AssistInput {
     Vector position{};
     Vector velocity{};
     float maximum_velocity_change{};
-    bool require_deck_intercept{}; // Optional host policy supplied by the mod API
+    bool require_deck_intercept{}; // HOST No Board Magnetism (Mods > Other); false = retail
 };
 struct IkInput {
     Input processed{};
@@ -2612,7 +2612,7 @@ struct Sources {
     std::uint32_t actor_query_2952{};  // query::execute matching group (as i32)
     std::uint32_t flags_2488{};        // post_physics SyncInput
     float vector_928_y{};              // post_physics hippy height source vectors_880..944[3][1]
-    bool require_deck_intercept{};      // host-only, defaults to the stock catch
+    bool require_deck_intercept{};      // HOST No Board Magnetism, defaults to the stock catch
 };
 // output.rs: borrow actual shared output storage; this type retains no parallel state.
 struct PublishTargets {

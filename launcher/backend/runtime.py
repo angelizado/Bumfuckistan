@@ -9,6 +9,7 @@ from .tas import TAS_TYPE, sync_tas
 from .weather import WEATHER_TYPE, sync_weather
 from .christmas import CHRISTMAS_TYPE, sync_christmas
 from .challenges import CHALLENGES_TYPE, sync_challenges
+from .tricks import TRICKS_TYPE, sync_tricks
 from .plugins import PLUGIN_TYPE, sync_plugins
 from .mod_manager import ModManager
 from .paths import AppPaths
@@ -50,6 +51,11 @@ class RuntimePreparation:
     challenges_mods: tuple[str, ...] = ()
     challenges_copied: tuple[str, ...] = ()
     challenges_blocked: tuple[str, ...] = ()
+    # ==== trick packs ==== (backend/tricks.py) the enabled trick packs now in the game's tricks folder, those copied this launch, and
+    # enabled ones whose folder there is the player's own.
+    tricks_mods: tuple[str, ...] = ()
+    tricks_copied: tuple[str, ...] = ()
+    tricks_blocked: tuple[str, ...] = ()
     # ==== plugins ==== (backend/plugins.py) the enabled plugin mods now in the game's plugins folder, those copied this launch, enabled
     # ones whose folder there is the player's own, and enabled ones left out because their code failed the signature check.
     plugin_mods: tuple[str, ...] = ()
@@ -90,6 +96,9 @@ class RuntimeManager:
         # its challenge packs: the enabled challenges mods (Smokey's Challenges ...) copied into the challenges folder
         challenge_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == CHALLENGES_TYPE]
         challenges = sync_challenges(game_dir, self.paths.mods, challenge_packs)
+        # its trick packs: the enabled tricks mods (Impossibles ...) copied into the tricks folder
+        trick_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == TRICKS_TYPE]
+        tricks = sync_tricks(game_dir, self.paths.mods, trick_packs)
         # its plugin mods: the enabled plugin packs (signed code) copied into the plugins folder beside the exe
         plugin_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == PLUGIN_TYPE]
         plugins, refused = sync_plugins(game_dir, self.paths.mods, plugin_packs)
@@ -99,5 +108,6 @@ class RuntimeManager:
                                   weather_mods=weather.staged, weather_copied=weather.copied, weather_blocked=weather.blocked,
                                   christmas_mods=christmas.staged, christmas_copied=christmas.copied, christmas_blocked=christmas.blocked,
                                   challenges_mods=challenges.staged, challenges_copied=challenges.copied, challenges_blocked=challenges.blocked,
+                                  tricks_mods=tricks.staged, tricks_copied=tricks.copied, tricks_blocked=tricks.blocked,
                                   plugin_mods=plugins.staged, plugins_copied=plugins.copied, plugins_blocked=plugins.blocked,
                                   plugins_refused=refused)

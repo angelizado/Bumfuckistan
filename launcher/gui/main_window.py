@@ -16,6 +16,7 @@ from backend.tas import TAS_TYPE
 from backend.weather import WEATHER_TYPE
 from backend.christmas import CHRISTMAS_TYPE
 from backend.challenges import CHALLENGES_TYPE
+from backend.tricks import TRICKS_TYPE
 from backend.plugins import PLUGIN_TYPE
 from backend.errors import ConfirmationRequired, LauncherError, ValidationError
 from backend.play_time import PlayTime, format_duration, format_last_played
@@ -652,6 +653,8 @@ class MainWindow(QMainWindow):
                    if mod.type == CHRISTMAS_TYPE else
                    "Challenges in the Community Edition game's Party Play (its Custom Challenges mod: Game Settings > Mods > Custom Challenges)"
                    if mod.type == CHALLENGES_TYPE else
+                   "New flick tricks in the Community Edition game (its Trick Packs mod: Game Settings > Mods > Trick Packs)"
+                   if mod.type == TRICKS_TYPE else
                    "Code in the Community Edition game: its own entry on Game Settings > Mods (signed by the Community Edition)"
                    if mod.type == PLUGIN_TYPE else "Not supported by this launcher yet")
         rows = [("Runs as", html.escape(runtime))]
