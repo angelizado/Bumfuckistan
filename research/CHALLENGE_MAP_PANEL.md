@@ -99,3 +99,24 @@ unresolved base-XEX / TU3 identity and signature warning still applies). IDA: th
   trick guide because of its folder's config; build-main is the fair "before".)
 - I: no retail capture of this panel exists here; the photo placement and the 4-line wrap follow the movie data and TU3 code and
   the user's description.
+
+## 6. Location photos for rows without one (CE, 2026-12-16)
+
+- The photo a Locations row shows (`ChallengeMapScreen::refresh_cic` asks `PauseMenuHost::location_image` first): a photo packed in
+  the exe (RCDATA `LP_<name>`), else the row's own image: Skate 3's record; Skate 2's (`fe\skate2\<image>`, from Skate 2's
+  `fe/locations.big` or a DLC pack, `<image>` or `<image>_sm`; the fe_locations record's layout text word 3, else the challenge's
+  FELargeImage unless it is "default"); Skate 1's (`fe\skate1\...`). skate.Park, custom and Skater XL rows are left alone.
+- `<name>` = `PauseMenuHost::location_photo_name(id)`: the row id without `fe:`, lower case, any other character `_`
+  (`fe:skate2_dlc_c_1x_41_jam-comm` -> `skate2_dlc_c_1x_41_jam_comm`). mods_check checks it.
+- 60 rows had no photo (23 Skate 1, 35 Skate 2 DLC, 2 Danny Way). The user took all 60 in the photo mode:
+  `SKATE3_LOCATION_PHOTOS=<folder>` + `SKATE3_LOCATION_PHOTOS_MANUAL=1` (tools/deck_viewer/main.cpp `g_location_photos`): each row
+  with no photo is teleported to (a travel for another world), the F2 debug camera opens on a framed view, A / Enter takes the
+  photo (the scene without UI), B / Esc skips it, the game closes after the last. The skater is not drawn (his joint poses cleared,
+  as for a plugin that has the player; `set_player_hidden` only hides the board), the Graphics Overhaul is off for the run (not
+  saved), and the row's world, section and name are at the top left.
+- tools/render_location_photos.py `--from-renders <folder>`: the whole 16:9 frame squeezed to 512 x 256 (Skate 3's own size; the
+  panel stretches it back), JPEG quality 85, into assets/art/location_photos/<name>.jpg. tools/deck_viewer/CMakeLists.txt packs every
+  .jpg there (GLOB CONFIGURE_DEPENDS: picked up by the next build; with MSBuild, by the build after the one that reconfigured).
+  Without the manual flag the hook frames each row itself (collision rays from the locator); those stills were not good enough.
+- Size: the 60 photos are 1,803,115 bytes; the playtest exe grew by 1,810,432 bytes.
+- Checked (hidden runs, Challenge Map search): Cathedral (Skate 1) and Poolside Kill (Community Center) show the packed photos.

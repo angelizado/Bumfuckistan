@@ -27,6 +27,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace skate3::missions {
@@ -123,6 +124,7 @@ struct Skate2OwnGame {
     std::string location;      // global data Location: a name in BAM_Sim.loc (or a global locator)
     std::string title_id;      // global data Title
     std::vector<std::string> hulls; // RequiredChallengeHull names (missions.big data/content/missions/<hull>)
+    std::string image;         // global data FELargeImage, under fe\source\images\locations\ ("" without one; activities.rs location_image)
 };
 std::vector<Skate2OwnGame> skate2_own_online_games(const Skate2Database&, std::vector<std::string>* warnings = nullptr);
 // The challenge the Rust port runs for one of them: its own records and States (no graft), the check_players script fixes
@@ -136,10 +138,14 @@ std::optional<Skate2OnlineChallenge> build_skate2_own_challenge(std::shared_ptr<
 // fe_locations (class 0xDDCD6BC23255E508), whose layout text words are 0 unlock, 1 start locator, 2 title id, 3 image.
 struct Skate2TeleportGroup {
     std::string title_id; // ID_STUFFMENU_CATEGORY_LANDMARKS ...
-    struct Place { std::string name, locator, title_id; };
+    struct Place { std::string name, locator, title_id, image; }; // image: layout word 3, under fe\source\images\locations\ (freeskate_option.rs)
     std::vector<Place> places;
 };
 std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database&);
+// ==== location photos ==== every fe_locations record's image (layout word 3) by its locator (word 1, lower case), then every
+// challenge's FELargeImage by its global data Location, the DLC packs' vaults included: the photo of a DLC place whose online
+// challenge names none ("default"; its offline twin at the same spot does)
+std::unordered_map<std::string, std::string> skate2_location_images(const Skate2Database&);
 
 // ADAPTER for the unchanged ChallengeRuntime (see the notes file for the runtime change that makes it unnecessary):
 //  - the wrappers: one extra state "online_script_fixes" (never entered) at the end whose one handler (message

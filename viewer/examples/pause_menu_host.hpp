@@ -2787,6 +2787,7 @@ public:
             render_lamp_editor(assets::lamp_editor_panel());
             render_hud_layout_editor(assets::hud_editor_view()); // ==== Movable HUD ==== Edit Layout
             render_plugin_overlay(); // ==== plugins ==== a plugin mod's line and cross (First Person Bhop)
+            if (!photo_label.empty()) draw_hud_label(photo_label, 22.f, options_ && options_->fps_counter() ? 54.f : 18.f, 24.f, true);
         }
         if(controller_only_){pause_vertices.clear();pause_batches.clear();draw_controller_cam();} // ==== controller cam ==== a video with no HUD
         viewer.set_ui_frame(pause_vertices,pause_batches);
@@ -3207,6 +3208,8 @@ private:
             map_game_big_dir_=o.game_big_dir;
             challenge_map->location_image=[this](std::string_view id)->std::string{ // fe:<record> rows: the record's image field
                 if(!id.starts_with("fe:"))return {};
+                // ==== location photos ==== a generated one first (location_photo_name)
+                if(const auto own=location_photo_name(id);assets::has_image_resource("LP_"+own))return "fe\\ce\\"+own;
                 // ==== skate 1 world ==== a Skate 1 place: its photo in Skate 1's own front end (assets/skate1_world.hpp
                 // skate1_place_photo); map_photo reads "fe\skate1\<photo>" from the Skate 1 disc's fe/screens.big
                 if(id.starts_with("fe:skate1_")){const auto photo=assets::skate1_place_photo(id.substr(10));return photo.empty()?std::string{}:"fe\\skate1\\"+std::string(photo);}
@@ -4937,6 +4940,9 @@ private:
     // the middle of the screen, in the HUD's font; "" / false: nothing (main.cpp sets them every frame)
 public:
     void set_plugin_overlay(std::string text, bool crosshair) { plugin_text_ = std::move(text); plugin_crosshair_ = crosshair; }
+    // ==== location photos ==== (user 2026-12-16: "show the name of the map in the top left") the row being framed; UI, so never in
+    // the photo (taken without it). "": nothing (main.cpp)
+    std::string photo_label;
 private:
     std::string plugin_text_;
     bool plugin_crosshair_ = false;
@@ -5559,7 +5565,29 @@ private:
     static std::string map_photo_key(std::string_view name){
         std::string key(name);for(auto& c:key)c=c=='\\'?'/':static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return key;
     }
+    // ==== location photos ==== "fe/skate2/<image>": a photo of Skate 2's own front end, data/fe/source/images/locations/<image>.rx2
+    // of its fe/locations.big, else of its DLC packs; the small one (<image>_sm) where only that ships (5 of the base game's)
+    static constexpr std::string_view kSkate2PhotoPrefix="fe/skate2/";
+    // "fe/ce/<name>": a generated location photo in the exe (location_photo_name), 512 x 256 as the retail photos (user: "do it at
+    // skate 3s res"): a 16:9 shot squeezed, which the details panel's 16:9 photo box stretches back
+    static constexpr std::string_view kOwnPhotoPrefix="fe/ce/";
+    static constexpr std::uint32_t kOwnPhotoWidth=512,kOwnPhotoHeight=256;
+    static std::string own_photo_resource(std::string_view key){return "LP_"+std::string(key.substr(kOwnPhotoPrefix.size()));}
+    std::optional<std::vector<std::shared_ptr<const assets::BigArchive>>> map_skate2_bigs_; // opened on first Skate 2 lookup
+    bool skate2_photo_bytes(std::string_view key,std::vector<std::uint8_t>& bytes){
+        if(!map_skate2_bigs_){
+            map_skate2_bigs_.emplace();
+            std::vector<std::filesystem::path> bigs;
+            try{if(const auto data=assets::find_skate2_data())bigs.push_back(*data/"fe"/"locations.big");for(const auto& pack:assets::skate2_dlc_packs())bigs.push_back(pack);}catch(const std::exception&){}
+            for(const auto& big:bigs)try{map_skate2_bigs_->push_back(std::make_shared<const assets::BigArchive>(big));}catch(const std::exception& e){std::cout<<"MAP_PHOTO Skate 2 archive unreadable "<<big.string()<<": "<<e.what()<<'\n';}
+        }
+        const std::string image(key.substr(kSkate2PhotoPrefix.size()));
+        for(const char* suffix:{"","_sm"})for(const auto& big:*map_skate2_bigs_)
+            try{if(const auto* e=big->find("data/fe/source/images/locations/"+image+suffix+".rx2")){bytes=big->read(*e);return true;}}catch(const std::exception&){}
+        return false;
+    }
     bool map_photo_bytes(std::string_view name,std::vector<std::uint8_t>& bytes){
+        if(const auto key=map_photo_key(name);key.starts_with(kSkate2PhotoPrefix))return skate2_photo_bytes(key,bytes);
         const auto path="data/"+map_photo_key(name)+".rx2";
         try{
             if(!map_fe_big_)map_fe_big_=open_cas_fe_big(map_game_big_dir_);
@@ -5591,6 +5619,10 @@ private:
             auto photo=skate1_map_photo(key);
             if(!photo){std::cout<<"MAP_PHOTO not found in Skate 1's fe/screens.big: "<<key<<'\n';return nullptr;}
             decoded.push_back(std::move(*photo));
+        }else if(key.starts_with(kOwnPhotoPrefix)){ // ==== location photos ==== a generated one in the exe
+            auto photo=assets::decode_image_resource(own_photo_resource(key),kOwnPhotoWidth,kOwnPhotoHeight);
+            if(!photo){std::cout<<"MAP_PHOTO not built into the game: "<<key<<'\n';return nullptr;}
+            decoded.push_back(std::move(*photo));
         }else{
             std::vector<std::uint8_t> bytes;
             if(!map_photo_bytes(name,bytes)){std::cout<<"MAP_PHOTO not found: data/"<<key<<".rx2\n";return nullptr;}
@@ -5606,6 +5638,24 @@ private:
         return &pick->binding;
     }
 public:
+    // ==== location photos ==== a Locations row with no photo in any game's files has a generated one (the user, 2026-12-16:
+    // "generate a photo for every teleport location on skate 1/2/3 and it's dlcs if it doesn't have one"; "dont do the parks": not the
+    // skate.Park worlds' rows):
+    // assets/art/location_photos/<name>.jpg (tools/render_location_photos.py), in the exe as RCDATA "LP_<name>", <name> =
+    // location_photo_name(row id); CIC.GetImage names it "fe\ce\<name>", before the row's own (challenge_map location_image).
+    static std::string location_photo_name(std::string_view id){
+        std::string out;
+        for(const char c:id.starts_with("fe:")?id.substr(3):id)out+=std::isalnum(static_cast<unsigned char>(c))?static_cast<char>(std::tolower(static_cast<unsigned char>(c))):'_';
+        return out;
+    }
+    // Whether a CIC.GetImage name has a picture to show (the SKATE3_LOCATION_PHOTOS hook photographs the rows without one).
+    bool map_photo_exists(std::string_view name){
+        if(fe_images.find(name)!=fe_images.end())return true;
+        const auto key=map_photo_key(name);
+        if(key.starts_with(kSkate1PhotoPrefix))return skate1_map_photo(key).has_value();
+        if(key.starts_with(kOwnPhotoPrefix))return assets::has_image_resource(own_photo_resource(key));
+        std::vector<std::uint8_t> bytes;return map_photo_bytes(name,bytes);
+    }
     // ==== challenge map panel ==== reserves the photo slots before the UI textures are uploaded: the images the map's rows name
     // (CIC.GetImage), read once for their sizes, two slots per size (the shown photo and the one being replaced). Run once per host.
     void prepare_map_images(){
@@ -5614,7 +5664,8 @@ public:
         std::set<std::string> names;
         const std::function<void(const std::vector<assets::ChallengeMapModel::Item>&)> walk=[&](const auto& items){
             for(const auto& item:items){
-                const auto name=!item.image.empty()?item.image:challenge_map->location_image?challenge_map->location_image(item.mission_id):std::string{};
+                auto name=challenge_map->location_image?challenge_map->location_image(item.mission_id):std::string{}; // (as refresh_cic)
+                if(name.empty())name=item.image;
                 if(!name.empty())names.insert(map_photo_key(name));
                 walk(item.children);
             }
@@ -5627,6 +5678,7 @@ public:
                 if(const auto photo=skate1_map_photo(name)){++sizes[{photo->width,photo->height}];++found;}
                 else std::cout<<"MAP_PHOTO not found in Skate 1's fe/screens.big: "<<name<<'\n';
                 continue;}
+            if(name.starts_with(kOwnPhotoPrefix)){++sizes[{kOwnPhotoWidth,kOwnPhotoHeight}];++found;continue;} // ==== location photos ====
             std::vector<std::uint8_t> bytes;
             if(!map_photo_bytes(name,bytes)){std::cout<<"MAP_PHOTO not found: data/"<<name<<".rx2\n";continue;}
             try{const auto rx2=assets::parse_rx2(bytes,name);if(!rx2.textures.empty()){++sizes[{rx2.textures.front().width,rx2.textures.front().height}];++found;}}

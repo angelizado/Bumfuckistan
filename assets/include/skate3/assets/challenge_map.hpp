@@ -53,7 +53,7 @@ struct ChallengeMapModel {
         std::string map_icon;
         // CIC.GetImage (RefreshData 82640380 -> listing node vt+0xC 82D0D4D8 -> item handler 82648108): an fe_locations row's
         // image field 786A2D24F475342B, e.g. "fe\source\images\locations\campus_entrance"; empty = none (IsImageEnabled false,
-        // as for challenges and skate.Park world rows). When empty, ChallengeMapScreen::location_image is asked for the row.
+        // as for challenges and skate.Park world rows). Used when ChallengeMapScreen::location_image gives the row none.
         std::string image;
     };
     struct Listing { std::vector<Item> items; int selected=0; };
@@ -127,8 +127,8 @@ public:
     const std::vector<std::string>& events() const { return events_; }
     AptPlayer* player() const { return screen_.get(); }
     bool showing_details() const { return details_; }
-    // The image name of a row (by Item::mission_id) when Item::image is empty: the host reads the fe_locations record's image
-    // field from db.big at run time (challenge_map_location_image). Unset or "" = no image.
+    // The image name of a row (by Item::mission_id), before Item::image: the host reads the fe_locations record's image
+    // field from db.big at run time (challenge_map_location_image). Unset or "" = Item::image.
     std::function<std::string(std::string_view mission_id)> location_image;
     // MenuSearch: the open tab's rows (and every tab the player moves to) filtered by the words; the words show as the list's
     // title ("Search: ..."). Opening the screen clears them.

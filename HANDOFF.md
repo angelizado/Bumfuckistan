@@ -19,9 +19,22 @@ HOW THIS FILE WORKS
 CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the codebases notes")
 - The full entries below are the current ones: today's merges (not in a playtest yet), held / unmerged branches and the latest
   playtest. Everything else is a footnote at the bottom. The 2026-11-30 LIVE AREAS list is a footnote too.
-- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD), `location-photos`.
+- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
 
 ENTRIES, NEWEST FIRST
+LOCATION PHOTOS FOR EVERY TELEPORT (2026-12-16, branch `location-photos` from CE main 88a18cf5, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "generate a photo for every teleport location on skate 1/2/3 and it's dlcs if it
+  doesn't have one", "dont do the parks", "do it at skate 3s res", then took the photos in a photo-mode test build: "ok photos done,
+  pack them in"). Details: research/CHALLENGE_MAP_PANEL.md section 6.
+- Skate 2 rows (New San Van and its DLC worlds) show Skate 2's own photos where it has one.
+- The 60 rows with no photo in any game (23 Skate 1, 35 Skate 2 DLC, 2 Danny Way; not skate.Park, custom or Skater XL rows) show
+  the user's photos: assets/art/location_photos, 512 x 256 JPEGs packed as RCDATA LP_<name>. The exe grows by 1.81 MB.
+- More later: the photo mode lists only rows with no photo (SKATE3_LOCATION_PHOTOS + SKATE3_LOCATION_PHOTOS_MANUAL=1, the test
+  folder's Location Photos.bat), then tools/render_location_photos.py --from-renders <folder>.
+- Checked: build clean; ctest 258 / 258; hidden runs: the Cathedral (Skate 1) and Poolside Kill (Community Center) panels show the
+  photos; photo mode with --physical-skater: no skater, overhaul off, the row's name at the top left.
+- State: merged into CE main (user: "Add the photos"); not pushed.
+
 PLAYTEST 927735 (2026-12-16, CE main 02b932cc; user: "can we make a playtest that will work on the old and the new server"): rebuilt in
   place; launcher pytest 288 passed; .sig valid (both exes); smoke SHUTDOWN clean presented=600, validation 0; the playtest tree's probe
   signs in to a local 0.3.7 and a local 0.3.8 server. Notes build-dist\discord-927735.md (since 280748 = v.0.3.1; the 280748 notes /

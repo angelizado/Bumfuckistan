@@ -1498,6 +1498,15 @@ std::optional<SkateTexture> decode_first_frame(Microsoft::WRL::ComPtr<IWICImagin
 } // namespace
 #endif
 
+bool has_image_resource(std::string_view name) {
+#ifdef _WIN32
+    return FindResourceA(GetModuleHandleW(nullptr), std::string(name).c_str(), MAKEINTRESOURCEA(10)) != nullptr; // RT_RCDATA
+#else
+    (void)name;
+    return false;
+#endif
+}
+
 std::optional<SkateTexture> decode_image_resource(std::string_view name, std::uint32_t width, std::uint32_t height) {
 #ifdef _WIN32
     const std::string id(name);

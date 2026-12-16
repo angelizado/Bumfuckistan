@@ -1699,10 +1699,39 @@ std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database& sk
                 // the collections carry no Name: layout word 0 (the unlock name: soho, corex, gvr ...) names them, as in the Rust catalog
                 std::string name = layout_text(kFeLocations, key, 0);
                 if (name.empty()) name = record_name(db, kFeLocations, key);
-                Skate2TeleportGroup::Place p{std::move(name), layout_text(kFeLocations, key, 1), layout_text(kFeLocations, key, 2)};
+                Skate2TeleportGroup::Place p{std::move(name), layout_text(kFeLocations, key, 1), layout_text(kFeLocations, key, 2), layout_text(kFeLocations, key, 3)};
                 if (!p.locator.empty()) g.places.push_back(std::move(p));
             }
         if (!g.places.empty()) out.push_back(std::move(g));
+    }
+    return out;
+}
+
+std::unordered_map<std::string, std::string> skate2_location_images(const Skate2Database& skate2) {
+    const Db& db = skate2.impl();
+    constexpr std::uint64_t kFeLocations = 0xDDCD6BC23255E508ull;
+    std::unordered_map<std::string, std::string> out;
+    for (const auto& [ck, c] : db.collections) {
+        if (ck.first != kFeLocations || !c.layout) continue;
+        const auto word = [&](std::uint32_t index) { return db.text_at(c.layout->at(index * 4)).value_or(""); };
+        std::string locator = word(1);
+        const std::string image = word(3);
+        for (auto& ch : locator) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (!locator.empty() && !image.empty()) out.try_emplace(std::move(locator), image);
+    }
+    // the challenges' global data Location -> FELargeImage: an online DLC game names "default", its offline twin at the same spot the photo
+    for (const auto& [ck, c] : db.collections) {
+        if (ck.first != kChallenges) continue;
+        const auto global = resolve_ref(db, plain_record(db, kChallenges, ck.second), kGlobalData);
+        if (!global || !db.collection(global->first, global->second)) continue;
+        const Record g = plain_record(db, global->first, global->second);
+        const auto image = resolve(db, g, kFELargeImage);
+        const auto loc = resolve(db, g, kLocation);
+        if (!image || image->value.kind != ChallengeValue::Kind::String || image->value.s.empty() || image->value.s == "default" || !loc) continue;
+        std::string locator = loc->value.kind == ChallengeValue::Kind::String ? loc->value.s : std::string();
+        if (const auto* l = loc->value.get("Locator"); locator.empty() && l && l->kind == ChallengeValue::Kind::String) locator = l->s;
+        for (auto& ch : locator) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (!locator.empty()) out.try_emplace(std::move(locator), image->value.s);
     }
     return out;
 }
@@ -2145,6 +2174,7 @@ std::vector<Skate2OwnGame> skate2_own_online_games(const Skate2Database& skate2,
         if (const auto title = resolve(db, challenge, kTitle); title && title->value.kind == ChallengeValue::Kind::String) game.title_id = title->value.s;
         if (game.title_id.empty())
             if (const auto title = resolve(db, g, kTitle); title && title->value.kind == ChallengeValue::Kind::String) game.title_id = title->value.s;
+        if (const auto image = resolve(db, g, kFELargeImage); image && image->value.kind == ChallengeValue::Kind::String) game.image = image->value.s;
         for (const Record* source : {&challenge, &g}) { // the CHALLENGES record's (inherited), then the global data's
             if (!game.hulls.empty()) break;
             if (const auto hulls = resolve(db, *source, kRequiredHull); hulls && hulls->value.kind == ChallengeValue::Kind::Table)
