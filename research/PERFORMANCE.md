@@ -975,5 +975,8 @@ Two causes, both fixed with the same output:
 Picture: tick-paced stills against the exe before, Skate 1's park under the trees 0 px, Pinky's fence (the blended view)
 0 px; `SKATE3_VERIFY_CULL=1` reports no mismatch. Full build, ctest 258 / 258.
 
+The whole of the frame's CPU work up to the submit (RENDER_STATS cpu_record_ms, the same runs): Skate 1 park 1.45 -> 0.77 ms,
+San Vanelona spawn 1.65 -> 0.77, Pinky's fence 1.49 -> 0.89, University 0.68 -> 0.56.
+
 Left in the cull: the world cull itself (0.09-0.18 ms: 8 parallel chunks over the groups), the blended list's copy and
 upload (0.15-0.2 ms in San Vanelona), and whatever cpu_record_ms holds outside the cull (not split yet).
