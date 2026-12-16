@@ -568,7 +568,7 @@ class GraphicsOverhaul final : public Mod {
     static constexpr int kDofRanges[] = {0, 1, 2, 4, 8, 16, 32};
     static constexpr int kTemperatureStep = 500;
     static constexpr const char* kLampModes[] = {"auto", "on", "off"};
-    static constexpr const char* kSeasons[] = {"original", "spring", "summer", "autumn", "winter"};
+    static constexpr const char* kSeasons[] = {"original", "spring", "summer", "autumn", "winter", "cherry_blossom"};
     static constexpr const char* kFogModes[] = {"off", "light", "medium", "heavy"};
     struct SavedPreset { std::string name; fs::path file; };
     static constexpr std::size_t kPresetNameLength = 24;
@@ -2029,7 +2029,7 @@ public:
             toggle("Scene Refinements", &Settings::scene_refinements),
             toggle("Live Reflections", &Settings::reflections),
             mode_row("Foliage Season", &Settings::foliage_season, kSeasons,
-                     {"Original", "Spring", "Summer", "Autumn", "Winter"}),
+                     {"Original", "Spring", "Summer", "Autumn", "Winter", "Cherry Blossom"}),
             toggle("Subsurface Skin", &Settings::skin),
             toggle("Neon Indicators", &Settings::neon),
             toggle("Surface Detail", &Settings::detail),       // custom maps (Skater XL): normal, mask and height maps
@@ -3316,8 +3316,7 @@ public:
     void stop() override {}
 };
 
-// ==== trick packs ==== (research/TRICK_MOD.md; user, 2026-12-15: "all of the imposibles / i want it to be a s3ce mod / sce") the
-// tricks of the trick packs installed (a tricks .sce, e.g. Impossibles.sce): the game reads the packs at launch (main.cpp
+// ==== trick packs ==== (docs/MODDING.md "Trick packs") the tricks of the trick packs installed (a tricks .sce): the game reads the packs at launch (main.cpp
 // trick_pack.hpp) and plays their tricks while this mod runs. Off: every flick is the game's own.
 class TrickPacks final : public Mod {
 public:
@@ -3502,9 +3501,8 @@ const std::vector<Entry>& entries() {
             "Starts off.",
             make_mod<RealisticMod>, false);
         add("trick-packs", "trick_packs", "Trick Packs", "1.0.0",
-            "New flick tricks from the trick packs you install (a tricks .sce in the launcher, e.g. Impossibles.sce: the impossible, "
-            "front foot, nollie and nollie back foot impossibles, with their doubles, dark catches and underflips). Hold the pack's "
-            "button and flick its pattern; let go and every flick is the game's own. Offline only. Off: the game's tricks only.",
+            "New flick tricks from the trick packs you install (a tricks .sce in the launcher). Flick a trick's pattern with the right "
+            "stick; with no pack installed every flick is the game's own. Offline only. Off: the game's tricks only.",
             make_mod<TrickPacks>);
         add("weather", "weather", "Weather", "1.1.0",
             "Snow, rain and thunderstorms (lightning, and thunder that comes later the further the strike), cloudy and sunny days, or "
@@ -3528,7 +3526,7 @@ const std::vector<Entry>& entries() {
             {"party-play-plus", "Party Play for 1 to 4 players with your own skater: solo 1-Up, no 3-2-1, round reset."},
             {"pb-leaderboard", "Every score of each session, the best first, your PB as a ghost and its demo saved: Tab while you skate."},
             {"realistic-mod", "Skater XL-style physics sliders with the Flick-It controls kept."},
-            {"trick-packs", "New flick tricks from the trick packs you install (Impossibles.sce: the impossibles)."},
+            {"trick-packs", "New flick tricks from the trick packs you install (a tricks .sce in the launcher)."},
             {"weather", "Snow, rain and thunderstorms, cloudy and sunny days, or Random Weather."},
         };
         for (auto& e : out)

@@ -96,7 +96,7 @@ class RuntimeManager:
         # its challenge packs: the enabled challenges mods (Smokey's Challenges ...) copied into the challenges folder
         challenge_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == CHALLENGES_TYPE]
         challenges = sync_challenges(game_dir, self.paths.mods, challenge_packs)
-        # its trick packs: the enabled tricks mods (Impossibles ...) copied into the tricks folder
+        # its trick packs: the enabled tricks mods copied into the tricks folder
         trick_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == TRICKS_TYPE]
         tricks = sync_tricks(game_dir, self.paths.mods, trick_packs)
         # its plugin mods: the enabled plugin packs (signed code) copied into the plugins folder beside the exe

@@ -731,7 +731,7 @@ void GraphSkater::set_pinned(bool pinned) { impl_->pinned = pinned; }
 
 std::optional<std::vector<std::array<float, 2>>> GraphSkater::pattern(const std::string& file, const std::string& name) const {
     const auto it = impl_->patterns.find(file);
-    // ==== trick packs ==== "tricks" (--script-input flick NAME tricks): a trick pack's patterns (IMPO, 90_IMPO, N90_IMPO ...)
+    // ==== trick packs ==== "tricks" (--script-input flick NAME tricks): a trick pack's patterns (TAG, 90_TAG, N90_TAG ...)
     if (file == "tricks" && impl_->trick_pack)
         for (const auto& patterns : impl_->trick_pack->gestures.patterns)
             for (const auto& p : patterns)
@@ -1414,17 +1414,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // Actor::GenerateActionGraphIntents 82594310 (RECOVERED): the intents are cleared, the pad is filled only when the actor is
     // not pinned (Actor+0x770 bit 0x04000000; or when its PhysOut byte +0x4B is clear: not identified, PROVISIONAL treated as
     // set), and a pinned actor gets Skater::ForceBrakeIntent (830BE1C8) = 1. The ActionGraph's ForceBrake state brakes the board.
-    // ==== trick packs ==== the pack's flicks while its modifier is held (set_trick_pack); off: TU3
-    if (auto& g = I.listener.gestures(); g && I.trick_pack) {
-        bool held = false;
-        if (I.trick_pack_on && device < pads.size() && pads[device]) {
-            const auto& p = *pads[device];
-            const auto need = I.trick_pack->modifier_buttons;
-            const auto t = I.trick_pack->modifier_triggers;
-            held = (need || t) && (p.buttons & need) == need && (!(t & 1) || p.left_trigger > 64) && (!(t & 2) || p.right_trigger > 64);
-        }
-        g->set_pack_modifier(held);
-    }
+    // ==== trick packs ==== the pack's flicks while it is on (set_trick_pack_on); off: TU3
+    if (auto& g = I.listener.gestures(); g && I.trick_pack) g->set_pack_active(I.trick_pack_on);
     auto intents = I.pinned ? input::TickIntents{} : I.listener.tick(remapped, context);
     if (auto& g = I.listener.gestures(); g && I.trick_pack && g->take_pack_flick()) skater.action.host_pack_pending = 15;
     else if (skater.action.host_pack_pending > 0) --skater.action.host_pack_pending;
@@ -1755,6 +1746,10 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
         I.realistic_offboard_now = phase == PhysicalPhase::biped;
         if (!skater.motion.playback_context.host_play_rate)
             skater.motion.playback_context.host_play_rate = [impl = &I](const std::string& name, const auto& context) -> float {
+                // ==== trick packs ==== the pack's own clip speeds while one of its tricks plays (tricks.json "speed")
+                if (impl->trick_pack && impl->skater && impl->skater->motion.host_clip_tag && !impl->skater->motion.host_clip_tag->empty())
+                    for (const auto& [prefix, rate] : impl->trick_pack->play_rates)
+                        if (name.compare(0, prefix.size(), prefix) == 0) return rate;
                 const auto& T = impl->realistic;
                 if (!T.on) return 1.f;
                 const auto starts = [&](std::string_view p) { return name.compare(0, p.size(), p) == 0; };

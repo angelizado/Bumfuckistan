@@ -1,9 +1,8 @@
-"""Trick packs: `tricks` mods (docs/MODDING.md "Trick packs", research/TRICK_MOD.md; user, 2026-12-15: "all of the imposibles / i want it
-to be a s3ce mod / sce").
+"""Trick packs: `tricks` mods (docs/MODDING.md "Trick packs").
 
-A plain package (no encryption): mod/tricks.json (format 1: the bank, the modifier button and per trick its tag, the stock flick it is
+A plain package (no encryption): mod/tricks.json (format 1: the bank and per trick its tag, the stock flick it is
 selected as, the stock trick it rides, its HUD word and stick pattern) and the bank it names, mod/<bank>.abin (the twin clips,
-tools/trick_mod/build_impossibles.py). The game reads every pack in `gamedata\\tricks\\<mod>` (tools/deck_viewer/trick_pack.hpp; the
+tools/trick_mod). The game reads every pack in `gamedata\\tricks\\<mod>` (tools/deck_viewer/trick_pack.hpp; the
 game's playtest layout passes the folder as --tricks-dir) at launch while its Trick Packs mod is on. At every launch the launcher makes
 the packs it manages there equal to the active profile's enabled `tricks` mods, as it does for the challenge packs (backend/cosmetics.py
 sync_pack_folder): a folder there without the launcher's marker is the player's own and is left alone. Disabled: the pack is taken out
@@ -26,7 +25,6 @@ TRICKS_FOLDER = "tricks"  # in gamedata\ (tricks_folder), beside skate 3.exe in 
 TRICKS_FILE = "mod/tricks.json"
 MAX_FILE = 1 << 20      # the game's limit (trick_pack.hpp read)
 MAX_BANK = 64 << 20
-MODIFIERS = {"LB", "RB", "LS", "RS", "A", "B", "X", "Y", "BACK", "LT", "RT"}  # trick_pack.hpp modifier_word
 BANK_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}\.abin")
 
 
@@ -34,7 +32,6 @@ BANK_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}\.abin")
 class TricksCheck:
     tricks: tuple[str, ...]   # the tricks' names the game will add
     bank: str                 # the bank's archive name
-    modifier: tuple[str, ...]
     warnings: tuple[str, ...] = ()
 
 
@@ -47,16 +44,13 @@ def _pattern(value: Any) -> bool:
             all(isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p) for p in value))
 
 
-def read_tricks(doc: Any) -> tuple[list[str], str, tuple[str, ...], list[str]]:
-    """What the game reads of a tricks.json (as trick_pack.hpp read does): (trick names, bank, modifier, warnings for tricks left out)."""
+def read_tricks(doc: Any) -> tuple[list[str], str, list[str]]:
+    """What the game reads of a tricks.json (as trick_pack.hpp read does): (trick names, bank, warnings for tricks left out)."""
     if not isinstance(doc, dict) or doc.get("format") != 1:
         raise ValidationError(f"{TRICKS_FILE}: not format 1 (this launcher knows format 1)")
     bank = doc.get("bank")
     if not isinstance(bank, str) or not BANK_NAME.fullmatch(bank):
         raise ValidationError(f"{TRICKS_FILE}: its bank must be a file name ending .abin")
-    modifier = doc.get("modifier")
-    if not isinstance(modifier, list) or not modifier or not all(isinstance(m, str) and m in MODIFIERS for m in modifier):
-        raise ValidationError(f"{TRICKS_FILE}: its modifier must be pad buttons held together ({', '.join(sorted(MODIFIERS))})")
     tricks = doc.get("tricks")
     if not isinstance(tricks, list):
         raise ValidationError(f"{TRICKS_FILE}: no tricks")
@@ -75,7 +69,7 @@ def read_tricks(doc: Any) -> tuple[list[str], str, tuple[str, ...], list[str]]:
             names.append(str(name))
     if not names:
         warnings.append(f"{TRICKS_FILE} has no trick the game can add.")
-    return names, bank, tuple(modifier), warnings
+    return names, bank, warnings
 
 
 def check_tricks(raw: dict[str, Any], names: Iterable[str], read: Callable[[str], bytes]) -> TricksCheck:
@@ -93,14 +87,14 @@ def check_tricks(raw: dict[str, Any], names: Iterable[str], read: Callable[[str]
         doc = json.loads(data.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError) as error:
         raise ValidationError(f"{name}: not JSON the game reads ({error})") from None
-    tricks, bank, modifier, warnings = read_tricks(doc)
+    tricks, bank, warnings = read_tricks(doc)
     bank_name = files.get(f"mod/{bank}".casefold())
     if bank_name is None:
         raise ValidationError(f"A tricks pack needs its bank, mod/{bank}.")
     head = read(bank_name)
     if len(head) > MAX_BANK or len(head) < 48 or int.from_bytes(head[4:8], "big") != 1 or int.from_bytes(head[0:4], "big") > len(head):
         raise ValidationError(f"{bank_name}: not an animation bank the game reads")
-    return TricksCheck(tuple(tricks), bank_name, modifier, tuple(warnings))
+    return TricksCheck(tuple(tricks), bank_name, tuple(warnings))
 
 
 def tricks_folder(game_dir: Path) -> Path:

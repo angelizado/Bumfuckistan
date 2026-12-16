@@ -1,25 +1,27 @@
 #pragma once
-// ==== trick packs ==== HOST (CE, research/TRICK_MOD.md, docs/MODDING.md "Trick packs"; user, 2026-12-15: "all of the imposibles / i
-// want it to be a s3ce mod / sce"): new flick tricks from a `tricks` .sce. The launcher copies an enabled pack into gamedata\tricks
+// ==== trick packs ==== HOST (CE, docs/MODDING.md "Trick packs"): new flick tricks from a `tricks` .sce. The launcher copies an enabled pack into gamedata\tricks
 // (the playtest layout passes it as --tricks-dir; a checkout reads `tricks` beside the exe and local\tricks).
 //
 //   info.json        "type": "tricks"
-//   mod/tricks.json  format 1: the bank, the modifier, and per trick its tag, flick, route, HUD word and stick pattern (below)
-//   mod/<bank>.abin  the twin clips "<TAG>_<stock clip>" (tools/trick_mod/build_impossibles.py)
+//   mod/tricks.json  format 1: the bank and, per trick, its tag, flick, route, HUD word and stick pattern (below)
+//   mod/<bank>.abin  the twin clips "<TAG>_<stock clip>" (tools/trick_mod)
 //
 // A trick rides a stock flick's motion graph ("route", e.g. Kickflip) and is selected as the stock flick "flick" is (the mapping
-// tables, mirroring and the nose / tail groups included); its pattern is matched only while the modifier is held. Every pack
+// tables, mirroring and the nose / tail groups included). A stock flick its pattern runs through waits while the pattern goes on
+// (GestureInput::PackGestures). Every pack
 // folder there is read; a tag or flick already taken is left out (the first pack keeps it).
 #include "graph_skater.hpp"
 #include <skate3/io/long_path.hpp>
 #include <skate3/replay/studio/json.hpp>
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <iostream>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace skate3::viewer::trick_pack {
@@ -30,7 +32,7 @@ struct Trick {
     std::string tag, name, word, flick, route;
 };
 struct Packs {
-    std::vector<std::string> names;                     // "Impossibles 1.0.0" per pack read
+    std::vector<std::string> names;                     // "My Tricks 1.0.0" per pack read
     std::vector<std::filesystem::path> banks;           // AnimationBanks::set_extra_banks
     graph_skater::GraphSkater::TrickPack setup;         // the skater's flicks (GraphSkater::set_trick_pack)
     std::map<std::string, Trick, std::less<>> by_tag;   // the HUD words
@@ -43,18 +45,6 @@ inline std::vector<std::filesystem::path> roots(const std::vector<std::filesyste
     if (!exe_dir.empty()) r.push_back(exe_dir / "tricks");
     r.push_back(std::filesystem::path("local") / "tricks");
     return r;
-}
-
-// XInput buttons of a modifier word (LB, RB, LS, RS, A, B, X, Y, BACK); triggers LT / RT go to `triggers`. False for another word.
-inline bool modifier_word(std::string_view w, std::uint16_t& buttons, std::uint8_t& triggers) {
-    static const std::pair<std::string_view, std::uint16_t> table[] = {{"LB", 0x0100}, {"RB", 0x0200}, {"LS", 0x0040}, {"RS", 0x0080},
-                                                                       {"A", 0x1000},  {"B", 0x2000},  {"X", 0x4000},  {"Y", 0x8000},
-                                                                       {"BACK", 0x0020}};
-    if (w == "LT") return triggers |= 1, true;
-    if (w == "RT") return triggers |= 2, true;
-    for (const auto& [name, bit] : table)
-        if (w == name) return buttons |= bit, true;
-    return false;
 }
 
 namespace detail {
@@ -79,15 +69,10 @@ inline void read(const std::filesystem::path& folder, Packs& out) {
     std::error_code ec;
     if (doc.string("bank").empty() || doc.string("bank").find_first_of("/\\") != std::string::npos || !skate3::io::is_regular_file(bank, ec))
         return log("its bank (mod/" + doc.string("bank") + ") is missing");
-    std::uint16_t buttons = 0;
-    std::uint8_t triggers = 0;
-    if (const auto* m = doc.get("modifier"); m && m->is_array())
-        for (const auto& w : m->a)
-            if (!modifier_word(w.s, buttons, triggers)) return log("modifier " + w.s + " is not a pad button");
-    if (!buttons && !triggers) return log("no modifier (its flicks would take the stock ones')");
     auto& setup = out.setup;
-    if ((setup.modifier_buttons || setup.modifier_triggers) && (setup.modifier_buttons != buttons || setup.modifier_triggers != triggers))
-        return log("its modifier differs from the first pack's");
+    if (const auto* speed = doc.get("speed"); speed && speed->is_object()) // "B_LASERFLIP_A": 0.75 (an animation name prefix)
+        for (const auto& [name, rate] : speed->o)
+            if (rate.is_number() && rate.n > 0.05 && rate.n < 4.0) setup.play_rates.emplace_back(name, static_cast<float>(rate.n));
     const auto* tricks = doc.get("tricks");
     if (!tricks || !tricks->is_array()) return log("no tricks");
     std::size_t added = 0;
@@ -121,8 +106,6 @@ inline void read(const std::filesystem::path& folder, Packs& out) {
         ++added;
     }
     if (!added) return;
-    setup.modifier_buttons = buttons;
-    setup.modifier_triggers = triggers;
     out.banks.push_back(bank);
     out.names.push_back(info.string("name", folder.filename().string()) + " " + info.string("version"));
     log("\"" + info.string("name") + "\" " + info.string("version") + ": " + std::to_string(added) + " tricks");
@@ -151,12 +134,19 @@ inline Packs load(const std::vector<std::filesystem::path>& folders) {
 }
 
 // The HUD name of a trick of the route's family while a pack trick plays: the stock name with "Kickflip" (the route's word) put as
-// the pack's word ("Nollie Double Kickflip" -> "Nollie Double Impossible"). Only English names hold the word; others stay.
-inline std::string relabel(const Packs& packs, std::string_view tag, std::string label) {
+// the pack's word ("Nollie Double Kickflip" -> "Nollie Double Example Flip"). Only English names hold the word; others stay.
+// The HUD name of a pack trick: the route's word in the game's name ("Laser Flip", "Kickflip") becomes the trick's ("Nollie Laser
+// Flip" -> "Nollie Example Flip"). Only for the route's own trick collections (`collection`: the scoring collection's name).
+inline std::string relabel(const Packs& packs, std::string_view tag, std::string_view collection, std::string label) {
     const auto it = packs.by_tag.find(tag);
     if (it == packs.by_tag.end() || it->second.word.empty()) return label;
-    const std::string from = "Kickflip";
-    if (const auto at = label.find(from); at != std::string::npos) label.replace(at, from.size(), it->second.word);
+    std::string route = it->second.route;
+    if (route.starts_with("N_")) route.erase(0, 2);
+    std::string lower;
+    for (const char c : it->second.route) lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (!collection.starts_with(lower)) return label;
+    for (const std::string from : {route.substr(0, route.find("flip")) + " Flip", route}) // "Laser Flip", "Laserflip"; "Kickflip"
+        if (const auto at = label.find(from); at != std::string::npos) return label.replace(at, from.size(), it->second.word);
     return label;
 }
 

@@ -66,7 +66,7 @@ struct ModHost {
     // ==== custom challenges ==== (docs/MODDING.md "Custom Challenges") the installed challenge packs, one line each ("Smokey's Challenges
     // 1.1.0: 97 challenges"), and the folder they are read from
     std::function<std::vector<std::string>()> challenge_packs;
-    // ==== trick packs ==== the trick packs read at launch ("Impossibles 1.0.0"), and how their flicks are done ("Hold LB and ...")
+    // ==== trick packs ==== the trick packs read at launch ("My Tricks 1.0.0"), and how their flicks are done
     std::function<std::vector<std::string>()> trick_packs;
     std::function<std::string()> trick_packs_how;
     std::function<std::string()> challenge_packs_folder;

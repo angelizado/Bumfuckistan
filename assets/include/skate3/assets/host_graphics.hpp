@@ -49,7 +49,7 @@ struct HostGraphics {
     bool ambient_occlusion = false; // the Skater XL maps' screen-space ambient occlusion (render/host_sky.hpp HostLighting::ambient_occlusion)
     bool neon_indicators = false;  // location ribbons as glowing tubes (render/host_sky.hpp HostLighting::neon_indicators)
     bool scene_refinements = false;
-    int foliage_season = 0; // original, spring, summer, autumn, winter
+    int foliage_season = 0; // original, spring, summer, autumn, winter, cherry blossom
     // Water (render/host_sky.hpp HostLighting::water): the overhaul's water at all (off: the game's own water), the sea's own shader,
     // the planar reflection's size (0 low .. 3 ultra), its parts
     bool water_shader = true;

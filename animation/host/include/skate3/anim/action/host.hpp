@@ -131,7 +131,7 @@ public:
     // host's log; the host clears it.
     std::optional<std::uint32_t> host_random_flip;
     std::optional<std::pair<std::string, std::string>> host_random_flip_picked;
-    // ==== trick packs ==== HOST (research/TRICK_MOD.md): while `host_pack_pending` > 0 (the host sets it when the gesture layer
+    // ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): while `host_pack_pending` > 0 (the host sets it when the gesture layer
     // published a pack flick, and counts it down), the next gesture trick whose selection (the mapping, mirroring included) is one of
     // `host_pack_flicks` begins that entry's route instead and puts its tag in `host_clip_tag` (the MotionHost's: its trees then play
     // the pack's twin clips). Any other gesture trick clears the tag. No pack flicks = TU3.

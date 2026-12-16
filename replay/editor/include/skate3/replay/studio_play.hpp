@@ -49,7 +49,7 @@ inline assets::HostGraphics host_graphics_for(const studio::Graphics& g, assets:
     h.dynamic_lighting = s.dynamic_lighting; h.dynamic_shadows = s.dynamic_shadows; h.sky_lighting = s.sky_lighting;
     h.live_reflections = s.live_reflections; h.subsurface_skin = s.subsurface_skin; h.surface_detail = s.surface_detail;
     h.ambient_occlusion = s.ambient_occlusion; h.neon_indicators = s.neon_indicators; h.scene_refinements = s.scene_refinements;
-    h.foliage_season = std::clamp(s.foliage_season, 0, 4);
+    h.foliage_season = std::clamp(s.foliage_season, 0, 5);
     h.light_bloom = std::clamp(s.light_bloom, 0.f, 2.f);
     h.fog = std::clamp(s.fog, 0, 3);
     h.street_lamps = std::clamp(s.street_lamps, 0, 2);

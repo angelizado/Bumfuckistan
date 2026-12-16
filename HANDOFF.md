@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
 
 ENTRIES, NEWEST FIRST
+GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
+  "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.
+- Foliage Season (Graphics Overhaul > Enhancements, and Replay Studio) gains Cherry Blossom (`foliage_season` cherry_blossom = 5):
+  map.frag's season tint, pale-to-mid pink varying smoothly by world position, trunks untouched. Other seasons unchanged.
+- Tint only: pines turn pink too. A real look needs blossom textures for broadleaf leaf cards; no leaf-fall effect to reuse (no petals).
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (mods_check: Cherry Blossom reaches the renderer and
+  persists); hidden University / DownTown / Industrial shots, heavy fog, Christmas lights on; GPU cost within noise.
+- Not checked: a night sky (no night HDRI here), by hand in the menu.
+- State: committed on the branch; merged into main locally 2026-12-16, not pushed (user: "dont push anything").
+
 LOCATION PHOTOS FOR EVERY TELEPORT (2026-12-16, branch `location-photos` from CE main 88a18cf5, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user: "generate a photo for every teleport location on skate 1/2/3 and it's dlcs if it
   doesn't have one", "dont do the parks", "do it at skate 3s res", then took the photos in a photo-mode test build: "ok photos done,
@@ -126,23 +136,9 @@ PLAYTEST 280748 (2026-12-15, CE main 9d49bad4; asked by bug shi on the user's wo
   hidden smoke exit 0, SHUTDOWN clean presented=600, validation_messages=0. Discord notes build-dist\discord-280748.md (since
   844859 = v.0.3.0); 433026's notes / .sig removed from build-dist (copies in the shared notes folder). Not pushed.
 
-IMPOSSIBLES TRICK PACK: TRICK PACKS (`tricks` .sce) AND THE USER'S RIPPED IMPOSSIBLES (2026-12-16, branch `claude/impossible-mod-02dab5`
-  from main 459d1324; user: "can u find my impossible animations i ripped", "port the trick into the game", "all of the imposibles /
-  i want it to be a s3ce mod / sce"). Details: research/TRICK_MOD.md; docs/MODDING.md "Trick packs".
-- New mod type `tricks` and built-in mod Trick Packs (`trick_packs`, on by default; off online). A pack adds flick tricks whose clips
-  are twins of a stock trick's ("IMPO_B_KICKFLIP_IN_G"); its patterns are matched only while its modifier is held (every circle is a
-  stock pop shuvit first), published as a stock flick so mirroring / nollie / holds / dark catch / underflip work.
-- `tools/trick_mod`: the dingo (skate. 2024) clip reader, the retarget onto Skate 3's rig (136 clips: impossible, front foot,
-  nollie, nollie back foot; 17 kickflip-family slots x low/high) and make_pack.py. The rip and the built .sce are NOT committed.
-- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (anim_input_unit "trick packs", mods_builtin); launcher tests/test_tricks.py + test_challenges.py 20 passed; the .sce
-  inspects and installs through backend Services (no warnings). Hidden University runs (LB held): each of the four fires from its
-  circle, wraps and lands with its name ("Front Foot Impossible", "Nollie Back Foot Impossible"); held = "Double Impossible"; no
-  pack, or the pack without LB: the same circle is retail's Pop Shuvit and a kickflip is a Kickflip.
-- Not checked: by hand with a pad, triples / dark catch / underflip / switch and fakie in a run, the uflip end pose, goofy.
-- Open: late impossibles, from-grind impossibles and the rip's mid height not converted; HUD names English only; no flick pictures.
-- Hidden runs with --record: G:\Skate 3 recomp\tmp_impossibles_runs (deleted after).
-
 FOOTNOTES: OLDER ENTRIES, FULL TEXT IN GIT (newest first)
+- IMPOSSIBLES TRICK PACK (2026-12-16) - f9362f96 L129-143; research/TRICK_MOD.md; GitHub 3d67e428 reverted it (the Impossibles
+  converter stays off main), 1d21070e put Trick Packs back generic (no pack in the repo); merged into CE main 2026-12-16
 - TRIM 2026-12-16: every entry below down to the 2026-11-29 trim's lines is from a18c5a79 (HANDOFF.md before this trim).
 - HANDOFF_NEW_CAREER.md, the separate new-career / profile-setup handoff (Codex, 2026-11-01; CE has no story): removed in the
   2026-12-16 trim, full text `git show a18c5a79:HANDOFF_NEW_CAREER.md`; research/NEW_CAREER_PROFILE_SETUP.md

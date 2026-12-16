@@ -22,7 +22,7 @@ struct AnimationBanks {
     static AnimationBanks load(const std::filesystem::path& asset_root);
     // OnBoard metadata merged with OffBoard (name collisions are an error), then the extra banks'.
     AnimationMetadata metadata() const;
-    // ==== trick packs ==== HOST (research/TRICK_MOD.md): banks loaded after the stock two by every later load() of this process (a
+    // ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): banks loaded after the stock two by every later load() of this process (a
     // trick pack's clips "<TAG>_<stock clip>", same hierarchy as OnBoard). Set before the first load; empty (the default) = retail.
     static void set_extra_banks(std::vector<std::filesystem::path> paths);
 };

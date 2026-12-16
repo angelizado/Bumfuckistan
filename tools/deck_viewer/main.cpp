@@ -116,7 +116,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/render/weather.hpp" // ==== weather ==== (research/modding/WEATHER.md)
 #include "weather_sound.hpp" // ==== weather ==== the thunder and the rain (through the audio engine)
 #include "weather_pack.hpp" // ==== weather ==== the Weather pack (.sce mod): the drops' / bolt's shaders and the recordings
-#include "trick_pack.hpp" // ==== trick packs ==== tricks from a tricks .sce (research/TRICK_MOD.md)
+#include "trick_pack.hpp" // ==== trick packs ==== tricks from a tricks .sce (docs/MODDING.md "Trick packs")
 #include "christmas_pack.hpp" // ==== christmas ==== the Christmas pack (.sce mod): the trees' and bulbs' models, where they stand
 #include "plugin_host.hpp" // ==== plugins ==== plugin mods: code from a .sce (First Person Bhop), docs/MODDING.md "Plugin mods"
 #include "skate3/modding/mod_manager.hpp"   // HOST: the Community Edition mods (docs/MODDING.md)
@@ -6371,14 +6371,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== custom challenges ==== the Custom Challenges mod's page: the packs installed (challenge_packs.hpp)
         mod_host.trick_packs = [] { return g_trick_packs.names; }; // ==== trick packs ====
         mod_host.trick_packs_how = [] {
-            if (g_trick_packs.empty()) return std::string();
-            std::string how = "Hold ";
-            const auto m = g_trick_packs.setup.modifier_buttons; const auto t = g_trick_packs.setup.modifier_triggers;
-            for (const auto& [w, bit] : std::initializer_list<std::pair<const char*, int>>{{"LB",0x0100},{"RB",0x0200},{"LS",0x0040},{"RS",0x0080},{"A",0x1000},{"B",0x2000},{"X",0x4000},{"Y",0x8000},{"Back",0x0020}})
-                if (m & bit) how += std::string(how.size() > 5 ? " + " : "") + w;
-            if (t & 1) how += std::string(how.size() > 5 ? " + " : "") + "LT";
-            if (t & 2) how += std::string(how.size() > 5 ? " + " : "") + "RT";
-            return how + " and flick the trick's circle with the right stick";
+            return g_trick_packs.empty() ? std::string() : std::string("Flick the trick's pattern with the right stick");
         };
         mod_host.challenge_packs = [roots = viewer::challenge_packs::roots(challenges_dirs, playtest_layout::executable_path().parent_path())] {
             std::vector<std::string> out;
@@ -7621,8 +7614,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool hom_camera_slowmo=false; // the camera subject's IsBrokenBoneSlowMo (Skate 2 port publication.rs: output +200 > 0 and bit 4)
         gs::ScoreFeed score_feed; // TU3 ScoreModule port (research/SCORING_1TO1.md); replaces trick_feed's provisional scoring
         score_feed.relabel=[](std::string_view c,std::string label){ // ==== trick packs ==== the kickflip names of a pack trick
-            if(g_trick_pack_tag.empty()||!(c.starts_with("kickflip")||c.starts_with("n_kickflip")))return label;
-            return skate3::viewer::trick_pack::relabel(g_trick_packs,g_trick_pack_tag,std::move(label));};
+            if(g_trick_pack_tag.empty())return label;
+            return skate3::viewer::trick_pack::relabel(g_trick_packs,g_trick_pack_tag,c,std::move(label));};
         if(options.game_big_dir&&skate3::io::exists(*options.game_big_dir/"db.big")){
             const std::span<const std::uint8_t> image=session.retail_executable?std::span<const std::uint8_t>(*session.retail_executable):std::span<const std::uint8_t>{};
             try{if(score_feed.load(*options.game_big_dir/"db.big",{},trick_feed.loaded()?&trick_feed:nullptr,image)){
@@ -15017,6 +15010,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
         } else std::cout<<"Camera: built-in low-follow approximation (no "<<camera_profile_path.string()<<"; run skate3_camera_profile)\n";
         float camera_takeoff_vy=0.f;CamVec camera_launch{};
+        std::optional<CamVec> camera_pack_offset; // ==== trick packs ==== the board's offset from the COM at a pack trick's takeoff
         rf::CentreOfMassFilter camera_com_filter; // ==== camera ==== 82DE56B0 on the completed tick's physical COM (PhysOutSystemReckoning80)
         unsigned camera_wipeout_tweak=0u; // ==== bails ==== PhysOut Animation148 as last written by a Wipeout300 Fill (IsWipeoutBodyTweak)
         const auto camera_tick=[&](float push,float steer){const skate3::viewer::frame_profile::Scope profile_camera(skate3::viewer::frame_profile::camera_tick);
@@ -15025,6 +15019,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto& deck=lab.body();const auto v3=[&](unsigned i){return CamVec{f(deck[i]),f(deck[i+1]),f(deck[i+2])};};
             const auto cv=[](const Vec3& v){return CamVec{v.x,v.y,v.z};};
             CameraSubject s;s.deck_position=v3(4);s.velocity=v3(8);s.deck_x=cv(player_frame[0]);s.deck_y=cv(player_frame[1]);s.deck_z=cv(player_frame[2]);
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+            // ==== trick packs ==== HOST: a pack trick's board may swing far from a stock flick's path, and the camera aims at the
+            // board. From the takeoff to the landing of a pack trick the camera's board is the skater's COM plus the takeoff's COM-to-board offset
+            // (the path a kickflip's board keeps). Any other trick: the deck as always.
+            if(!g_trick_pack_tag.empty()&&air!=Air::ground&&air!=Air::wipeout&&lab.skater()){
+                const auto c=wpo::vec_of(lab.skater()->com.centre_of_mass);
+                if(!camera_pack_offset)camera_pack_offset=CamVec{s.deck_position[0]-c[0],s.deck_position[1]-c[1],s.deck_position[2]-c[2]};
+                s.deck_position={c[0]+(*camera_pack_offset)[0],c[1]+(*camera_pack_offset)[1],c[2]+(*camera_pack_offset)[2]};
+            } else camera_pack_offset.reset();
+#endif
             const CamVec reck_up=reckoning_up?cv(*reckoning_up):s.deck_y;
             s.up=reck_up;s.ground_normal=reckoning_ground?cv(*reckoning_ground):reck_up;s.board=s.deck_position;
             s.com={s.deck_position[0]+reck_up[0]*.95f,s.deck_position[1]+reck_up[1]*.95f,s.deck_position[2]+reck_up[2]*.95f};s.hips=s.com;

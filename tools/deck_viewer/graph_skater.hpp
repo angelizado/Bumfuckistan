@@ -639,14 +639,13 @@ public:
     // (anim::input::random_flip_trick, ActionHost::host_random_flip); off = TU3. take_random_flip: the last swap (selected, begun).
     void set_random_flips(bool on);
     std::optional<std::pair<std::string, std::string>> take_random_flip();
-    // ==== trick packs ==== HOST (trick_pack.hpp, research/TRICK_MOD.md): a trick pack's flicks for this skater's pad. While on and
-    // the modifier is held, the pack's patterns are matched (GestureInput::set_pack) and its trick plays on its route with the
-    // pack's twin clips (ActionHost / MotionHost host_clip_tag). Off, or no pack: TU3.
+    // ==== trick packs ==== HOST (trick_pack.hpp): a trick pack's flicks for this skater's pad. While on, the
+    // pack's patterns are matched (GestureInput::set_pack) and its trick plays on its route with the pack's twin clips (ActionHost /
+    // MotionHost host_clip_tag). Off, or no pack: TU3.
     struct TrickPack {
         anim::input::GestureInput::PackGestures gestures;
         std::map<std::string, std::pair<std::string, std::string>, std::less<>> flicks; // selected trick -> (tag, route)
-        std::uint16_t modifier_buttons{}; // XInput buttons held together (none: the triggers only)
-        std::uint8_t modifier_triggers{}; // bit 0 the left trigger, bit 1 the right
+        std::vector<std::pair<std::string, float>> play_rates; // animation name prefix -> playback rate while a pack trick plays
     };
     void set_trick_pack(TrickPack pack);
     void set_trick_pack_on(bool on);

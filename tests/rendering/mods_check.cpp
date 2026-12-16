@@ -1555,6 +1555,10 @@ int main() {
               "Autumn reaches the renderer and persists with the Graphics Overhaul settings");
         press(assets::FeInput::right);
         press(assets::FeInput::right);
+        check(has(u"Cherry Blossom") && render::host_lighting().foliage_season == 5 &&
+                  read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:cherry_blossom") != std::string::npos,
+              "Cherry Blossom reaches the renderer and persists");
+        press(assets::FeInput::right);
         check(render::host_lighting().foliage_season == 0, "The season selector wraps back to Original");
         press(assets::FeInput::down); // Subsurface Skin
         press(assets::FeInput::left);

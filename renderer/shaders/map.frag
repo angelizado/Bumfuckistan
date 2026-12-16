@@ -103,7 +103,7 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     mat4 host_lamp_shadow_transform[3];
     vec4 host_glows[16];        // HOST (custom maps): an emissive object's halo: xyz centre, w radius
     vec4 host_glow_colours[16]; // rgb its colour (brightest channel 1), w its Emission Strength
-    vec4 host_glow_params;      // x custom halos from the front, y All Mart sign lights from the back, z Foliage Season, w Surface Detail (1 on)
+    vec4 host_glow_params;      // x custom halos from the front, y All Mart sign lights from the back, z Foliage Season (5 Cherry Blossom), w Surface Detail (1 on)
     vec4 host_lamp_grid;        // local origin X/Z, inverse light and head cell sizes
     uvec4 host_lamp_cells[1024]; // 32 x 32 (==== optimize ====): light bits, then head bits
     vec4 host_halo_screen;      // framebuffer pixel to band scale
@@ -2630,11 +2630,18 @@ void main() {
         const float lum = dot(colour, vec3(0.2126, 0.7152, 0.0722));
         const float leaf = smoothstep(0.01, 0.21, (colour.g - colour.r) / max(colour.g, 0.035));
         const float green = clamp((colour.g - colour.b) / max(colour.g, 0.035), 0.0, 1.0);
-        const vec3 palette = season == 1 ? vec3(0.93, 1.20, 0.61)
-                           : season == 2 ? vec3(0.69, 1.08, 0.57)
-                           : season == 3 ? mix(vec3(1.74, 0.64, 0.28), vec3(1.58, 1.02, 0.33), green)
-                                         : vec3(0.77, 0.91, 0.94);
-        colour = mix(colour, lum * palette, leaf * (season == 3 ? 0.92 : 0.66));
+        if (season == 5) {
+            // Cherry Blossom: pale-to-mid pink, a smooth per-place shade so neighbouring trees differ, lifted so blossom reads lighter than leaves.
+            const float shade = 0.5 + 0.5 * sin(dot(world_position.xz, vec2(0.173, 0.119))) * sin(dot(world_position.xz, vec2(-0.091, 0.157)) + 1.3);
+            const vec3 pink = mix(mix(vec3(1.78, 0.74, 1.04), vec3(1.56, 1.10, 1.22), shade), vec3(1.40, 1.16, 1.22), green * 0.3);
+            colour = mix(colour, (lum * 1.5 + 0.05) * pink, leaf * 0.9);
+        } else {
+            const vec3 palette = season == 1 ? vec3(0.93, 1.20, 0.61)
+                               : season == 2 ? vec3(0.69, 1.08, 0.57)
+                               : season == 3 ? mix(vec3(1.74, 0.64, 0.28), vec3(1.58, 1.02, 0.33), green)
+                                             : vec3(0.77, 0.91, 0.94);
+            colour = mix(colour, lum * palette, leaf * (season == 3 ? 0.92 : 0.66));
+        }
     }
     // ==== skate 2 world ==== Skate 2's sky (effect `sky`, RECOVERED: Rust environment_shading.rs SKY_PS from sky_defaultPS.updb):
     // gradient desaturated by P1.w and tinted by P1.xyz, plus the clouds - 0.5, squared; the sun glow from the sun table's first row at

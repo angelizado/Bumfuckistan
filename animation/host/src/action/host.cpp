@@ -221,6 +221,8 @@ void ActionHost::begin(graph::BehaviorId behavior, const graph::Context&, const 
             std::optional<std::string_view> override_name;
             bool pack = false;
             if (host_clip_tag) { // ==== trick packs ====
+                // No underflip out of a pack trick: its twin clips cover its own route only; the underflip flick does nothing.
+                if (!host_clip_tag->empty() && action_intents.contains("Underflip")) return;
                 host_clip_tag->clear();
                 if (host_pack_pending > 0 && !trick->override_name)
                     if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second))
@@ -240,7 +242,12 @@ void ActionHost::begin(graph::BehaviorId behavior, const graph::Context&, const 
                         override_name = *random;
                         host_random_flip_picked = std::pair<std::string, std::string>{std::string(*chosen), std::string(*random)};
                     }
-            apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, action_intents, stance->second));
+            if (pack && action_intents.contains("Underflip")) { // ==== trick packs ==== the pack trick itself, never its underflip
+                auto plain = action_intents;
+                plain.remove("Underflip");
+                apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, plain, stance->second));
+            } else
+                apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, action_intents, stance->second));
         } else {
             errors.push("CreateTrickIntentFromGesture requires published skater stance");
         }
