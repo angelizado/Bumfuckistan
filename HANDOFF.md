@@ -13,7 +13,7 @@ SKATE 3 DLC GAMES ONLINE; TU3'S MANUAL BOXES (2026-12-16, branch `online-dlc-map
   hidden Party Play of Splitter (enter / leave the box per player); two hidden clients on the local 0.3.8 server at The Art Gallery
   (ots_artg_01_ol: travel, game 1, same seed, four turns on the same ticks) and at Splitter (each client's box lines on its turn).
   NOT checked: a real pad holding a manual across a box's edge; a career Own the Spot in game; the Versus rows on screen.
-- State: committed on the branch; NOT merged (waiting for the user's word); not pushed.
+- State: merged into CE main as c3d44d6e (user: "yes"; main ctest 259 / 259); not pushed.
 
 PARTY PLAY CHANGE SETTINGS FIX (2026-12-16, branch `pp-change-settings` from CE main ec4a3870, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-grip; a player's report: "Complete a game of party play, go to settings, hit play. Better party
