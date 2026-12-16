@@ -340,6 +340,15 @@ long long Win32Window::handle(void* window, unsigned message, unsigned long long
         release_capture_if_idle();
         return 0;
     case WM_LBUTTONDOWN:
+        if (double_click_fullscreen_) { // the class has no CS_DBLCLKS (the host UIs time their own double clicks): timed here
+            const LONG at = GetMessageTime();
+            const bool twice = at - last_press_time_ <= static_cast<LONG>(GetDoubleClickTime()) &&
+                               std::abs(GET_X_LPARAM(lparam) - last_press_.x) <= GetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
+                               std::abs(GET_Y_LPARAM(lparam) - last_press_.y) <= GetSystemMetrics(SM_CYDOUBLECLK) / 2;
+            if (twice) toggle_borderless();
+            last_press_time_ = twice ? at - static_cast<LONG>(GetDoubleClickTime()) - 1 : at; // a third click starts over
+            last_press_ = Click{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        }
         click_ = Click{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
         mouse_.left = true; // ==== replay studio ==== held, captured so a drag past the window's edge keeps going
         mouse_.x = GET_X_LPARAM(lparam); mouse_.y = GET_Y_LPARAM(lparam); mouse_.inside = true;
