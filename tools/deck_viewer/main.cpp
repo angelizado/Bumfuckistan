@@ -5722,6 +5722,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 host->show_park_popup(outcome.text,{outcome.option},0,[host](int){if(!host->open_screen("Extras"))std::cout<<"CHEAT Extras not reopened\n";},outcome.title);
             };
             if(menu)menu->set_pb_state(pb_leaderboard_on(mod_launcher),{}); // ==== PB Leaderboard ==== (a map opened now lists its PBs; each frame sets it after)
+            // ==== Better Party Play ==== before Change Settings' setup page opens below (player report 2026-12-16: it opened with the mod
+            // still off, so The Legend and 1 player were dropped, and those picks were kept for the rest of the launch)
+            if(menu)menu->set_party_play_plus(party_play_plus_on(mod_launcher));
             if(menu&&arrival&&!arrival->open_screen.empty()&&!menu->open_screen(arrival->open_screen))std::cout<<"MENU no screen for row "<<arrival->open_screen<<'\n'; // ==== Create-A-Skater ==== back to Edit Skaters
             if(menu&&!open_menu_screen.empty()&&!menu->open_screen(open_menu_screen))std::cout<<"MENU no screen for row "<<open_menu_screen<<'\n';
             if(open_freeskate_options&&menu&&menu->freeskate_options_screen())menu->freeskate_options_screen()->open();

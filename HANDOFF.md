@@ -1,3 +1,9 @@
+PARTY PLAY CHANGE SETTINGS FIX (2026-12-16, branch `pp-change-settings` from CE main ec4a3870, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-grip; a player's report: "Complete a game of party play, go to settings, hit play. Better party
+  play doesn't work and now play as a pro skater"). Change Settings reloads the district and opens the setup page at load, before
+  the first frame told the new menu Better Party Play is on: the page dropped The Legend and 1 player, and kept those picks for
+  the launch. Fix: main.cpp sets the switch before the load's --menu-screen (as PB Leaderboard). Built; not run (user playtests).
+
 GITHUB MAIN 426b88fc MERGED (2026-12-16, CE main 128ae54a; user: "Pull them in"): Drifty's No Board Magnetism (Mods > Other) and
   Trick Packs (tricks .sce) + Impossibles converter. HANDOFF conflict only, both sides kept. Main-checkout ctest 259 / 259. GitHub
   release v.0.3.1 = build 280748 (the user, 2026-12-15): the next Discord notes start from 280748. Not in a playtest; not pushed.
