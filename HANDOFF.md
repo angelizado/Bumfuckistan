@@ -14,7 +14,8 @@ ONLINE 0.3.8 / PROTOCOL 20 (2026-12-16, branch `online-038` from CE main ec4a387
 - Checks: ctest 258 / 258 (online_net_tests: digests vs Python hmac, the Rust SMBIOS / placeholder cases, this PC's 2 IDs pass the
   server's flaw check, Hello bytes). RUN: local skate2-server from 0d9c701 with the release key: the new probe signs in ("signed in
   as ProbeNew ... 2 hardware IDs"); main's protocol-19 probe is refused (code 1). Not run: a game (hidden or real) online on it.
-- State: committed on the branch; not merged, not pushed. A protocol-20 build cannot join the CURRENT official server (19) until
+- State: merged into CE main (fast-forward to 7e061d4f; main ctest 259 / 259), not pushed; release playtest on hold for the user's
+  additions (2026-12-16). A protocol-20 build cannot join the CURRENT official server (19) until
   Wispp updates it, so release it when the server switches.
 
 GITHUB MAIN 426b88fc MERGED (2026-12-16, CE main 128ae54a; user: "Pull them in"): Drifty's No Board Magnetism (Mods > Other) and
