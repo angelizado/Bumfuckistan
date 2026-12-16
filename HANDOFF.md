@@ -22,6 +22,11 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD), `location-photos`.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 927735 (2026-12-16, CE main 02b932cc; user: "can we make a playtest that will work on the old and the new server"): rebuilt in
+  place; launcher pytest 288 passed; .sig valid (both exes); smoke SHUTDOWN clean presented=600, validation 0; the playtest tree's probe
+  signs in to a local 0.3.7 and a local 0.3.8 server. Notes build-dist\discord-927735.md (since 280748 = v.0.3.1; the 280748 notes /
+  .sig moved to the shared notes folder). Not in it: location-photos (unmerged). Not published, nothing pushed.
+
 ONLINE SWITCH-OVER BUILD: 0.3.8 FIRST, 0.3.7 WHEN REFUSED (2026-12-16, CE main session; user: "can we make a playtest that will work on
   the old and the new server as he hasnt updated atm, well only do this this build and next well be on the new server")
 - Wispp's 67a8d98 raised the Rust port to 0.3.8 (Cargo.toml): the build secret is the 0.3.8 one now, so _online_release_default is 0.3.8.
