@@ -833,6 +833,48 @@ void gesture_mapping() {
         for (const char* stays : {"Ollie", "Nollie", "PopShuvit", "N_FS360PopShuvit", "360PopShuvit", "KickflipHold", "U_Kickflip", "kickflip", ""})
             check(!random_flip_trick(stays, 3), "random flips: ollies, shuvits and other names stay");
     }
+    // ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): with a pack a circle pattern is the pack's flick (published as
+    // the flick it rides); a pop shuvit (the circle's first quarter, then let go) is still a pop shuvit, a few ticks later; no pack: TU3
+    {
+        const auto stock = parse_gesture_patterns("global_tolerance_dist 0.4\npattern PopShuvit\ntolerance_dist 0.35\n"
+                                                  "coord 0.257143 0.942857\ncoord 0.862857 0.451429\ncoord 0.908571 -0.360000\n");
+        GesturePattern circle{"CIRC", {{0.f, .75f}, {.822724f, .475f}, {.822724f, -.475f}, {0.f, -.95f}, {-.822724f, -.475f}}, .16f};
+        // the stick round the gate from the bottom to `degrees`, 8 degrees a tick (PAT +y = pulled down; the input's Y is negated),
+        // held there until `release` (then centred)
+        const auto run = [&](bool pack, float degrees, int release, bool& pack_flick, int& at) {
+            GestureInput input({{1u, stock}, {1u, {}}, {1u, {}}}, {10, 10});
+            if (pack) {
+                GestureInput::PackGestures g;
+                g.patterns[0].push_back(circle);
+                g.publish_as["CIRC"] = "Kickflip";
+                input.set_pack(g);
+                input.set_pack_active(true);
+            }
+            std::vector<std::string> published;
+            at = -1;
+            for (int t = 0; t <= 60; ++t) {
+                const float a = 3.14159265f * std::min(8.f * t, degrees) / 180.f;
+                const float m = t >= release ? 0.f : 1.f;
+                IntentMap ag;
+                std::vector<PublishedIntent> out;
+                input.publish({{{0.f, 0.f}, {m * std::sin(a), -m * std::cos(a)}}}, 0, 0, 0, ag, out);
+                for (const auto& p : out)
+                    if (p.name != "Trick" && p.name != "GestureSpeed" && p.name != "HoldPattern") published.push_back(p.name), at = t;
+            }
+            pack_flick = input.take_pack_flick();
+            return published;
+        };
+        bool flick = false;
+        int at = 0, stock_at = 0;
+        check(run(false, 240.f, 99, flick, stock_at) == std::vector<std::string>{"PopShuvit"} && !flick, "trick packs: no pack, the stock flick");
+        check(run(true, 240.f, 99, flick, at) == std::vector<std::string>{"Kickflip"} && flick, "trick packs: the circle is the pack's flick");
+        check(run(false, 115.f, 16, flick, stock_at) == std::vector<std::string>{"PopShuvit"}, "trick packs: a pop shuvit, no pack");
+        check(run(true, 115.f, 16, flick, at) == std::vector<std::string>{"PopShuvit"} && !flick && at > stock_at && at <= 16,
+              "trick packs: a pop shuvit waits for the stick to leave the rim");
+        check(run(true, 115.f, 99, flick, at) == std::vector<std::string>{"PopShuvit"} && !flick &&
+                  at <= stock_at + 12,
+              "trick packs: a pop shuvit held on the rim waits only until the circle is given up (10 misses)");
+    }
 }
 
 // ---- graph_intents.rs / body_flip_signal.rs / animation_packet.rs / misc ----

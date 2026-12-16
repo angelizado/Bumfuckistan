@@ -116,6 +116,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/render/weather.hpp" // ==== weather ==== (research/modding/WEATHER.md)
 #include "weather_sound.hpp" // ==== weather ==== the thunder and the rain (through the audio engine)
 #include "weather_pack.hpp" // ==== weather ==== the Weather pack (.sce mod): the drops' / bolt's shaders and the recordings
+#include "trick_pack.hpp" // ==== trick packs ==== tricks from a tricks .sce (docs/MODDING.md "Trick packs")
 #include "christmas_pack.hpp" // ==== christmas ==== the Christmas pack (.sce mod): the trees' and bulbs' models, where they stand
 #include "plugin_host.hpp" // ==== plugins ==== plugin mods: code from a .sce (First Person Bhop), docs/MODDING.md "Plugin mods"
 #include "skate3/modding/mod_manager.hpp"   // HOST: the Community Edition mods (docs/MODDING.md)
@@ -3090,6 +3091,14 @@ static bool custom_challenges_on(const std::map<std::string,bool>& launcher){
     if(const auto s=g_session_mods.find("custom-challenges");s!=g_session_mods.end())return s->second;
     if(const auto l=launcher.find("custom-challenges");l!=launcher.end())return l->second;
     return true;}
+// ==== trick packs ==== the built-in Trick Packs mod's switch at launch (trick_pack.hpp; the banks load only then): this launch's choice,
+// else config.ini, else on. Its tricks then follow the mod's switch live (mod_manager.is_running).
+static bool trick_packs_on(const std::map<std::string,bool>& launcher){
+    if(const auto s=g_session_mods.find("trick-packs");s!=g_session_mods.end())return s->second;
+    if(const auto l=launcher.find("trick-packs");l!=launcher.end())return l->second;
+    return true;}
+static skate3::viewer::trick_pack::Packs g_trick_packs; // ==== trick packs ==== the packs read at launch (empty: none / mod off)
+static std::string g_trick_pack_tag;                    // the player's pack trick now ("" none): its HUD names
 static bool party_play_plus_on(const std::map<std::string,bool>& launcher){
     if(const auto s=g_session_mods.find("party-play-plus");s!=g_session_mods.end())return s->second;
     if(const auto l=launcher.find("party-play-plus");l!=launcher.end())return l->second;
@@ -3233,6 +3242,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // into the scene (the weather's clock), at that distance and bearing (from +z, about +y)
         std::optional<std::pair<int,float>> weather_arg;
         std::vector<std::filesystem::path> weather_dirs; // --weather-dir DIR: where the Weather pack is (weather_pack.hpp; the playtest layout passes gamedata\weather)
+        std::vector<std::filesystem::path> tricks_dirs; // --tricks-dir DIR: where the trick packs are (trick_pack.hpp; the playtest layout passes gamedata\tricks)
         std::vector<std::filesystem::path> christmas_dirs; // --christmas-dir DIR: where the Christmas pack is (christmas_pack.hpp; the playtest layout passes gamedata\christmas)
         std::vector<std::filesystem::path> challenges_dirs; // ==== custom challenges ==== --challenges-dir DIR: challenge packs (challenge_packs.hpp; the playtest layout passes gamedata\challenges)
         std::vector<std::filesystem::path> plugin_dirs; // ==== plugins ==== --plugins-dir DIR: where plugin mods are (plugin_host.hpp; the playtest layout passes gamedata\plugins)
@@ -4039,6 +4049,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const float level=comma==std::string::npos?5.f:std::stof(v.substr(comma+1));
                 weather_arg=std::pair{k,std::clamp(level,1.f,10.f)/10.f};continue;}
             if(arg=="--weather-dir"&&i+1<argc){weather_dirs.emplace_back(argv[++i]);continue;} // ==== weather ==== the Weather pack's folder
+            if(arg=="--tricks-dir"&&i+1<argc){tricks_dirs.emplace_back(argv[++i]);continue;} // ==== trick packs ====
             if(arg=="--christmas-dir"&&i+1<argc){christmas_dirs.emplace_back(argv[++i]);continue;} // ==== christmas ==== the Christmas pack's folder
             if(arg=="--challenges-dir"&&i+1<argc){challenges_dirs.emplace_back(argv[++i]);continue;} // ==== custom challenges ==== a folder of challenge packs
             if(arg=="--plugins-dir"&&i+1<argc){plugin_dirs.emplace_back(argv[++i]);continue;} // ==== plugins ==== a folder of plugin mods
@@ -4284,6 +4295,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if (options.screenshot && !options.frames) options.frames = 240;
         std::cout<<"V10_BOUNCE_POP "<<(v10_bounce_pop?"on (1.0 KnownAir dismount, F5 toggles)":"off (TU3, F5 toggles)")<<'\n'; // ==== v10 bounce pop ====
         if(skate_out_of_bounds)std::cout<<"SKATE_OUT_OF_BOUNDS on (out-of-bounds and grass surfaces do nothing; in an online game only with Online Free Roam, in free skate)\n"; // ==== skate out of bounds ====
+        { // ==== trick packs ==== read once, before any skater loads the animation banks (their clips join the stock ones)
+            static bool read=false;
+            if(!read){read=true;
+                if(trick_packs_on(mod_launcher)){
+                    g_trick_packs=skate3::viewer::trick_pack::load(skate3::viewer::trick_pack::roots(tricks_dirs,playtest_layout::executable_path().parent_path()));
+                    skate3::anim::AnimationBanks::set_extra_banks(g_trick_packs.banks);
+                } else std::cout<<"TRICK_PACK the Trick Packs mod is off: retail tricks only\n";}
+        }
         if(no_board_magnetism)std::cout<<"NO_BOARD_MAGNETISM on (an on-foot jump is not pulled onto the board; it catches only a jump already coming down on the deck, Y still gets you on; offline only)\n"; // ==== no board magnetism ====
         if(no_invisible_walls)std::cout<<"NO_INVISIBLE_WALLS on (the undrawn walls at the map edges do not collide; in an online game only with Online Free Roam, in free skate)\n"; // ==== no invisible walls ====
         if(online_free_roam)std::cout<<"ONLINE_FREE_ROAM on (no play area in an online free skate; rounds keep theirs)\n"; // ==== online free roam ====
@@ -6657,6 +6676,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== christmas ==== (docs/MODDING.md "Christmas")
         mod_host.pack_placements = [] { const auto& pack = viewer::christmas_pack::load({}); return pack ? pack->placements : std::string(); };
         // ==== custom challenges ==== the Custom Challenges mod's page: the packs installed (challenge_packs.hpp)
+        mod_host.trick_packs = [] { return g_trick_packs.names; }; // ==== trick packs ====
+        mod_host.trick_packs_how = [] {
+            return g_trick_packs.empty() ? std::string() : std::string("Flick the trick's pattern with the right stick");
+        };
         mod_host.challenge_packs = [roots = viewer::challenge_packs::roots(challenges_dirs, playtest_layout::executable_path().parent_path())] {
             std::vector<std::string> out;
             for (const auto& p : viewer::challenge_packs::load(roots, false))
@@ -7953,6 +7976,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::array<float,2> hom_gesture{}; // PhysOut Trick wipeout gesture X / Y of the latest tick (Processed2916 / 2920), the body tweaks' input
         bool hom_camera_slowmo=false; // the camera subject's IsBrokenBoneSlowMo (Skate 2 port publication.rs: output +200 > 0 and bit 4)
         gs::ScoreFeed score_feed; // TU3 ScoreModule port (research/SCORING_1TO1.md); replaces trick_feed's provisional scoring
+        score_feed.relabel=[](std::string_view c,std::string label){ // ==== trick packs ==== the kickflip names of a pack trick
+            if(g_trick_pack_tag.empty())return label;
+            return skate3::viewer::trick_pack::relabel(g_trick_packs,g_trick_pack_tag,c,std::move(label));};
         if(options.game_big_dir&&skate3::io::exists(*options.game_big_dir/"db.big")){
             const std::span<const std::uint8_t> image=session.retail_executable?std::span<const std::uint8_t>(*session.retail_executable):std::span<const std::uint8_t>{};
             try{if(score_feed.load(*options.game_big_dir/"db.big",{},trick_feed.loaded()?&trick_feed:nullptr,image)){
@@ -7993,6 +8019,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(scene_picker&&cas_graph&&cas_graph_key==key){graph=cas_graph;std::cout<<"CAS_LOAD graph reused\n";}
                 else {
                     graph=loading_work([&]{return gs::GraphSkater::load({anim_assets,db,physics_mode},*part_profile,profile,why);});
+                    if(graph&&!g_trick_packs.empty())graph->set_trick_pack(g_trick_packs.setup); // ==== trick packs ====
                     if(scene_picker&&graph){cas_graph=graph;cas_graph_key=key;}
                 }
                 std::cout<<"CAS_LOAD graph_ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<'\n';
@@ -15209,6 +15236,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // must repeat its run, nor an online game, whose other players see this game's pose but run their own graphs)
                 const bool random_flips=session.cheats.shxsta&&!realistic_from_file&&!online_play::Session::instance().connected()&&!online_play::Session::instance().in_game();
                 graph->set_random_flips(random_flips); // every tick: a rebuilt graph starts off
+                // ==== trick packs ==== the pack's flicks while the mod runs, offline (an online game's other players run their own graphs)
+                graph->set_trick_pack_on(!g_trick_packs.empty()&&mod_manager.is_running("trick-packs")&&!online_play::Session::instance().in_game());
+                if(auto tag=graph->trick_pack_tag();tag!=g_trick_pack_tag){g_trick_pack_tag=std::move(tag);
+                    if(!g_trick_pack_tag.empty())std::cout<<"TRICK_PACK trick "<<g_trick_pack_tag<<" ("<<g_trick_packs.by_tag[g_trick_pack_tag].name<<", tick "<<lab.ticks()<<")\n";}
                 if(random_flips!=cheat_random_flips){cheat_random_flips=random_flips;
                     std::cout<<"CHEAT shxsta random flips "<<(random_flips?"on":"off")<<" (tick "<<lab.ticks()<<")\n";}
                 if(const auto swap=graph->take_random_flip())std::cout<<"CHEAT shxsta flip "<<swap->first<<" -> "<<swap->second<<" (tick "<<lab.ticks()<<")\n";}
@@ -15314,6 +15345,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
         } else std::cout<<"Camera: built-in low-follow approximation (no "<<camera_profile_path.string()<<"; run skate3_camera_profile)\n";
         float camera_takeoff_vy=0.f;CamVec camera_launch{};
+        std::optional<CamVec> camera_pack_offset; // ==== trick packs ==== the board's offset from the COM at a pack trick's takeoff
         rf::CentreOfMassFilter camera_com_filter; // ==== camera ==== 82DE56B0 on the completed tick's physical COM (PhysOutSystemReckoning80)
         unsigned camera_wipeout_tweak=0u; // ==== bails ==== PhysOut Animation148 as last written by a Wipeout300 Fill (IsWipeoutBodyTweak)
         const auto camera_tick=[&](float push,float steer){const skate3::viewer::frame_profile::Scope profile_camera(skate3::viewer::frame_profile::camera_tick);
@@ -15322,6 +15354,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto& deck=lab.body();const auto v3=[&](unsigned i){return CamVec{f(deck[i]),f(deck[i+1]),f(deck[i+2])};};
             const auto cv=[](const Vec3& v){return CamVec{v.x,v.y,v.z};};
             CameraSubject s;s.deck_position=v3(4);s.velocity=v3(8);s.deck_x=cv(player_frame[0]);s.deck_y=cv(player_frame[1]);s.deck_z=cv(player_frame[2]);
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+            // ==== trick packs ==== HOST: a pack trick's board may swing far from a stock flick's path, and the camera aims at the
+            // board. From the takeoff to the landing of a pack trick the camera's board is the skater's COM plus the takeoff's COM-to-board offset
+            // (the path a kickflip's board keeps). Any other trick: the deck as always.
+            if(!g_trick_pack_tag.empty()&&air!=Air::ground&&air!=Air::wipeout&&lab.skater()){
+                const auto c=wpo::vec_of(lab.skater()->com.centre_of_mass);
+                if(!camera_pack_offset)camera_pack_offset=CamVec{s.deck_position[0]-c[0],s.deck_position[1]-c[1],s.deck_position[2]-c[2]};
+                s.deck_position={c[0]+(*camera_pack_offset)[0],c[1]+(*camera_pack_offset)[1],c[2]+(*camera_pack_offset)[2]};
+            } else camera_pack_offset.reset();
+#endif
             const CamVec reck_up=reckoning_up?cv(*reckoning_up):s.deck_y;
             s.up=reck_up;s.ground_normal=reckoning_ground?cv(*reckoning_ground):reck_up;s.board=s.deck_position;
             s.com={s.deck_position[0]+reck_up[0]*.95f,s.deck_position[1]+reck_up[1]*.95f,s.deck_position[2]+reck_up[2]*.95f};s.hips=s.com;

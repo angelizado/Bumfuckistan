@@ -194,6 +194,9 @@ public:
     graph::OperationRemap remap;
     MotionSettings settings;
     std::shared_ptr<const AnimationMetadata> metadata;
+    // ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): while non-empty, every tree this host builds plays each clip's twin
+    // "<tag>_<clip>" where a trick pack's bank has one (the ActionHost sets it when a pack trick begins; shared with it). Empty = TU3.
+    std::shared_ptr<std::string> host_clip_tag = std::make_shared<std::string>();
     // Computed at load (the reference computes and discards it; retained here
     // for diagnostics only, it does not gate loading).
     GraphCapabilityReport capabilities;
