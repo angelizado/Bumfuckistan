@@ -9,6 +9,11 @@ Build release_build() {
     return Build::from_hex(SKATE3_ONLINE_BUILD_SECRET).value_or(Build());
 }
 
+std::optional<Build> fallback_build() {
+    const auto build = Build::from_hex(SKATE3_ONLINE_FALLBACK_SECRET);
+    return build && !build->is_development() ? build : std::nullopt;
+}
+
 Key32 map_pack_secret() {
     return key_from_hex(SKATE3_MAP_PACK_SECRET).value_or(Key32{});
 }

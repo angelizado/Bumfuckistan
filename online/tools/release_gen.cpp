@@ -36,8 +36,8 @@ bool plain(const std::string& text) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 5) {
-        std::cerr << "usage: skate3_online_release_gen <key folder> <release version> <game version> <output.inc>\n";
+    if (argc != 5 && argc != 6) {
+        std::cerr << "usage: skate3_online_release_gen <key folder> <release version> <game version> <output.inc> [fallback version]\n";
         return 2;
     }
     const std::string folder = argv[1], version = argv[2], game_version = argv[3], output = argv[4];
@@ -55,6 +55,9 @@ int main(int argc, char** argv) {
         hash.update(skate3::online::to_hex(*skate3::online::key_from_hex(release_key)));
         map_pack = hash.finish();
     }
+    Build fallback; // shortcut: the 0.3.7 -> 0.3.8 switch-over build only (user 2026-12-16); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
+    if (release && argc == 6 && argv[5][0])
+        if (const auto derived = Build::release(release_key, argv[5])) fallback = *derived;
     std::string server = read_trimmed(folder + "/release-server.txt");
     if (server.empty() || !plain(server)) server = "127.0.0.1:32082";
     if (!plain(version) || !plain(game_version)) {
@@ -67,7 +70,8 @@ int main(int argc, char** argv) {
         << "#define SKATE3_ONLINE_DEFAULT_SERVER \"" << server << "\"\n"
         << "#define SKATE3_ONLINE_RELEASE_VERSION \"" << version << "\"\n"
         << "#define SKATE3_ONLINE_GAME_VERSION \"" << game_version << "\"\n"
-        << "#define SKATE3_MAP_PACK_SECRET \"" << skate3::online::to_hex(map_pack) << "\"\n";
+        << "#define SKATE3_MAP_PACK_SECRET \"" << skate3::online::to_hex(map_pack) << "\"\n"
+        << "#define SKATE3_ONLINE_FALLBACK_SECRET \"" << skate3::online::to_hex(fallback.secret()) << "\"\n";
     if (!out) {
         std::cerr << "skate3_online_release_gen: cannot write " << output << "\n";
         return 1;

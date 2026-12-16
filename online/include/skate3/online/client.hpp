@@ -119,8 +119,11 @@ private:
 class Client {
 public:
     // Starts connecting to `server` ("host:port", or a host at the default port) as `nickname`.
-    // ask_items: ask for custom items at connect (ClientCore).
-    Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items = false);
+    // ask_items: ask for custom items at connect (ClientCore). fallback: when the server refuses this protocol version, connect
+    // once more as the previous release (protocol 19, this build, no hardware IDs).
+    // shortcut: the 0.3.7 -> 0.3.8 switch-over build only (user 2026-12-16); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
+    Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items = false,
+           std::optional<Build> fallback = std::nullopt);
     ~Client(); // tells the server and joins the thread
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;

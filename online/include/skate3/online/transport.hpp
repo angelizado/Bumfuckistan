@@ -48,6 +48,10 @@ struct DatagramHeader {
 
 // A datagram's version and kind; nullopt for anything that is not this protocol's. The body starts at byte 4.
 std::optional<DatagramHeader> read_header(ByteSpan datagram);
+// The protocol version the datagrams this thread writes carry (PROTOCOL_VERSION unless set). 19 only for a 0.3.7 server:
+// shortcut: the 0.3.7 -> 0.3.8 switch-over build only (user 2026-12-16); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
+void set_wire_version(std::uint8_t version);
+std::uint8_t wire_version();
 Bytes connect_datagram(std::uint64_t nonce, const Key32& key, const std::array<std::uint8_t, PROOF_BYTES>& proof);
 
 struct TransportStats {

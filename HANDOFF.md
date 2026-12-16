@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD), `location-photos`.
 
 ENTRIES, NEWEST FIRST
+ONLINE SWITCH-OVER BUILD: 0.3.8 FIRST, 0.3.7 WHEN REFUSED (2026-12-16, CE main session; user: "can we make a playtest that will work on
+  the old and the new server as he hasnt updated atm, well only do this this build and next well be on the new server")
+- Wispp's 67a8d98 raised the Rust port to 0.3.8 (Cargo.toml): the build secret is the 0.3.8 one now, so _online_release_default is 0.3.8.
+- shortcut, THIS BUILD ONLY: SKATE3_ONLINE_FALLBACK_RELEASE_VERSION 0.3.7 (online/CMakeLists.txt) puts that release's secret in too; a
+  server that refuses protocol 20 (refuse::VERSION, before sign-in) gets one more connect as protocol 19 with that secret and a Hello
+  without hardware IDs (run_client, set_wire_version, release.hpp fallback_build). Remove all `shortcut:` lines naming it once the
+  official server runs 0.3.8 (next build).
+- Checked: ctest 258 / 258; skate3_online_probe signed in to a local 0.3.7 server (s2srv037build, build baa9205a: "signed in as
+  ProbeOld", no hardware IDs) and a local 0.3.8 server built from 67a8d98 (build 5144b12a: "2 hardware IDs").
+- NOT checked: the official server (not probed as the user), a real game online through the fallback.
+
 CLEANUP 2026-12-16 (branch `cleanup-1216` from CE main a18c5a79, CE main session; user: "clean up test builds and anything else
   thats not in use, also clean up the codebases notes/unused code")
 - This file: every finished, merged entry is now a footnote (1b91b13f; 641 KB -> 70 KB; pointers checked). HANDOFF_NEW_CAREER.md removed.
