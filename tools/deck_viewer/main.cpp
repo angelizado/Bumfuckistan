@@ -25158,7 +25158,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         render_stream_focus=std::array<Vec3,2>{take_camera.position,hips};
                         static bool said=false;if(!said){said=true;std::cout<<"DEMO render: the editor's camera from "<<p<<" of the clip (type "<<static_cast<int>(replay::camera_type(take.camera.intervals[static_cast<std::size_t>(take.camera.at(p))].selectors))<<")\n";}}
                 }
-                if((park_editor::hand&&park_editor::hand->active())||plugin_possess)viewer.set_character_joint_poses({}); // the editor: the skater is unspawned (==== plugins ==== a plugin mod has the player: his skater not drawn)
+                if((park_editor::hand&&park_editor::hand->active())||plugin_possess||(g_location_photos&&!g_location_photos->current.empty()))viewer.set_character_joint_poses({}); // the editor: the skater is unspawned (==== plugins ==== a plugin mod has the player: his skater not drawn; ==== location photos ==== nor in the photos: set_player_hidden only takes his board)
                 else if(!nis_player_joints.empty())viewer.set_character_joint_poses(std::move(nis_player_joints)); // ==== cutscenes ==== the player in the cast
                 else viewer.set_character_joint_poses(std::move(joints));
                 cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== (the Smoke row)
@@ -26504,6 +26504,8 @@ static int deck_viewer_main(int argc,char** argv){
         // pictures. The launcher's word is not saved: the player's own settings are untouched.
         arguments.insert(arguments.end(),{"--mod","graphics-overhaul=off","--performance-mode","off"});
     }
+    // ==== location photos ==== the game's own look (user 2026-12-16: "make it so the graphics overhaul is off"); not saved
+    if(g_location_photos)arguments.insert(arguments.end(),{"--mod","graphics-overhaul=off"});
     // ==== foreign cosmetics ==== the part data (Create-A-Skater's CasSources, opened once, below) reads Skate 2's and Skate 1's character data
     // from SKATE2_DATA / SKATE1_DATA: --config's skate2_data / skate1_data are set here, before that first open (run_viewer sets them again).
     for(std::size_t i=1;i+1<arguments.size();++i)if(arguments[i]=="--config")try{
