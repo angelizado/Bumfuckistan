@@ -1332,3 +1332,28 @@ User: "check what maps are revert maps that spawn the players in the spawning bo
   stays as research.
 - Correction to section 33: its Rock Blocks runs loaded University.skate (the challenge's volumes and spots are coordinates, so the
   rule and turns ran, but the place was not the real one, the top of Industrial's quarry). Its PB key there read ...|University.
+
+## 35. TU3's manual boxes in CE: Park This, Splitter, Concrete Playground, Planter Madness, Grinds of Destiny (2026-12-16, branch `online-dlc-maps`)
+
+User: "the map park this that has a manual zone isnt there so idk if any other maps with manual zones have it set the same".
+
+- **Scan, every challenge of db.big and the five packs** (skate3_challenge_lab --fields ManualWalkConnectInSpotVolumes,
+  SetManualAndWalkAsConnector): manual boxes in the Spot Battles ots_dwtn_01_ol (Planter Madness), ots_indu_01..05_ol (Grinds of
+  Destiny, Rock Blocks, Park This, Splitter, Concrete Playground), the career's Own the Spots ots_indu_01..05, film_dwtn_03,
+  otl_indu_02_tag_02 and street_univ_02 (ChallengeType 8: RunMainActivity skips it). All set the rule false. No DLC challenge has one.
+  Park This' box is its ScoringBoundary ots_indu_03_scoreboundary_01 (2c70170600250473; centre -273.65, -0.47, 11.98, half 24.4 m
+  along world Z, 8.9 m along X, 5 m tall: the spot box and around it).
+- **CE now runs them** (section 33's cSequenceConnectorManager, the design, not the lost exit): sm::ChallengeDatabase::manual_boxes
+  (challenge_data.hpp: the local data's Hash_0A67561520C85C04 ids; none when the rule is true or for types 8 / 15). A player inside
+  one has manuals keep the combo going; leaving the last one sets the record's rule again, which ends a manual in progress (the
+  scoring's UpdateManual turns a manual off under the revert rule; TU3's +117 line end is not ported apart). Party Play
+  (party_play_host.hpp: the shown player's deck position, the same box test as the trigger volumes), online (online_challenge.hpp:
+  the local player's tester base) and the career (challenge_bridge.hpp: player 0's point, the trigger volumes' capsule).
+  **Rock Blocks is left as it was:** its two rows are the user's all-revert / all-manual versions (kManualVariants), so neither
+  takes the box.
+- Checked: party_play_tweaks_tests (Park This' box is its scoring boundary, Rock Blocks' its spot box, Library Exit and a 1-Up
+  have none); hidden Party Play of Splitter (ots_indu_04_ol, Industrial.skate, scratchpad party_box.ps1, Better Party Play on, Press
+  A off): "player 1 is in a manual box: manuals keep a combo going" at the turn's start (its spots lie inside), "left the manual
+  boxes: manuals do not keep" when it rolled out, the same for player 2 on its turn. Park This ran too (its turn starts outside the
+  box; the run's script pad does not drive a Party Play skater, so it only rolled downhill, past the box). NOT checked: a real pad
+  holding a manual across the box's edge; the career Own the Spots in game.

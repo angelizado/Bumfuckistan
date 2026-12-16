@@ -142,6 +142,13 @@ int main(int argc, char** argv) {
     }
     try {
         const ChallengeDatabase db(argv[1], {});
+        { // ==== manual boxes ==== (user 2026-12-16: "the map park this that has a manual zone isnt there") the records' manual boxes:
+          // Park This' is its scoring boundary, Rock Blocks' its spot box; Library Exit (a revert map) and a 1-Up (manuals on) have none
+            const auto boxes = [&](const char* name) { const auto ch = db.challenge(name); return ch ? db.manual_boxes(*ch) : std::vector<std::string>{"missing"}; };
+            check(boxes("ots_indu_03_ol") == std::vector<std::string>{"2c70170600250473"}, "Park This: manuals connect in its scoring boundary");
+            check(boxes("ots_indu_02_ol") == std::vector<std::string>{"0008938203e38706"}, "Rock Blocks: its spot box");
+            check(boxes("ots_univ_01_ol").empty() && boxes("1up_univ_01").empty(), "no manual box: a revert map without one, a 1-Up");
+        }
         if (const char* pack_path = std::getenv("SKATE3_TWEAKS_PACK")) { // test aid: a DLC pack's language files and one key's text
             const skate3::assets::BigArchive pack(pack_path);
             const skate3::assets::BigEntry* category = nullptr; const skate3::assets::BigEntry* histogram = nullptr;

@@ -529,6 +529,13 @@ public:
             // TU3's does; the retail game it runs on is not its own place, so that record's rule is not taken)
             manuals_rule_ = manual_variant ? std::optional<bool>(true) : imported || skate2_game ? std::nullopt : custom_ ? custom_manuals_rule(*custom_) : db_->manuals_are_connectors(challenge_);
             if (manuals_rule_) log.push_back(std::string("PARTY_PLAY manuals ") + (*manuals_rule_ ? "keep" : "do not keep") + " a combo going (the challenge's rule)");
+            // ==== manual boxes ==== (user 2026-12-16: "the map park this that has a manual zone isnt there") TU3's manual boxes
+            // (sm::ChallengeDatabase::manual_boxes): manuals keep the combo going inside them. Not Rock Blocks: its two rows are the
+            // user's all-revert / all-manual versions (kManualVariants).
+            manual_boxes_.clear();
+            if (!imported && !skate2_game && !custom_ && std::none_of(kManualVariants.begin(), kManualVariants.end(), [&](const ManualVariant& v) { return v.game == base; }))
+                manual_boxes_ = db_->manual_boxes(challenge_);
+            if (!manual_boxes_.empty()) log.push_back("PARTY_PLAY manuals keep a combo going inside " + std::to_string(manual_boxes_.size()) + " manual box(es)");
             if (custom_) place_custom();
             restart();
             log.push_back("PARTY_PLAY started " + challenge + " (graph " + challenge_.graph + ", type " + std::to_string(challenge_.type) + ") with " +
@@ -573,6 +580,7 @@ public:
         skip_serial_ = 0; countdown_skips_ = 0; // a new context counts its countdowns from 0
         ready_hold_ = false; ready_entry_ = ~0ull; // ==== Better Party Play ==== the 1-Up ready screen: none up in a new context
         manuals_.fill(manuals_rule_.value_or(true)); // ==== manuals connect ==== the activity starts: every player's row takes the rule
+        manual_in_.fill(false); // ==== manual boxes ==== the counts start at 0: a skater already inside enters on the next test
         sm::register_challenge_natives(*runtime_, *this, *context_);
         if (endless_) { // the join sources' natives (spot_battle_online_graph): Party Play has no join in play, no carried state
             runtime_->add_native("Online", "SpotBattleHold", [](sm::ChallengeRuntime&, std::span<const V>) -> std::vector<V> { return {V::number(0)}; });
@@ -1229,6 +1237,16 @@ private:
                 post_now(now ? "triggerentercollision" : "triggerexitcollision", {{"VolumeID", V::string(vid)}, {"PlayerID", pid}});
                 log.push_back(std::string("PARTY_PLAY player ") + std::to_string(id + 1) + (now ? " entered " : " left ") + it->second.name.substr(0, it->second.name.find("_0x")));
             }
+        if (t.valid && !manual_boxes_.empty()) { // ==== manual boxes ==== AdjustManualConnector 8256CB60: in one, manuals connect
+            const bool now = std::any_of(manual_boxes_.begin(), manual_boxes_.end(), [&](const std::string& vid) {
+                const auto it = index_.volumes.find(std::stoull(vid, nullptr, 16));
+                return it != index_.volumes.end() && inside(it->second, t.position); });
+            // leaving the last box ends a manual's line in TU3 (+117); here the rule going false stops the manual (scoring.cpp UpdateManual)
+            if (std::exchange(manual_in_[static_cast<std::size_t>(id)], now) != now) {
+                manuals_[static_cast<std::size_t>(id)] = now;
+                log.push_back(std::string("PARTY_PLAY player ") + std::to_string(id + 1) + (now ? " is in a manual box: manuals keep a combo going" : " left the manual boxes: manuals do not keep"));
+            }
+        }
         // ScoreModule events -> the challenge messages (PhysOutModule_MissionSystem::GenerateScoringMessages; INFERRED mapping)
         in_air_ = t.in_air;
         const bool cut = skate2_ && cut_.update(*context_, *runtime_, pinned_); // ==== Skate 2 timer cut ==== (RunTimerCut)
@@ -1356,6 +1374,8 @@ private:
     bool position_valid_ = false, spawn_on_board_ = true, finished_reported_ = false;
     std::optional<bool> manuals_rule_;              // ==== manuals connect ==== the challenge's rule (nullopt: it sets none)
     std::array<bool, 4> manuals_{true, true, true, true}; // each player's row byte +0x74 while the challenge runs
+    std::vector<std::string> manual_boxes_;         // ==== manual boxes ==== the challenge's (volume ids, hex)
+    std::array<bool, 4> manual_in_{};               // each player inside one of them
     bool in_air_ = false, wiping_ = false, wipeout_over_ = false;
     int air_first_ = -1, bones_ = -1;
     std::uint64_t frame_ = 0;

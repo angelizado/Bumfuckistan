@@ -9,6 +9,7 @@
 #include "../../viewer/examples/mission_host.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/big_archive.hpp"
+#include "skate3/assets/cas_sources.hpp"
 #include "skate3/challenge/retail_catalog.hpp"
 
 #include <iostream>
@@ -118,10 +119,14 @@ int main(int argc, char** argv) try {
         return failures ? 1 : 0;
     }
     const std::filesystem::path data(argv[1]);
-    const assets::ChallengeDb db(data / "big" / "db.big");
+    std::vector<std::filesystem::path> packs; // the DLC packs, as the game reads them (none: the DLC rows are not checked)
+    try { packs = assets::find_dlc_bigs(); } catch (const std::exception&) {}
+    const assets::ChallengeDb db(data / "big" / "db.big", packs);
     challenge::RetailCatalogOptions options;
     options.game_data = data;
+    options.dlc_bigs = packs;
     auto catalog = challenge::build_retail_catalog(db, options);
+    const bool dlc_catalogued = catalog.find("ots_artg_01_ol") != nullptr;
     const auto* school_start = catalog.find("freeskate_sksc_hub");
     check(school_start && school_start->start && school_start->district == "DIST_SkateSchool", "Skate School's free skate has a start in its world");
     // its play area (miscload.big data/boundary) holds the world's challenge starts; the "Back to the top"
@@ -171,8 +176,24 @@ int main(int argc, char** argv) try {
         else check(at(u"Charlie") < n && at(u"Alpha") == n && at(u"# Pack: Skate 3 Spots") == n, "the Game filter's Skate 2 lists only the Skate 2 pack games");
     }
     host.online_game_filter = 0;
-    online.types.clear();
     online.packs.clear();
+    // ==== skate 3 dlc ==== (user 2026-12-16: "skate 3 dlc maps are not on online") a DLC pack's online game (The Art Gallery's first
+    // Spot Battle) is a row of its type's list beside the base game's, when the catalogue read the pack
+    online.types[0].challenges = {"ots_artg_01_ol", "ots_univ_01_ol"};
+    {
+        assets::ChallengeMapModel model;
+        host.populate_online_map(model, online);
+        bool artg = false, univ = false;
+        for (const auto& category : model.listings.at(1).items)
+            for (const auto& row : category.children) {
+                artg = artg || row.mission_id == "online:ots_artg_01_ol";
+                univ = univ || row.mission_id == "online:ots_univ_01_ol";
+            }
+        check(univ, "a base game's Spot Battle is a row");
+        if (dlc_catalogued) check(artg, "a Skate 3 DLC pack's Spot Battle is a row beside the base game's");
+        else std::cout << "online_places_tests: no DLC pack found, the DLC Spot Battle row not checked\n";
+    }
+    online.types.clear();
     // ==== skate 3 dlc free skates ==== the DLC worlds' places: each world a list of its own (as the Challenge Map's Locations), no
     // "Skate 3 DLC" list (user 2026-12-12); worlds the Challenge Map does not list by their places' titles
     online.skate3_dlc_free = {{"freeskate_dlc_zenplaza_empty", "Zen Plaza - Empty", "DIST_ZenPlazaPark", "dist_zenplazapark_empty"},
