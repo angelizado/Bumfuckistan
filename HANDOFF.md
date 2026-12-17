@@ -22,6 +22,27 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+BAKED REFLECTIONS (TRIAL): PROBES OF UNIVERSITY, READ BY THE WET GROUND AND THE SHINY MATERIALS (2026-12-17, branch
+  `baked-rain-reflections` from CE main a72e2125 with main fd0a1a4e merged in, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite
+  (the folder keeps the shader rewrite's name), session "performance bugs"; user: "scope time needed for you to generated nice
+  high quality baked reflections for the rain, it would get packed into the games file, you could make it work with the dynamic
+  lighting by sampling the word brightness hdri average color and sun color multipied by the reflections", "Build the trial",
+  "we also wanna add these reflections to the shiny items when graphics overhaul is on"). NOT merged: a trial for the user to
+  look at; do not merge without their word. Details: research/modding/WEATHER.md "Baked reflections".
+- What it is: probes (the world seen from points 24 m apart over the ground: its lit picture, its lightmap view, its distances)
+  baked by the game itself from its Live Reflections cube (SKATE3_BAKE_REFLECTIONS, tools/bake_reflections.py) and read at run
+  time (map binding 26, the 7 x 7 probes round the camera). With Live Reflections (the default with the Graphics Overhaul) the
+  live cube is read toward the point the probes' distances give, for the wet ground's off-screen part and every shiny
+  material's cube lookup; without it the wet ground shows the probes' own pictures, relit, where it showed the clouds.
+- The pack is NOT in the repository: University, 759 probes within 150 m of the spawn and the Challenge Map places, 380 MB,
+  `local/cache/reflections/University.s3probes` (a test folder: `gamedata\cache\files\local\cache\reflections`). No pack: no
+  change anywhere.
+- Checked: ctest reflection_probes; stills old / new at the University spawn in rain (the game camera, looking down, with and
+  without the on-screen reflection), with Live Reflections off, with Dynamic Lighting on, and the glass building in clear
+  weather; `--validation` 0 messages; cost about +0.05 ms in rain and +0.1 ms facing glass at 1440p (one quiet pair).
+- Open, the user's calls: where the pack ships (a file in a pack, or baked on each PC), the size (the whole district at this
+  size would be about 2 GB), lamps at night in the probes' own pictures. Not done: other worlds, a blend between probes, a look
+  at it in motion (stills only), AMD / Intel.
 SHADER SETS AFTER A LOAD: THE NEAREST KEPT SET DRAWS, AND "COMPILING SHADERS" WITH A BAR (2026-12-17, branch `standin-nearest-set`
   from CE main 532e50b8, worktree .CLAUDE WORKSPACES\skate3-ce-standin-fix, session "performance bugs"; user, on the merged shader
   rewrite: "the hair and skin on shader rewrite works fine on first boot but when loading in after its like it defaults to

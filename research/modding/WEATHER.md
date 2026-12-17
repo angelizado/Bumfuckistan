@@ -444,7 +444,32 @@ hemi-octahedron of the direction shifted up by 0.3, so the picture also holds wh
   buildings, in the right places.
 - Looking down at the ground ahead: before, the film showed trees about twice the size of the real ones above them (the cube read
   along the reflection); now they are the real ones' size, under them, and the join with the on-screen reflection does not show.
-- The probes' own pictures came out darker than the scene in rain until they took the haze.
+- The probes' own pictures came out darker than the scene in rain until they took the haze; with it the reflection's mean
+  colour is within 1.5 % of the live cube's (looking down, the on-screen reflection off: 76.0 / 72.1 / 67.3 against 76.8 /
+  73.2 / 68.4 of 255).
+- Live Reflections off (the Graphics Overhaul's row; storage `live_reflections b:0`): the film used to show the clouds' grey
+  where the march found nothing, now the cliff and the trees. With Dynamic Lighting on as well: the same, in that light's tone.
+- The shiny materials (the glass building and the reflective floor 50 m from the spawn, clear weather, eye 275, 77.5, -428
+  looking at 236, 80, -439): 13 % of the building's pixels change (over 8 of 765), by little: from the ground most glass
+  mirrors the sky or far hills, where the reflected point is the same either way. No break or seam seen.
+- Cost (University spawn, 2560 x 1440, the user's settings, uncapped, the median of 46 windows a run, `SKATE3_WEATHER_PARTS`
+  16384 against 0): rain 8, the scene pass 1.68 ms without the probes and 1.72 ms with them; clear weather facing the glass
+  building, 1.21 ms and 1.32 ms. That is the one pair taken while the GPU was quiet; two more pairs ran beside other GPU work
+  (1.8 to 5 ms either way) and say nothing.
+- `--validation`: the first run named a real fault of this change (the descriptor pool counted 15 extra sampled images a set,
+  binding 26 is the 16th: map_extra_sampled_images); 0 messages after.
+
+**Limits / not done** (a trial):
+- University only, and only within 150 m of its spawn and its ten Challenge Map places (759 probes, 380 MB): outside that
+  nothing changes. The whole district at this spacing would be about 4,000 nodes (2 GB at 511 KB a probe): the pack needs a
+  smaller probe (the distance layer alone is what Live Reflections uses) or a coarser grid before every world is baked.
+- The pack is a file beside the game's caches, not in the Weather pack or the exe. It holds pictures of the game's world: where
+  it ships (a pack, or baked on each player's PC at first use) is the user's call.
+- The nearest probe alone is read (no blend between probes): none of the stills shows a seam, a moving camera was not looked at.
+- A probe keeps no lamps: with Live Reflections off the probes' pictures at night are lit by the sky's level alone.
+- Characters, cars, props and park pieces are in no probe and in no live cube: they reflect only through the on-screen march.
+- The bake follows the ground by collision rays and joins nearly every node inside the 150 m (roofs and yards too).
+- Skate 1 / 2 worlds: the bake's distance view tests Skate 3's sky flag only; their sky domes would read as far walls.
 
 ## Not done / limits
 

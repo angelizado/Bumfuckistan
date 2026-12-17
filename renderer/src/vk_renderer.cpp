@@ -1262,7 +1262,7 @@ struct VulkanRenderer::Impl {
     // file. A node's slot is its x and z modulo probe_window, so a node that enters the block takes the slot of one that left.
     static constexpr int probe_window = 7;
     struct ProbePack {
-        std::ifstream file;
+        skate3::io::ifstream file;
         probes::Header header;
         std::vector<probes::Node> nodes;
         std::uint64_t first = 0; // the first probe's place in the file
@@ -4331,7 +4331,7 @@ struct VulkanRenderer::Impl {
                 pack.first = sizeof h + pack.nodes.size() * sizeof(probes::Node);
                 pack.bytes = probes::probe_bytes(h.size, h.mips);
                 std::error_code ec;
-                const auto length = std::filesystem::file_size(std::filesystem::path(wanted), ec);
+                const auto length = skate3::io::file_size(std::filesystem::path(wanted), ec);
                 ok = ok && !ec && length >= pack.first + std::uint64_t{h.count} * pack.bytes;
                 for (const auto& n : pack.nodes) ok = ok && n.probe < static_cast<std::int32_t>(h.count);
             }
@@ -4403,7 +4403,7 @@ struct VulkanRenderer::Impl {
         probe_read = std::async(std::launch::async, [path = probe_pack.path, bytes = probe_pack.bytes,
                                                      at = probe_pack.first + std::uint64_t{static_cast<std::uint32_t>(best_probe)} * probe_pack.bytes] {
             std::vector<std::uint8_t> out(bytes);
-            std::ifstream file(std::filesystem::path(path), std::ios::binary);
+            skate3::io::ifstream file(std::filesystem::path(path), std::ios::binary);
             if (!file.seekg(static_cast<std::streamoff>(at)) || !file.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(bytes))) out.clear();
             return out; });
     }

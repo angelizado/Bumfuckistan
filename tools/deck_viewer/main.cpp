@@ -2948,7 +2948,7 @@ struct ReflectionBake{
     bool placed=false,waiting=false,captured=false;std::vector<Vec3> eyes;std::size_t next=0;
     int stage=0;std::uint64_t due=0,began=0;
     std::array<std::vector<std::uint8_t>,3> cubes;std::uint32_t cube=0;
-    std::ofstream out;
+    std::unique_ptr<skate3::io::ofstream> out; // (the stream itself does not move)
     std::optional<Vec3> eye()const{return placed&&next<eyes.size()?std::optional<Vec3>(eyes[next]):std::nullopt;}
 };
 std::optional<ReflectionBake> g_reflection_bake=[]()->std::optional<ReflectionBake>{
@@ -3007,9 +3007,9 @@ template<class World> void reflection_bake_place(ReflectionBake& b,const World& 
         render::write_png_rgba(b.file.string()+".nodes.png",picture,h.grid_w*4,h.grid_h*4);
     }
     std::error_code ec;if(b.file.has_parent_path())skate3::io::create_directories(b.file.parent_path(),ec);
-    b.out.open(b.file,std::ios::binary|std::ios::trunc);
-    b.out.write(reinterpret_cast<const char*>(&h),sizeof h);
-    b.out.write(reinterpret_cast<const char*>(nodes.data()),static_cast<std::streamsize>(nodes.size()*sizeof(probes::Node)));
+    b.out=std::make_unique<skate3::io::ofstream>(b.file,std::ios::binary|std::ios::trunc);
+    b.out->write(reinterpret_cast<const char*>(&h),sizeof h);
+    b.out->write(reinterpret_cast<const char*>(nodes.data()),static_cast<std::streamsize>(nodes.size()*sizeof(probes::Node)));
     std::cout<<"REFLECTION_BAKE "<<ground.size()<<" ground nodes every "<<step<<" m from "<<seeds.size()<<" places, "<<b.eyes.size()<<" probes ("
              <<h.grid_w<<" x "<<h.grid_h<<" nodes from "<<h.origin_x<<','<<h.origin_z<<"), "<<probes::probe_bytes(h.size,h.mips)/1024<<" KB each -> "<<b.file.string()<<std::endl;
 }
@@ -6651,7 +6651,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(fixed_camera_at||!stream_path.empty())viewer.set_stream_focus(options.stream_focus); // from the first frame (the camera rig starts later)
         { // ==== baked reflections ==== this world's probe pack when one has been baked (SKATE3_BAKE_REFLECTIONS; none while baking)
             const auto pack=std::filesystem::path("local/cache/reflections")/(options.map.stem().string()+".s3probes");std::error_code pack_error;
-            viewer.set_reflection_probes(!g_reflection_bake&&std::filesystem::exists(pack,pack_error)?pack.string():std::string());}
+            viewer.set_reflection_probes(!g_reflection_bake&&skate3::io::exists(pack,pack_error)?pack.string():std::string());}
         { // RenderMan+0x34786 = this world's IsSkatePark (828A2D28 -> message 0x4B6965CE -> 8279EBA0 on the world load): the DMOs'
           // `skatepark` / `default` technique (0x827C1188), riding or editing; the same IsSkatePark test as the crossbar's park modes
             static const std::array<std::string_view,4> parks{"StartPark","IndustrialSkatePark","DownTownSkatePark","MegaPark"};
@@ -21404,13 +21404,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(rb.cubes[rb.stage].empty()){std::cout<<"REFLECTION_BAKE the renderer gave no cube: stopped"<<std::endl;rb.next=rb.eyes.size();}
                         else if(++rb.stage==3){
                             const auto blob=render::probes::bake_probe(rb.cubes[0].data(),rb.cubes[1].data(),rb.cubes[2].data(),rb.cube,ReflectionBake::size,render::probes::mip_count(ReflectionBake::size));
-                            rb.out.write(reinterpret_cast<const char*>(blob.data()),static_cast<std::streamsize>(blob.size()));
+                            rb.out->write(reinterpret_cast<const char*>(blob.data()),static_cast<std::streamsize>(blob.size()));
                             ++rb.next;rb.stage=0;rb.began=frame;rb.due=0;
                             if(rb.next%25==0||rb.next==rb.eyes.size())std::cout<<"REFLECTION_BAKE "<<rb.next<<" of "<<rb.eyes.size()<<" probes, frame "<<frame<<std::endl;}
                         else rb.due=frame+9;
                         viewer.set_map_view(rb_views[rb.stage]);}
                     if(rb.next>=rb.eyes.size()){
-                        if(!rb.waiting){rb.out.close();std::cout<<"REFLECTION_BAKE done: "<<rb.eyes.size()<<" probes in "<<rb.file.string()<<std::endl;
+                        if(!rb.waiting){rb.out->close();std::cout<<"REFLECTION_BAKE done: "<<rb.eyes.size()<<" probes in "<<rb.file.string()<<std::endl;
                             viewer.set_map_view(render::MapView::lit);viewer.request_close();g_reflection_bake.reset();}}
                     else if(!rb.waiting){
                         if(rb.stage==0&&!rb.due&&frame>=rb.began+4&&(viewer.world_stream_settled()||frame>=rb.began+600))rb.due=frame+9;
