@@ -72,6 +72,12 @@ void PartyPlaySetupScreen::prepare() {
     }
 }
 
+void PartyPlaySetupScreen::reload_locations() {
+    if (!prepared_ || !load_locations) return;
+    locations_ = load_locations();
+    if (event_ >= 0 && event_ < 4 && index_ >= static_cast<int>(locations_[static_cast<std::size_t>(event_)].size())) index_ = -1; // its row went
+}
+
 void PartyPlaySetupScreen::restore_skaters() {
     // ==== Better Party Play ==== The Legend (the player's own skater, Free Play's label for it) leads the list while the mod is on
     const bool own_listed = !skater_recipes_.empty() && skater_recipes_.front() == "player";

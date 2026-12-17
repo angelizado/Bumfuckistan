@@ -202,6 +202,9 @@ const std::uint32_t sun_rays_frag_spv[] = // HOST: the Graphics Overhaul's sun r
 const std::uint32_t god_rays_frag_spv[] = // HOST: the Graphics Overhaul's god rays
 #include "god_rays.frag.spv.inc"
     ;
+const std::uint32_t lamp_rays_frag_spv[] = // HOST: its shafts under the street lamps at night
+#include "lamp_rays.frag.spv.inc"
+    ;
 const std::uint32_t shadow_caster_vert_spv[] =
 #include "shadow_caster.vert.spv.inc"
     ;
@@ -1824,6 +1827,26 @@ struct VulkanRenderer::Impl {
     } god_ray_map;
     GodRayPush god_ray_push{};
     bool god_rays_now = false;
+    // ==== lamp rays ==== (HOST, lamp_rays.frag) the God Rays at night: shafts under the street lamps nearest the camera. The god ray
+    // image then holds 4 x 4 downward depth tiles, one a lamp (redrawn only when the chosen lamps or the casters change).
+    static constexpr std::size_t lamp_ray_count = 16;
+    static constexpr std::uint32_t lamp_ray_tile = god_ray_size / 4;
+    static constexpr float lamp_ray_tan = 2.747f, lamp_ray_near = 0.5f, lamp_ray_far = 20.f, lamp_ray_reach = 45.f;
+    struct LampRayUniform { float lamp[lamp_ray_count][5][4]; std::uint32_t count[4]; }; // lamp_rays.frag Lamps
+    struct LampRaySource { std::array<float, 4> at, dir; std::uint32_t colour; }; // write_shadow_uniform's lamps, nearest first
+    std::vector<LampRaySource> lamp_ray_sources;
+    struct LampRayMap {
+        bool valid = false, redraw = false;
+        std::uint64_t geometry = 0;
+        std::vector<std::uint8_t> sets;
+        std::vector<std::array<float, 6>> key; // the tiles' lamps: position and axis
+        std::array<std::array<float, 16>, lamp_ray_count> caster{};
+        std::array<std::vector<CullRun>, lamp_ray_count> runs;
+    } lamp_ray_map;
+    LampRayUniform lamp_ray_data{};
+    Buffer lamp_ray_uniform;
+    VkPipeline lamp_ray_pipeline = VK_NULL_HANDLE, lamp_ray_composite_pipeline = VK_NULL_HANDLE;
+    bool lamp_rays_now = false;
     VkPipeline park_char_mark_pipeline = VK_NULL_HANDLE; // with the map pipelines (map_layout)
     // ==== DMO ghost ==== `ghost` 0xEFCD14BE of the dynamicobject effect (DynamicPropRanges::ghost_first): pass 0 depth only, pass 1
     // the alpha blend (with the map pipelines, map_layout)
@@ -4919,6 +4942,7 @@ struct VulkanRenderer::Impl {
     }
 
     LampShadowFrame write_shadow_uniform(const FrameParams& p, bool draw_lamp_casters) {
+        lamp_ray_sources.clear();
         ShadowUniform u{};
         LampShadowFrame lamp_frame;
         std::memcpy(u.csm_row0, p.shadows.csm_row0.data(), sizeof u.csm_row0);
@@ -5192,6 +5216,11 @@ struct VulkanRenderer::Impl {
                                                    u.host_lamp_heads[k][3] = fade * style.intensity;
                                                    u.host_head_colours[k / 4][k % 4] = pack_lamp_colour(style);
                                                });
+                    if (l.god_rays > 0.f) // ==== lamp rays ====
+                        for (std::size_t k = 0; k < n; ++k)
+                            lamp_ray_sources.push_back({{u.host_lamps[k][0], u.host_lamps[k][1], u.host_lamps[k][2], u.host_lamps[k][3]},
+                                                        {u.host_lamp_dirs[k][0], u.host_lamp_dirs[k][1], u.host_lamp_dirs[k][2], u.host_lamp_dirs[k][3]},
+                                                        u.host_lamp_colours[k / 4][k % 4]});
                     std::size_t nl = n, nh = h;
                     if (const auto c = host_lamp_cursor()) { // a lamp editor's cursor (set_host_lamp_cursor): one more, dimmer light
                         const std::size_t kl = std::min(nl, host_max_lamps - 1), kh = std::min(nh, host_max_lamp_heads - 1);
@@ -6372,17 +6401,18 @@ struct VulkanRenderer::Impl {
     // ==== depth of field ==== (HOST; the Graphics Overhaul's Depth of Field page, depth_of_field.frag)
     struct HalfPostPush { float ivp[16]; float a[4]; float b[4]; float c[4]; }; // depth_of_field.frag (without c) / sun_rays.frag
     void create_depth_of_field() {
-        VkDescriptorSetLayoutBinding bindings[3]{};
+        VkDescriptorSetLayoutBinding bindings[4]{};
         for (std::uint32_t b = 0; b < 3; ++b) bindings[b] = {b, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+        bindings[3] = {3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}; // the lamp rays' lamps
         VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        set_info.bindingCount = 3; // (2: the god rays' shadow map; the other shaders do not use it)
+        set_info.bindingCount = 4; // (2, 3: the god rays' shadow map and lamps; the other shaders do not use them)
         set_info.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &set_info, nullptr, &dof_set_layout), "vkCreateDescriptorSetLayout(depth of field)");
-        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 9};
+        const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 9}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3}};
         VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pool_info.maxSets = 3;
-        pool_info.poolSizeCount = 1;
-        pool_info.pPoolSizes = &size;
+        pool_info.poolSizeCount = 2;
+        pool_info.pPoolSizes = sizes;
         check(vkCreateDescriptorPool(device, &pool_info, nullptr, &dof_pool), "vkCreateDescriptorPool(depth of field)");
         const std::array<VkDescriptorSetLayout, 3> layouts{dof_set_layout, dof_set_layout, dof_set_layout};
         VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
@@ -6403,11 +6433,31 @@ struct VulkanRenderer::Impl {
         rays_composite_pipeline = make_shadow_fullscreen(sun_rays_frag_spv, dof_layout, render_format, false, false, false, true);
         god_ray_pipeline = make_shadow_fullscreen(god_rays_frag_spv, dof_layout, VK_FORMAT_R16G16B16A16_SFLOAT);
         god_ray_composite_pipeline = make_shadow_fullscreen(god_rays_frag_spv, dof_layout, render_format, false, false, false, true);
+        lamp_ray_pipeline = make_shadow_fullscreen(lamp_rays_frag_spv, dof_layout, VK_FORMAT_R16G16B16A16_SFLOAT);
+        lamp_ray_composite_pipeline = make_shadow_fullscreen(lamp_rays_frag_spv, dof_layout, render_format, false, false, false, true);
+        lamp_ray_uniform = make_buffer(sizeof(LampRayUniform), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        const VkDescriptorBufferInfo lamps_info{lamp_ray_uniform.buffer, 0, sizeof(LampRayUniform)};
+        for (const VkDescriptorSet set : dof_sets) {
+            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.dstSet = set;
+            write.dstBinding = 3;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            write.pBufferInfo = &lamps_info;
+            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        }
     }
     void destroy_depth_of_field() {
         if (god_ray_pipeline) vkDestroyPipeline(device, god_ray_pipeline, nullptr);
         if (god_ray_composite_pipeline) vkDestroyPipeline(device, god_ray_composite_pipeline, nullptr);
         god_ray_pipeline = god_ray_composite_pipeline = VK_NULL_HANDLE;
+        if (lamp_ray_pipeline) vkDestroyPipeline(device, lamp_ray_pipeline, nullptr);
+        if (lamp_ray_composite_pipeline) vkDestroyPipeline(device, lamp_ray_composite_pipeline, nullptr);
+        lamp_ray_pipeline = lamp_ray_composite_pipeline = VK_NULL_HANDLE;
+        destroy(lamp_ray_uniform);
+        lamp_ray_uniform = {};
+        lamp_ray_map = {};
         if (god_ray_depth_view) { vkDestroyImageView(device, god_ray_depth_view, nullptr); god_ray_depth_view = VK_NULL_HANDLE; }
         destroy_image(god_ray_image, god_ray_memory, god_ray_ds_view);
         god_ray_map = {};
@@ -6484,11 +6534,13 @@ struct VulkanRenderer::Impl {
     // Whether this frame has god rays, their numbers, and whether their shadow map is to be drawn again. The sun is the one the world's
     // shadows follow (FrameParams::world_shadow.sun; the custom sky's when its sun lights the map).
     void fit_god_ray_frame(const FrameParams& p, bool offscreen) {
-        god_rays_now = false;
-        god_ray_map.redraw = false;
+        god_rays_now = lamp_rays_now = false;
+        god_ray_map.redraw = lamp_ray_map.redraw = false;
         const HostLighting l = host_lighting();
         if (!(l.god_rays > 0.f) || offscreen || !p.show_map || p.map_view != MapView::lit || !map_set || host_performance_mode() || park_post_on(p) ||
             !god_ray_pipeline || !god_ray_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return;
+        // at night (a dark custom sky, the street lamps lit) the shafts come from the lamps instead
+        if (l.street_lamps != 0 && l.sky && l.sky_median * l.sky_scale / 0.35f < 0.375f) return fit_lamp_rays(p, l);
         Vec3 sun = p.world_shadow.sun;
         const float len = std::sqrt(sun.x * sun.x + sun.y * sun.y + sun.z * sun.z);
         if (!(len > 0.f)) return;
@@ -6538,19 +6590,14 @@ struct VulkanRenderer::Impl {
         const auto moved = [](const Vec3& a, const Vec3& b) { return a.x != b.x || a.y != b.y || a.z != b.z; };
         if (!god_ray_map.valid || moved(god_ray_map.centre, centre) || moved(god_ray_map.sun, sun) || god_ray_map.geometry != map_geometry_generation ||
             god_ray_map.sets != sets) {
-            if (!god_ray_image) {
-                vkDeviceWaitIdle(device);
-                make_image(Extent{god_ray_size, god_ray_size}, shadow_ds_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                           VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, god_ray_image, god_ray_memory, god_ray_ds_view);
-                god_ray_depth_view = make_view(god_ray_image, shadow_ds_format, VK_IMAGE_ASPECT_DEPTH_BIT);
-                write_god_ray_descriptors();
-            }
+            make_god_ray_image();
             // the casters: the occlusion map's blocks (the whole map without its skies), the drawn sets' only
             std::vector<WorldShadowBlock> casters;
             casters.reserve(weather_occl_blocks.size());
             for (const auto& b : weather_occl_blocks)
                 if (!map_residency_on || !b.residency || (b.residency < sets.size() && sets[b.residency])) casters.push_back(b);
             const auto fit = fit_world_shadow(WorldShadowSettings{god_ray_half, {}}, sun, p.world_shadow.camera_row2, centre, casters);
+            lamp_ray_map.valid = false; // the image holds the sun's depths now
             god_ray_map = {true, true, centre, sun, map_geometry_generation, std::move(sets), fit.caster_view_projection, fit.rows, {}};
             for (const std::uint32_t i : fit.visible) {
                 const auto& b = casters[i];
@@ -6578,11 +6625,128 @@ struct VulkanRenderer::Impl {
                       << god_ray_map.runs.size() << " draws, " << triangles << " triangles\n";
         }
     }
+    void make_god_ray_image() {
+        if (god_ray_image) return;
+        vkDeviceWaitIdle(device);
+        make_image(Extent{god_ray_size, god_ray_size}, shadow_ds_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                   VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, god_ray_image, god_ray_memory, god_ray_ds_view);
+        god_ray_depth_view = make_view(god_ray_image, shadow_ds_format, VK_IMAGE_ASPECT_DEPTH_BIT);
+        write_god_ray_descriptors();
+    }
+    // The shafts under the street lamps: the 16 nearest within lamp_ray_reach (fading out before they leave the set), their tiles, and
+    // the lamps' numbers for lamp_rays.frag. A street lamp shines down, a spotlight along its own direction.
+    void fit_lamp_rays(const FrameParams& p, const HostLighting& l) {
+        const Vec3 c = p.camera_position;
+        const auto distance = [&](const LampRaySource& s) { return std::hypot(s.at[0] - c.x, s.at[1] - c.y, s.at[2] - c.z); };
+        std::vector<std::pair<float, const LampRaySource*>> closest;
+        for (const auto& s : lamp_ray_sources)
+            if (const float d = distance(s); s.at[3] > 0.f && d < lamp_ray_reach) closest.push_back({d, &s});
+        std::sort(closest.begin(), closest.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        const float cut = closest.size() > lamp_ray_count ? closest[lamp_ray_count].first : lamp_ray_reach;
+        if (closest.size() > lamp_ray_count) closest.resize(lamp_ray_count);
+        if (closest.empty()) return;
+        // by position, so the tiles stay theirs while only the order of nearness changes
+        std::sort(closest.begin(), closest.end(), [](const auto& a, const auto& b) {
+            return std::tie(a.second->at[0], a.second->at[2], a.second->at[1]) < std::tie(b.second->at[0], b.second->at[2], b.second->at[1]);
+        });
+        lamp_ray_data = {};
+        lamp_ray_data.count[0] = static_cast<std::uint32_t>(closest.size());
+        std::array<float, 3> lamp_base{1.f, 0.78f, 0.52f}; // map.frag host_lamp_light's warm white, linear
+        if (l.lamp_temperature[3] > 0.f) {
+            const float luma = 0.2126f * lamp_base[0] + 0.7152f * lamp_base[1] + 0.0722f * lamp_base[2];
+            for (std::size_t k = 0; k < 3; ++k) lamp_base[k] = l.lamp_temperature[k] * luma;
+        }
+        std::vector<std::array<float, 6>> key;
+        std::array<Vec3, lamp_ray_count> at{}, right{}, down{}, axis{};
+        for (std::size_t i = 0; i < closest.size(); ++i) {
+            const LampRaySource& s = *closest[i].second;
+            const bool spot = s.dir[3] > -0.5f;
+            Vec3 f{0.f, -1.f, 0.f};
+            if (const float n = std::hypot(s.dir[0], s.dir[1], s.dir[2]); spot && n > 0.f) f = {s.dir[0] / n, s.dir[1] / n, s.dir[2] / n};
+            const Vec3 side = std::abs(f.y) > 0.99f ? Vec3{1.f, 0.f, 0.f} : Vec3{0.f, 1.f, 0.f};
+            Vec3 r{side.y * f.z - side.z * f.y, side.z * f.x - side.x * f.z, side.x * f.y - side.y * f.x};
+            const float rn = std::hypot(r.x, r.y, r.z);
+            r = {r.x / rn, r.y / rn, r.z / rn};
+            const Vec3 d{f.y * r.z - f.z * r.y, f.z * r.x - f.x * r.z, f.x * r.y - f.y * r.x};
+            at[i] = {s.at[0], s.at[1], s.at[2]}; axis[i] = f; right[i] = r; down[i] = d;
+            key.push_back({s.at[0], s.at[1], s.at[2], f.x, f.y, f.z});
+            std::array<float, 3> colour = lamp_base;
+            if (s.colour & (1u << 27)) // HostLampStyle::custom_colour (pack_lamp_colour)
+                for (std::size_t k = 0; k < 3; ++k) colour[k] = static_cast<float>((s.colour >> (9 * k)) & 511u) / 511.f;
+            const float top = std::max({colour[0], colour[1], colour[2], 1e-3f});
+            const float fade = std::clamp((cut - closest[i].first) / (0.3f * cut), 0.f, 1.f);
+            auto& out = lamp_ray_data.lamp[i];
+            const float cone = spot ? std::clamp(s.dir[3], 0.4f, 0.97f) : 0.82f;
+            const float values[5][4] = {{s.at[0] - c.x, s.at[1] - c.y, s.at[2] - c.z, std::min(s.at[3], 1.5f) * fade},
+                                        {f.x, f.y, f.z, spot ? cone * 0.9f : 0.55f},
+                                        {r.x, r.y, r.z, cone},
+                                        {d.x, d.y, d.z, 0.f},
+                                        {std::sqrt(colour[0] / top), std::sqrt(colour[1] / top), std::sqrt(colour[2] / top), 0.f}};
+            std::memcpy(out, values, sizeof values);
+        }
+        std::vector<std::uint8_t> sets;
+        if (map_residency_on) sets.assign(residency_frame.set_drawn.begin(), residency_frame.set_drawn.end());
+        if (!lamp_ray_map.valid || lamp_ray_map.geometry != map_geometry_generation || lamp_ray_map.sets != sets || lamp_ray_map.key != key) {
+            make_god_ray_image();
+            god_ray_map.valid = false; // the image holds the lamps' depths now
+            lamp_ray_map = {true, true, map_geometry_generation, sets, key, {}, {}};
+            const float a = lamp_ray_far / (lamp_ray_far - lamp_ray_near), b = -a * lamp_ray_near;
+            for (std::size_t i = 0; i < closest.size(); ++i) {
+                const Vec3 o = at[i];
+                const auto row = [&](const Vec3& v, float scale) {
+                    return std::array<float, 4>{v.x * scale, v.y * scale, v.z * scale, -(v.x * o.x + v.y * o.y + v.z * o.z) * scale};
+                };
+                const auto x = row(right[i], 1.f / lamp_ray_tan), y = row(down[i], 1.f / lamp_ray_tan), w = row(axis[i], 1.f);
+                for (std::size_t col = 0; col < 4; ++col) {
+                    lamp_ray_map.caster[i][col * 4 + 0] = x[col];
+                    lamp_ray_map.caster[i][col * 4 + 1] = y[col];
+                    lamp_ray_map.caster[i][col * 4 + 2] = a * w[col] + (col == 3 ? b : 0.f);
+                    lamp_ray_map.caster[i][col * 4 + 3] = w[col];
+                }
+                auto& runs = lamp_ray_map.runs[i];
+                for (const auto& block : weather_occl_blocks) {
+                    if (map_residency_on && block.residency && !(block.residency < sets.size() && sets[block.residency])) continue;
+                    const auto gap = [](float v, float lo, float hi) { return std::max({lo - v, 0.f, v - hi}); };
+                    const float gx = gap(o.x, block.minimum.x, block.maximum.x), gy = gap(o.y, block.minimum.y, block.maximum.y),
+                                gz = gap(o.z, block.minimum.z, block.maximum.z);
+                    if (gx * gx + gy * gy + gz * gz > 10.f * 10.f) continue; // lamp_rays.frag radius
+                    if (!runs.empty() && runs.back().first + runs.back().count == block.first) runs.back().count += block.count;
+                    else runs.push_back({block.first, block.count, false});
+                }
+            }
+        }
+        const auto byte = [](float v) { return static_cast<std::uint32_t>(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
+        const std::uint32_t tint = byte(l.god_rays * 0.5f) << 24;
+        std::memcpy(&god_ray_push.b[3], &tint, sizeof tint);
+        god_rays_now = lamp_rays_now = true;
+        static bool said = false;
+        if (!said) {
+            said = true;
+            std::size_t triangles = 0;
+            for (const auto& runs : lamp_ray_map.runs)
+                for (const auto& r : runs) triangles += r.count / 3;
+            std::cout << "LAMP_RAYS drawn: " << closest.size() << " lamps, strength " << l.god_rays << ", tiles " << triangles << " triangles\n";
+        }
+    }
     // The god rays' shadow map, after the retail shadow passes: the map's casters with the alpha-tested `shadow` program's cut-outs
     // (shadow_caster_alpha.frag's material coverage, as the lamp shadow pass).
     void record_god_ray_shadow(VkCommandBuffer cb) {
-        if (!god_ray_map.redraw) return;
-        god_ray_map.redraw = false;
+        if (lamp_rays_now) { // the lamps' numbers follow the camera every frame
+            const VkPipelineStageFlags2 fragment = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+            const auto barrier = [&](VkPipelineStageFlags2 from, VkAccessFlags2 from_access, VkPipelineStageFlags2 to, VkAccessFlags2 to_access) {
+                VkMemoryBarrier2 memory{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, from, from_access, to, to_access};
+                VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                dependency.memoryBarrierCount = 1;
+                dependency.pMemoryBarriers = &memory;
+                vkCmdPipelineBarrier2(cb, &dependency);
+            };
+            barrier(fragment, 0, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            vkCmdUpdateBuffer(cb, lamp_ray_uniform.buffer, 0, sizeof lamp_ray_data, &lamp_ray_data);
+            barrier(transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, fragment, VK_ACCESS_2_UNIFORM_READ_BIT);
+        }
+        const bool lamps = lamp_ray_map.redraw;
+        if (!god_ray_map.redraw && !lamps) return;
+        god_ray_map.redraw = lamp_ray_map.redraw = false;
         const VkPipeline pipeline = shadow_alpha_caster_pipeline();
         constexpr VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
         constexpr VkPipelineStageFlags2 tests = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -6602,21 +6766,27 @@ struct VulkanRenderer::Impl {
         rendering.pStencilAttachment = &ds;
         vkCmdBeginRendering(cb, &rendering);
         if (pipeline && map_vertices.count && map_indices.count) {
-            const VkViewport viewport{0.f, 0.f, static_cast<float>(god_ray_size), static_cast<float>(god_ray_size), 0.f, 1.f};
-            const VkRect2D scissor{{0, 0}, {god_ray_size, god_ray_size}};
-            vkCmdSetViewport(cb, 0, 1, &viewport);
-            vkCmdSetScissor(cb, 0, 1, &scissor);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             const std::uint32_t frame_offset = static_cast<std::uint32_t>(frame * shadow_uniform_stride);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, map_layout, 0, 2, map_bind_sets().data(), 1, &frame_offset);
-            PushConstants push{};
-            push.mode[0] = 1;
-            std::memcpy(push.view_projection, god_ray_map.caster.data(), sizeof push.view_projection);
-            vkCmdPushConstants(cb, map_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
             const VkDeviceSize origin = 0;
             vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &origin);
             vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-            for (const CullRun& run : god_ray_map.runs) vkCmdDrawIndexed(cb, run.count, 1, run.first, 0, 0);
+            const auto tile = [&](std::uint32_t x, std::uint32_t y, std::uint32_t size, const float* matrix, const std::vector<CullRun>& runs) {
+                const VkViewport viewport{static_cast<float>(x), static_cast<float>(y), static_cast<float>(size), static_cast<float>(size), 0.f, 1.f};
+                const VkRect2D scissor{{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)}, {size, size}};
+                vkCmdSetViewport(cb, 0, 1, &viewport);
+                vkCmdSetScissor(cb, 0, 1, &scissor);
+                PushConstants push{};
+                push.mode[0] = 1;
+                std::memcpy(push.view_projection, matrix, sizeof push.view_projection);
+                vkCmdPushConstants(cb, map_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
+                for (const CullRun& run : runs) vkCmdDrawIndexed(cb, run.count, 1, run.first, 0, 0);
+            };
+            if (lamps)
+                for (std::uint32_t i = 0; i < lamp_ray_data.count[0]; ++i)
+                    tile((i % 4) * lamp_ray_tile, (i / 4) * lamp_ray_tile, lamp_ray_tile, lamp_ray_map.caster[i].data(), lamp_ray_map.runs[i]);
+            else tile(0, 0, god_ray_size, god_ray_map.caster.data(), god_ray_map.runs);
         }
         vkCmdEndRendering(cb);
         image_barrier(cb, god_ray_image, aspect, tests, write, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, fs,
@@ -10552,8 +10722,8 @@ struct VulkanRenderer::Impl {
         const bool casters = p.shadows.enabled && dynamic_board && map_set;
         const bool lamp_casters = casters && p.host_skater_bounds[3] > 0.f && !player_shadow_runs.empty();
         fit_weather_frame(p, offscreen != nullptr); // ==== weather ====
-        fit_god_ray_frame(p, offscreen != nullptr || offscreen_swapped); // ==== god rays ====
         const auto lamp_shadows = write_shadow_uniform(p, lamp_casters);
+        fit_god_ray_frame(p, offscreen != nullptr || offscreen_swapped); // ==== god rays ==== (after the frame's lamps are picked)
         select_map_variant(); // ==== frame feature variants ==== this frame's map pipelines
         const bool paint_bloom = !offscreen && p.show_map && p.map_view == MapView::lit && !paint_emission_slots[frame].empty();
         if (paint_bloom) ensure_paint_emission();
@@ -11553,7 +11723,9 @@ struct VulkanRenderer::Impl {
         if (paint_bloom) record_paint_emission(cb,p,internal);
         checkpoint(16);
         if (ambient_occlusion) record_ambient_occlusion(cb, p, internal);
-        if (god_rays_now) record_half_post(cb, p, internal, ambient_occlusion, god_ray_pipeline, god_ray_composite_pipeline, god_ray_push);
+        if (god_rays_now)
+            record_half_post(cb, p, internal, ambient_occlusion, lamp_rays_now ? lamp_ray_pipeline : god_ray_pipeline,
+                             lamp_rays_now ? lamp_ray_composite_pipeline : god_ray_composite_pipeline, god_ray_push);
         if (sun_rays) record_half_post(cb, p, internal, ambient_occlusion, rays_pipeline, rays_composite_pipeline, rays);
         if (depth_of_field) record_depth_of_field(cb, p, internal, ambient_occlusion); // (SKATE3_GPU_PASSES 16-17 with the AO)
         // The stencil-128 silhouettes (HOST: a colour mark in blur_images[1], free until the FE blur; bloom does not touch it) of the

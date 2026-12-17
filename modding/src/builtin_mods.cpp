@@ -466,6 +466,7 @@ class GraphicsOverhaul final : public Mod {
         std::string lamps = "auto";  // "auto", "on" or "off"
         double lamp_level = 5;       // 0..10, 5 = the default light (0 = dark lamps that still glow)
         int sun_kelvin = 0, lamp_kelvin = 0; // 0 selects Default
+        double lamp_hue = -1, lamp_saturation = 1, lamp_value = 1; // the lamps' picked colour (hold A on Lamp Temperature); hue < 0 = the Kelvin
         bool lamp_editor = false;    // not saved: off at every start
         std::string fog = "light";   // "off", "light", "medium" or "heavy"
         double bloom = 5;            // the halo around lit lamps at night: 0 (off) .. 10, 5 = the default
@@ -634,6 +635,9 @@ class GraphicsOverhaul final : public Mod {
     std::optional<Property> slider_input_;
     std::optional<std::size_t> selected_;
     std::optional<Light> colour_before_;
+    bool lamp_colour_a_held_ = false; // the A held to open it: not an Apply until let go (Enter only reaches the mod with the panel up)
+    bool lamp_colour_ = false; // the colour page edits every lamp's colour (lamp_swatch_ -> cfg_.lamp_*), opened by holding A on Lamp Temperature
+    Light lamp_swatch_;
     std::optional<Grab> grab_;
     bool editor_was_on_ = false, owns_camera_ = false, pointer_ui_ = false, pointer_mode_ = false;
     double check_clock_ = 0;
@@ -644,6 +648,8 @@ class GraphicsOverhaul final : public Mod {
         file.set("street_lamps", cfg_.lamps); file.set("lamp_brightness", cfg_.lamp_level); file.set("live_reflections", cfg_.reflections);
         file.set("sun_temperature_kelvin", static_cast<double>(cfg_.sun_kelvin));
         file.set("lamp_temperature_kelvin", static_cast<double>(cfg_.lamp_kelvin));
+        file.set("lamp_colour_hue", cfg_.lamp_hue); file.set("lamp_colour_saturation", cfg_.lamp_saturation); // (optional: none = the Kelvin)
+        file.set("lamp_colour_value", cfg_.lamp_value);
         file.set("fog", cfg_.fog); file.set("bloom_level", cfg_.bloom);
         // (optional in a preset, as water_shader: one saved before them loads with the fog's own look)
         file.set("fog_density", cfg_.fog_density); file.set("fog_start", cfg_.fog_start); file.set("fog_brightness", cfg_.fog_brightness);
@@ -675,6 +681,9 @@ class GraphicsOverhaul final : public Mod {
         cfg_.lamp_level = number("lamp_brightness", 5);
         cfg_.sun_kelvin = load_temperature(file.number("sun_temperature_kelvin", 0));
         cfg_.lamp_kelvin = load_temperature(file.number("lamp_temperature_kelvin", 0));
+        cfg_.lamp_hue = std::min(number("lamp_colour_hue", -1), .9999); // < 0: the Kelvin
+        cfg_.lamp_saturation = std::clamp(number("lamp_colour_saturation", 1), 0.0, 1.0);
+        cfg_.lamp_value = std::clamp(number("lamp_colour_value", 1), 0.0, 1.0);
         cfg_.fog = file.text("fog", "light");
         cfg_.bloom = number("bloom_level", 5);
         cfg_.fog_density = std::clamp(number("fog_density", 100), 10.0, 500.0);
@@ -892,6 +901,9 @@ class GraphicsOverhaul final : public Mod {
         g.lamp_brightness = static_cast<float>(std::clamp(cfg_.lamp_level / 5.0, 0.0, 4.0));
         g.sun_temperature_kelvin = cfg_.sun_kelvin;
         g.lamp_temperature_kelvin = cfg_.lamp_kelvin;
+        g.lamp_hue = static_cast<float>(cfg_.lamp_hue);
+        g.lamp_saturation = static_cast<float>(cfg_.lamp_saturation);
+        g.lamp_value = static_cast<float>(cfg_.lamp_value);
         const fs::path sky = cfg_.sky.empty() ? fs::path{} : data_dir / "skies" / from_utf8(cfg_.sky);
         if (!sky.empty() && assets::is_custom_sky_file(sky)) g.sky = to_utf8(sky);
         else g.sky.clear();
@@ -1322,6 +1334,7 @@ class GraphicsOverhaul final : public Mod {
                 colour_before_.reset();
             }
             grab_.reset();
+            lamp_colour_ = false;
             if (owns_camera_) assets::request_debug_camera_state(false);
             owns_camera_ = false;
             selected_.reset();
@@ -1439,11 +1452,37 @@ class GraphicsOverhaul final : public Mod {
         if (!grab.previewed || changed) { preview_grab(); grab.previewed = true; }
     }
 
+    Light* colour_light() { return lamp_colour_ ? &lamp_swatch_ : selected_light(); }
+    void colour_changed() {
+        if (!lamp_colour_) { show_lamps(lamps_); return; }
+        cfg_.lamp_hue = lamp_swatch_.hue; cfg_.lamp_saturation = lamp_swatch_.saturation; cfg_.lamp_value = lamp_swatch_.value;
+        apply();
+    }
+    void open_lamp_colour() { // hold A on Lamp Temperature: the colour page for every lamp (the menu closes with the editor's camera)
+        set_editor(true);
+        lamp_colour_ = true;
+        lamp_colour_a_held_ = true;
+        lamp_swatch_.hue = static_cast<float>(cfg_.lamp_hue);
+        lamp_swatch_.saturation = static_cast<float>(cfg_.lamp_hue < 0 ? .6 : cfg_.lamp_saturation);
+        lamp_swatch_.value = static_cast<float>(cfg_.lamp_value);
+        colour_before_ = lamp_swatch_;
+        colour_row_ = 1;
+        editor_page_ = EditorPage::colour;
+    }
+
     void finish_colour(bool apply_changes) {
-        auto* light = selected_light();
+        auto* light = colour_light();
         if (light && colour_before_ && !apply_changes) *light = *colour_before_;
         colour_before_.reset();
         colour_input_ = ColourInput::none;
+        if (lamp_colour_) {
+            colour_changed();
+            if (apply_changes) save();
+            say(cfg_.lamp_hue < 0 ? "lamp colour: Kelvin" : "lamp colour: hue " + number_text(cfg_.lamp_hue) + " saturation " +
+                number_text(cfg_.lamp_saturation) + " brightness " + number_text(cfg_.lamp_value));
+            set_editor(false);
+            return;
+        }
         editor_page_ = EditorPage::light;
         if (apply_changes) save_lamps();
         else show_lamps(lamps_);
@@ -1477,7 +1516,7 @@ class GraphicsOverhaul final : public Mod {
     }
 
     void colour_controls(bool clicked, int horizontal, int vertical, float dt) {
-        auto& light = *selected_light();
+        auto& light = *colour_light();
         const auto& pad = game->pad;
         const std::array<float, 3> before{light.hue, light.saturation, light.value};
         colour_row_ = static_cast<std::size_t>((static_cast<int>(colour_row_) + vertical + 3) % 3);
@@ -1520,7 +1559,7 @@ class GraphicsOverhaul final : public Mod {
             if (colour_row_ == 1) light.saturation = std::clamp(light.saturation + step, 0.f, 1.f);
             if (colour_row_ == 2) light.value = std::clamp(light.value + step, 0.f, 1.f);
         }
-        if (before != std::array{light.hue, light.saturation, light.value}) show_lamps(lamps_);
+        if (before != std::array{light.hue, light.saturation, light.value}) colour_changed();
     }
 
 
@@ -1590,7 +1629,7 @@ class GraphicsOverhaul final : public Mod {
         }
         case Action::apply_colour: finish_colour(true); break;
         case Action::inherit:
-            if (auto* light = selected_light()) { light->hue = -1.f; show_lamps(lamps_); }
+            if (auto* light = colour_light()) { light->hue = -1.f; colour_changed(); }
             break;
         }
     }
@@ -1747,9 +1786,10 @@ class GraphicsOverhaul final : public Mod {
                      field == property_, property_available(*light, field), fraction);
             }
             button(0, "Add light", "RB"); button(1, "Back", "B");
-        } else if (editor_page_ == EditorPage::colour && light) {
-            panel.title = "Light colour";
-            panel.detail = light->hue < 0.f ? "Using lamp temperature" : "Live preview";
+        } else if (editor_page_ == EditorPage::colour && colour_light()) {
+            light = colour_light();
+            panel.title = lamp_colour_ ? "Lamp colour" : "Light colour";
+            panel.detail = light->hue < 0.f ? (lamp_colour_ ? "Using Kelvin" : "Using lamp temperature") : "Live preview";
             panel.colour_wheel = true;
             panel.hue = std::max(light->hue, 0.f);
             panel.saturation = light->saturation;
@@ -1871,13 +1911,14 @@ class GraphicsOverhaul final : public Mod {
                 light_controls(*view, clicked, horizontal, vertical);
                 break;
             case EditorPage::colour:
-                if (game->pressed(kA)) dispatch(Action::apply_colour);
+                if (lamp_colour_a_held_ && !game->down(kA) && (game->previous_pad.buttons & kA)) lamp_colour_a_held_ = false; // let go
+                if (game->pressed(kA) && !lamp_colour_a_held_) dispatch(Action::apply_colour);
                 else if (game->pressed(kX)) dispatch(Action::inherit);
                 else colour_controls(clicked, horizontal, vertical, dt);
                 break;
             }
         }
-        update_editor_panel(*view);
+        if (cfg_.lamp_editor) update_editor_panel(*view); // (the lamp colour's Apply closes the editor)
     }
 
 
@@ -1913,6 +1954,16 @@ class GraphicsOverhaul final : public Mod {
                 save();
                 apply();
             });
+    }
+
+    // Lamp Temperature: the Kelvin steps as Sun Temperature's; holding A opens the colour picker (open_lamp_colour), its colour shown
+    // as "Custom Colour" until a left / right step goes back to the Kelvin.
+    assets::HostSettingRow lamp_temperature_row() {
+        auto row = temperature_row("Lamp Temperature", &Settings::lamp_kelvin);
+        row.text = [this, text = row.text] { return cfg_.lamp_hue >= 0 ? std::string("Custom Colour") : text(); };
+        row.change = [this, change = row.change](int direction) { cfg_.lamp_hue = -1; change(direction); };
+        row.held = [this] { open_lamp_colour(); };
+        return row;
     }
 
 public:
@@ -1955,7 +2006,7 @@ public:
             temperature_row("Sun Temperature", &Settings::sun_kelvin),
             mode_row("Street Lamps", &Settings::lamps, kLampModes, {"Auto", "On", "Off"}),
             slider_row("Lamp Brightness", 0, 10, 1, [this] { return cfg_.lamp_level; }, [this](double n) { cfg_.lamp_level = n; save(); apply(); }),
-            temperature_row("Lamp Temperature", &Settings::lamp_kelvin),
+            lamp_temperature_row(),
             slider_row("Light Bloom", 0, 10, 1, [this] { return cfg_.bloom; }, [this](double n) { cfg_.bloom = n; save(); apply(); }),
         }));
         screens.push_back(screen("sky", "Sky & Fog", {
@@ -2055,6 +2106,7 @@ public:
         g.sky_lighting = retail.sky_lighting; g.sky_rotation = retail.sky_rotation; g.sky_brightness = retail.sky_brightness;
         g.street_lamps = retail.street_lamps; g.lamp_brightness = retail.lamp_brightness;
         g.sun_temperature_kelvin = retail.sun_temperature_kelvin; g.lamp_temperature_kelvin = retail.lamp_temperature_kelvin;
+        g.lamp_hue = retail.lamp_hue;
         g.live_reflections = retail.live_reflections; g.subsurface_skin = retail.subsurface_skin; g.neon_indicators = retail.neon_indicators;
         g.surface_detail = retail.surface_detail; g.ambient_occlusion = retail.ambient_occlusion;
         g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof; g.sun_rays = retail.sun_rays; g.god_rays = retail.god_rays;
@@ -2101,7 +2153,7 @@ public:
             flush_lamp_saves();
             if (lamps_ && !grab_ && active_lamps().size() != lamps_->size()) show_lamps(lamps_);
         }
-        if (cfg_.lamp_editor && !district.empty()) {
+        if (cfg_.lamp_editor && (!district.empty() || lamp_colour_)) {
             editor_frame(std::clamp(static_cast<float>(dt), 0.f, .08f));
         } else if (editor_was_on_) {
             render::set_host_lamp_cursor(std::nullopt);
@@ -3311,9 +3363,147 @@ public:
         });
         label([] { return std::string("Their games are in SinglePlayer > Party Play, under each pack's name"); });
         label([] { return std::string("Add a pack: a challenges .sce in the launcher (Import SCE)"); });
+        rows.push_back(submenu_row("Challenge Maker", "maker"));
         screens.push_back(screen("custom-challenges", "Custom Challenges", std::move(rows)));
+        screens.push_back(maker_screen());
     }
     void stop() override {}
+
+private:
+    // ==== challenge maker ==== (user, 2026-12-17: "a in game challenge maker that i can make my own session spots 1ups and many and
+    // revert maps if i want in game") make, save, play, edit and delete the player's own challenges (tools/deck_viewer/challenge_maker.hpp
+    // saves them as the "My Challenges" pack). The spots are where the skater stands when A is pressed. HOST: nothing runs until used.
+    struct Kind { const char* type; const char* name; };
+    static constexpr std::array<Kind, 4> kKinds{{{"1up", "1 Up"}, {"session_spot", "Session Spot"}, {"manual_spot", "Many (Manual Map)"},
+                                                 {"spot_battle", "Revert Map"}}};
+    struct Size { const char* name; std::array<float, 3> half; };
+    static constexpr std::array<Size, 4> kSizes{{{"Small (8 x 4 x 8 m)", {4.f, 2.f, 4.f}}, {"Medium (16 x 12 x 16 m)", {8.f, 6.f, 8.f}},
+                                                 {"Large (32 x 16 x 32 m)", {16.f, 8.f, 16.f}}, {"Huge (64 x 24 x 64 m)", {32.f, 12.f, 32.f}}}};
+    modding::ModChallenge draft_;
+    std::vector<modding::ModChallenge> saved_;
+    int picked_ = 0; // 0: a new challenge, else saved_[picked_ - 1]
+    bool delete_armed_ = false;
+    std::string status_;
+
+    const ModHost& host() const { return game->host; }
+    void shown() { ++assets::host_settings().values_revision; }
+    void reload() {
+        saved_ = host().maker_list ? host().maker_list() : std::vector<modding::ModChallenge>{};
+        if (picked_ > static_cast<int>(saved_.size())) picked_ = 0;
+    }
+    bool one_up() const { return draft_.type == "1up"; }
+    static std::string at_text(const std::optional<std::array<float, 4>>& s) {
+        if (!s) return {};
+        char t[64];
+        std::snprintf(t, sizeof t, "%.0f, %.0f, %.0f", (*s)[0], (*s)[1], (*s)[2]);
+        return t;
+    }
+    bool save_draft() {
+        if (!host().maker_save) { status_ = "Not available here"; return false; }
+        const auto saved = host().maker_save(draft_);
+        if (saved.empty()) { status_ = "Not saved: " + (draft_.title.empty() ? std::string("give it a name first") : !draft_.start ? std::string("set its start first") : std::string("see the log")); return false; }
+        draft_.id = saved;
+        reload();
+        for (std::size_t i = 0; i < saved_.size(); ++i) if (saved_[i].id == saved) picked_ = static_cast<int>(i) + 1;
+        status_ = "Saved \"" + draft_.title + "\": in Party Play under My Challenges";
+        say("saved " + saved);
+        return true;
+    }
+    assets::HostSettingRow action(std::function<std::string()> title, std::function<void()> act) {
+        assets::HostSettingRow row;
+        row.title_now = std::move(title);
+        row.title = row.title_now();
+        row.activate = [this, act] { act(); shown(); };
+        return row;
+    }
+    assets::HostSettingsScreen maker_screen() {
+        std::vector<assets::HostSettingRow> rows;
+        reload();
+        auto pick = selector_row("Challenge", [this] {
+            std::vector<std::string> v{"New Challenge"};
+            for (const auto& c : saved_) v.push_back(c.title);
+            return v;
+        }, [this] { return picked_ + 1; }, [this](int i) {
+            picked_ = i - 1;
+            draft_ = picked_ > 0 && picked_ <= static_cast<int>(saved_.size()) ? saved_[static_cast<std::size_t>(picked_ - 1)] : modding::ModChallenge{};
+            delete_armed_ = false;
+            status_.clear();
+            shown();
+        });
+        rows.push_back(std::move(pick));
+        assets::HostSettingRow name;
+        name.title = "Name";
+        name.text = [this] { return draft_.title.empty() ? std::string("(none)") : draft_.title; };
+        name.typed_initial = [this] { return draft_.title; };
+        name.typed = [this](const std::string& t) { draft_.title = t; status_.clear(); shown(); };
+        name.max_length = 40;
+        rows.push_back(std::move(name));
+        rows.push_back(selector_row("Type", [] {
+            std::vector<std::string> v;
+            for (const auto& k : kKinds) v.push_back(k.name);
+            return v;
+        }, [this] {
+            for (std::size_t i = 0; i < kKinds.size(); ++i) if (draft_.type == kKinds[i].type) return static_cast<int>(i) + 1;
+            return 1;
+        }, [this](int i) { draft_.type = kKinds[static_cast<std::size_t>(i - 1)].type; shown(); }));
+        rows.push_back(action([this] { return draft_.start ? "Start: " + at_text(draft_.start) + " (A: move it here)" : std::string("Set Start Here"); }, [this] {
+            const auto here = host().maker_here ? host().maker_here() : std::nullopt;
+            if (!here) { status_ = "No skater to take the spot from"; return; }
+            draft_.start = here;
+            draft_.world = host().maker_world ? host().maker_world() : std::string();
+            status_ = "Start set in " + draft_.world;
+        }));
+        rows.push_back(action([this] { return draft_.wait ? "Waiting Spot: " + at_text(draft_.wait) + " (A: move it here)" : std::string("Set Waiting Spot Here (now: the start)"); }, [this] {
+            if (const auto here = host().maker_here ? host().maker_here() : std::nullopt) { draft_.wait = here; status_ = "Waiting spot set"; }
+        }));
+        rows.push_back(action([this] {
+            if (one_up()) return std::string("Spot: a 1 Up scores anywhere");
+            return draft_.spot ? "Spot Centre: " + at_text(draft_.spot) + " (A: move it here)" : std::string("Set Spot Centre Here (now: the start)");
+        }, [this] {
+            if (one_up()) return;
+            if (const auto here = host().maker_here ? host().maker_here() : std::nullopt) { draft_.spot = here; status_ = "Spot centre set"; }
+        }));
+        rows.push_back(selector_row("Spot Size", [] {
+            std::vector<std::string> v{"Anywhere"};
+            for (const auto& z : kSizes) v.push_back(z.name);
+            return v;
+        }, [this] {
+            if (draft_.anywhere) return 1;
+            for (std::size_t i = 0; i < kSizes.size(); ++i) if (draft_.area_half == kSizes[i].half) return static_cast<int>(i) + 2;
+            return 3;
+        }, [this](int i) {
+            draft_.anywhere = i == 1;
+            if (i >= 2) draft_.area_half = kSizes[static_cast<std::size_t>(i - 2)].half;
+            shown();
+        }));
+        static constexpr std::array<int, 16> kTimes{0, 10, 15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 180, 240, 300, 600}; // seconds, 0: the game's own
+        rows.push_back(selector_row("Time Limit", [] {
+            std::vector<std::string> v;
+            for (const int t : kTimes) v.push_back(t ? std::to_string(t) + " s" : std::string("The game's own"));
+            return v;
+        }, [this] {
+            for (std::size_t i = 0; i < kTimes.size(); ++i) if (static_cast<int>(draft_.time_limit) == kTimes[i]) return static_cast<int>(i) + 1;
+            return 1;
+        }, [this](int i) { draft_.time_limit = kTimes[static_cast<std::size_t>(i - 1)]; shown(); }));
+        rows.push_back(action([] { return std::string("Save"); }, [this] { save_draft(); }));
+        rows.push_back(action([] { return std::string("Save and Play"); }, [this] {
+            if (!save_draft()) return;
+            if (!host().maker_play || !host().maker_play(draft_.id)) status_ = "Saved, but it cannot be played here (its world's map is missing?)";
+        }));
+        rows.push_back(action([this] { return delete_armed_ ? std::string("Delete: press A again to delete it") : std::string("Delete"); }, [this] {
+            if (draft_.id.empty()) { status_ = "Not saved yet"; return; }
+            if (!delete_armed_) { delete_armed_ = true; return; }
+            delete_armed_ = false;
+            if (host().maker_delete && host().maker_delete(draft_.id)) { status_ = "Deleted \"" + draft_.title + "\""; say("deleted " + draft_.id); draft_ = {}; picked_ = 0; reload(); }
+            else status_ = "Could not delete it";
+        }));
+        assets::HostSettingRow note;
+        note.label = true;
+        note.title_now = [this] { return status_.empty() ? std::string("Spots are where your skater stands when you press A") : status_; };
+        note.title = note.title_now();
+        rows.push_back(std::move(note));
+        return screen("maker", "Challenge Maker", std::move(rows));
+    }
 };
 
 // ==== trick packs ==== (docs/MODDING.md "Trick packs") the tricks of the trick packs installed (a tricks .sce): the game reads the packs at launch (main.cpp

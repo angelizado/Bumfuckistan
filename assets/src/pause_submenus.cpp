@@ -1091,6 +1091,18 @@ void OptionsScreen::update(double seconds) {
             queue_state(50);
         }
     }
+    if (hold_row_ >= 0) { // HOST: a host row's `held`: A kept down on it for half a second
+        if (!a_held || !RetailScreen::is_open() || row_at(selection_) != hold_row_) hold_row_ = -1;
+        else if ((hold_time_ += seconds) >= .5) {
+            const auto* r = host_row_of(std::exchange(hold_row_, -1));
+            if (r && r->held) {
+                const std::string title = r->title;
+                const auto held = r->held; // a copy: the callback may rebuild the registry
+                held();
+                events.push_back("GameSettings host row " + title + " held");
+            }
+        }
+    }
     // HOST: the mod system changed its screens or rows (a mod switched on / off): leave a screen that is gone, redraw the list.
     const auto& host = host_settings();
     if (host.revision != host_revision_ && RetailScreen::is_open()) {
@@ -1368,6 +1380,8 @@ bool OptionsScreen::on_input(FeInput in) {
         }
         return false;
     default:
+        if (in == FeInput::select)
+            if (const auto* host = host_row_of(row); host && host->held) { hold_row_ = row; hold_time_ = 0; }
         if (in == FeInput::select) // HOST: A on a host selector row steps it (an On / Off row toggles)
             if (const auto* host = host_row_of(row); host && host->select_toggles && host->change) {
                 play_sound("FE sound 0x1C45EA28");

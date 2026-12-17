@@ -826,6 +826,27 @@ int main() {
                   split_temperatures.lamp_temperature[2] > split_temperatures.lamp_temperature[0] &&
                   split_temperatures.sun_temperature == warm_light.sun_temperature,
               "Lamp Temperature cools lamps independently of sunlight");
+        press(assets::FeInput::select); // a tap: nothing new
+        check(!assets::host_graphics().debug_camera && has(u"12000 K"), "a tap of A on Lamp Temperature leaves it on the Kelvin");
+        mods->a_held = true; // held: the lamp colour picker (the Lamp Editor's colour page, its camera dismissing the menu)
+        host->input(assets::FeInput::select);
+        tick(40);
+        mods->a_held = false;
+        check(assets::host_graphics().debug_camera && assets::take_debug_camera_state() == true,
+              "holding A on Lamp Temperature opens the lamp colour picker (the editor's camera)");
+        {
+            auto g = assets::host_graphics(); // a picked colour reaches the renderer in place of the Kelvin
+            g.lamp_hue = 1.f / 3.f; g.lamp_saturation = 1.f; g.lamp_value = 1.f;
+            assets::set_host_graphics(g);
+            const auto green = render::host_lighting().lamp_temperature;
+            check(green[3] == 1.f && green[1] > green[0] && green[1] > green[2] && green[1] > .9f && green[1] < 1.5f,
+                  "a picked lamp colour (green) replaces the Kelvin at unit luminance");
+        }
+        mm.set_enabled("graphics-overhaul", false); // closes the picker; the saved Kelvin comes back
+        mm.set_enabled("graphics-overhaul", true);
+        check(!assets::host_graphics().debug_camera && assets::host_graphics().lamp_hue < 0.f &&
+                  assets::host_graphics().lamp_temperature_kelvin == 12000 && render::host_lighting().lamp_temperature[2] > render::host_lighting().lamp_temperature[0],
+              "cancelled, the lamps keep the Kelvin (an old config without a colour loads as the Kelvin)");
 
         open_graphics_section(GraphicsSection::sky);
         check(has(u"Sky Rotation") && has(u"Sky Brightness") && has(u"Fog") && has(u"Light") &&

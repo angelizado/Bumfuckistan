@@ -298,7 +298,7 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 
 - **Lighting & Shadows** holds Dynamic Lighting, Dynamic Shadows, Sun Temperature, Street Lamps, Lamp Brightness, Lamp Temperature and Light Bloom.
   - Dynamic Lighting lights the scene from the active sun and sky. Turn it on to see Sun Temperature on terrain with baked lightmaps.
-  - Street Lamps can be Auto, On or Off. Auto turns them on under a dark custom sky. Lamp Brightness sets their output and Lamp Temperature sets their colour, including the glow. Light Bloom controls the halos around lamps and neon markers.
+  - Street Lamps can be Auto, On or Off. Auto turns them on under a dark custom sky. Lamp Brightness sets their output and Lamp Temperature sets their colour, including the glow. Hold A on Lamp Temperature to pick any colour for every lamp instead (the Lamp Editor's colour page: Apply keeps it, Use Kelvin goes back to the Kelvin, Cancel leaves it as it was); the row then reads Custom Colour, and left/right go back to the Kelvin steps. The colour is saved beside the Kelvin as `lamp_colour_hue`, `lamp_colour_saturation` and `lamp_colour_value` (a hue below 0, or none saved, uses the Kelvin). Light Bloom controls the halos around lamps and neon markers.
   - Both temperatures go from 2000 K to 12000 K in 500 K steps and offer the original colour as Default. [Colour temperature approximation](https://tannerhelland.com/2012/09/18/convert-temperature-rgb-algorithm-code.html)
 - **Sky & Fog** holds Sky, Sky Lighting, Sky Rotation, Sky Brightness and Fog (the weather is its own mod since 2026-12-05: [Weather](#weather)).
   - Sky lists Retail and the panoramas you imported. It accepts `.hdr` and scanline `.exr` with no compression or RLE, ZIP, ZIPS, PIZ, DWAA or DWAB. The game shrinks panoramas over 8192 x 4096 while loading. A file it cannot read falls back to the retail sky, says why in a popup and logs `HOST_SKY ... could not be read`.
@@ -846,8 +846,9 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 ```
 
 - `id`: lower-case letters, digits, `_` or `-` (at most 64), unique across the installed packs (the first pack keeps it).
-- `type`: `1up` (the default), `spot_battle`, `session_spot`, `skate` or `hall_of_meat`. A Spot Battle's turn is one line; a Session
-  Spot's turn runs its whole time and adds its lines up (the game's Session Spots, as Megapark).
+- `type`: `1up` (the default), `spot_battle`, `session_spot`, `manual_spot`, `skate` or `hall_of_meat`. A Spot Battle's turn is one line
+  and a manual ends it (a "revert map", as Library Exit); a `manual_spot` is the same with manuals keeping the line going (a "manual
+  map", as Rock Blocks (Manual)); a Session Spot's turn runs its whole time and adds its lines up (the game's Session Spots, as Megapark).
 - `world`: the world's stream, as the game's own Party Play rows name it (`DIST_University`, `DIST_DownTown`, `DIST_Industrial`,
   `DIST_SkateSchool`, `DIST_BlackBoxPark`, `DIST_AGPark` (the Art Gallery), `DLC_DW_MegaCompund` (sic), `DIST_SanitariumDLC`,
   `DIST_MaloofMoneyCupDLC`, Skate 2's `SanVanelona` and DLC worlds `DLC_Community_Center`, `DLC_School`, `DLC_Parkade`,
@@ -857,6 +858,17 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 - `area`: the spot round the start (optional): `[x, y, z]` half sizes in metres, or `"anywhere"` (a line scores wherever it is landed and
   nothing is out of bounds, as in a 1-Up). Without it, a 16 x 12 x 16 m box. A Spot Battle's line must touch it to score; S.K.A.T.E.'s
   trick must be set in it; leaving it is out of bounds. A 1-Up has no spot.
+- `spot`: the area's centre and facing (`{"position", "heading"}`, optional: the start).
+
+### Challenge Maker (in the game)
+
+Game Settings > Mods > Custom Challenges > Challenge Maker makes these files in the game: pick New Challenge (or a saved one to edit),
+name it, pick its type (1 Up, Session Spot, Many (Manual Map) or Revert Map), skate to where it starts and press A on Set Start Here
+(the start's world is the one you are in), and if you like on Set Waiting Spot Here and Set Spot Centre Here, then the Spot Size
+(Anywhere or a box) and the Time Limit. Save keeps it, Save and Play starts a Party Play game of it at once, Delete (A twice) removes
+it. They are saved as the pack "My Challenges" (`my-challenges` in the packs' first folder: `gamedata\challenges` from the launcher), so
+they are in Party Play under My Challenges right away and on the Challenge Map and online after the next launch; share the folder (or
+zip it as a .sce) to share them.
 
 The launcher refuses a pack without `mod/challenges.json` or with a file that is not format-1 JSON, and warns about entries the game
 leaves out (the game's log says the same). See `research/modding/CUSTOM_CHALLENGES.md`.
@@ -966,6 +978,11 @@ its place too. A saved skater in Swap Skater keeps its Skate 2 / Skate 1 items t
 Cosmetics**. Left / Right or A turns a source On or Off and the list behind it changes at once; a source you have no items of says Not found, and the
 last source that has items stays on. B closes it. Show only Skate 2's shoes, only Skate 1's tops, or only your own cosmetics. The choice is kept in
 `config.ini` (`cosmetics_sources = skate3,skate2,skate1,custom,marquee`, the sources that are on).
+
+**Both Genders** (the Filter's last row, Off by default and Off again each time Edit Skater opens): the clothes, accessories and board lists
+also show the other gender's items, so a man can wear women's clothes and the other way round. Y opens the Filter on every Merchandise list
+for this. A top of the other gender is fitted over your skater's own body (it no longer shows skin at the collar) and keeps your skater's own
+arms where your gender has that cut. Body Mods (hair, face, tattoos) stay your gender's.
 
 **Marquee items.** Edit Skater also lists everything Skate 3's own marquee characters wear: the pros' shirts, pants, shoes, hats, hair, rings,
 watches and boards, and Cuz's, Seb's, Mike's, Sammy's, Coach Frank's and the challenge skaters'. They come from your Skate 3 itself (nothing to set

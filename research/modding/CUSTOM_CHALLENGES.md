@@ -109,6 +109,28 @@ The format is meant to be written by the game too: an editor can save its challe
 the player stands; the other kinds (Spot Battle, S.K.A.T.E., Hall of Meat) already run through the same path but their spot volume is
 a fixed 16 x 12 x 16 m box round the start for now (a size field would be the editor's to add).
 
+## The in-game Challenge Maker (2026-12-17, branch `challenge-maker`)
+
+User: "a in game challenge maker that i can make my own session spots 1ups and many and revert maps if i want in game". HOST.
+
+- **Where:** Game Settings > Mods > Custom Challenges > Challenge Maker (modding/src/builtin_mods.cpp CustomChallenges::maker_screen,
+  host rows only: nothing runs until a row is used). Rows: Challenge (New Challenge or a saved one to edit), Name (the text entry),
+  Type, Set Start Here, Set Waiting Spot Here, Set Spot Centre Here (not for a 1 Up), Spot Size (Anywhere, 8 x 4 x 8, 16 x 12 x 16,
+  32 x 16 x 32, 64 x 24 x 64 m), Time Limit (the game's own, 10 s .. 10 min), Save, Save and Play, Delete (A twice).
+- **Spots** are the skater's deck position and heading when A is pressed (`ModHost::maker_here`, main.cpp: lab.body() position,
+  atan2(forward.x, forward.z)), as Smokey's trainer took them; the world is `WorldDirectory::district_of` the map. Not the GodHand:
+  standing there is the whole placement.
+- **Types** are the comp players' words on the game's own rules: 1 Up (type 32), Session Spot (53 + CumulativeScoring), Many = a
+  "manual map" (`manual_spot`: 53 + SetManualAndWalkAsConnector true, so Host::custom_manuals_rule gives manuals keep the line, as
+  Rock Blocks (Manual), research/PARTY_PLAY.md 33), Revert Map (`spot_battle`: the plain Spot Battle, manuals do not keep, as Library
+  Exit). `manual_spot` and the optional `"spot"` (the area's centre) are new in the format; the online key adds `/spot=` only when a
+  spot is set, so every existing pack keeps its key.
+- **Saved** as the pack `my-challenges` ("My Challenges") in the packs' first folder (tools/deck_viewer/challenge_maker.hpp; written to
+  a `.new` file, then renamed over the old one). Party Play lists it at once (its lists are read at each opening); the Challenge Map /
+  online registration read the packs at launch, so there after a restart. Save and Play: PauseMenuHost::request_party_play, The Legend
+  for each player (one with Better Party Play, else two).
+- Test aid: `--menu-input host=core:mods/custom-challenges.maker` opens the page in a hidden run.
+
 ## Checks
 
 - `challenge_packs` (tools/deck_viewer/challenge_packs_tests.cpp): the format's rules, the folders, shared ids, the locator rows, and

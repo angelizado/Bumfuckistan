@@ -10,8 +10,11 @@
 //   mod/challenges.json    {"format": 1, "groups": [{"title": ..., "challenges": [{"id", "title", "type", "world", "time_limit",
 //                           "start": {"position": [x, y, z], "heading": degrees}, "wait": {...}, "area": ...}]}]}
 //
+// "type": "1up", "session_spot", "spot_battle" (a plain battle, the comp players' "revert map": a manual ends the line, as Library Exit)
+// or "manual_spot" (the "manual map": manuals keep the line going, SetManualAndWalkAsConnector true as Rock Blocks (Manual)).
 // "area" (optional) is the spot round the start: [x, y, z] half sizes in metres, or "anywhere" (a line counts wherever it is and
 // nothing is out of bounds, as in a 1-Up: Smokey's sessions came from 1-Ups, which have no spot); without it a 16 x 12 x 16 m box.
+// "spot" (optional, {"position", "heading"}): the area's centre and facing when it is not round the start (the in-game Challenge Maker).
 //
 // The launcher copies each enabled pack into gamedata\challenges\<id>; the playtest layout passes that folder as --challenges-dir (a
 // checkout's game: `challenges` beside the exe, where the build puts Smokey's Challenges, and local\challenges). The game reads every folder
@@ -51,9 +54,11 @@ struct Challenge {
     std::string group;        // "<pack name>: <group title>": the header the Party Play map lists it under
     int type = 32;            // TU3 eChallengeTypes: 1-Up 32, Spot Battle and Session Spot 53, S.K.A.T.E. 4, Hall of Meat 33
     bool session = false;     // "session_spot": a Session Spot (type 53 with CumulativeScoring: every line of the turn adds up)
+    bool manual = false;      // "manual_spot": a Spot Battle whose manuals keep the line going (SetManualAndWalkAsConnector true)
     std::optional<double> time_limit; // seconds a turn (nullopt: the retail record's TimeLimit)
     Spot start, wait;
     std::array<float, 3> area_half{8.f, 6.f, 8.f}; // the spot round the start ("area"; kAnywhere: anywhere)
+    std::optional<Spot> spot; // the area's centre ("spot"), nullopt: the start
 };
 // "area": "anywhere" as a box: half sizes wider than any world (the worlds' places are within a few km of their origin).
 inline constexpr std::array<float, 3> kAnywhere{20000.f, 10000.f, 20000.f};
@@ -77,7 +82,7 @@ inline std::vector<std::filesystem::path> roots(const std::vector<std::filesyste
 // A challenge's "type" as the game's challenge type; -1 for one Party Play does not run.
 inline int type_of(std::string_view type) {
     if (type == "1up" || type == "one_up") return 32;
-    if (type == "spot_battle" || type == "own_the_spot" || type == "session_spot") return 53;
+    if (type == "spot_battle" || type == "own_the_spot" || type == "session_spot" || type == "manual_spot") return 53;
     if (type == "skate") return 4;
     if (type == "hall_of_meat") return 33;
     return -1;
@@ -149,12 +154,14 @@ inline std::vector<Challenge> parse(const std::string& text, const std::string& 
             ch.type = type_of(c.string("type", "1up"));
             if (ch.type < 0) { why("type " + c.string("type") + " is not a Party Play game"); continue; }
             ch.session = c.string("type") == "session_spot";
+            ch.manual = c.string("type") == "manual_spot";
             ch.world = c.string("world");
             if (ch.world.empty()) { why("no world"); continue; }
             const auto start = detail::spot(c.get("start"));
             if (!start) { why("no start position"); continue; }
             ch.start = *start;
             ch.wait = detail::spot(c.get("wait")).value_or(*start);
+            ch.spot = detail::spot(c.get("spot"));
             if (const auto t = c.number("time_limit", 0.0); t >= 1.0) ch.time_limit = std::min(t, 99.0 * 60.0 + 59.0);
             if (const auto* a = c.get("area")) {
                 const auto half = detail::area(a);

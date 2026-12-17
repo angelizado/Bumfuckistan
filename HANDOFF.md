@@ -175,6 +175,37 @@ CS:GO CHAT BOX (2026-12-17, branch `chat-box` from CE main 3a60ee2d, worktree ..
 - Not checked: by hand with a real keyboard (mouse wheel, Page Up / Down, selection drawing), a 21:9 screen, the Movable HUD editor
   with the box, HUD Style Skate 1 / 2.
 - State: merged into CE main ceb85235 (user: "Merge it"); not pushed.
+IN-GAME CHALLENGE MAKER: 1 UP, SESSION SPOT, MANY, REVERT (2026-12-17, branch `challenge-maker`, worktree .claude/worktrees/challenge-maker;
+  user: "a in game challenge maker that i can make my own session spots 1ups and many and revert maps if i want in game").
+  Details: research/modding/CUSTOM_CHALLENGES.md "The in-game Challenge Maker"; docs/MODDING.md "Challenge Maker (in the game)".
+- Game Settings > Mods > Custom Challenges > Challenge Maker: name, type, start / waiting spot / spot centre (where the skater stands on
+  A), spot size, time limit, Save, Save and Play (Party Play at once), Delete (A twice), edit a saved one. Saved as the challenge pack
+  `my-challenges` in the packs' first folder (gamedata\challenges from the launcher), the format every pack has.
+- Format: new type `manual_spot` (Many = manual map, SetManualAndWalkAsConnector true) and optional `spot`; online keys of existing packs
+  unchanged. Party Play's lists are read again after a save / delete; the Challenge Map and online lists at the next launch.
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (a first run had mods_builtin's "Sun Temperature warms
+  sunlight independently of the lamps" fail once; not seen again); challenge_packs (save / read back / edit / delete);
+  launcher test_challenges 8 passed; hidden University runs: made + saved + reloaded + played a 1 Up (20 s runs), a Session Spot
+  (cumulative, three turns, leaderboard), a Many (manuals keep a combo going) and a Revert (manuals do not keep); Party Play's list
+  shows a challenge saved after it was opened (SKATE3_PARTY_TRACE). Delete: unit test only.
+- Not checked: by hand with a pad; online with another player; the Challenge Map listing after a restart; custom (.blend) maps' worlds.
+EDIT SKATER: BOTH GENDERS FILTER (2026-12-17, branch `cas-both-genders` from main 3e469af2, worktree .claude/worktrees/cas-both-genders;
+  user: "add an option in the clothing filters to show the opposite gender's items too"). Details: research/CREATE_A_SKATER.md "Both Genders filter".
+- The Y Filter popup (core:cas/filter) gains a last row, Both Genders (Off; off again at every Edit Skater start). On: Merchandise lists
+  also list the other gender's items; Body Mods never. Y now opens the Filter on every Merchandise list. Off = retail's lists.
+- Retail's own Filters menu (31) is unreachable in TU3's option table, so the row is on the host popup.
+- A Skate 3 top of the other gender takes the skater's own arms of its cut (CorrectTorso) and is fitted like a Skate 2 top (fit_garment
+  over the skater's gender's undershirt / arms / jeans). Pants bring their own gender's legs (retail GetLegForPants), unchanged.
+- Checked: build/game Release (clean); ctest -E world_query_candidate 257/257; hidden runs: male T-Shirts 274 -> 322, female 237 -> 322,
+  women's long-sleeve tee worn on the man (no skin through the collar after the fit), men's White Tank on the woman with her own arms.
+- Not checked: hats / glasses / pants / shoes of the other gender, by hand with a pad, online, in game after Finish.
+- State: committed on the branch, merged into main, pushed.
+
+GOD RAYS AT NIGHT: SHAFTS UNDER THE STREET LAMPS (2026-12-16, branch `claude/god-rays-trees-32e3d2`; asked through the CE main session,
+  user: "i also want the godrays to effect the lamps at night"). Details: research/modding/ATMOSPHERE.md "At night".
+- Under the God Rays toggle: a dark custom sky with Street Lamps on draws lamp_rays.frag shafts instead of the sun's.
+- Checks: build/game Release clean, ctest -E world_query_candidate all passed, hidden night captures at University (LAMP_RAYS, 11 lamps).
+- Not checked: played by hand / in motion (the set of 16 changes as you move), custom maps' lights, a custom lamp colour in game.
 
 GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
   "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.

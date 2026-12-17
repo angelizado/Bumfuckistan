@@ -91,7 +91,8 @@ struct HostLighting {
     // whatever stands in front of it. 0 off (no pass at all), 1 the default strength, up to 2.
     float sun_rays = 0.f;
     // God Rays (the same page; vk_renderer.cpp fit_god_ray_frame, god_rays.frag): shafts of sunlight in the air where light gets through
-    // gaps in trees and past buildings. 0 off (no pass, no shadow map), 1 the default strength, up to 2.
+    // gaps in trees and past buildings; at night under the street lamps instead (lamp_rays.frag). 0 off (no pass, no shadow map), 1 the
+    // default strength, up to 2.
     float god_rays = 0.f;
     // Subsurface Skin: the skater's skin (the character_skin / cac_face / cacstamp_skin programs) takes a cheap stand-in for
     // subsurface scattering on top of the game's own skin shading: light carried a little way round the terminator, red furthest,
