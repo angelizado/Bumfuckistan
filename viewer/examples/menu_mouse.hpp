@@ -6,6 +6,8 @@
 //            lit, 10-19 not): a menu_picker's mItemGroup.Item<n>, the crossbar's mColumn.mSubcat<n>, Game Settings' mContent.mItem<n>.
 //            Over another row the highlight moves there (up / down presses; left / right for a row of them); a click on a row selects
 //            it (after the highlight has got there). Edit Skaters' teammate cards (player_<n>): the lit one plays another frame.
+//            Edit Skater's thumbnail grids (mThumbnails.mThumb<n>, user 2026-12-17 "i should be able to click here and it select it"):
+//            the tile's picture; the highlight moves by rows and columns.
 //   tabs     siblings tab<n> / cat<n>; the lit one draws its mSelected / mIconSelected. A click steps to it (tab_next / tab_previous;
 //            the crossbar's categories with left / right).
 //   prompts  a button legend's mButton<n> / mText<n> (controls/button_menu): a click presses the button its picture shows.
@@ -71,7 +73,11 @@ public:
             return out;
         }
         if (delta && (pending_ != std::pair{g.key, hit.item} || --pending_frames_ <= 0)) { // (not again while it is on its way)
-            out.push_back({g.vertical ? (delta > 0 ? Act::down : Act::up) : (delta > 0 ? Act::right : Act::left), std::abs(delta)});
+            if (g.columns > 0) { // a grid: rows, then columns
+                const int rows = hit.item / g.columns - *g.lit / g.columns, cols = hit.item % g.columns - *g.lit % g.columns;
+                if (rows) out.push_back({rows > 0 ? Act::down : Act::up, std::abs(rows)});
+                if (cols) out.push_back({cols > 0 ? Act::right : Act::left, std::abs(cols)});
+            } else out.push_back({g.vertical ? (delta > 0 ? Act::down : Act::up) : (delta > 0 ? Act::right : Act::left), std::abs(delta)});
             pending_ = {g.key, hit.item};
             pending_frames_ = 20;
         }
@@ -92,6 +98,7 @@ public:
         std::string key; // parent path + name stem
         Kind kind = Kind::list;
         bool vertical = true, arrows = false;
+        int columns = 0;         // a grid across, then down: its width (0: one row or column)
         std::vector<Item> items; // in screen order (top to bottom / left to right)
         std::optional<int> lit;
     };
@@ -109,14 +116,14 @@ public:
             const std::string_view leaf = std::string_view(d.path).substr(dot == std::string::npos ? 0 : dot + 1);
             if (leaf == "mArrowleft" || leaf == "mArrowLeft" || leaf == "mArrowright" || leaf == "mArrowRight") { // (its glow is wide: the arrow's own art)
                 const auto* art = part(d.path + "..mFlicker");
-                groups.push_back({d.path, Kind::arrow, false, false, {Item{(art ? art : &d)->box, leaf.find("ight") != std::string_view::npos ? "right" : "left"}}, std::nullopt});
+                groups.push_back({d.path, Kind::arrow, false, false, 0, {Item{(art ? art : &d)->box, leaf.find("ight") != std::string_view::npos ? "right" : "left"}}, std::nullopt});
                 continue;
             }
             std::size_t digits = leaf.size();
             while (digits > 0 && std::isdigit(static_cast<unsigned char>(leaf[digits - 1]))) --digits;
             if (digits == leaf.size() || digits == 0) continue;
             const std::string stem(leaf.substr(0, digits));
-            if (stem != "Item" && stem != "mItem" && stem != "mSubcat" && stem != "player_" && stem != "tab" && stem != "cat" && stem != "mButton") continue;
+            if (stem != "Item" && stem != "mItem" && stem != "mSubcat" && stem != "player_" && stem != "mThumb" && stem != "tab" && stem != "cat" && stem != "mButton") continue;
             stems[d.path.substr(0, dot == std::string::npos ? 0 : dot + 1) + stem].push_back({d.path, &d, std::stoi(std::string(leaf.substr(digits)))});
         }
         for (auto& [key, raws] : stems) {
@@ -127,12 +134,14 @@ public:
             g.arrows = stem == "cat";
             std::vector<std::pair<Raw, Item>> items;
             int lit_count = 0;
-            if (stem == "player_") { // cards: the lit one plays another frame than all the rest
-                std::map<std::uint32_t, int> frames;
+            if (stem == "player_" || stem == "mThumb") { // cards: the lit one plays another frame than all the rest. Edit Skater's
+                std::map<std::uint32_t, int> frames;    // thumbnail tiles: frames 1-18 lit, 19 on not (seen 2..18 / 21..39)
                 for (const auto& r : raws) ++frames[r.d->frame];
                 for (const auto& r : raws) {
-                    if (raws.size() >= 3 && frames[r.d->frame] == 1) { g.lit = static_cast<int>(items.size()); ++lit_count; }
-                    items.push_back({r, Item{r.d->box, {}}});
+                    const bool lit = stem == "mThumb" ? r.d->frame >= 1 && r.d->frame <= 18 : raws.size() >= 3 && frames[r.d->frame] == 1;
+                    if (lit) { g.lit = static_cast<int>(items.size()); ++lit_count; }
+                    const auto* picture = stem == "mThumb" ? part(r.path + ".mImageComponent") : nullptr; // (a tile's glow reaches over its neighbours)
+                    items.push_back({r, Item{(picture ? picture : r.d)->box, {}}});
                 }
                 raws.clear();
             }
@@ -174,6 +183,11 @@ public:
                 const auto& a = items[0].second.box;
                 const auto& b = items[1].second.box;
                 g.vertical = std::abs((b[1] + b[3]) - (a[1] + a[3])) >= std::abs((b[0] + b[2]) - (a[0] + a[2]));
+                if (!g.vertical) { // across, then down (Edit Skater's thumbnails): its columns, the ones level with the first
+                    int across = 0;
+                    for (const auto& [r, it] : items) across += std::abs((it.box[1] + it.box[3]) - (a[1] + a[3])) < a[3] - a[1];
+                    if (across < static_cast<int>(items.size())) g.columns = across;
+                }
             }
             for (std::size_t i = 0; i < items.size(); ++i) {
                 if (lit_path && items[i].first.path == *lit_path) g.lit = static_cast<int>(i);

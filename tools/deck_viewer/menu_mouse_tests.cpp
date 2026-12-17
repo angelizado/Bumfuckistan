@@ -87,6 +87,23 @@ int main() {
     MenuMouse still;
     still.reset(at(.1f, .05f), true, false); // off the menus last frame (the click that opened this one still held)
     check(still.frame(grid, at(.1f, .05f), true, false, 0.f, letter).empty(), "a screen that opens under a still cursor and a held button: nothing");
+    // Edit Skater's thumbnail grid: 3 across, tile 1 lit (frame 18, the rest 39); the tile's glow box reaches over its neighbours
+    const auto thumbs = [](int lit) {
+        std::vector<AptDrawn> d;
+        for (int i = 0; i < 9; ++i) {
+            const float x = -.8f + .17f * (i % 3), y = -.7f + .28f * (i / 3);
+            const std::string tile = "mSelection.mThumbnails.mThumb" + std::to_string(i);
+            d.push_back({"m", tile + ".mImageComponent", 0, {x, y, x + .14f, y + .24f}});
+            d.push_back({"m", tile, i == lit ? 18u : 39u, {x - .03f, y - .03f, x + .2f, y + .3f}});
+        }
+        return d;
+    };
+    check(MenuMouse::parse(thumbs(1), letter).size() == 1 && MenuMouse::parse(thumbs(1), letter)[0].columns == 3, "the thumbnails: one grid, 3 across");
+    MenuMouse t;
+    const auto to8 = t.frame(thumbs(1), at(-.8f + .17f * 2 + .07f, -.7f + .56f + .12f), true, false, 0.f, letter); // tile 8's picture
+    check(to8.size() == 2 && to8[0].act == Act::down && to8[0].count == 2 && to8[1].act == Act::right && to8[1].count == 1,
+          "a click on the bottom right tile: two down, one right");
+    check(is(t.frame(thumbs(8), at(-.8f + .17f * 2 + .07f, -.7f + .56f + .12f), true, false, 0.f, letter), Act::select), "then selects it once lit");
     if (failures) { std::cout << failures << " failure(s)\n"; return 1; }
     std::cout << "menu mouse units: ok\n";
     return 0;
