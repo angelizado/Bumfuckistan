@@ -87,6 +87,13 @@ Nothing to watch: it runs as fast as the PC can, says what it found, and ends wi
 recording bit for bit) or 2 (it does not; the first tick that differs is in the message and in `gamedata\last_run.log`).
 With `--hidden` it shows nothing at all, for scripts.
 
+**Seals.** An official Community Edition build seals every clip of a run you play on your pad: a line at the end of the
+file that only an official build can make or check. A demo edited after it was saved, or sealed by another build, says
+"not verifiable" (exit code 2), however well it plays back. A demo with no seal still verifies for now, with a warning
+("verified, but not sealed"): demos saved before seals (December 2026) have none, but so does a custom build's, a TAS
+export or a scripted run, so treat one as suspicious. A build made without the release key cannot check seals at all and
+gives the same warning.
+
 Checking re-runs the clip's whole map run from its load, about 7 to 8 times faster than real time on the PC it was measured
 on: a clip saved an hour into a session takes about 8 minutes to check. Playing a clip runs the part before it the same
 way, unseen, before the clip shows.
@@ -193,6 +200,8 @@ never the ones of the PC it plays on.
 
 - A demo plays back exactly only on the build that recorded it: any change to the physics changes the run. The header
   names the build.
+- A seal proves an official build recorded the run from a pad, not who held the pad: an input tool outside the game
+  feeding a fake controller is still sealed, and the key sits inside the official exe.
 - Other PCs: the same exe should give the same run, but that is not yet tested across different processors.
 - Not recorded yet: called skaters; the other players of an online game; career challenges and their scoring; props you
   dropped or moved before recording.

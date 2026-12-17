@@ -739,6 +739,17 @@ player's, or one's own after a look whose skeleton differs) drew broken; one's o
 - Checked: the user's Naval Assault demo in a default-skater game: "102 recorded, mapped by name onto this skater's 103"; the end, the
   middle and the start of the clip draw clean (pictures), where the same exe without the map drew shards.
 
+## Seals (2026-12-17, branch demo-seal)
+
+The user: "they should be sealed, with checksums so if someone makes a custom build it cant be verified on ours". The
+re-run proves the inputs give the run on this build; it never proved an official build made the file (a TAS export or a
+build that only changes how inputs are made verified too). Now an official build ends a live run's clip with
+`seal <hex>`, an HMAC-SHA256 of every byte before that line. The key is derived from the release key at build time, like
+the map pack key (online `demo_seal_secret()`), and never committed. A seal that does not match makes a demo "not
+verifiable", whatever its re-run shows; a demo with no seal still verifies, with a warning that it could be suspicious
+(user: "allow old demos to still be verified atm just warn the user that it was before seals"). Format and rules: replay/demo demo_file.hpp "seals"; which runs seal: main.cpp `history_seal`;
+players' text: docs/DEMOS.md. Limits: the key sits in the exe, and an outside tool feeding a virtual pad still gets sealed.
+
 ## To repeat
 
 ```

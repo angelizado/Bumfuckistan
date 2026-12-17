@@ -26,9 +26,11 @@ class History {
 public:
     static constexpr std::uint64_t buffer_ticks = 120 * 60; // F10: the last two minutes of 60 Hz ticks
 
-    // The run's first tick: how it started. Whatever was kept before goes.
-    void begin(Header header) {
+    // The run's first tick: how it started. Whatever was kept before goes. `seal`: its clips are sealed (demo_file.hpp "seals": a
+    // run played live on a pad, not a scripted, test or TAS run).
+    void begin(Header header, bool seal = false) {
         header_ = std::move(header);
+        seal_ = seal;
         rows_.clear();
         events_.clear();
         notes_.clear();
@@ -66,7 +68,7 @@ public:
     // A clip [from, to) written as a demo file: the header with the clip's range (and "unverifiable" when the run did something
     // a re-run cannot repeat before `to`), the ticks up to `to`, the events. Written to `file`.part, then renamed.
     struct Saved {
-        bool ok = false;
+        bool ok = false, sealed = false;
         std::uintmax_t bytes = 0;
         double milliseconds = 0.0;
         std::string error, unverifiable;
@@ -78,10 +80,11 @@ public:
         std::vector<Row> rows;
         std::vector<Teleport> events;
         std::vector<Note> notes;
+        bool seal = false;
     };
     std::optional<ClipCopy> copy_clip(std::uint64_t from, std::uint64_t to) const {
         if (!on_ || to <= from || to > rows_.size()) return std::nullopt;
-        ClipCopy c{header_, std::vector<Row>(rows_.begin(), rows_.begin() + static_cast<std::ptrdiff_t>(to)), events_, {}};
+        ClipCopy c{header_, std::vector<Row>(rows_.begin(), rows_.begin() + static_cast<std::ptrdiff_t>(to)), events_, {}, seal_};
         // The HUD's notes ("hud_*", the HUD a demo keeps) before the clip: only what its first tick still shows, per kind from the
         // last full value on (a value starting '+' changes the one before it). The other notes all (a re-run needs them).
         std::map<std::string, std::size_t> hud_from;
@@ -105,7 +108,8 @@ public:
         Saved out;
         out.unverifiable = c.header.unverifiable;
         const auto began = std::chrono::steady_clock::now();
-        out.ok = demo::save(file, c.header, c.rows, c.events, c.notes, track, &out.error);
+        out.ok = demo::save(file, c.header, c.rows, c.events, c.notes, track, &out.error, c.seal);
+        out.sealed = out.ok && c.seal && can_seal();
         std::error_code size_error;
         if (out.ok) out.bytes = skate3::io::file_size(file, size_error);
         out.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
@@ -156,7 +160,7 @@ public:
     }
 
 private:
-    bool on_ = false;
+    bool on_ = false, seal_ = false;
     Header header_;
     std::vector<Row> rows_;
     std::vector<Teleport> events_;
