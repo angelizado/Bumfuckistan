@@ -33,7 +33,8 @@ PLAYTEST 372339 (2026-12-17, CE main 516572e1; user: "once the edit skater thing
 - Notes build-dist\discord-372339.md, since V.0.3.2 (GitHub tag on 3a60ee2d, the 2026-12-16 push). 997639's notes / .sig moved to the
   shared notes folder.
 - Not checked: Wispp's official server on 0.3.8 (local server only); Drifty's features by hand; the user's edited card art (pending).
-- State: nothing pushed since 3a60ee2d; not published.
+- State: PUSHED to GitHub main f27379b2 (user: "Push it"), with Drifty's a5019f48 (Hawaii Five-Up in Party Play, DLC worlds
+  find their challenges) merged first: build clean, ctest 260 / 260. a5019f48 is not in playtest 372339. Not published.
 
 SHADER SETS AFTER A LOAD: THE NEAREST KEPT SET DRAWS, AND "COMPILING SHADERS" WITH A BAR (2026-12-17, branch `standin-nearest-set`
   from CE main 532e50b8, worktree .CLAUDE WORKSPACES\skate3-ce-standin-fix, session "performance bugs"; user, on the merged shader
