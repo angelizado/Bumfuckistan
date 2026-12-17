@@ -264,7 +264,8 @@ struct MeshOut {
     std::array<std::uint64_t, 3> texture_guids{};
     std::vector<std::uint64_t> binding_guids;
 };
-struct ModelOut { std::vector<MeshOut> meshes; std::vector<std::string> notes; };
+struct ModelOut { std::vector<MeshOut> meshes; std::vector<std::string> notes;
+                  std::size_t glass_meshes = 0, glass_odd = 0; std::string glass_first; }; // (the glass normals' check, below)
 struct TextureOut { std::vector<std::pair<std::string, std::shared_ptr<const GpuTexture>>> textures; std::vector<std::array<std::uint32_t, 3>> dims; std::vector<std::uint64_t> guids; };
 struct RailOut { SkateRail rail; std::uint32_t section_index{}, section_offset{}, rail_index{}; std::uint64_t spline_id{}, type_signature{}; std::uint32_t flags{}, trailing{}, segments{}; };
 struct SimOut { std::vector<std::vector<std::uint8_t>> collision; std::vector<RailOut> rails; };
@@ -344,7 +345,10 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
             else if (scalar.contains(p.name)) value = python_repr(double(std::bit_cast<float>(p.words[4])));
             // ==== skate 2 world ==== a Skate 2 terrain's layer scales (ScalarConstant channels, f32 at +0x10 like the five above;
             // viewer/src/retail_world.cpp apply_skate2_terrain): float-typed records of these names only
-            else if (p.type_word == kRx2ParamFloat && (p.name == "diffuse1UVScale" || p.name == "diffuse2UVScale"))
+            // (and building_ceiling_worldspace's i_floorHeightMeters / i_floorCount, apply_skate2_programs)
+            else if (p.type_word == kRx2ParamFloat && (p.name == "diffuse1UVScale" || p.name == "diffuse2UVScale" ||
+                                                       p.name == "floorHeightMeters" || p.name == "floorCount" ||
+                                                       p.name == "glareScale")) // (glare_defaultVS's i_glareScale)
                 value = python_repr(double(std::bit_cast<float>(p.words[4])));
             else {
                 const std::size_t at = table + p.words[6];
@@ -394,11 +398,13 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
         const XenosVertexElement* pos = nullptr;
         std::vector<std::pair<std::size_t, const XenosVertexElement*>> texcoords;
         const XenosVertexElement* tangent = nullptr;
+        const XenosVertexElement* binormal = nullptr; // ==== skate 1 programs ==== BINORMAL (usage 7): Skate 1's meshes carry T and B
         for (std::size_t k = 0; k < decl.elements.size(); ++k) {
             const auto& e = decl.elements[k];
             if (e.usage == 0 && !pos) pos = &e;
             if (e.usage == 5) texcoords.emplace_back(k, &e);
             if (e.usage == 6 && e.gpu_format() == 16 && !tangent) tangent = &e;
+            if (e.usage == 7 && !binormal) binormal = &e;
         }
         std::stable_sort(texcoords.begin(), texcoords.end(), [](const auto& a, const auto& b) {
             return a.second->usage_index != b.second->usage_index ? a.second->usage_index < b.second->usage_index : a.first < b.first;
@@ -445,7 +451,13 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
         if (layout != Rx2Layout::skate1 && decal && decal->gpu_format() == 32 && shader.starts_with("environment.decal2"))
             for (const auto& [k, e] : texcoords)
                 if (e->usage_index == 3 && (e->gpu_format() == 31 || e->gpu_format() == 32)) { decal2_element = e; break; }
-        const bool decal2_packed = decal2_element != nullptr;
+        // ==== skate 1 programs ==== Skate 1's two-decal meshes (model_decal2*: vtx_decal2_tbn.vsh DecalUV = (UV1, UV2), its TEXCOORD2
+        // and TEXCOORD3, both FLOAT16_2 in the data; a mesh without TEXCOORD3 gives D3D's (0, 0)): kept as their halves the same way
+        const bool skate1_decal2 = layout == Rx2Layout::skate1 && skate1_decal && skate1_decal->gpu_format() == 31 && shader.starts_with("model_decal2");
+        if (skate1_decal2)
+            for (const auto& [k, e] : texcoords)
+                if (e->usage_index == 3 && e->gpu_format() == 31) { decal2_element = e; break; }
+        const bool decal2_packed = decal2_element != nullptr || skate1_decal2;
         { // HOST diagnostic: SKATE3_DECL_DUMP=<material prefix> prints each distinct vertex declaration of those meshes once, with the
           // first vertex's texcoord words (research/TREE_ANIMATION.md).
             static const std::string dump = [] { char* e = nullptr; std::size_t n = 0; std::string s; if (_dupenv_s(&e, &n, "SKATE3_DECL_DUMP") == 0 && e) s = e; std::free(e); return s; }();
@@ -512,6 +524,14 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
                 const std::size_t p = at + lm->offset;
                 o.decal_uv[0] = static_cast<float>(double(static_cast<std::int16_t>(be16(data, p + 4))) / 32767.0);
                 o.decal_uv[1] = static_cast<float>(double(static_cast<std::int16_t>(be16(data, p + 6))) / 32767.0);
+            } else if (skate1_decal2) { // ==== skate 1 programs ==== both decal coordinates as their stored halves (map.vert unpacks)
+                const std::size_t p = at + skate1_decal->offset;
+                o.decal_uv[0] = std::bit_cast<float>(std::uint32_t(be16(data, p)) | std::uint32_t(be16(data, p + 2)) << 16);
+                o.decal_uv[1] = 0.f;
+                if (decal2_element) {
+                    const std::size_t q = at + decal2_element->offset;
+                    o.decal_uv[1] = std::bit_cast<float>(std::uint32_t(be16(data, q)) | std::uint32_t(be16(data, q + 2)) << 16);
+                }
             } else if (layout == Rx2Layout::skate1) { // ==== skate 1 world ==== TEXCOORD2, else (0, 0): never the base uv
                 float du = 0.f, dv = 0.f;
                 if (skate1_decal) {
@@ -576,6 +596,73 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
                     o.tangent_frame[3] = static_cast<std::int8_t>(hand > 0 ? 127 : -127);
                 }
             }
+        } else if (layout == Rx2Layout::skate1 && tangent && binormal && binormal->gpu_format() == 16) {
+            // ==== skate 1 programs ==== (research/SHADER_LEAN.md 20) Skate 1's tangent-frame meshes (VS_IN_TBN_UV_LM: TANGENT and
+            // BINORMAL, no NORMAL; vtx_tbn_uv_lm.vsh: vNormal = GetNormal(T, B) = cross(T, B), both passed on as stored). Kept as the
+            // port's frame (map.vert: N, the stored B, T = cross(B, N) x w): the normal cross(T, B) normalised, B and the sign that
+            // gives T back. HOST: the int8 frame; a T not at right angles to B comes back squared to it. A vertex whose T or B is
+            // not a direction (the 11:11:10 decode far from unit length) is counted in a note: the format guess (TANGENT's) is wrong then.
+            const auto vector_of = [&](const XenosVertexElement* e, std::size_t v) -> Vec3 {
+                const std::uint32_t bits = be32(data, base + v * stride + e->offset);
+                const auto part = [&](unsigned shift, unsigned nbits) { int x = static_cast<int>((bits >> shift) & ((1u << nbits) - 1u)); if (x >= (1 << (nbits - 1))) x -= 1 << nbits; return float(x); };
+                return {part(0, 11) / 1023.f, part(11, 11) / 1023.f, part(22, 10) / 511.f};
+            };
+            std::size_t odd = 0;
+            for (std::size_t v = 0; v < count; ++v) {
+                const Vec3 t = vector_of(tangent, v), b = vector_of(binormal, v);
+                const float lt = norm(t), lb = norm(b);
+                if (lt < .5f || lt > 1.5f || lb < .5f || lb > 1.5f) ++odd;
+                const Vec3 n = normalise(cross(t, b));
+                const Vec3 bn = normalise(b), back = cross(bn, n);
+                const float sign = back[0] * t[0] + back[1] * t[1] + back[2] * t[2] < 0.f ? -1.f : 1.f;
+                auto& o = md.vertices[v];
+                for (int k = 0; k < 3; ++k) {
+                    o.normal[k] = n[std::size_t(k)];
+                    o.tangent_frame[k] = static_cast<std::int8_t>(std::lround(std::clamp(bn[std::size_t(k)], -1.f, 1.f) * 127.f));
+                }
+                o.tangent_frame[3] = static_cast<std::int8_t>(sign > 0.f ? 127 : -127);
+            }
+            if (odd * 4 > count) out.notes.push_back("skate 1 frames: " + asset + " mesh " + std::to_string(mi) + ": " + std::to_string(odd) + " of " + std::to_string(count) + " vertices have a tangent or binormal that is no direction");
+            // the same check on the direction: cross(T, B) must look the way the triangles face (a wrong component order or cross
+            // order still gives unit vectors)
+            std::size_t away = 0;
+            for (std::size_t f = 0; f + 2 < md.faces.size(); f += 3) {
+                const auto& v0 = md.vertices[md.faces[f]];
+                const auto* p1 = md.vertices[md.faces[f + 1]].position;
+                const auto* p2 = md.vertices[md.faces[f + 2]].position;
+                const Vec3 g = cross({p1[0] - v0.position[0], p1[1] - v0.position[1], p1[2] - v0.position[2]}, {p2[0] - v0.position[0], p2[1] - v0.position[1], p2[2] - v0.position[2]});
+                if (g[0] * v0.normal[0] + g[1] * v0.normal[1] + g[2] * v0.normal[2] < 0.f) ++away;
+            }
+            if (away * 6 > md.faces.size()) out.notes.push_back("skate 1 frames: " + asset + " mesh " + std::to_string(mi) + ": " + std::to_string(away) + " of " + std::to_string(md.faces.size() / 3) + " triangles face away from cross(T, B)");
+        } else if (layout != Rx2Layout::skate1 && lm && lm->gpu_format() == 26 && lm->is_signed() && !lm->is_integer() &&
+                   (shader == "environment.transparent" || shader == "environment.reflective_trans")) {
+            // ==== the last effects ==== glass: transparentenvironment(_reflective)_defaultVS (Skate 3's and Skate 2's, one listing)
+            // builds its normal as the frame meshes' is built above: TEXCOORD1.zw, z = sqrt(1 - x^2 - y^2) by TEXCOORD1.y's sign.
+            // These meshes have no tangent: the normal alone, no frame.
+            std::size_t away = 0, across = 0;
+            for (std::size_t v = 0; v < count; ++v) {
+                Vec3 n{float(short4(v, 2)) / 32767.f, float(short4(v, 3)) / 32767.f, 0.f};
+                n[2] = std::sqrt(std::max(0.f, 1.f - n[0] * n[0] - n[1] * n[1])) * (short4(v, 1) > 0 ? 1.f : -1.f);
+                const float l = norm(n);
+                for (int k = 0; k < 3; ++k) md.vertices[v].normal[k] = l > 1e-12f ? n[std::size_t(k)] / l : 0.f;
+            }
+            // the check on the decode: the normal must look the way the triangles face (as the Skate 1 frames' check above)
+            for (std::size_t f = 0; f + 2 < md.faces.size(); f += 3) {
+                const auto& v0 = md.vertices[md.faces[f]];
+                const auto* p1 = md.vertices[md.faces[f + 1]].position;
+                const auto* p2 = md.vertices[md.faces[f + 2]].position;
+                const Vec3 g = cross({p1[0] - v0.position[0], p1[1] - v0.position[1], p1[2] - v0.position[2]}, {p2[0] - v0.position[0], p2[1] - v0.position[1], p2[2] - v0.position[2]});
+                const float along = g[0] * v0.normal[0] + g[1] * v0.normal[1] + g[2] * v0.normal[2];
+                if (along < 0.f) ++away;
+                if (std::abs(along) < 0.5f * norm(g)) ++across; // more than 60 degrees off either face direction
+            }
+            // (a pane modelled with both faces has half its triangles facing away: only a mesh that mostly does, or whose normals
+            // lie across its faces, is a wrong decode)
+            ++out.glass_meshes;
+            if (away * 4 > md.faces.size() || across * 12 > md.faces.size()) {
+                if (!out.glass_odd++) out.glass_first = asset + " mesh " + std::to_string(mi) + ": of " + std::to_string(md.faces.size() / 3) + " triangles " +
+                                                        std::to_string(away) + " face away, " + std::to_string(across) + " lie across";
+            }
         } else { // mdl_parser._compute_vertex_normals, then map_writer.normalise; zero frame
             std::vector<Vec3> sum(count, Vec3{});
             std::vector<Vec3> face_normal(md.faces.size() / 3);
@@ -609,7 +696,13 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
         // EnvironmentEffect::channels; viewer/src/retail_world.cpp apply_skate2_terrain): bound for Skate 2's own materials only, so a
         // Skate 3 district reads as before
         if (std::any_of(params.begin(), params.end(), [](const RetailParameter& p) { return p.name == kSkate2LightmapChannel; }))
+        {
             if (const std::string name = converter_material_texture(first_value(params, "diffuse2")); !name.empty()) roles["diffuse2"] = name;
+            // (and the second layer's i_specular2, which baseterrain's own pixel program samples: apply_skate2_programs)
+            if (const std::string name = converter_material_texture(first_value(params, "specular2")); !name.empty()) roles["specular2"] = name;
+            // ==== skate 1 programs ==== decalnormal.psh's decal normal map (sampler decal_n)
+            if (const std::string name = converter_material_texture(first_value(params, "decal_n")); !name.empty()) roles["decal_n"] = name;
+        }
         std::string albedo_value = first_value(params, "diffuse");
         if (albedo_value.empty()) albedo_value = first_value(params, "transparent");
         const std::string albedo = converter_material_texture(albedo_value);
@@ -667,6 +760,12 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
                 md.binding_guids.push_back(guid_of(role));
             }
             r.parameters = params;
+            // A mesh that binds a lightmap page without a TEXCOORD1 (University's entrance sign, POSITION + TEXCOORD0, the one such
+            // mesh there): its base uv drew a strip of the page across the letters. HOST: it takes no lightmap on a program either, as
+            // `light` above has it on the plain path (D3D's default (0, 0) for the absent element is an empty texel of the page: black
+            // letters, tried 2026-12-17; what the console shows is not known). Only a mesh of the world stream: a model read apart
+            // (asset 0: the far sea's plane is one such mesh) keeps what it had.
+            if (!lm && asset_id != 0 && roles.contains("lightmap")) r.parameters.push_back({"__no_lightmap_uv", {"1"}});
             char provenance[256];
             std::snprintf(provenance, sizeof provenance,
                           "{\"asset_id\": \"%s\", \"mesh_index\": %zu, \"source_offsets\": {\"mesh_info\": %llu, \"vertex_buffer\": %llu, \"face_buffer\": %llu}}",
@@ -1105,6 +1204,8 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
     for (const char* p : {"DIST_", "Dist_"}) if (label.starts_with(p)) { label = label.substr(5); break; }
     map.name = label;
     map.environment.assign(std::begin(kEnvironment), std::end(kEnvironment));
+    std::size_t glass_meshes = 0, glass_odd = 0; // ==== the last effects ==== the glass normals' check (one note a district, below)
+    std::string glass_first;
     for (const auto* rp : pres_records) {
         const auto& r = *rp;
         if (r.asset_type != kAtocModel) continue;
@@ -1112,6 +1213,9 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
         if (it == models.end()) continue;
         ++district.stats.models;
         district.notes.insert(district.notes.end(), it->second.notes.begin(), it->second.notes.end());
+        glass_meshes += it->second.glass_meshes;
+        if (it->second.glass_odd && !glass_odd) glass_first = it->second.glass_first;
+        glass_odd += it->second.glass_odd;
         for (auto& md : it->second.meshes) {
             const auto material_id = static_cast<std::uint32_t>(map.materials.size() + 1);
             SkateMaterial m = std::move(md.material);
@@ -1129,6 +1233,8 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
         }
         models.erase(it);
     }
+    if (glass_odd) district.notes.push_back("glass normals: " + std::to_string(glass_odd) + " of " + std::to_string(glass_meshes) +
+                                            " glass meshes store normals that mostly face away from or lie across their triangles (first: " + glass_first + ")");
     map.frames_applied = options.models;
     if (!options.collision) {
         district.stats.textures = map.textures.size();
@@ -1253,10 +1359,16 @@ District load_skate1_district(const std::filesystem::path& data_dir, const Distr
             district.map.textures.push_back(std::move(t));
             return ramp_textures[alpha] = static_cast<std::uint32_t>(district.map.textures.size());
         };
+        std::map<std::string, std::size_t> effects; // ==== skate 1 programs ==== the census (logged below)
         for (auto& m : district.map.materials) {
             if (!m.retail) continue;
             const auto rule = std::find_if(rules.begin(), rules.end(), [&](const auto& r) { return r.first == m.retail->shader; });
             if (rule == rules.end()) { ++cull_unknown; continue; }
+            // ==== skate 1 programs ==== the effect (its pixel program's stem: research/SHADER_LEAN.md 18), for the viewer's bank rows
+            if (!rule->second.effect.empty()) {
+                m.retail->parameters.push_back({"__skate1_effect", {rule->second.effect}});
+                ++effects[rule->second.effect];
+            }
             if (rule->second.diffuse_scale[0] > 0.f && std::any_of(m.retail->parameters.begin(), m.retail->parameters.end(), [](const auto& q) { return q.name == "__skate1_lightmap"; }))
                 if (const auto id = ramp_texture(rule->second.diffuse_scale[0])) {
                     m.retail->parameters.push_back({"__skate1_ramp", {std::to_string(id)}});
@@ -1300,6 +1412,9 @@ District load_skate1_district(const std::filesystem::path& data_dir, const Distr
                 note += " " + shader + (rule.decal ? " decal" : "") +
                         (rule.uv_speed[0] != 0.f || rule.uv_speed[1] != 0.f ? " scroll " + python_repr(double(rule.uv_speed[0])) + "," + python_repr(double(rule.uv_speed[1])) : std::string());
         district.notes.push_back(std::move(note));
+        std::string census = "SKATE1_EFFECTS"; // ==== skate 1 programs ==== materials by effect
+        for (const auto& [effect, count] : effects) census += ' ' + effect + ' ' + std::to_string(count);
+        district.notes.push_back(std::move(census));
     } catch (const std::exception& e) {
         district.notes.push_back(std::string("Skate 1 material rules unavailable: ") + e.what());
     }

@@ -3,6 +3,7 @@
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/game_volume.hpp"
+#include "skate3/assets/park_models.hpp" // decode_named_rx2_texture
 #include "skate3/assets/rx2_ui_textures.hpp"
 #include "skate3/io/long_path.hpp"
 
@@ -516,7 +517,8 @@ std::vector<std::uint64_t> read_skate1_locked_instances(const std::filesystem::p
 }
 
 std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rules(const std::filesystem::path& data_dir, std::span<const std::string> shaders,
-                                                                                   std::optional<Skate1LightmapRamp>* ramp) {
+                                                                                   std::optional<Skate1LightmapRamp>* ramp,
+                                                                                   std::span<const std::string_view> constants) {
     std::vector<std::pair<std::string, Skate1MaterialRule>> out;
     const auto slurp = [&](const char* name) {
         std::error_code ec;
@@ -534,7 +536,8 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
         const auto path = data_dir / "big" / "render.big";
         if (skate3::io::is_regular_file(path, ec)) render_big = std::make_unique<BigArchive>(path);
     }
-    struct EffectStates { Skate1MaterialRule::Cull cull = Skate1MaterialRule::Cull::unknown; bool decal_wrap = false; };
+    struct EffectStates { Skate1MaterialRule::Cull cull = Skate1MaterialRule::Cull::unknown; bool decal_wrap = false;
+                          std::string vertex_program, pixel_program, blend_state; }; // ==== skate 1 programs ====
     std::unordered_map<std::string, EffectStates> effect_states;
     const auto states_of = [&](const std::string& effect) {
         using Cull = Skate1MaterialRule::Cull;
@@ -549,6 +552,16 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
             if (at == std::string_view::npos) at = 0;
             const auto pass_end = xml.find("</Pass>", at);
             const auto in_pass = [&](std::size_t where) { return where != std::string_view::npos && (pass_end == std::string_view::npos || where < pass_end); };
+            // ==== skate 1 programs ==== <VertexShader name=".."/> <PixelShader name=".."/> <BlendState value=".."/>
+            const auto attribute = [&](std::string_view tag) -> std::string {
+                const auto found = xml.find(tag, at);
+                if (!in_pass(found)) return {};
+                const auto begin = found + tag.size(), end = xml.find('"', begin);
+                return end == std::string_view::npos ? std::string() : std::string(xml.substr(begin, end - begin));
+            };
+            states.vertex_program = attribute("<VertexShader name=\"");
+            states.pixel_program = attribute("<PixelShader name=\"");
+            states.blend_state = attribute("<BlendState value=\"");
             constexpr std::string_view key = "<RasterizerState value=\"";
             const auto state = xml.find(key, at);
             if (in_pass(state)) {
@@ -577,8 +590,12 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
     const std::uint64_t material_class = attrib_hash64("material_model");
     constexpr std::uint64_t techniques = 0xE77B90B74BFA03A5ull; // Sk8::Render::tTechniqueData[]: RefSpec technique, RefSpec drawOrder, const char* effectName
     for (const auto& shader : shaders) {
-        if (!shader.starts_with("model_")) continue;
+        // Skate 1's scopeman.cpp (CreateEffectListFromMaterialName): the collection is material_model's of the name past its
+        // first six characters ("model_"), else material_model's `default` (one world material is named default_default).
+        // HOST: a name with a dot is one of the port's own Skate 3 objects in this map, not Skate 1's.
+        if (shader.size() <= 6 || shader.find('.') != std::string::npos) continue;
         const auto* collection = db.find_collection(material_class, attrib_hash64(std::string_view(shader).substr(6)));
+        if (!collection) collection = db.find_collection(material_class, attrib_hash64(std::string_view("default")));
         if (!collection) continue;
         Skate1MaterialRule rule;
         if (const auto f = db.resolve_field(*collection, techniques); f && f->value && f->value->array)
@@ -592,13 +609,21 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
         const auto states = states_of(rule.effect);
         rule.cull = states.cull;
         rule.decal_wrap = states.decal_wrap;
+        rule.vertex_program = states.vertex_program; rule.pixel_program = states.pixel_program; rule.blend_state = states.blend_state;
+        rule.constants.resize(constants.size());
+        for (std::size_t n = 0; n < constants.size(); ++n)
+            if (const auto f = db.resolve_field(*collection, constants[n]); f && f->value && f->value->raw.size() >= 16)
+                for (std::size_t k = 0; k < 4; ++k) {
+                    const float v = std::bit_cast<float>(be32(f->value->raw.data() + 4 * k));
+                    rule.constants[n][k] = std::isfinite(v) ? v : 0.f;
+                }
         if (const auto f = db.resolve_field(*collection, std::string_view("diffuse_scale")); f && f->value && f->value->raw.size() >= 16)
             for (std::size_t k = 0; k < 4; ++k) {
                 const float v = std::bit_cast<float>(be32(f->value->raw.data() + 4 * k));
                 rule.diffuse_scale[k] = std::isfinite(v) ? v : 0.f;
             }
         if (rule.decal || rule.decal_wrap || rule.uv_speed[0] != 0.f || rule.uv_speed[1] != 0.f || rule.cull != Skate1MaterialRule::Cull::unknown ||
-            rule.diffuse_scale[0] != 0.f)
+            rule.diffuse_scale[0] != 0.f || !rule.pixel_program.empty())
             out.emplace_back(shader, std::move(rule));
     }
     if (ramp) {
@@ -631,15 +656,46 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
     return out;
 }
 
+namespace {
+// db/skater.vlt or db/skater.bin of Skate 1's data folder (empty when missing)
+std::vector<std::uint8_t> slurp_skate1_db(const std::filesystem::path& data_dir, const char* name) {
+    std::error_code ec;
+    const auto path = data_dir / "db" / name;
+    if (!skate3::io::is_regular_file(path, ec)) return {};
+    skate3::io::ifstream in(path, std::ios::binary);
+    return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+} // namespace
+
+std::optional<SkateTexture> read_skate1_missing_texture(const std::filesystem::path& data_dir) {
+    std::error_code ec;
+    const auto path = data_dir / "content" / "textures" / "missingtexture.rx2";
+    if (!skate3::io::is_regular_file(path, ec)) return std::nullopt;
+    skate3::io::ifstream in(path, std::ios::binary);
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return decode_named_rx2_texture(bytes, "missingtexture.Texture");
+}
+
+std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::path& data_dir) {
+    const auto vlt = slurp_skate1_db(data_dir, "skater.vlt"), bin = slurp_skate1_db(data_dir, "skater.bin");
+    if (vlt.empty() || bin.empty()) return std::nullopt;
+    const auto db = AttribDatabase::load(vlt, bin, vlt, bin);
+    const auto* c = db.find_collection(attrib_hash64("rendering"), 0x8D222C04395B48CCull);
+    if (!c) return std::nullopt;
+    std::array<float, 4> v{};
+    const std::string_view fields[4]{"tonemap_desiredluminance", "tonemap_MinExposure", "tonemap_MaxExposure", "tonemap_damping"};
+    for (std::size_t k = 0; k < 4; ++k) {
+        const auto f = db.resolve_field(*c, fields[k]);
+        if (!f || !f->value || f->value->raw.size() < 4) return std::nullopt;
+        v[k] = f->value->as_float();
+        if (!std::isfinite(v[k])) return std::nullopt;
+    }
+    if (!(v[0] > 0.f) || !(v[1] > 0.f) || !(v[2] >= v[1]) || !(v[3] >= 0.f)) return std::nullopt;
+    return v;
+}
+
 std::optional<std::array<float, 3>> read_skate1_sun(const std::filesystem::path& data_dir) {
-    const auto slurp = [&](const char* name) {
-        std::error_code ec;
-        const auto path = data_dir / "db" / name;
-        if (!skate3::io::is_regular_file(path, ec)) return std::vector<std::uint8_t>{};
-        skate3::io::ifstream in(path, std::ios::binary);
-        return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    };
-    const auto vlt = slurp("skater.vlt"), bin = slurp("skater.bin");
+    const auto vlt = slurp_skate1_db(data_dir, "skater.vlt"), bin = slurp_skate1_db(data_dir, "skater.bin");
     if (vlt.empty() || bin.empty()) return std::nullopt;
     const auto db = AttribDatabase::load(vlt, bin, vlt, bin);
     const auto* c = db.find_collection(attrib_hash64("rendering"), attrib_hash64("default"));

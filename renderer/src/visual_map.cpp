@@ -291,7 +291,8 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
                 if (p.name == assets::kSkate2LightmapChannel && !p.values.empty() && p.values.front().size() == 1 && p.values.front()[0] >= '0' && p.values.front()[0] <= '3') {
                     v.reserved[0] = chroma->texture | std::uint32_t(p.values.front()[0] - '0') << 30;
                     v.flags |= visual_material_flags::skate2_lightmap;
-                    v.flags &= ~visual_material_flags::native_world;
+                    // ==== skate 2 programs ==== on Skate 2's own program: stays native (the flag above: Performance Mode's plain path)
+                    if (!m.skate2_program) v.flags &= ~visual_material_flags::native_world;
                     if (m.retail->shader == "decal.default") v.flags |= visual_material_flags::skate2_decal;
                 }
         }
@@ -310,7 +311,8 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
                         if (q.name == "__skate1_ramp" && !q.values.empty()) ramp = static_cast<std::uint32_t>(std::strtoul(q.values.front().c_str(), nullptr, 10));
                     v.reserved[0] = (ramp && ramp < (1u << 29) ? ramp | 1u << 29 : 0u) | std::uint32_t(p.values.front()[0] - '0') << 30; // 0 = white chroma
                     v.flags |= visual_material_flags::skate2_lightmap;
-                    v.flags &= ~visual_material_flags::native_world;
+                    // ==== skate 1 programs ==== on Skate 1's own program (apply_skate1_programs): stays native, as Skate 2's
+                    if (!m.skate2_program) v.flags &= ~visual_material_flags::native_world;
                 }
         if(m.tree_animation&&m.native_world_params)v.flags|=visual_material_flags::tree_animate; // the bank is the material's native one
         if(m.host_decal2_uv&&!(v.flags&visual_material_flags::colorize))v.flags|=visual_material_flags::decal2_uv; // map.vert unpacks the halves
@@ -325,9 +327,20 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             v.family = m.retail->shader == "glare.default" ? host_family_glare : host_family_godray;
             v.alpha_mode = 2;
         }
+        // ==== skate 2 programs ==== the incandescent variants' render states (viewer/src/retail_world.cpp apply_skate2_programs set
+        // alpha_mode / alpha_cutoff): ONE / ONE with the glow cards, and the decals' depth pull
+        if (m.skate2_additive) v.family = host_family_additive;
+        // ==== per-game programs ==== whose programs this map needs (a Skate 1 material carries the reader's __skate1_effect)
+        if (m.skate2_program) (m.retail->parameter("__skate1_effect") ? out.skate1_programs : out.skate2_programs) = true;
+        if (m.retail->parameter("__skate1_sky")) out.skate1_programs = true;
+        if (m.retail->parameter("__skate2_sky")) out.skate2_programs = true;
+        if (m.skate2_zbias) v.flags |= visual_material_flags::skate2_decal;
+        if (m.skate2_blend_depth) v.flags |= visual_material_flags::blend_depth_write;
+        if (m.skate2_culls_back) v.flags |= visual_material_flags::culls_back;
         // Only complete height = 6 x width strips become cubes; a legacy single
         // face is never repeated into a fake cube. Shared cubes are bound once.
-        if (const auto* e = m.retail->binding("environment"); (v.family == 13 || v.family == 5 || v.family == 6 || v.family == 30 || v.family == 33) && e && e->texture &&
+        // (==== skate 2 programs ==== a material on Skate 2's own program: its base / decal programs sample the cube)
+        if (const auto* e = m.retail->binding("environment"); (v.family == 13 || v.family == 5 || v.family == 6 || v.family == 30 || v.family == 33 || m.skate2_program) && e && e->texture &&
                                                                e->texture <= map.textures.size()) {
             const auto& t = map.textures[e->texture - 1];
             if (t.width && t.height == t.width * 6) {
@@ -643,33 +656,53 @@ std::vector<BlendTriangle> build_blend_triangles(const VisualMapData& data) {
             const auto& p = data.vertices[index].position;
             t.centre.x += p[0] / 3.f, t.centre.y += p[1] / 3.f, t.centre.z += p[2] / 3.f;
         }
-        if (const auto m = data.vertices[t.indices[0]].material; m < data.materials.size())
-            t.additive = data.materials[m].family == host_family_glare || data.materials[m].family == host_family_godray;
+        if (const auto m = data.vertices[t.indices[0]].material; m < data.materials.size()) {
+            t.additive = data.materials[m].family == host_family_glare || data.materials[m].family == host_family_godray ||
+                         data.materials[m].family == host_family_additive;
+            t.depth_write = !t.additive && (data.materials[m].flags & visual_material_flags::blend_depth_write) != 0;
+        }
         out.push_back(t);
     }
     return out;
 }
 
-std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> triangles, const std::array<float, 16>& vp, std::size_t* additive_first) {
-    std::vector<std::size_t> order(triangles.size());
-    std::iota(order.begin(), order.end(), std::size_t{0});
-    // Clip-space w of the centre (column-major view-projection, row 3).
-    const auto depth = [&](std::size_t i) {
-        const Vec3 p = triangles[i].centre;
-        return vp[3] * p.x + vp[7] * p.y + vp[11] * p.z + vp[15];
-    };
-    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-        if (triangles[a].additive != triangles[b].additive) return !triangles[a].additive; // the glow cards last
-        return depth(a) > depth(b);
-    });
-    std::vector<std::uint32_t> out;
-    out.reserve(triangles.size() * 3);
-    std::size_t additive = 0;
-    for (const auto i : order) {
-        additive += triangles[i].additive ? 1u : 0u;
-        out.insert(out.end(), triangles[i].indices.begin(), triangles[i].indices.end());
+std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> triangles, const std::array<float, 16>& vp, std::size_t* additive_first,
+                                                std::size_t* depth_write_end) {
+    // HOST performance (research/PERFORMANCE.md 19): this was a comparison sort every frame that worked the clip-space w out twice a
+    // comparison (0.9 ms a frame for the 10,600 blended triangles in view at San Vanelona's spawn). The same order from one key a
+    // triangle and a stable radix sort: the class (the depth writers, the plain blend, the glow cards: additive last, and within
+    // each the depth writers first), then far to near, then the list's own order for equal depths.
+    struct Key { std::uint32_t key, index; };
+    thread_local std::vector<Key> keys, scratch;
+    thread_local std::vector<std::uint8_t> classes;
+    const std::size_t n = triangles.size();
+    keys.resize(n); scratch.resize(n); classes.resize(n);
+    std::array<std::size_t, 4> in_class{};
+    for (std::size_t i = 0; i < n; ++i) {
+        const BlendTriangle& t = triangles[i];
+        float w = vp[3] * t.centre.x + vp[7] * t.centre.y + vp[11] * t.centre.z + vp[15]; // clip-space w of the centre (column-major, row 3)
+        if (w == 0.f) w = 0.f; // (-0 and +0 are one depth)
+        const std::uint32_t bits = std::bit_cast<std::uint32_t>(w);
+        keys[i] = {~(bits ^ ((bits >> 31) ? 0xFFFFFFFFu : 0x80000000u)), static_cast<std::uint32_t>(i)}; // ascending key = descending w
+        ++in_class[classes[i] = static_cast<std::uint8_t>((t.additive ? 2 : 0) + (t.depth_write ? 0 : 1))];
     }
-    if (additive_first) *additive_first = out.size() - 3 * additive;
+    for (unsigned shift = 0; shift < 32; shift += 11) { // 11 + 11 + 10 bits, least significant first
+        std::array<std::uint32_t, 2048> count{};
+        for (const Key& k : keys) ++count[(k.key >> shift) & 2047u];
+        std::uint32_t at = 0;
+        for (std::uint32_t& c : count) { const std::uint32_t here = c; c = at; at += here; }
+        for (const Key& k : keys) scratch[count[(k.key >> shift) & 2047u]++] = k;
+        keys.swap(scratch);
+    }
+    std::array<std::size_t, 4> slot{0, in_class[0], in_class[0] + in_class[1], in_class[0] + in_class[1] + in_class[2]};
+    std::vector<std::uint32_t> out(n * 3);
+    for (const Key& k : keys) {
+        const std::size_t to = 3 * slot[classes[k.index]]++;
+        const auto& indices = triangles[k.index].indices;
+        out[to] = indices[0], out[to + 1] = indices[1], out[to + 2] = indices[2];
+    }
+    if (additive_first) *additive_first = 3 * (in_class[0] + in_class[1]);
+    if (depth_write_end) *depth_write_end = 3 * in_class[0];
     return out;
 }
 

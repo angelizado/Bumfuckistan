@@ -178,6 +178,12 @@ struct Skate1MaterialRule {
     std::string effect; // the first technique's effect name
     enum class Cull : std::uint8_t { unknown, none, clockwise, counter_clockwise };
     Cull cull = Cull::unknown;
+    // ==== skate 1 programs ==== pass 0 of the effect's default technique (its .fxml): the vertex and pixel program stems and the
+    // blend state. `constants`: the collection's fields the caller named (read_skate1_material_rules `constants`, the same order;
+    // Vector4 each, through the collection's parents; zeros for a field it has not): a Skate 1 pixel program's constants are its
+    // material's attribute fields of the same name.
+    std::string vertex_program, pixel_program, blend_state;
+    std::vector<std::array<float, 4>> constants;
 };
 // ==== skate 1 lighting ==== Skate 1's lightmap colour ramp (RECOVERED: RenderMan::CreateLightmapLUTTexture 0x82EE7D90 makes a 32 x 4
 // A8R8G8B8 texture, RenderMan::Update_LightmapLUTTexture 0x82EE7550 fills each row from the `rendering` attribute collection: texels
@@ -194,7 +200,8 @@ struct Skate1LightmapRamp {
 // Empty when the database is missing. Throws on a malformed database. `ramp` (optional) receives the lightmap ramp when the database
 // holds it.
 std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rules(const std::filesystem::path& data_dir, std::span<const std::string> shaders,
-                                                                                   std::optional<Skate1LightmapRamp>* ramp = nullptr);
+                                                                                   std::optional<Skate1LightmapRamp>* ramp = nullptr,
+                                                                                   std::span<const std::string_view> constants = {});
 
 // ==== skate 1 unlocks ==== (research/SKATE1_WORLD.md "Locked areas") The env instances Skate 1 shows only while an area is locked: every
 // collection under the challenges class's `unlock` template (0xBC5F68B2AE65F212: he_u5_regspark01 (Regs's skatepark), fp_pe_megacompound01
@@ -211,5 +218,17 @@ std::vector<std::uint64_t> read_skate1_locked_instances(const std::filesystem::p
 // up; it agrees with the baked shadows (the Cathedral plaza's fall away from +x +z). The port's world axes are Skate 1's (as Skate 2's
 // sun vector, research/SKATE2_WORLD.md 3e). nullopt when the database or the field is missing or zero.
 std::optional<std::array<float, 3>> read_skate1_sun(const std::filesystem::path& data_dir);
+
+// ==== skate 1 exposure ==== (research/SHADER_LEAN.md 21) Skate 1's auto exposure tuning: tonemap_desiredluminance, tonemap_MinExposure,
+// tonemap_MaxExposure, tonemap_damping of the `rendering` collection its PostProcessor holds as m_ToneMap (0x8D222C04395B48CC on the
+// disc: 0.3, 0.89, 1.31, 0.2; the class's other tone map collection, 0x5133EA95720CD990, is the X Games one: 0.29 .. 0.9). nullopt when
+// the database or a field is missing, or the values are no range.
+std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::path& data_dir);
+
+// ==== skate 1 programs ==== (research/SHADER_LEAN.md 23) Skate 1's missing texture: `missingtexture.Texture` of
+// data/content/textures/missingtexture.rx2 (256 x 256), which its scopeman.cpp binds to a material's shader input whose texture is
+// not loaded (TextureMan's mMissingTextureAssetID; sk8appman.cpp names it). RGBA8, rows as decoded. nullopt when the file is
+// missing or does not decode.
+std::optional<SkateTexture> read_skate1_missing_texture(const std::filesystem::path& data_dir);
 
 } // namespace skate3::assets

@@ -317,10 +317,27 @@ int main(int argc, char** argv) {
 #endif
         rex::shim::gpu_error_sink = &collect_gpu_error;
 
-        const BigArchive big(data / "big" / "shaders_final.big");
+        // <data dir> may also name an archive itself: Skate 2's big/render.big keeps its final programs under
+        // data\render\shaders\final\ (the debug\ copies beside them have the same names: left out)
+        const bool archive = fs::is_regular_file(data);
+        const BigArchive big(archive ? data : data / "big" / "shaders_final.big");
         std::map<std::string, XenosShader> programs; // keyed by untruncated name
         for (const BigEntry& e : big.entries()) {
+            if (archive) {
+                std::string p = e.path;
+                std::replace(p.begin(), p.end(), '\\', '/');
+                if (p.find("/shaders/final/") == std::string::npos ||
+                    !(p.ends_with(".fpo") || p.ends_with(".vpo") || p.ends_with(".psh.o") || p.ends_with(".vsh.o"))) continue;
+            }
             XenosShader s = parse_xenos_shader(big.read(e));
+            // Skate 1's objects (<stem>.psh.o / <stem>.vsh.o) carry no debug path to name them: <stem>_psh / <stem>_vsh
+            if (s.name.empty()) {
+                std::string p = e.path;
+                std::replace(p.begin(), p.end(), '\\', '/');
+                p = p.substr(p.find_last_of('/') + 1);
+                const auto dot = p.find('.');
+                s.name = p.substr(0, dot) + (p.ends_with(".vsh.o") ? "_vsh" : "_psh");
+            }
             std::string name = s.name;
             programs.emplace(std::move(name), std::move(s));
         }

@@ -22,6 +22,9 @@ layout(set = 0, binding = 0) uniform texture2D textures[];
 // Three uvec4 per material: [albedo, lightmap, alpha mode, cutoff bits],
 // [decal, normal, specular, flags], [family, environment cube, reserved, reserved].
 layout(set = 0, binding = 1, std430) readonly buffer Materials { uvec4 materials[]; };
+// ==== world bank ==== the world materials' 96-word input rows (row = material - 1; vk_renderer.cpp map_world_bank): the same words
+// as the bank texture a material names, read as a load where s3_world_word fetched a texel a word (research/SHADER_LEAN.md 3).
+layout(set = 0, binding = 25, std430) readonly buffer WorldBank { uint world_bank[]; };
 // 0 repeat trilinear aniso (base/decal/specular), 1 lightmap clamp bilinear mip 0, 2 environment cube.
 layout(set = 0, binding = 2) uniform sampler samplers[4];
 layout(set = 0, binding = 3) uniform textureCube environment_maps[]; // [0] = white
@@ -158,6 +161,13 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     vec4 host_fog_look;
     vec4 host_fog_tint;
 } s3_frame;
+// ==== skate 1 exposure ==== what Skate 1's programs and sky multiply their colour by besides the material's exposure.x: the
+// frame's exposure (`pushed` = pc.extra.z x pc.extra.y, the caller's push block). Their colours are display values, so the HOST
+// user exposure in it (a scale of light, host_exposure.x) counts by its square root (.y), as on this shader's other gamma-space
+// outputs. (Here, outside the native-world block: the sky step of a build without the programs calls it too.)
+float s1_frame_exposure(float pushed){
+    return pushed*s3_frame.host_exposure.y/max(s3_frame.host_exposure.x,1e-6);
+}
 
 // ==== skate 2 world ==== Skate 2's per-vertex fog (the Rust port's compute_fog_factor, environment_shading.rs): f = clamp(distance x
 // g_FogK1.x + g_FogK1.y, 0, 1)^g_FogK1.z; fog = g_FogColour x f + (0, 0, 0, 1). PS_Fog_Bloom_Tone then tones colour x fog.a + fog.rgb.
@@ -262,6 +272,9 @@ layout(location = 2) flat in uint material;
 // that frame, so the picture is the same; the shader without it needs fewer registers and the GPU runs more pixels at once (the
 // University spawn by day with the overhaul's defaults: the world opaque pass ~20% faster).
 layout(constant_id = 1) const uint s3_frame_off = 0u;
+// ==== per-program pipelines ==== (research/SHADER_LEAN.md 7) a pipeline compiled for ONE translated world program: its id, so the
+// driver drops every other case of s3_native_world_program at the specialisation. 0: every program, as before.
+layout(constant_id = 2) const uint s3_only_program = 0u;
 const uint OFF_DETAIL = 1u, OFF_REFINEMENTS = 2u, OFF_SKIN = 4u, OFF_LAMPS = 8u, OFF_SKY = 16u, OFF_GLOW = 32u, OFF_PAINT_GLOW = 64u,
            OFF_ATMOSPHERE = 128u, OFF_DYNAMIC = 256u, OFF_WATER_PLANES = 512u, OFF_LIVE_REFLECT = 1024u,
            OFF_OCEAN = 2048u, OFF_OCEAN_FOAM = 4096u, OFF_CAUSTICS = 8192u, OFF_GLITTER = 16384u, OFF_WHITECAPS = 32768u,
@@ -282,6 +295,9 @@ bool s3_on(uint block) { return (s3_frame_off & block) == 0u; }
 // water, not the sky, not a glass family), so the code only they run is left out. No frame's mask (map_frame_off) has them.
 const uint S3_CLASS_NO_WATER = 4194304u, S3_CLASS_NO_SKY = 8388608u, S3_CLASS_NO_GLASS = 16777216u;
 bool s3_class_has(uint c) { return (s3_frame_off & c) == 0u; }
+// ==== per-game programs ==== (research/SHADER_LEAN.md 27) a map with no material on Skate 1's / Skate 2's own programs
+// (vk_renderer.cpp map_frame_off, from the map's census): the generated switch leaves those programs out of the frame's variants.
+const uint S3_NO_SKATE1_PROGRAMS = 33554432u, S3_NO_SKATE2_PROGRAMS = 67108864u;
 bool s3_glass_family(uint family) { return s3_class_has(S3_CLASS_NO_GLASS) && (family == 13u || family == 16u); }
 layout(location = 3) in vec2 decal_uv;
 layout(location = 4) in vec3 world_position;
@@ -316,12 +332,12 @@ const uint FLAG_SKATE2_LIGHTMAP = 8192u; // ==== skate 2 world ==== visual_mater
 const uint SKATE1_RAMP_BIT = 536870912u; // ==== skate 1 lighting ==== m3.z bit 29: the low 29 bits name Skate 1's lightmap ramp, not a chroma
 const uint FLAG_SKATE2_SKY = 16384u;    // ==== skate 2 world ==== visual_material_flags::skate2_sky (m2.x = the sky_detail clouds)
 const uint FLAG_SKATE2_DECAL = 32768u;  // ==== skate 2 world ==== visual_material_flags::skate2_decal (decalzbias: alpha test 16 / 255)
+const uint FLAG_BLEND_DEPTH = 16777216u; // ==== skate 2 programs ==== visual_material_flags::blend_depth_write, bit 24, on a world material
 // ==== skate 2 world ==== a word of a material's 96-word bank row (viewer/src/retail_world.cpp; the same layout s3_world_word reads):
 // a Skate 2 terrain's inputs (apply_skate2_terrain), its row marked 'S2TR' in word 31.
 const uint SKATE2_TERRAIN_SIGNATURE = 0x53325452u;
 uint s2_bank_word(uint bank, uint material_id, uint word) {
-    const uint index = (material_id - 1u) * 96u + word;
-    return packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(bank)], samplers[0]), ivec2(index % 256u, index / 256u), 0));
+    return world_bank[(material_id - 1u) * 96u + word]; // (bank: the bank texture, whose rows the buffer holds)
 }
 float s2_bank_float(uint bank, uint material_id, uint word) { return uintBitsToFloat(s2_bank_word(bank, material_id, word)); }
 const uint FLAG_HOST_PBR = 1073741824u; // visual_material_flags::host_pbr, bit 30 (Custom Cosmetics: a pack item's own PBR maps)
@@ -419,7 +435,7 @@ float s3_live_cube_weight = 1.0;
 bool s3_host_dynamic_lighting = false;
 #define s3_world_csm_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : s3_world_atlas_grad(image,p,dx,dy))
 #define s3_world_csm_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(0.0) : s3_world_atlas_lod(image,p,lod))
-uint s3_world_word(uint profile,uint material,int word){if(word==33&&s3_host_dynamic_lighting)return 0u;uint index=(material-1u)*96u+uint(word);return packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0));}
+uint s3_world_word(uint profile,uint material,int word){if(word==33&&s3_host_dynamic_lighting)return 0u;return world_bank[(material-1u)*96u+uint(word)];} // (profile: the bank texture, whose rows the buffer holds)
 vec4 s3_world_four(uint profile,uint material,int word){return uintBitsToFloat(uvec4(s3_world_word(profile,material,word),s3_world_word(profile,material,word+1),s3_world_word(profile,material,word+2),s3_world_word(profile,material,word+3)));}
 // i_params of dynamicobject_ghostPS: the DMO presentation entity's +0x210 vector, (1, 0, 0, 0) from the ctor 827C0FD0 with x = the
 // opacity 0x827C1188 writes (research/park_editor/remaining.md 6.2.5); set in main() from the vertex before the program runs.
@@ -430,16 +446,43 @@ vec4 s3_dmo_params=vec4(1.0,0.0,0.0,0.0);
 struct S3HostPush { mat4 view_projection; vec4 camera_position; uvec4 mode; uvec4 extra; };
 S3HostPush s3_host_pc;
 #define pc s3_host_pc
+// ==== skate 1 programs ==== (research/SHADER_LEAN.md 21) register k of Skate 1's matV (c4 + k): the vector its vertex programs dot a
+// world position with for the view's x (0: the camera's right), y (1: up) and z (2: forward), w its offset. From the frame's
+// view-projection (renderer camera.cpp: row 0 = right x f / aspect, row 1 = -up x f, row 3 = forward). HOST: a jittered frame's
+// rows 0 / 1 carry the jitter x row 3 (under 1 / 1000 of their length). tree.psh reads .z of the three: matV[2].xyz.
+vec4 s1_world_view_row(int k){
+    const int row=k==2?3:k;
+    vec3 v=vec3(pc.view_projection[0][row],pc.view_projection[1][row],pc.view_projection[2][row]);
+    if(k!=2)v=normalize(v)*(k==1?-1.0:1.0);
+    return vec4(v,-dot(v,pc.camera_position.xyz));
+}
+// ==== skate 2 programs ==== g_vLightDir of Skate 2's world programs: its own sun of the frame (host_sun.w = 1, FrameParams::world_sun,
+// research/SKATE2_WORLD.md 3e; as the characters' bank sun is replaced), else the bank's (words 8..11)
+vec4 s2_world_light_dir(uint profile,uint material){
+    return s3_frame.host_sun.w!=0.0?vec4(s3_frame.host_sun.y<0.0?-s3_frame.host_sun.xyz:s3_frame.host_sun.xyz,0.0):s3_world_four(profile,material,8);
+}
+// ==== skate 2 programs ==== their cascade shadow fetch (tools/generate_world_shader.py: shadowTexture_CSM0) answers with the port's
+// own lit fraction of the pixel (s3_environment_csm, Skate 3's cascades): x below any depth, y = 1 - lit, so the program's
+// saturate(1 - y + [x >= depth]) is that fraction. Dynamic Lighting: lit, as Skate 3's (s3_world_csm_grad).
+float s3_environment_csm(vec3 p);
+#define s3_world_s2csm_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : vec4(-1e30, 1.0 - s3_environment_csm(world_position), 0.0, 0.0))
+#define s3_world_s2csm_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(0.0) : vec4(-1e30, 1.0 - s3_environment_csm(world_position), 0.0, 0.0))
 #include "world_native.glsl"
 #undef pc
 // ==== performance mode ==== (render/host_sky.hpp) the translated world programs Performance Mode keeps: the sky's and the water's
 // (TU3's effect hashes, as bank word 24 names them; the plain path has neither a sky nor water). Its variant calls no other program,
 // so the rest are compiled out of it.
 bool s3_performance_keeps(uint program) {
+#ifdef S3_SKATE2_WATER
+    if (s3_skate2_water(program)) return true; // ==== skate 2 programs ==== Skate 2's ocean / water / flowingwater (generated)
+#endif
     return program == S3_SKY_PROGRAM || program == 819743987u || program == 149104545u || program == 3591675471u || program == 2674993353u ||
            program == 2923100098u || program == 2381913163u;
 }
 vec4 s3_performance_world_program(uint program, uint profile, uint material, vec4 inputs[16]) {
+#ifdef S3_SKATE2_WATER
+    if (s3_skate2_water(program)) return s3_skate2_water_program(program, profile, material, inputs);
+#endif
     switch (program) {
     case 819743987u: return s3_world_water_defaultPS(profile, material, inputs);
     case 149104545u: return s3_world_flowingwater_defaultPS(profile, material, inputs);
@@ -455,7 +498,11 @@ vec4 s3_performance_world_program(uint program, uint profile, uint material, vec
 // r0.xy, tf4`; treeanimate_defaultPS r2; alphatestdefaultenvironment_defaultPS `max oC0, r5, r5`, r5.w never rewritten), each
 // fetching it the same way: bank word 32 on samplers[0], fetch constant 6 (the size word) with constant 7's LOD bias 0.
 bool s3_diffuse_alpha_program(uint program) {
-    return program == 1580167054u || program == 2115258819u || program == 1021481690u;
+    return program == 1580167054u || program == 2115258819u || program == 1021481690u ||
+           // ==== skate 2 programs ==== skate2/tree_defaultPS, skate2/treeanimate_defaultPS, skate2/alphatestdefaultenvironment_defaultPS
+           // (their oC0.w is the i_diffuse texel's alpha too, the same fetch at o0.xy: translated listings)
+           program == 1989416973u || program == 4553502u || program == 3090083635u ||
+           program == 2574040756u; // skate2/vertexanimate_defaultPS (the tree program without its light floor)
 }
 // That fetch, as the translated programs make it (the Xenos half-texel offset 0.00146484375 / size, the coarse gradients x 2^0,
 // s3_world_grad's V flip and footprint): its alpha, before the program and the lighting ahead of it run.
@@ -1425,6 +1472,43 @@ bool host_sun_lit_material = false; // main(): this pixel's material is FLAG_HOS
 // in hidden runs): Skate 1 Cathedral plaza sunlit 0.65, the tower's shadow 0.13; Skate 2 Old Town sunlit road 1.35 (its lightmaps
 // saturate there), a tree's shadow 0.08. Both shade much deeper under their sun than Skate 3's lightmaps do.
 float host_foreign_baked_scale(bool skate1) { return skate1 ? 0.7 : 0.33; }
+// ==== skate 1 / skate 2 worlds ==== the decoded lightmap of a Skate 1 / Skate 2 material (FLAG_SKATE2_LIGHTMAP), in this shader's
+// gamma-space lightmap: the stand-in inputs' (main), and the weather step's for a pixel its game's own program drew (there the
+// stand-in inputs are skipped). lightmap_id = the material's lightmap, word = its reserved[0] (channel, ramp bit, ramp / chroma id).
+vec3 host_foreign_lightmap(uint lightmap_id, uint word, vec2 lightmap_uv) {
+    const vec4 lm4 = textureLod(sampler2D(textures[nonuniformEXT(lightmap_id)], samplers[1]), lightmap_uv, 0.0);
+    const uint channel = word >> 30;
+    const float selected = channel == 0u ? lm4.r : channel == 1u ? lm4.g : channel == 2u ? lm4.b : dot(lm4.rgb, vec3(0.33, 0.34, 0.33));
+    if ((word & SKATE1_RAMP_BIT) != 0u) {
+        // GetLightMap's four fetches (tfetch2D OffsetX / OffsetY = +-0.5 texel, each filtered) averaged: a 2 x 2 box over the
+        // bilinear lightmap, which softens the baked shadows' texel steps (the Community Centre pyramid's stair-stepped edge)
+        const vec2 half_texel = 0.5 / vec2(textureSize(sampler2D(textures[nonuniformEXT(lightmap_id)], samplers[1]), 0));
+        vec4 taps = vec4(0.0);
+        for (int k = 0; k < 4; ++k)
+            taps += textureLod(sampler2D(textures[nonuniformEXT(lightmap_id)], samplers[1]),
+                               lightmap_uv + half_texel * vec2((k & 1) != 0 ? 1.0 : -1.0, (k & 2) != 0 ? 1.0 : -1.0), 0.0);
+        taps *= 0.25;
+        const float selected = channel == 0u ? taps.r : channel == 1u ? taps.g : channel == 2u ? taps.b : dot(taps.rgb, vec3(0.33, 0.34, 0.33));
+        // ==== skate 1 lighting ==== (research/SKATE1_WORLD.md "Lighting", RECOVERED from Skate 1's common_lighting.h GetLightMap and
+        // RenderMan::Update_LightmapLUTTexture): lm_col = lightmapLUTTexture(lm_val, 0.5) x diffuse_scale, the 32-texel ramp sampled
+        // linearly (texel centres at (i + 0.5) / 32), the diffuse scale in the ramp texture's alpha x 4 (assets/world_district.cpp).
+        // The pixel programs multiply the diffuse by it in display space (vDiffuse = cDiffuse x (lm_col + kd)) and write the result
+        // with no further gain (PS_Fog_Bloom_Tone_SpecBias: fog, exposure.x = 1), so the division below takes back the Skate 3
+        // postfx gain (c254.x = 1.41) bloom.frag puts on every frame, as the Skate 1 sky does. NOT ported: HackDiffuse_NDotL's kd,
+        // ambient_color (0 on most materials) and the specular terms.
+        const uint ramp = word & 0x1FFFFFFFu;
+        const float x = clamp(selected * 32.0 - 0.5, 0.0, 31.0);
+        const int i0 = int(floor(x));
+        const int i1 = min(i0 + 1, 31);
+        const vec4 r0 = texelFetch(sampler2D(textures[nonuniformEXT(ramp)], samplers[1]), ivec2(i0, 0), 0);
+        const vec4 r1 = texelFetch(sampler2D(textures[nonuniformEXT(ramp)], samplers[1]), ivec2(i1, 0), 0);
+        const vec4 c = mix(r0, r1, x - float(i0));
+        return c.rgb * (c.a * 4.0) / uintBitsToFloat(0x3fb47ae1u);
+    } else {
+        const vec3 chroma = textureLod(sampler2D(textures[nonuniformEXT(word & 0x1FFFFFFFu)], samplers[1]), lightmap_uv, 0.0).rgb;
+        return selected * sqrt(chroma * 4.5);
+    }
+}
 // ==== weather ==== the cloud cover on the live light: the sun dimmed (host_weather_light.x), the sky's light greyer and scaled
 // (.w, .y): an overcast day's light comes from the whole sky, softly, so the sun's shadows all but go.
 void host_weather_overcast(inout vec3 direct, inout vec3 indirect) {
@@ -1989,40 +2073,7 @@ void main() {
     // uv: light = selected^2 x chroma x 4.5 (Rust building_material.wgsl / simple_materials.wgsl, Skate 2's (4.5, 4.5, 4.5, 1.5)
     // lightmap constant). Kept in this shader's gamma-space lightmap (its square is the light). PROVISIONAL: Skate 2's normal-map,
     // specular and shadow terms of its programs are not ported; the rest of this path is the diagnostic stand-in.
-    if ((m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u) {
-        const vec4 lm4 = textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), lightmap_uv, 0.0);
-        const uint channel = m3.z >> 30;
-        const float selected = channel == 0u ? lm4.r : channel == 1u ? lm4.g : channel == 2u ? lm4.b : dot(lm4.rgb, vec3(0.33, 0.34, 0.33));
-        if ((m3.z & SKATE1_RAMP_BIT) != 0u) {
-            // GetLightMap's four fetches (tfetch2D OffsetX / OffsetY = +-0.5 texel, each filtered) averaged: a 2 x 2 box over the
-            // bilinear lightmap, which softens the baked shadows' texel steps (the Community Centre pyramid's stair-stepped edge)
-            const vec2 half_texel = 0.5 / vec2(textureSize(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), 0));
-            vec4 taps = vec4(0.0);
-            for (int k = 0; k < 4; ++k)
-                taps += textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]),
-                                   lightmap_uv + half_texel * vec2((k & 1) != 0 ? 1.0 : -1.0, (k & 2) != 0 ? 1.0 : -1.0), 0.0);
-            taps *= 0.25;
-            const float selected = channel == 0u ? taps.r : channel == 1u ? taps.g : channel == 2u ? taps.b : dot(taps.rgb, vec3(0.33, 0.34, 0.33));
-            // ==== skate 1 lighting ==== (research/SKATE1_WORLD.md "Lighting", RECOVERED from Skate 1's common_lighting.h GetLightMap and
-            // RenderMan::Update_LightmapLUTTexture): lm_col = lightmapLUTTexture(lm_val, 0.5) x diffuse_scale, the 32-texel ramp sampled
-            // linearly (texel centres at (i + 0.5) / 32), the diffuse scale in the ramp texture's alpha x 4 (assets/world_district.cpp).
-            // The pixel programs multiply the diffuse by it in display space (vDiffuse = cDiffuse x (lm_col + kd)) and write the result
-            // with no further gain (PS_Fog_Bloom_Tone_SpecBias: fog, exposure.x = 1), so the division below takes back the Skate 3
-            // postfx gain (c254.x = 1.41) bloom.frag puts on every frame, as the Skate 1 sky does. NOT ported: HackDiffuse_NDotL's kd,
-            // ambient_color (0 on most materials) and the specular terms.
-            const uint ramp = m3.z & 0x1FFFFFFFu;
-            const float x = clamp(selected * 32.0 - 0.5, 0.0, 31.0);
-            const int i0 = int(floor(x));
-            const int i1 = min(i0 + 1, 31);
-            const vec4 r0 = texelFetch(sampler2D(textures[nonuniformEXT(ramp)], samplers[1]), ivec2(i0, 0), 0);
-            const vec4 r1 = texelFetch(sampler2D(textures[nonuniformEXT(ramp)], samplers[1]), ivec2(i1, 0), 0);
-            const vec4 c = mix(r0, r1, x - float(i0));
-            lightmap = c.rgb * (c.a * 4.0) / uintBitsToFloat(0x3fb47ae1u);
-        } else {
-            const vec3 chroma = textureLod(sampler2D(textures[nonuniformEXT(m3.z & 0x1FFFFFFFu)], samplers[1]), lightmap_uv, 0.0).rgb;
-            lightmap = selected * sqrt(chroma * 4.5);
-        }
-    }
+    if ((m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u) lightmap = host_foreign_lightmap(m.y, m3.z, lightmap_uv);
     vec2 duv = (m2.w & FLAG_DECAL_CLAMP) != 0u ? clamp(decal_uv, 0.0, 1.0) : decal_uv;
     decal = texture(sampler2D(textures[nonuniformEXT(m2.x)], samplers[0]), duv);
     masks = texture(sampler2D(textures[nonuniformEXT(m2.z)], samplers[0]), uv).rgb;
@@ -2050,7 +2101,8 @@ void main() {
     // decal, the Skate 2 lightmap and the shadow below apply as for the other Skate 2 materials. PROVISIONAL (HOST): the tangent frame
     // is the uv derivative frame (no TANGENT stream in this port's vertex; B along the original v, this port's uv.y being 1 - v);
     // tangent_light's kd and the specular term are not ported, as for the other Skate 2 materials.
-    if ((m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u && m3.w != 0u &&
+    // (not while the terrain's own program draws it, apply_skate2_programs: this path is then Performance Mode's alone)
+    if (!native_world && (m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u && m3.w != 0u &&
         s2_bank_word(m3.w, material, 31u) == SKATE2_TERRAIN_SIGNATURE) {
         const uint bank = m3.w;
         const vec4 p1 = vec4(s2_bank_float(bank, material, 0u), s2_bank_float(bank, material, 1u), s2_bank_float(bank, material, 2u),
@@ -2293,6 +2345,58 @@ void main() {
         // to o0.xy; o1 fog, off (0, 0, 0, 1) as for the other world programs. g_fAnimationTime: INFERRED as the elapsed seconds (its
         // writer is not located; RenderMan+0x443D0, registered by hash 0xE5A76988 at 826DD818), here the frame clock water_time.x.
         if(park_vs==8u){inputs[0].xy+=s3_frame.water_time.x*vec2(uintBitsToFloat(s3_world_word(m3.w,material,20)),uintBitsToFloat(s3_world_word(m3.w,material,21)));inputs[1]=vec4(0,0,0,1);}
+        // ==== skate 2 programs ==== (research/SHADER_LEAN.md 10) Skate 2's VS interpolators, RECOVERED from the translated listings:
+        // 9 = defaultenvironment / alphatestdefaultenvironment_defaultVS: o0 (uv, lightmap uv), o1 position, o2 fog, o3
+        // i_monoLightmap_Dot; 10 = tree / treeanimate / baseincandescent_defaultVS: o0, o1 fog, o2 i_monoLightmap_Dot (bank 88..91,
+        // viewer/src/retail_world.cpp apply_skate2_programs).
+        // Their fog interpolator: Skate 2's own vertex fog (s2_fog: the same f = saturate(d x g_FogK1.x + .y)^.z, g_FogColour x f, w + 1 as
+        // their VS listings) while the frame has Skate 2's fog (San Vanelona), evaluated per pixel as the stand-in path's; else off.
+        const vec4 s2_program_fog=s3_frame.skate2_environment[0].w!=0.0?s2_fog(world_position,pc.camera_position.xyz):vec4(0,0,0,1);
+        // 16 = ocean_defaultVS (Skate 2's): 9 with o4.x = i_macroOverlayUVScale (bank 20); water_defaultVS is 9, flowingwater_defaultVS 11
+        if(park_vs==9u||park_vs==16u){inputs[1]=vec4(world_position,1);inputs[2]=s2_program_fog;inputs[3]=s3_world_four(m3.w,material,88);for(int i=4;i<7;++i)inputs[i]=vec4(0);
+            if(park_vs==16u)inputs[4].x=uintBitsToFloat(s3_world_word(m3.w,material,20));}
+        if(park_vs==10u){inputs[1]=s2_program_fog;inputs[2]=s3_world_four(m3.w,material,88);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
+        // ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) Skate 1's VS outputs, from its source (in_out_descriptors.h):
+        // 20 = vtx_uv_lm_pos: TEXCOORD0 (uv, lightmap uv), TEXCOORD1 the world position, TEXCOORD2 Fog = (world y, length(view
+        // position.xz)). HOST: the fog distance is the distance to the camera (the view's xz length needs the camera's up axis).
+        if(park_vs==20u){inputs[1]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
+        // 22 = vtx_tbn_uv_lm: TEXCOORD1 the normal (cross(T, B)), TEXCOORD2 the tangent, TEXCOORD3 the binormal, TEXCOORD4 the world
+        // position, TEXCOORD5 Fog
+        if(park_vs==22u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(native_t,0);inputs[3]=vec4(native_b,0);inputs[4]=vec4(world_position,1);
+            inputs[5]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);inputs[6]=vec4(0);}
+        // 23 = vtx_decal_tbn: TEXCOORD1 the decal uv, TEXCOORD2 N, 3 T, 4 B, 5 the world position, 6 Fog; 24 = vtx_decal: TEXCOORD1 the
+        // decal uv, 2 Fog, 3 the world position; 25 = incandescent.vsh (and vtx_uv_lm): TEXCOORD1 Fog
+        if(park_vs>=23u&&park_vs<=25u){
+            const vec4 s1_fog=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);
+            // (vtx_decal2_tbn: DecalUV.zw = the second decal's uv, the mesh's TEXCOORD3: visual_material_flags::decal2_uv)
+            const vec4 s1_decal=vec4(decal_uv.x,1.0-decal_uv.y,(m2.w&(4194304u|512u))==4194304u?vec2(decal2_uv.x,1.0-decal2_uv.y):vec2(0));
+            for(int i=1;i<8;++i)inputs[i]=vec4(0);
+            if(park_vs==23u){inputs[1]=s1_decal;inputs[2]=vec4(native_n,0);inputs[3]=vec4(native_t,0);inputs[4]=vec4(native_b,0);inputs[5]=vec4(world_position,1);inputs[6]=s1_fog;}
+            else if(park_vs==24u){inputs[1]=s1_decal;inputs[2]=s1_fog;inputs[3]=vec4(world_position,1);}
+            else inputs[1]=s1_fog;
+        }
+        // 26 = diffusezclip.vsh: TEXCOORD0 the world position, TEXCOORD1 uv + lightmap uv, TEXCOORD2 Fog
+        if(park_vs==26u){inputs[1]=inputs[0];inputs[0]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
+        // 21 = vtx_n_uv_lm_pos: TEXCOORD1 the vertex normal, TEXCOORD2 the world position, TEXCOORD3 Fog
+        if(park_vs==21u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,1);inputs[3]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=4;i<7;++i)inputs[i]=vec4(0);}
+        // 11 = baseenvironment_defaultVS: o1 (N, i_macroOverlayUVScale), o2 (T, i_macroOverlayOpacity), o3 (B, i_detailNormalUVScale) as
+        // Skate 3's (bank 20 / 22 / 21), o4 position, o5 fog, o6 i_monoLightmap_Dot; 12 = decalenvironment_defaultVS: the same with o5
+        // the decal uv (TEXCOORD0.zw), o6 fog, o7 i_monoLightmap_Dot
+        // 13 = advertisement / transparentenvironment_defaultVS (one program): o1 the vertex normal, o2 position, o3 fog, o4
+        // i_monoLightmap_Dot
+        if(park_vs==13u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,0);inputs[3]=s2_program_fog;inputs[4]=s3_world_four(m3.w,material,88);inputs[5]=vec4(0);inputs[6]=vec4(0);}
+        // (11 is decalzbias_defaultVS's too: o1 N, o2 T, o3 B without the scalars, o4 position, o5 fog, o6 i_monoLightmap_Dot)
+        // 14 = baseterrain_defaultVS: 11 with o4.w = i_diffuse2UVScale (bank 23)
+        // 15 = decalterrain_defaultVS: 12 with o4.w = i_diffuse2UVScale (bank 23)
+        // ==== the last Skate 3 effects ==== 17 = Skate 3's transparentenvironment / transparentenvironmentreflective_defaultVS (one
+        // listing): o0 (uv, lightmap uv), o1 the vertex normal (TEXCOORD1.zw, z by .y's sign: the district reader's), o2 position, o3 fog
+        // (off, as for Skate 3's other world programs)
+        if(park_vs==17u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,0);inputs[3]=vec4(0,0,0,1);for(int i=4;i<7;++i)inputs[i]=vec4(0);}
+        if(park_vs==11u||park_vs==12u||park_vs==14u||park_vs==15u){
+            inputs[4]=vec4(world_position,(park_vs==14u||park_vs==15u)?uintBitsToFloat(s3_world_word(m3.w,material,23)):0.0);
+            if(park_vs!=12u&&park_vs!=15u){inputs[5]=s2_program_fog;inputs[6]=s3_world_four(m3.w,material,88);}
+            else{inputs[5]=vec4(decal_uv.x,1.0-decal_uv.y,0,0);inputs[6]=s2_program_fog;inputs[7]=s3_world_four(m3.w,material,88);}
+        }
         if(park_vs>=2u&&park_vs<=4u){
             // skate.Park pieces: environmentpark{decal (2), diffuse (3), alphatest (4)}_defaultVS interpolators, RECOVERED from the
             // translated VS listings: decal o0 (uv, projected uv) o1 N o2 T o3 (B, i_detailNormalUVScale) o4 (position, i_embeddedDecal)
@@ -2323,7 +2427,17 @@ void main() {
         const uint program=park_technique!=0u?s3_world_technique_program(material_program,park_technique):material_program;
         park_highlight_in_program=park_technique==1u&&program!=material_program;
         dmo_ghost_program=dmo_ghost&&program!=material_program; // dynamicobject_ghostPS (5 -> 83084A30); alphatest: none (I: keeps `default`)
-        vec4 result=performance_world?s3_performance_world_program(program,m3.w,material,inputs):s3_native_world_program(program,m3.w,material,inputs);
+        vec4 result=performance_world?s3_performance_world_program(program,m3.w,material,inputs):s3_native_world_program(s3_only_program!=0u?s3_only_program:program,m3.w,material,inputs);
+        // ==== skate 2 programs ==== PROVISIONAL (HOST): x 1.41 on their output. Skate 2's exposure (its PostFX auto exposure,
+        // research/SKATE2_WORLD.md 3b) is not run; San Vanelona was set up by eye on the stand-in paths, whose tone_out carries Skate 3's
+        // postfx gain once more than a program's output does (x 1.41 there and again in bloom.frag). The same gain here, so Skate 2's
+        // programs sit with the materials still on those paths, until its exposure is ported (then both go).
+        // With Skate 2's exposure (skate2_environment[4].y: its tone on those paths, no gain there) the programs' output is the game's.
+        if(!performance_world&&park_vs>=9u&&park_vs<=16u&&s3_frame.skate2_environment[4].y==0.0)result.rgb=clamp(result.rgb*1.41,0.0,1.0);
+        // ==== skate 1 programs ==== Skate 1 writes display values with no further gain (PS_Fog_Bloom_Tone: fog, then exposure.x; its
+        // post is a lens warp and a vignette): the division takes back the 1.41 bloom.frag puts on every frame, as its stand-in
+        // path and its sky do.
+        if(!performance_world&&park_vs>=20u&&park_vs<=29u)result.rgb/=uintBitsToFloat(0x3fb47ae1u);
         lit=result.rgb;native_alpha=result.a;character=true;
     }else
 #endif
@@ -2548,7 +2662,13 @@ void main() {
     if (!native_character && m.z == 1u && !s3_alpha_by_prepass && (native_world ? native_alpha : albedo.a) < uintBitsToFloat(m.w)) discard;
     // ==== performance mode ==== hair (vk_renderer.cpp hair_passes, pc.mode.w 3): one opaque pass, the strands cut at alpha 0.5
     if (!native_character && pc.mode.w == 3u && albedo.a < 0.5) discard;
-    if ((m2.w & FLAG_SKATE2_DECAL) != 0u && albedo.a < 16.0 / 255.0) discard; // ==== skate 2 world ==== decalzbias ALPHATEST GREATEREQUAL 16
+    // ==== skate 2 world ==== decalzbias ALPHATEST GREATEREQUAL 16 (on its own program: the alpha it writes, its diffuse's)
+    // (not zbiasincandescent: ONE / ONE with no alpha test, HOST family 43; its flag is for map.vert's depth pull alone)
+    if ((m2.w & FLAG_SKATE2_DECAL) != 0u && m3.x != 43u && (native_world ? native_alpha : albedo.a) < 16.0 / 255.0) discard;
+    // ==== skate 2 programs ==== a blend that writes depth (transparentenvironment ALPHAREF 16, transparentdefaultenvironment 1):
+    // its effect's alpha test, so the see-through part of a fence writes no depth (the material's cutoff; world materials only)
+    if (!native_character && m.z == 2u && (m2.w & FLAG_BLEND_DEPTH) != 0u && (m2.w & 64u) != 0u && // (64: visual_material_flags::native_world)
+        (native_world ? native_alpha : albedo.a) < uintBitsToFloat(m.w)) discard;
     if (look_slot != 0u) {
         // The instance opacity (i_params.x, cLivingWorldPresEntity::Update's distance fade). HOST: a 4x4 ordered dither in
         // the opaque pass instead of the game's transparent technique (no sorting).
@@ -2567,7 +2687,10 @@ void main() {
         alpha = dmo_ghost_program ? native_alpha : native_world ? 1.0 : dmo_opacity;
         if (pc.mode.w == 1u && alpha < 1.0 / 255.0) discard;
     }
-    if (glass) {
+    // ==== the last Skate 3 effects ==== a glass material on its game's own program (transparentenvironment / ..reflective /
+    // advertisement: Skate 3's and Skate 2's) is that program's colour and alpha; the hand copy below is for a material without one
+    // and for Performance Mode.
+    if (glass && !native_world) {
         // Partial family 13/16 response from the existing retail reference:
         // alpha-scaled lightmapped diffuse in squared space, alpha-squared output.
         // Family 13 adds the environment reflection, gated by the specular B mask
@@ -2650,15 +2773,35 @@ void main() {
     // 2026-11-18 from its skater.vlt (f483c92d9c0b4131). The sun: Skate 2's g_vLightDir (host_sun.w = 1, FrameParams::world_sun: its sun
     // map at the skater), else the bank's (University's render location).
     // ==== skate 1 world ==== Skate 1's sky (sky.psh, RECOVERED from its shader source): the dome's own picture times a brightness
-    // that follows the sun, pow(max(dot(sun, view), 0), p.x) * p.y + p.z with p = sky_bloom_power_multiplier_base. PROVISIONAL: p is a
-    // run-time constant of Skate 1's attribute data that is not read; (1, 0, 1) here = the picture as painted. The picture is stored
+    // that follows the sun, pow(max(dot(sun, view), 0), p.x) * p.y + p.z with p = sky_bloom_power_multiplier_base. The picture is stored
     // like the world's albedo textures (display space). Skate 1 writes it to the screen with no further gain (PS_Fog_Tone = fog and
     // exposure.x; its postfx.psh is a lens warp and a vignette), but this port's last pass (bloom.frag) multiplies the frame by
     // Skate 3's postfx gain (c254.x = 1.41): without the division below the clouds clipped to white and the blue washed out
     // (2026-11-29: 36 % of the sky's pixels pure white at the Library). Marked by m3.z == 1 (visual_map __skate1_sky).
     if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && m3.z == 1u && pc.mode.x == VIEW_LIT) {
         const vec2 suv = vec2(uv.x, clamp(uv.y, 0.0, 1.0));
-        colour = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb / uintBitsToFloat(0x3fb47ae1u);
+        // ==== skate 1 exposure ==== sky.psh ends in PS_Fog_Tone: x exposure.x, the frame's exposure (as its world programs take it)
+        // sky.psh's brightness toward the sun: pow(max(dot(sun, view), 0), p.x) x p.y + p.z, p = the `sky` material's
+        // sky_bloom_power_multiplier_base = (3, 0.6, 1), read 2026-12-15 from the disc's skater.vlt (district_check
+        // --skate1-attrib). The view = the dome's own position; the sun = the frame's (Skate 1's LightPosition), none: 1.
+        const float s1_toward = s3_frame.host_sun.w != 0.0 ? max(dot(normalize(s3_frame.host_sun.xyz), normalize(world_position)), 0.0) : 0.0;
+        // ==== skate 1 programs ==== (research/SHADER_LEAN.md 25) Skate 1's own sky.psh when the build has it and the dome's row
+        // carries its constants (word 31 'S1PG': apply_skate1_programs). sky.vsh: TEXCOORD0 the uv, TEXCOORD1 fog, TEXCOORD2 the
+        // dome's own position. The line after it is the hand copy, for a build without Skate 1's programs.
+        bool s1_sky_by_program = false;
+#ifdef S3_SKATE1_SKY
+        if (s3_class_has(S3_NO_SKATE1_PROGRAMS) && m3.w != 0u && s3_world_word(m3.w, material, 31) == 0x53315047u) {
+            vec4 sky_inputs[16];
+            for (int i = 0; i < 16; ++i) sky_inputs[i] = vec4(0.0);
+            sky_inputs[0] = vec4(suv.x, 1.0 - suv.y, 0.0, 0.0);
+            sky_inputs[2] = vec4(world_position, 0.0);
+            colour = s3_world_skate1_sky_psh(m3.w, material, sky_inputs).rgb / uintBitsToFloat(0x3fb47ae1u);
+            s1_sky_by_program = true;
+        }
+#endif
+        if (!s1_sky_by_program)
+        colour = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb / uintBitsToFloat(0x3fb47ae1u)
+               * (s1_toward * s1_toward * s1_toward * 0.6 + 1.0) * s1_frame_exposure(uintBitsToFloat(pc.extra.z) * uintBitsToFloat(pc.extra.y));
     } else
     if (s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u && pc.mode.x == VIEW_LIT) {
         // the WorldPainter sky blend's m_params (FrameParams::skate2_sky, eSky at the camera, 5 s) when the frame has them
@@ -2666,6 +2809,21 @@ void main() {
         const vec4 P0 = painted ? s3_frame.skate2_environment[2] : vec4(0.75, 1.6, 0.0, 0.0);
         const vec4 P1 = painted ? s3_frame.skate2_environment[3] : vec4(1.0, 1.0, 1.0, 1.0);
         const vec2 suv = vec2(uv.x, clamp(uv.y, 0.0, 1.0)); // sky.xml: WRAP-U, CLAMP-V
+        // ==== skate 2 programs ==== (research/SHADER_LEAN.md 17) Skate 2's own sky_defaultPS when the build has it (generated: the
+        // frame's m_params and sun as below), on the sky row's textures (bank 32 / 35 / 37). sky_defaultVS: o0 the uv, o1 the dome's
+        // own position. The lines after it are the hand copy, for a build without Skate 2's programs.
+        bool sky_by_program = false;
+#ifdef S3_SKATE2_SKY
+        if (s3_class_has(S3_NO_SKATE2_PROGRAMS) && m3.w != 0u && s3_world_word(m3.w, material, 32) != 0u) {
+            vec4 sky_inputs[16];
+            for (int i = 0; i < 16; ++i) sky_inputs[i] = vec4(0.0);
+            sky_inputs[0] = vec4(suv.x, 1.0 - suv.y, 0.0, 0.0);
+            sky_inputs[1] = vec4(world_position, 0.0);
+            colour = s3_world_skate2_sky_defaultPS(m3.w, material, sky_inputs).rgb;
+            sky_by_program = true;
+        }
+#endif
+        if (!sky_by_program) {
         const vec3 gradient = texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), suv).rgb;
         const vec3 detail = m2.x != 0u ? texture(sampler2D(textures[nonuniformEXT(m2.x)], samplers[0]), suv).rgb : vec3(0.5);
         const float grey = dot(vec3(0.3, 0.59, 0.11), gradient);
@@ -2684,6 +2842,7 @@ void main() {
         const vec3 x = (sky + sun.rgb / clamp(sun.a + 0.01, 0.0, 1.0)) * P0.y * uintBitsToFloat(pc.extra.z);
         const vec3 c1 = clamp(1.0 - x, 0.0, 1.0);
         colour = sqrt(max((max(0.25 * x + 0.75, vec3(1.0)) - c1 * c1) * 0.5, vec3(0.0)));
+        }
     }
     // skate.Park item state 1 (`highlight` 0xBD398D6F, environmentpark*_highlightPS): the default program's output plus
     // i_params[1] (`add oC0, r0, c20` after the sqrt), RECOVERED; the w lane (+528.w, never written by 0x82869008) is not added.
@@ -3001,7 +3160,9 @@ void main() {
             if (world_receiver && !host_dynamic && m.y != 0u && !host_emissive_material && s3_frame.host_weather.y > 0.0 &&
                 (s3_frame.host_weather_parts.x & 128u) == 0u) {
                 const bool foreign = (m2.w & FLAG_SKATE2_LIGHTMAP) != 0u;
-                const vec3 lm = foreign ? lightmap : textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), lightmap_uv, 0.0).rgb;
+                // (a pixel its game's own program drew: the stand-in inputs never decoded its lightmap)
+                const vec3 lm = foreign ? (native_world ? host_foreign_lightmap(m.y, m3.z, lightmap_uv) : lightmap)
+                                        : textureLod(sampler2D(textures[nonuniformEXT(m.y)], samplers[1]), lightmap_uv, 0.0).rgb;
                 const float foreign_scale = foreign ? host_foreign_baked_scale((m3.z & SKATE1_RAMP_BIT) != 0u) : 1.0;
                 const float baked = dot(lm * lm, vec3(0.2126, 0.7152, 0.0722)) * foreign_scale;
                 vec3 sun = s3_frame.host_sun.xyz;
@@ -3246,5 +3407,10 @@ void main() {
         colour = card_light;
         alpha = 0.0;
     }
+#ifdef SKATE3_NATIVE_WORLD
+    // ==== skate 2 programs ==== glare.xml: ALPHATESTENABLE with ALPHAREF 1 (of 255) under its ONE / ONE blend (a row of Skate 2's
+    // own programs whose word 30 is 2: the glare card)
+    if (native_world && alpha < 1.0 / 255.0 && s3_world_word(m3.w, material, 31) == 0x53325047u && s3_world_word(m3.w, material, 30) == 2u) discard;
+#endif
     out_colour = vec4(min(colour, vec3(1.0)), alpha);
 }

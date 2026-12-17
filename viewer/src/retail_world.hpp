@@ -22,4 +22,12 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap&,const std::fil
 // Skate 2 path blends the layers by slope (research/SKATE2_WORLD.md "Terrain"). `skate2_data`: <Skate 2 data>/data. Returns how many
 // materials took it; logs SKATE2_TERRAIN.
 std::size_t apply_skate2_terrain(assets::SkateMap&,const std::filesystem::path& skate2_data);
+// ==== skate 2 programs ==== (research/SHADER_LEAN.md 10) San Vanelona's materials whose Skate 2 effect has a translated program in
+// this build (tools/generate_world_shader.py SKATE2_PROGRAMS) onto that program: their bank rows; returns how many.
+// `lighting`: its g_ViewDotLight inputs (direction, response, view_y / view_z) become Skate 2's own rendering/default fields.
+std::size_t apply_skate2_programs(assets::SkateMap&,const std::filesystem::path& skate2_data,RetailWorldLighting* lighting=nullptr);
+// ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) the same for a Skate 1 world's materials (retail_world.cpp)
+std::size_t apply_skate1_programs(assets::SkateMap&,const std::filesystem::path& skate1_data);
+// After the functions above: one log line, the materials that run no game's program (research/SHADER_LEAN.md 24).
+void report_world_programs(assets::SkateMap&); // (not const: the SKATE3_HIDE diagnostic collapses triangles)
 }

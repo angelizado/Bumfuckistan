@@ -14,6 +14,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from shader_fold import fold
 
 from generate_character_shader import extract_body
 
@@ -71,7 +72,7 @@ def adapt(name, meta, source):
         index, component = divmod(tf * 6 + 2, 4)
         setup += ['    { ivec2 size=textureSize(sampler2D(shadow_source,shadow_point),0);',
                   f'      fetch[{index}][{component}]=uint(size.x-1)|(uint(size.y-1)<<13); }}']
-    code = '\n'.join(aliases + setup) + body + '\n    return native_out;\n}\n'
+    code = fold('\n'.join(aliases + setup) + body + '\n    return native_out;\n}\n')
     code += '\n'.join('#undef ' + x.split()[1] for x in aliases) + '\n'
     declarations = '\n'.join(line for line in source.splitlines() if line.startswith('spirv_instruction('))
     proof = {'program': name, 'raw_glsl_sha256': hashlib.sha256(source.encode()).hexdigest(),

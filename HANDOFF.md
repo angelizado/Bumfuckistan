@@ -19,9 +19,33 @@ HOW THIS FILE WORKS
 CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the codebases notes")
 - The full entries below are the current ones: today's merges (not in a playtest yet), held / unmerged branches and the latest
   playtest. Everything else is a footnote at the bottom. The 2026-11-30 LIVE AREAS list is a footnote too.
-- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
+- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
+  from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the
+  user: "start a permanent separate branch with it marked as do not merg until explicitly said"; merged on the user's word of
+  2026-12-17: "after youve fixed that looks good to me merge it into main"). Details: research/SHADER_LEAN.md (1 to 28),
+  research/PERFORMANCE.md (17 to 22). The branch's own full entry: `git show 2087d671:HANDOFF.md | sed -n '1,148p'`.
+- What it is: the translated Xenos pixel programs of all three games (61 Skate 3 + 28 Skate 2 + 42 Skate 1) draw every world
+  material (each load prints `WORLD_PROGRAMS <n> materials run a game's own program; without one: none`); the translator's dead
+  fetch cases folded (tools/shader_fold.py); the world material bank as a storage buffer; the five shader modules with translated
+  programs sealed in the exe, opened with the player's own big/shaders_final.big (renderer/src/sealed_shaders.*); first boot on a
+  stand-in set and per-game shader sets; Skate 2's and Skate 1's auto exposure, sky and water; the arena video screens; tree /
+  alpha performance (the leaves' depth pre-pass, the frame cull halved).
+- Build inputs: CMake SKATE2_RENDER_BIG / SKATE1_RENDER_BIG (defaults `Native build\skate 2 data\data\big\render.big` and `Native
+  build\skate 1 data\data\big\render.big`, found from SKATE3_FILES); without one, that game's world keeps map.frag's stand-in paths.
+- Last fixes before the merge (2087d671; user 2026-12-17): University's entrance sign (the one mesh there without a TEXCOORD1 drew
+  a strip of its lightmap page in the letters, the same on main before; it takes no lightmap now, HOST) and Skate 1's glare cards
+  and light cones, blended as their effect's blend state says (the X Games lights were cut out at half alpha).
+- Checked at the merge: the merged tree (main 35e2a1d1 + the branch) builds whole, ctest 258 / 258; University, San Vanelona and Skate 1's
+  world load with `WORLD_PROGRAMS ... without one: none`; `--validation` 0 messages with a warm cache (1 on the first start of a
+  new build: the stand-in set's depth pre-pass, known, "not invalid"); stills of the sign and of the X Games lights on the real
+  set (notes folder of local_21432801: sign-and-xgames-lights-before-after.jpg).
+- Open: nothing compared with real-game pictures; AMD / Intel untested; the first start after a new build compiles the real shader
+  set for 1 to 5 minutes (the start-up set draws meanwhile); the HOST simplifications of SHADER_LEAN.md 25 / 26; Skate 1's glass
+  families (environmenttransmap, spectransmap, specnormaltransmap: blend state ..._NoBloom) are still cut out at half alpha where
+  the game blends them (asked the user); not in a playtest build yet; not pushed.
 SELECT RANDOM: SMOKEY'S CHALLENGES BACK IN A SESSION; CUSTOM SELECTION OF THE MAPS (2026-12-16, branch `random-custom-select` from CE
   main 3a60ee2d, worktree .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add smokeys challenges back to the random map selection,
   also allow the user to pick out a "custom selection" where your able to disable specific maps"). Details: research/ONLINE.md

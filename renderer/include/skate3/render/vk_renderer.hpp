@@ -255,7 +255,12 @@ struct FrameParams {
     // ==== skate 2 world ==== Skate 2's blended fog and sky (assets/skate2_grade.hpp Skate2EnvironmentBlend): g_FogK1 / g_FogColour for
     // every San Vanelona map material and the characters (map.frag s2_fog), material_sky/default's m_params[0..1] for Skate 2's sky.
     bool skate2_environment = false;
-    bool skate2_tone = false; // diagnostic: Skate 2's own sqrt(tonemap) (no x1.41: its uber pass alone scales) for its map materials
+    // Skate 2's own sqrt(tonemap) for its map materials: no x 1.41 in the shader (its uber pass alone scales, as bloom.frag does).
+    // On with Skate 2's exposure (DebugViewer, research/SHADER_LEAN.md 11); SKATE3_SKATE2_TONE=1 forces it (diagnostic).
+    bool skate2_tone = false;
+    // ==== skate 2 exposure ==== HOST metering: the scene before the post effects, blitted (linear) to 32 x 16 and read back
+    // (VulkanRenderer::scene_meter); stands for the alpha of Skate 2's delayed 32 x 16 bloom surface (PostFX::Tonemap 0x82828f68).
+    bool scene_meter = false;
     std::array<float, 4> skate2_fog_k1{}, skate2_fog_colour{};
     std::array<std::array<float, 4>, 2> skate2_sky{};
     // HOST (Skater XL maps; ambient_occlusion.frag): screen-space ambient occlusion as the map's HDRP profile asks for it
@@ -482,6 +487,9 @@ public:
     // swapchain). With `capture`, the INTERNAL render image (unscaled, before
     // presentation) is read back as RGBA8.
     bool draw_frame(const FrameParams&, Capture* capture = nullptr);
+    // ==== skate 2 exposure ==== the newest scene meter picture (FrameParams::scene_meter: 32 x 16 RGBA8, rows top-down, a few
+    // frames old) into `texels`; returns its serial (0: none yet).
+    std::uint64_t scene_meter(std::array<std::uint8_t, 2048>& texels);
     // ==== skater photo ==== Draws the frame's scene into the renderer's own off-screen target of `size` (colour + depth, the
     // scene's MSAA) and reads it back into `capture` (RGBA8, `size`). Nothing is acquired from, drawn into or presented to the
     // swapchain: the window keeps its last presented frame. No bloom, FE blur, park post effects or UI (TU3 renders the

@@ -142,16 +142,20 @@ XenosShader parse_xenos_shader(std::span<const std::uint8_t> bytes) {
     s.virtual_size = r.u32(4);
     s.physical_size = r.u32(8);
     if (std::uint64_t{s.virtual_size} + s.physical_size != bytes.size()) fail("virtual + physical size != object size");
-    if (r.u32(12) != 0x24) fail("unexpected header size word");
+    // +12: 0x24 where the debug path block follows the header (Skate 2 / 3); 0 in Skate 1's final objects (render.big
+    // data\render\shaders\final\<stem>.psh.o / .vsh.o), whose constant table starts at 0x24 and which carry no path: their
+    // name is the caller's (the archive entry's).
+    const std::uint32_t path_block = r.u32(12);
+    if (path_block != 0x24 && path_block != 0) fail("unexpected header size word");
     const std::uint32_t ctab_block = r.u32(16), definitions = r.u32(20), descriptor = r.u32(24);
 
     // +0x24 is a zero word; the debug path is {u32 length, chars} at +0x28
     // (checked on real objects; SHADER_RECOVERY.md originally said +0x24).
+    if (path_block) {
     const std::uint32_t path_length = r.u32(0x28);
     r.need(0x2C, path_length);
     s.debug_path = r.cstring(0x2C);
     if (s.debug_path.size() > path_length) fail("debug path overruns its length");
-    {
         const auto slash = s.debug_path.find_last_of("\\/");
         std::string stem = s.debug_path.substr(slash == std::string::npos ? 0 : slash + 1);
         if (const auto dot = stem.rfind('.'); dot != std::string::npos) stem.resize(dot);

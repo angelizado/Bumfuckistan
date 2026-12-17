@@ -76,6 +76,21 @@ struct SkateMaterial {
     // texel's alpha alone (tree_defaultPS, treeanimate_defaultPS, alphatestdefaultenvironment_defaultPS: map.frag
     // s3_diffuse_alpha_program), so the world's depth pre-pass takes its alpha test exactly (renderer DrawCluster::alpha_prepass)
     bool native_diffuse_alpha = false;
+    // ==== skate 2 programs ==== HOST attachment, not a wire field (viewer/src/retail_world.cpp apply_skate2_programs): the bank row
+    // runs one of Skate 2's own pixel programs, so the renderer keeps it native (its Skate 2 lightmap flag stays for Performance Mode)
+    bool skate2_program = false;
+    // ==== skate 2 programs ==== HOST attachments with it, from the effect's own render states (its effect .xml): drawn ONE / ONE
+    // (zbiasincandescent, transparentincandescent), and DEPTHBIAS -0.0001 (zbiasincandescent, zbiasincandescentbacklit: the pull
+    // Skate 2's decals get, renderer visual_material_flags::skate2_decal)
+    bool skate2_additive = false, skate2_zbias = false;
+    // and SRCALPHA / INVSRCALPHA with ALPHATEST GREATEREQUAL (alpha_cutoff) and ZWRITEENABLE true (transparentenvironment,
+    // transparentdefaultenvironment, decalzbias, decalzbiasbacklit): the renderer's blend draw that writes depth, so a mural on a
+    // see-through fence hides the fence behind it whatever the draw order (visual_material_flags::blend_depth_write)
+    bool skate2_blend_depth = false;
+    // and CULLMODE FRONT (every wired effect but tree / treeanimate / vertexanimate, which name no cull mode): the port's
+    // culls_back. The renderer's own list goes by Skate 3's collection names, which lack Skate 2's decal.default,
+    // incandescent.incandescentzbias and incandescent.backlitzbias (an unculled ONE / ONE sign added its mirrored back face).
+    bool skate2_culls_back = false;
     // HOST bank attachment, not a wire field: a material of TU3's `scrollincandescent` effect (incandescent.backlituvscroll) whose
     // scrollincandescent_defaultVS UV scroll map.vert runs. The bank (viewer/src/retail_world.cpp) holds i_uAnimationSpeed /
     // i_vAnimationSpeed in words 28 / 29 (research/UV_SCROLL_TICKER.md).

@@ -9,6 +9,7 @@
 #include "world_directory.hpp"
 #include <windows.h>
 #include <Xinput.h>
+#include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -224,6 +225,14 @@ public:
     // ==== career story ==== the catalogue built at run time from the retail archives (challenge::build_retail_catalog).
     MissionHost(missions::Catalog catalog,const std::filesystem::path& map_info,std::string_view id,std::string district="DIST_University",bool content_browser=false,bool freeplay=false,const std::string& source="the retail archives"):catalog_(std::move(catalog)),career_(catalog_),content_browser_(content_browser),active_district_(std::move(district)),entries_(catalog_,active_district_),freeplay_(freeplay){
         if(!content_browser_&&catalog_.career_start.empty())throw std::runtime_error("Career startup data missing; regenerate the mission bundle");
+        // HOST diagnostic (SKATE3_LIST_LOCATIONS, as main.cpp prints Skate 1's and Skate 2's): the district's own Locations rows, each
+        // id (what --location-test takes) and its place
+        if([]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_LIST_LOCATIONS")==0&&e;std::free(e);return on;}())
+        {
+            for(const auto& l:catalog_.locations)std::cout<<"LOCATION "<<l.id<<' '<<l.transform[12]<<','<<l.transform[13]<<','<<l.transform[14]<<'\n';
+            for(const auto& d:catalog_.map_districts)for(const auto& l:d.locations) // (the other districts' rows: teleport_to takes the active district's)
+                std::cout<<"LOCATION "<<l.id<<' '<<l.transform[12]<<','<<l.transform[13]<<','<<l.transform[14]<<' '<<d.world<<'\n';
+        }
         if(catalog_.format_version<20)std::cout<<"MISSION_BUNDLE WARNING "<<source<<" is S3MIS0"<<catalog_.format_version
             <<": no objective flow, hints, failure handlers or park missions' world data (career chain). Regenerate it: "
                "python -B tools/mission_data/prepare_district.py --all-worlds (research/CAREER_CHAIN.md)"<<std::endl;

@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from shader_fold import fold
 import struct
 
 # Per-frame shadow inputs (research/SHADOWS.md) come from map.frag's s3_frame
@@ -179,7 +180,7 @@ def adapt(name, meta, source, bank_meta=None):
         index, component = divmod(tf * 6 + 2, 4)
         setup += [f'    {{ ivec2 size=textureSize(sampler2D({image},samplers[0]),0);',
                   f'      fetch[{index}][{component}]=uint(size.x-1)|(uint(size.y-1)<<13); }}']
-    code = '\n'.join(aliases + setup) + body + '\n    return native_out;\n}\n'
+    code = fold('\n'.join(aliases + setup) + body + '\n    return native_out;\n}\n')
     code += '\n'.join('#undef ' + x.split()[1] for x in aliases) + '\n'
     declarations = '\n'.join(line for line in source.splitlines() if line.startswith('spirv_instruction('))
     proof = {'program': name, 'raw_glsl_sha256': hashlib.sha256(source.encode()).hexdigest(),
