@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DEMO TO .BLEND EXPORT: RESEARCH ONLY (2026-12-17, branch `demo-blend-export` from CE main a72e2125, worktree
+  .CLAUDE WORKSPACES\skate3-ce-demo-blend, side session of the CE main session; the user: "start research for making it demos can be
+  exported to .blend file where all the camera settings transfer and the rendered mesh, use the frustum culling ...").
+- Done: research/DEMO_BLEND_EXPORT.md (camera, culled world union, sky / lighting, animation, vertex programs, the file route, an
+  8-step plan of ~6 days, risks, 5 questions). Reading notes: shared notes folder demo-blend-{camera,meshes,lighting,animation}.md.
+- Checked: a Blender 5.2 probe (mesh from arrays, two UV sets, PC2 vertex cache exact, camera keyed per frame, save + reopen).
+- NOT checked: no game-side probe (the user's game was running; needs a build of the worktree). Clip sizes are estimates.
+- Waiting on the user: whether to build the exporter, and the 5 questions in the doc. Not merged, not pushed.
 SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
   from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the
   user: "start a permanent separate branch with it marked as do not merg until explicitly said"; merged on the user's word of
