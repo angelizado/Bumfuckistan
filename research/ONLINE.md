@@ -2662,7 +2662,8 @@ to disable specific maps". HOST (retail has no Select Random).
   Selection" row before the count. A opens a card of its own over the popup: the house settings card (`render_settings_grid`,
   the Party Play setup page's and Mods > Other's: the user's card art, the Futura menu font, the game's list colours, the game's
   button pictures), titled with a game and how many of its challenges are enabled ("Skate 3 Session Spots: 24 of 24 Enabled").
-  The game's challenges two to a line, sorted by title (case ignored), eight lines shown, scrolling a line at a time. An enabled
+  The game's challenges two to a line, sorted by title (case ignored), twelve tight lines shown (40 UI units a line, the card's own 62 holds a value too; user: "make the space
+  between rows alot tighter"), scrolling a line at a time. An enabled
   challenge is drawn lit and glowing (the game's cursor look); a disabled one plain, with no On / Off words. The cursor is the
   game's chevrons round its title (SettingsGridCell::marked, new: the retail arrow bitmaps the setup page draws round a value).
 - The card's pad (random_picker_input; the pad and --menu-input both reach it before the front end): up / down a line, left /
@@ -2685,5 +2686,23 @@ to disable specific maps". HOST (retail has no Select Random).
   look in a later run: enabled challenges lit and glowing, disabled ones plain, the chevrons on the cursor's (a disabled one too);
   X Disable All / Enable All on Skate 3 Session Spots (0, then 24 of 24); the bumpers' hint pictures spaced by their own width
   (render_settings_grid's game_button returns it: they are wider than a button and ran into "Game").
+- 2026-12-17 (user: "flip the arrows arround so they point in and add a search bar at the top thats clickable, and lets you type";
+  "have a way to save the preset to a name, so the user can make multi presets of random stuff"):
+  - The cursor's chevrons point in at its title ("> Bump Riser <"; a marked cell only, a selector's value keeps them pointing out).
+  - A search bar across the top of the card (SettingsGrid::search; "Search" in the list's blue while empty). A click on it, Y, or
+    Tab opens the menu search's own entry ("Search", the house text entry: typing never happens on the card itself); Enter lists
+    every game's challenges whose title has the words ("Search Results: 2 of 3 Enabled", LB / RB idle), X then acts on the
+    results; Backspace clears it. Opening Custom Selection starts with no search.
+  - The mouse (main.cpp's mods_mouse feed; render_settings_grid records the cells' and the bar's boxes, GridLayout): over a cell
+    highlights it, a click acts as A, a click on the bar opens the search, the wheel moves a line a notch.
+  - Presets: the popup's "Presets" row (after Custom Selection) opens the same card on the saved presets (RandomPresets: a name ->
+    the popup's Off set, kinds / games / "map:" challenges). A loads one (refused when it leaves this type nothing to pick), X
+    deletes it, Y saves the current choices under a name typed in the same entry titled "Save Preset As", with the first free
+    "Preset N" in it (a pad saves without a keyboard; a name in use is replaced). The preset that matches the current choices
+    glows. Each popup (party / online) has its own: local/select-random-presets.txt, "<party|online><TAB><name><TAB>" and a
+    "<party|online><TAB><name><TAB><entry>" line for each of its entries.
+  - Checked (the same two hidden games): click on the bar -> "Search" entry, type rock, Enter: 3 shown; A on Rock Blocks (Manual);
+    Backspace; back, Presets (0 saved), Y, Enter: "Preset 1" saved (1 off) and glowing; a map switched off; Presets: Preset 1 loaded
+    (glowing again), X deleted it. The real select-random(-presets).txt put back (the presets file did not exist).
 - NOT checked: the Party Play map's Custom Selection in a run (same builder, its keys are the list's challenge ids); a real pad;
-  the mouse (the Mods list's mouse support is not on the card).
+  a real mouse (only the scripted pointer).
