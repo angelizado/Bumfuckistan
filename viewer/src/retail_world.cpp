@@ -578,6 +578,7 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
         // Fog is disabled explicitly until the original world frame producer is wired.
         four(i,12,std::array<float,4>{0,0,1,0});four(i,16,std::array<float,4>{0,0,0,0});
         for(unsigned k=0;k<9;++k){const auto* b=r.binding(roles[k]);word(i,32+k,b?b->texture:0);}
+        if(r.parameter("__no_lightmap_uv"))word(i,33,0); // (the district reader: a mesh without lightmap coordinates; white)
         if(legacy){
             if(!r.binding("normal"))word(i,34,absent_normal);
             if(!r.binding("specular"))word(i,35,absent_specular);
@@ -1345,6 +1346,10 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
         if(const auto decal_normal=texture("decal_n"))word(i,40,decal_normal); // decalnormal's decal_n in i_normal2's slot
         // transparentincandescent's effect blends ONE / ONE (CSrcOne_CDestOne_Add): the port's additive family, as Skate 2's
         if(rule->second->blend_state=="CSrcOne_CDestOne_Add"){m.skate2_additive=true;m.alpha_mode=2;}
+        // glare / lightcone (CSrcSrcAlpha_CDestInvSrcAlpha_Add, gameeffects.cpp AddDefaultBlendStates: SRC_ALPHA / INV_SRC_ALPHA
+        // blended, alpha test >= 1 of 255): blended, where the reader's `transparent` rule had cut the cards at half alpha
+        // (user 2026-12-17, the X Games lights: "these need blending"). The _NoBloom state of the glass families: not changed here.
+        else if(rule->second->blend_state=="CSrcSrcAlpha_CDestInvSrcAlpha_Add")m.alpha_mode=2;
         const unsigned c=channel_ok?static_cast<unsigned>(channel->values.front()[0]-'0'):3u;
         four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
         m.native_world_params=bank_id;m.skate2_program=true;
