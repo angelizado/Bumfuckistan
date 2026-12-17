@@ -2,16 +2,40 @@
 #include "skate3/replay/demo_file.hpp"
 
 #include <cstring>
+#include <iterator>
 #include <stdexcept>
 
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <bcrypt.h>
 #include <compressapi.h>
 
 namespace skate3::replay::demo {
 namespace {
+
+SealKey& seal_key_slot() {
+    static SealKey key{};
+    return key;
+}
+
+// ==== seals ==== HMAC-SHA256 (Windows' BCrypt, as map_pack.cpp) of `data` with the seal key, as 64 lowercase hex digits.
+std::string seal_of(std::string_view data) {
+    BCRYPT_ALG_HANDLE alg{};
+    if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG)))
+        throw std::runtime_error("demo file: Windows' cryptography is not available");
+    std::array<std::uint8_t, 32> mac{};
+    auto& key = seal_key_slot();
+    const NTSTATUS status = BCryptHash(alg, key.data(), static_cast<ULONG>(key.size()), reinterpret_cast<PUCHAR>(const_cast<char*>(data.data())),
+                                       static_cast<ULONG>(data.size()), mac.data(), static_cast<ULONG>(mac.size()));
+    BCryptCloseAlgorithmProvider(alg, 0);
+    if (!BCRYPT_SUCCESS(status)) throw std::runtime_error("demo file: the seal could not be computed");
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string hex;
+    for (const auto b : mac) { hex += digits[b >> 4]; hex += digits[b & 15]; }
+    return hex;
+}
 
 void put(std::vector<std::uint8_t>& out, const void* data, std::size_t size) {
     const auto* p = static_cast<const std::uint8_t*>(data);
@@ -132,7 +156,7 @@ std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size
 }
 
 bool save(const std::filesystem::path& path, const Header& header, std::span<const Row> rows, std::span<const Teleport> teleports,
-          std::span<const Note> notes, std::span<const std::uint8_t> track, std::string* error) {
+          std::span<const Note> notes, std::span<const std::uint8_t> track, std::string* error, bool seal) {
     try {
         const auto raw = encode_rows(rows, header.clip, header.checks_every);
         const auto packed = pack(raw);
@@ -143,8 +167,7 @@ bool save(const std::filesystem::path& path, const Header& header, std::span<con
         auto part = path;
         part += L".part";
         {
-            skate3::io::ofstream out(part, std::ios::binary | std::ios::trunc);
-            if (!out) throw std::runtime_error("cannot write " + path.string());
+            std::ostringstream out(std::ios::binary); // the whole file first: the seal covers every byte before its line
             out << "S3DEMO " << format_version << '\n';
             write_header_lines(out, header);
             for (const auto& t : teleports) if (t.tick < rows.size()) write_teleport(out, t);
@@ -158,7 +181,10 @@ bool save(const std::filesystem::path& path, const Header& header, std::span<con
                 out << '\n';
             }
             out << "end " << rows.size() << '\n';
-            if (!out) throw std::runtime_error("cannot write " + path.string());
+            auto bytes = std::move(out).str();
+            if (seal && can_seal()) bytes += "seal " + seal_of(bytes) + '\n';
+            skate3::io::ofstream file(part, std::ios::binary | std::ios::trunc);
+            if (!file || !file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()))) throw std::runtime_error("cannot write " + path.string());
         }
         skate3::io::remove(path, ec);
         skate3::io::rename(part, path, ec); // the finished file appears whole or not at all
@@ -168,6 +194,34 @@ bool save(const std::filesystem::path& path, const Header& header, std::span<con
         if (error) *error = e.what();
         return false;
     }
+}
+
+void set_seal_key(const SealKey& key) { seal_key_slot() = key; }
+bool can_seal() { return seal_key_slot() != SealKey{}; }
+
+Seal check_seal(const std::filesystem::path& path) {
+    if (!can_seal()) return Seal::no_key;
+    skate3::io::ifstream in(path, std::ios::binary);
+    if (!in) return Seal::none;
+    const std::string bytes{std::istreambuf_iterator<char>(in), {}};
+    static constexpr std::string_view tag = "seal ";
+    static constexpr std::size_t line = tag.size() + 64 + 1; // "seal <64 hex>\n", the file's last line
+    if (bytes.size() < line || bytes.back() != '\n' || bytes.compare(bytes.size() - line, tag.size(), tag) != 0 ||
+        (bytes.size() > line && bytes[bytes.size() - line - 1] != '\n'))
+        return Seal::none;
+    const std::string_view body(bytes.data(), bytes.size() - line);
+    return std::string_view(bytes).substr(body.size() + tag.size(), 64) == seal_of(body) ? Seal::valid : Seal::broken;
+}
+
+std::string seal_problem(Seal seal) {
+    switch (seal) {
+    case Seal::valid: return {};
+    case Seal::none: return "no seal (saved before seals were added in December 2026, or not by an official build's live run: a custom build, a TAS "
+                            "or a scripted run), so it could be suspicious";
+    case Seal::broken: return "the seal does not match: the file was changed after it was saved, or another build sealed it";
+    case Seal::no_key: return "this build cannot check seals (it was built without the release key), so it could be suspicious";
+    }
+    return {};
 }
 
 } // namespace skate3::replay::demo

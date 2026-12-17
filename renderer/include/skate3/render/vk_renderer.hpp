@@ -452,6 +452,10 @@ public:
     void stream_map_texture(std::uint32_t id, std::shared_ptr<const assets::GpuTexture> texture);
     // Uploads every queued stream texture now (one blocking submit): before the first frame, after a teleport.
     void flush_streamed_textures();
+    // ==== shader notice ==== -1 while the map draws with its own shaders; else 0..1: a simpler picture is up (the start-up set of a
+    // first boot, or the nearest set kept) while a shader set compiles in the background, and how far along that is (an estimate
+    // by the last compile's time). The host shows it ("Compiling shaders" and a bar: PauseMenuHost).
+    float shader_compile_progress() const;
     struct StreamedTextureStats {
         std::uint64_t map_texture_bytes{};  // upload_visual_map's images (GPU allocation sizes)
         std::uint64_t streamed_bytes{};     // swapped-in stream images now

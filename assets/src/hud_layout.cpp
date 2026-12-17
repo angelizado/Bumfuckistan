@@ -55,6 +55,7 @@ struct State {
     std::array<std::uint64_t, kHudElements> drawn_frame{};
     HudEditorView editor;
     std::uint64_t closed_frame = 0; // the frame the editor closed
+    float lift_band = 0.f; // ==== TAS HUD ==== set_hud_lift
 };
 State& state() { static State s; return s; }
 std::size_t index(HudElement e) { return static_cast<std::size_t>(e); }
@@ -157,19 +158,26 @@ void place_hud_vertices(HudElement e, std::vector<render::UiVertex>& vertices, s
         } else s.drawn[i] = std::array<float, 4>{x0, y0, x1 - x0, y1 - y0};
         s.drawn_frame[i] = s.frame;
     }
-    if (!s.moved) return;
-    const auto& p = s.layout[e];
-    if (p == HudPlacement{}) return;
-    const auto retail = hud_retail_box(e);
-    const float cx = retail[0] + retail[2] * .5f, cy = retail[1] + retail[3] * .5f;
-    for (std::size_t i = first; i < vertices.size(); ++i) {
-        auto& v = vertices[i];
-        const float ux = (v.position[0] + 1.f) * w * .5f, uy = (v.position[1] + 1.f) * 360.f;
-        const float px = cx + p.scale * (ux - cx) + p.x, py = cy + p.scale * (uy - cy) + p.y;
-        v.position[0] = 2.f * px / w - 1.f;
-        v.position[1] = py / 360.f - 1.f;
+    if (const auto& p = s.layout[e]; s.moved && p != HudPlacement{}) {
+        const auto retail = hud_retail_box(e);
+        const float cx = retail[0] + retail[2] * .5f, cy = retail[1] + retail[3] * .5f;
+        for (std::size_t i = first; i < vertices.size(); ++i) {
+            auto& v = vertices[i];
+            const float ux = (v.position[0] + 1.f) * w * .5f, uy = (v.position[1] + 1.f) * 360.f;
+            const float px = cx + p.scale * (ux - cx) + p.x, py = cy + p.scale * (uy - cy) + p.y;
+            v.position[0] = 2.f * px / w - 1.f;
+            v.position[1] = py / 360.f - 1.f;
+        }
+        y0 = cy + p.scale * (y0 - cy) + p.y; y1 = cy + p.scale * (y1 - cy) + p.y;
+    }
+    // ==== TAS HUD ==== above the TAS editor: the lowest retail box (the leaderboard's, to 682) ends just over it
+    if (const int side = hud_element_info(e).side; s.lift_band > 0.f && side != -2 && side != 2 && y1 > y0 && (y0 + y1) * .5f > s.lift_band) {
+        const float dy = (682.f - s.lift_band + 6.f) / 360.f; // clip units
+        for (std::size_t i = first; i < vertices.size(); ++i) vertices[i].position[1] -= dy;
     }
 }
+
+void set_hud_lift(float band) { state().lift_band = band; }
 
 void hud_layout_frame() { ++state().frame; }
 

@@ -29,6 +29,7 @@ struct ChallengeHud {
         std::vector<int> components;   // HUD2.eHUDComponent values (CreateGroup)
         std::map<int, bool> shown;      // HUD2.Show(group, component, on)
         bool loaded = false;            // hudloaded sent
+        bool operator==(const Group&) const = default;
     };
     std::map<std::string, Group> groups;
     std::vector<std::string> active;    // HUDManager2::AddGroupToActive order
@@ -39,13 +40,14 @@ struct ChallengeHud {
         int audio = 0;                  // ShowCentralMessage's last int / Modified's bool
         enum class Kind { Plain, Modified, Custom } kind = Kind::Plain;
         int serial = 0;                 // bumps on every new message
+        bool operator==(const Central&) const = default;
     } central;
     bool modified_visible = false;      // ShowModifiedCentralMessage until ClearModifiedCentralMessage
-    struct Countdown { int value = 0; bool on = false; int serial = 0; } countdown; // HUD2.StartCountdown -> "countdown"
+    struct Countdown { int value = 0; bool on = false; int serial = 0; bool operator==(const Countdown&) const = default; } countdown; // HUD2.StartCountdown -> "countdown"
     // HUD2.StartTimer 0x82850540 (R): the group's "timer" data follows the timer id and the instance becomes visible (+8 = 1);
     // HUD2.Show(group, TimerHUD (0), false) hides it again (S.K.A.T.E.'s wait_for_copy / wait_for_scoring stateexit) while the
     // ChallengeTimer itself keeps running.
-    struct Timer { int timer_id = -1; bool on = false; std::string group; } timer;
+    struct Timer { int timer_id = -1; bool on = false; std::string group; bool operator==(const Timer&) const = default; } timer;
     // LeaderboardHUDData (RECOVERED: Reset 0x8266A5D0, the HUD2 Leaderboard* natives 0x82851018.. and the readers 0x8265DBC8 /
     // 0x8265DFD8 / 0x8265E510): six 60-byte rows at +12, [row+0] rank, +4 int, +8 team, +12 player index, +16 / +20 floats,
     // +24 "#name" (32), +56 local / highlight, +57 ignored, +58 turn, +59 flag; +412 count, +424 variant, +556 layout, +560 dirty,
@@ -58,6 +60,7 @@ struct ChallengeHud {
         int index = 0;                  // +12
         double fvalue = 0, fvalue2 = 0; // LeaderboardHUDSetFloat (+16), +20
         bool highlight = false, ignored = false, turn = false, flag = false; // +56 / +57 / +58 / +59
+        bool operator==(const Row&) const = default;
     };
     struct Leaderboard {
         int menu_type = 0;              // HUD2.eLeaderboardHUDMenuType (+556)
@@ -73,8 +76,9 @@ struct ChallengeHud {
             for (int i = 0; i < 6; ++i) { rows[static_cast<std::size_t>(i)].rank = i + 1; rows[static_cast<std::size_t>(i)].index = i; }
             ++serial;
         }
+        bool operator==(const Leaderboard&) const = default;
     } leaderboard;
-    struct SkateLetters { int letters = 0; bool on = false; bool flag = false; int serial = 0; } skate; // ShowSkateMessage
+    struct SkateLetters { int letters = 0; bool on = false; bool flag = false; int serial = 0; bool operator==(const SkateLetters&) const = default; } skate; // ShowSkateMessage
     // ABDHUDData (S.K.A.T.E.'s set / copy tricks and the already-been-done list; research/PARTY_PLAY.md section 14). RECOVERED (HUD2
     // ABDHUDRefresh* 0x82852858 / 0x828528D0 / 0x82852678, ABDHUDSetListVisible 0x82852AF0): a trick is its HAL name, the gesture of
     // its first input (gFETrickGuideGestures[TrickButtonInputs[0]]) and its spin in degrees (180 x |completed air 180s|); an empty
@@ -90,6 +94,7 @@ struct ChallengeHud {
         std::vector<Trick> list;        // the already-been-done rows: one per list slot up to the item limit, "#" when empty
         bool list_visible = true;
         int list_serial = 0, set_serial = 0, copy_serial = 0, visible_serial = 0;
+        bool operator==(const Abd&) const = default;
     } abd;
     // HUD2.Show('main', TrickDisplayHUD, on) 0x82850138: the in-game HUD group's trick display (trickdisplay2: trick text, score,
     // multiplier). S.K.A.T.E. turns it off in setup_skate and on again in complete.
@@ -97,7 +102,8 @@ struct ChallengeHud {
     // DPOHUD's data block 0 (ctor 0x8266ADA8; research/PARTY_PLAY.md section 15): the host builds the texts as 0x8266AF68 does, each
     // when its value changes after the first DPOSetParams (params_serial counts them). show_serial counts HUD2.Show(group, DPOHUD
     // (15), true) calls, also those while the bar is up already (the 1-Up's setup_run shows it again at every run of a round).
-    struct Dpo { std::string title = "#"; int format = 0, icon = 0; double a = 0, b = 0; int colour = 2; int params_serial = 0; int show_serial = 0; } dpo;
+    struct Dpo { std::string title = "#"; int format = 0, icon = 0; double a = 0, b = 0; int colour = 2; int params_serial = 0; int show_serial = 0; bool operator==(const Dpo&) const = default; } dpo;
+    bool operator==(const ChallengeHud&) const = default; // (==== TAS HUD ==== a TAS run keeps one a tick, shared while it does not change)
 };
 
 struct ChallengeResults {               // FrontEnd.Results_* (the challenge results screen data, FEResults)

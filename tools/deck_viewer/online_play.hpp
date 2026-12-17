@@ -1149,6 +1149,8 @@ public:
             location_names_.emplace_back(name);
         });
     }
+    // Edit Skaters' Change Name (main.cpp): the name the next sign-in uses; a session signed in now keeps the old one until then
+    void rename(std::string name) { settings_.name = std::move(name); }
     void configure(const Settings& config, std::string_view map_stem, Hash64 hash, bool scene = false) {
         // ==== EA Nation sign-in ==== an online row the player picked in a --no-online run went online for this run (sign_in):
         // it stays on across map loads.
@@ -1905,7 +1907,7 @@ private:
         server_ = settings_.server.empty() ? std::string(net::default_server()) : settings_.server;
         const net::Build build = net::release_build();
         std::cout << "ONLINE connecting to " << server_ << " as " << nickname_ << " (build " << build.id() << (build.is_development() ? ", no release key: a release server will refuse it" : "") << ")\n";
-        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build, ask_items(), net::fallback_build());
+        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build, ask_items());
         items_granted_ = false;
         signed_in_ = in_game_ = false;
         list_requested_ = joined_requested_ = false;

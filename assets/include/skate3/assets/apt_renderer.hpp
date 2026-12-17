@@ -363,6 +363,14 @@ private:
 
 class AptScript;
 
+// ==== mouse ==== (HOST; user 2026-12-17: "make every UI mouse and keyboard navigatable") While recording is on, every movie's render()
+// notes where each named instance drew (it and everything under it): the movie, the instance's dotted path from the root, its frame
+// and its box (clip space x0, y0, x1, y1), and the texture slot of its first visible triangle (a button picture's: the prompts).
+// Turning it on clears the list; the host hit-tests the cursor against it.
+struct AptDrawn { std::string movie, path; std::uint32_t frame = 0; std::array<float, 4> box{}; std::uint32_t texture = 0; };
+void apt_record_drawn(bool on);
+const std::vector<AptDrawn>& apt_drawn();
+
 // Retained APT movie: owns the instance tree, advances timelines one frame per tick and
 // emits UI triangles. Class code is not interpreted; registerClass-bound classes are
 // native ports supplied by the host.

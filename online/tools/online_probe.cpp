@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::printf("server %s, build %s%s, version %s, as %s\n", server.c_str(), build.id().c_str(), build.is_development() ? " (development: no release key)" : "", version.c_str(), name.c_str());
-    Client client(server, name, version, build, false, fallback_build());
+    Client client(server, name, version, build, false);
     const auto start = std::chrono::steady_clock::now();
     auto last_busy = start;
     bool signed_in = false, in_game = false, done = false, chat_sent = false;

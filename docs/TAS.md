@@ -108,6 +108,19 @@ shows the tick you were on: afterwards the whole take can be scrubbed without a 
 Xbox, PlayStation in turn. It is the Replay Editor's controller cam (the same setting and pictures; bottom right, movable with Movable
 HUD). While scrubbing it shows the viewed tick's inputs.
 
+## Debug info
+
+**Ctrl+D** (or the right-click menu's View > Debug info) turns the readout at the top left on and off (on to start with; it sits where
+the FPS counter goes, under the TAS bar, and moves with the FPS counter in Movable HUD). It is the tick on screen's, so it follows
+scrubbing:
+
+- `TICK n` (and `VIEW` while scrubbing), what the board is doing (Ground, Manual, Take-off, Air, Grind, Grind trick, Plant, Bail, Off
+  board), the air time while in the air or the wheels on the ground, and the physics state number;
+- `SPEED` along the ground (across it in the air), `UP` (the vertical speed) and `Y` (the deck's height in the world; in the air also
+  its height over where it left the ground), in the game's units (Game Settings: metric km/h and m, imperial mph and ft);
+- the last landing: clean, sketchy or bailed, its tick and how many ticks ago, and that air's height and drop;
+- the trick line's score and multiplier while a line is going.
+
 ## The table
 
 Tab (or the Table button) shows the same take as a table: a row a tick, a column each for LX LY RX RY, LT RT and the 14 buttons. The
@@ -129,8 +142,13 @@ There are no save states, but the game keeps the **picture** of every tick it ru
 as the tick left them, plus the people around as the frame drew them), with that tick's checksum: the ticks a load or a re-run goes
 through unseen get theirs too, so a run opened from a file plays back smoothly at once. Going back to a tick (the ruler, Start / Home,
 a tick number in the table, Ctrl+click) shows that picture at once and the game holds where it is: drag along the ruler and the
-pictures follow the mouse. The bar says `VIEW` and the game's own tick; a thin line on the ruler marks it. While a picture of an
-earlier tick is shown, the live game's HUD and menus (a Party Play results card at the run's end) are left off it.
+pictures follow the mouse. The bar says `VIEW` and the game's own tick; a thin line on the ruler marks it. A viewed tick shows its
+**own HUD**: each tick also keeps what the HUD showed after it (the trick display, and in Party Play the timer, the score bar, the
+leaderboard, the S.K.A.T.E. column), so scrubbing, editing and Re-run keep the Party Play UI as it was at that tick. The live game's
+menus and end-of-event cards (a results card at the run's end) are left off it, and so are the HUD's one-off events (central messages,
+letters, the 3-2-1). While a seek runs (the picture held), no HUD is shown. With the editor over the game, the HUD of the lower half
+(the timer, the score bar, the leaderboard, the trick display) is drawn above the editor, all of it lifted alike; Beside and Pop out
+show the game's whole picture as it is.
 
 - From a viewed tick, **Play** runs the pictures on to the game's tick and the game goes on from there (no load), **Step** / F11 goes a
   picture at a time, **Rec** goes back for real (a load) and records from that tick.

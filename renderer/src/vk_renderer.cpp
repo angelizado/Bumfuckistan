@@ -1548,6 +1548,14 @@ struct VulkanRenderer::Impl {
     bool map_variant_list_read = false;
     std::uint32_t map_variant_in_use = 0; // the MAP_VARIANT using line: printed when it changes
     bool map_variant_in_use_exact = true; // ... or when the set in use stops / starts being the frame's own mask's
+    bool map_variant_in_use_nearest = false; // ... or the nearest kept set in the stand-in's place (select_map_variant)
+    // ==== shader notice ==== (user 2026-12-17: "if it was just shader compilation thats fine but you need to report that to the user
+    // maybe add a loading bar when shaders are compiling") what VulkanRenderer::shader_compile_progress gives the host: -1 while the
+    // frame's own shaders draw (or a set that holds all of them); else a simpler picture is up (the start-up set, or the nearest
+    // kept set) until a set has compiled: 0..1, how far along by the time the last compile of its kind took (an estimate: the
+    // driver's compile reports no progress; 0 while it waits for its turn). Written by the drawing thread, read by the host's.
+    std::atomic<float> map_compile_notice{-1.f};
+    std::array<double, 2> map_compile_estimate_ms{60000.0, 180000.0}; // a frame's set, the whole base set
     std::uint64_t map_variant_clock = 0;  // select_map_variant calls: MapVariant::used
     bool map_sun_lit = false;     // the map has FLAG_HOST_SUN_LIT materials: host_dynamic is not the frame's alone
     // ==== performance ==== (2026-12-11, research/PERFORMANCE.md section 16) the map's material census: a map.frag block that needs a
@@ -9360,7 +9368,10 @@ struct VulkanRenderer::Impl {
     // finished compile joins the list here.
     void select_map_variant() {
         static const bool enabled = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_MAP_VARIANTS") == 0 && v && *v == '0'; std::free(v); return !off; }();
-        if (!map_base[mp_world_opaque] || !map_layout || (!enabled && !map_base_stand_in && !map_variant_pending.valid())) return;
+        if (!map_base[mp_world_opaque] || !map_layout || (!enabled && !map_base_stand_in && !map_variant_pending.valid())) {
+            map_compile_notice.store(-1.f, std::memory_order_relaxed); // ==== shader notice ==== (no map, or nothing to wait for)
+            return;
+        }
         if (enabled && !map_variant_list_read) {
             map_variant_list_read = true;
             // the three most recent only: the rest of the slots stay free for what this run turns on
@@ -9371,6 +9382,7 @@ struct VulkanRenderer::Impl {
             try {
                 const auto pipelines = map_variant_pending.get();
                 const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - map_variant_started).count();
+                if (took > 5000.0) map_compile_estimate_ms[map_variant_pending_base ? 1 : 0] = took; // ==== shader notice ==== (a real compile, not the cache's)
                 if (map_variant_pending_base && (map_variant_pending_off & ~map_base_want_off)) {
                     // ==== per-game programs ==== a map loaded meanwhile needs a game this set lacks: the stand-in stays, again below
                     for (const auto pipeline : pipelines) destroy_map_pipeline(pipeline);
@@ -9407,7 +9419,13 @@ struct VulkanRenderer::Impl {
         }
         // ==== first boot ==== the whole base set behind the stand-in, when nothing else compiles (below: after the frame's own set;
         // never for a Performance Mode frame, OFF_PROGRAMS, whose look the stand-in already draws)
+        // HOST diagnostics for this path (research/SHADER_LEAN.md 30): SKATE3_HOLD_BASE_SET=1 never compiles the whole base set (the
+        // stand-in stays the base, as on a PC where that compile takes minutes), SKATE3_NEAREST_SET=0 draws the stand-in where the
+        // nearest kept set would (the picture before 2026-12-17).
+        static const bool hold_base = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_HOLD_BASE_SET") == 0 && v && *v == '1'; std::free(v); return on; }();
+        static const bool nearest_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_NEAREST_SET") == 0 && v && *v == '0'; std::free(v); return !off; }();
         const auto whole_base = [&] {
+            if (hold_base) return;
             map_variant_pending_ahead = false;
             map_variant_pending_off = map_base_want_off; // (the games this run's maps have needed)
             map_variant_pending_base = true;
@@ -9415,8 +9433,20 @@ struct VulkanRenderer::Impl {
             map_variant_pending = std::async(std::launch::async, [this, layout = map_layout, off = map_base_want_off] {
                 return compile_map_pipelines(layout, off, map_variant_workers(), false, false, true); });
         };
+        // ==== shader notice ==== `simpler`: this frame draws with less than its own shaders until a set has compiled
+        const auto publish_notice = [&](bool simpler) {
+            float notice = -1.f;
+            if (simpler && !map_variants_failed) { // (a failed compile: nothing more is coming, the base pipelines stay)
+                notice = 0.f;
+                if (map_variant_pending.valid())
+                    notice = static_cast<float>(std::min(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - map_variant_started).count() /
+                                                         map_compile_estimate_ms[map_variant_pending_base ? 1 : 0], 0.95));
+            }
+            map_compile_notice.store(notice, std::memory_order_relaxed);
+        };
         if (!enabled) {
             if (map_base_stand_in && !map_variant_pending.valid()) whole_base();
+            publish_notice(map_base_stand_in);
             return;
         }
         if (frame_off == frame_off_settled) ++frame_off_frames;
@@ -9444,14 +9474,48 @@ struct VulkanRenderer::Impl {
                 if ((v.off & ~frame_off) == 0 && (!best || std::popcount(v.off) > std::popcount(best->off))) best = &v;
             if (best) best->used = map_variant_clock, covering = &best->pipelines, using_off = best->off;
         }
-        use_map_set(found ? *found : covering ? *covering : map_base);
-        if (using_off != map_variant_in_use || (using_off == frame_off) != map_variant_in_use_exact) {
+        // ==== first boot ==== nothing covers the mask and the base is still the stand-in: plain shading (flat hair and skin, plain
+        // decals) for as long as this mask's own set compiles, after every load or setting that changes the mask (user 2026-12-17:
+        // "when loading in after its like it defaults to performance mode looking hair ... after playing for a bit it fixed itself";
+        // their run: 40 s to 4.5 minutes each time). The kept set nearest the mask draws meanwhile: the one with the fewest blocks
+        // the frame wants and it leaves out (they are not drawn until the mask's own set is ready). A set without this map's game
+        // programs (kept from another game's map) gives its skater alone, the world stays the stand-in's: the character shader
+        // holds no world program, so no game bit touches it (ensure_base_games keeps the skater the same way). Not for a
+        // Performance Mode frame (OFF_PROGRAMS: the stand-in is its look), nor with a Performance Mode set.
+        const std::array<VkPipeline, mp_count>* nearest = nullptr;
+        std::array<VkPipeline, mp_count> skater_only{};
+        if (nearest_on && !found && !covering && frame_off != 0 && map_base_stand_in && (frame_off & 262144u) == 0u) {
+            MapVariant* best = nullptr;
+            int best_cost = 0;
+            for (auto& v : map_variants) {
+                if (v.off & 262144u) continue;
+                const std::uint32_t missing = v.off & ~frame_off;
+                const int cost = std::popcount(missing & map_game_bits) * 64 + std::popcount(missing & ~map_game_bits);
+                if (!best || cost < best_cost) best = &v, best_cost = cost;
+            }
+            if (best) {
+                best->used = map_variant_clock, using_off = best->off, nearest = &best->pipelines;
+                if (best->off & ~frame_off & map_game_bits) {
+                    skater_only = map_base;
+                    for (const std::size_t i : {std::size_t{mp_char_opaque}, std::size_t{mp_char_blend}, std::size_t{mp_hair_back}, std::size_t{mp_hair_front},
+                                                std::size_t{mp_char_blend_depth}})
+                        if (best->pipelines[i]) skater_only[i] = best->pipelines[i];
+                    nearest = &skater_only;
+                }
+            }
+        }
+        use_map_set(found ? *found : covering ? *covering : nearest ? *nearest : map_base);
+        if (using_off != map_variant_in_use || (using_off == frame_off) != map_variant_in_use_exact || (nearest != nullptr) != map_variant_in_use_nearest) {
             map_variant_in_use = using_off;
             map_variant_in_use_exact = using_off == frame_off;
+            map_variant_in_use_nearest = nearest != nullptr;
             std::cout << "MAP_VARIANT using off=0x" << std::hex << using_off << std::dec
-                      << (!using_off ? " (the base set)" : using_off != frame_off ? " (a kept set within the mask)" : "") << " frame mask 0x" << std::hex
-                      << frame_off << std::dec << '\n';
+                      << (!using_off ? " (the base set)" : nearest ? " (the nearest kept set: the base is the stand-in)"
+                                                         : using_off != frame_off ? " (a kept set within the mask)" : "")
+                      << " frame mask 0x" << std::hex << frame_off << std::dec << '\n';
         }
+        // (never a Performance Mode frame: the stand-in is its look)
+        publish_notice((frame_off & 262144u) == 0u && (nearest || (!using_off && map_base_stand_in)));
         if (map_variant_pending.valid() || map_variants_failed) return;
         // ==== first boot ==== the frame's own set first (its look, and faster than the base set), then the whole base set
         if (map_base_stand_in && (frame_off & 262144u) == 0u && (found || frame_off == 0u)) { // (map.frag OFF_PROGRAMS)
@@ -12700,6 +12764,7 @@ void VulkanRenderer::stream_map_texture(std::uint32_t id, std::shared_ptr<const 
 void VulkanRenderer::flush_streamed_textures() { impl_->flush_stream(); }
 void VulkanRenderer::set_reflection_probes(const std::string& file) { impl_->set_probe_pack(file); } // ==== baked reflections ====
 bool VulkanRenderer::map_shaders_final() const { return !impl_->map_base_stand_in || (impl_->map_variant_in_use != 0u && impl_->map_variant_in_use_exact); }
+float VulkanRenderer::shader_compile_progress() const { return impl_->map_compile_notice.load(std::memory_order_relaxed); } // ==== shader notice ====
 VulkanRenderer::StreamedTextureStats VulkanRenderer::streamed_texture_stats() const {
     const auto& m = *impl_;
     StreamedTextureStats s;

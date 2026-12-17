@@ -1609,6 +1609,8 @@ void TeamManagementScreen::on_prepare() {
     } catch (const std::exception& e) {
         events.push_back(std::string("TeamManagement: the profile's team is not used: ") + e.what());
     }
+    if (online_name)
+        if (auto name = online_name(); !name.empty()) player_name = std::move(name); // HOST: the online name wins
 }
 void TeamManagementScreen::save() const {
     std::error_code ec;
@@ -1653,8 +1655,30 @@ void TeamManagementScreen::fit_edit_menu() {
     if (auto* header = root.find("mTeamManagement.mContent.mHeader")) header->set_visible(false);
     if (auto* cards = root.find("mTeamManagement.mContent.mPlayerCards"); cards && cards->y() == 81.f) cards->set_y(41.f);
     // (user 2026-12-15: "Remove the Y team logo") the bar's Y New Team Logo item: the movie adds B, A, X, Y, so it is the fourth
-    for (const char* item : {"mTeamManagement.panel.buttonHelp.mButton3", "mTeamManagement.panel.buttonHelp.mText3"})
+    // (user 2026-12-17: "remove team skaters we dont need em and remove team name") the four teammate cards go, the player's card
+    // takes the middle one's place (over the name and the menu), and the bar's X New Team Name goes with the Y item
+    for (const char* item : {"mTeamManagement.panel.buttonHelp.mButton3", "mTeamManagement.panel.buttonHelp.mText3",
+                             "mTeamManagement.panel.buttonHelp.mButton2", "mTeamManagement.panel.buttonHelp.mText2"})
         if (auto* hint = root.find(item)) hint->set_visible(false);
+    if (auto* cards = root.find("mTeamManagement.mContent.mPlayerCards")) {
+        for (const char* card : {"player_1", "player_2", "player_3", "player_4"})
+            if (auto* c = cards->child(card)) c->set_visible(false);
+        auto* player = cards->child("player_0");
+        if (const auto* middle = cards->child("player_2"); player && middle && player->x() != middle->x()) player->set_x(middle->x());
+        // (user 2026-12-17: "remove the stars") the six faint stars behind the name and the menu: the cards' unnamed children
+        cards->for_each_child([](AptInstance& c) { if (c.name().empty()) c.set_visible(false); });
+    }
+    // (user 2026-12-17: "the brighter bit") the lighter bar under the menu, mColor.mBacker: hidden, and the card's body (mColor's
+    // other shape, which ends inside the bar) stretched down to where the bar ended, so the card is one colour down to the footer
+    if (auto* colour = root.find("mTeamManagement.mColor"))
+        if (auto* bar = colour->child("mBacker")) {
+            const float bottom = bar->y() + bar->height();
+            bar->set_visible(false);
+            colour->for_each_child([&](AptInstance& body) {
+                if (&body != bar && body.height() > 0.f && body.y() + body.height() < bottom - .5f)
+                    body.set_yscale(body.yscale() * (bottom - body.y()) / body.height());
+            });
+        }
 }
 // The Edit Skater menu's rows (GetEditSkaterOptions, and OnMenuSelect's option index): Edit Skater, Change Name and, with the
 // host's skater setups, Swap Skater. UpdateMenu places the menu by its row count (mMenuPicker._y = 20 for two rows, 5 for any
@@ -1691,7 +1715,12 @@ void TeamManagementScreen::open_name_entry(bool team) {
     name_popup->initial_text = [this, team] { return team ? team_name_ : player_name; };
     name_popup->max_length = kMaxName;
     name_popup->valid_characters = keyboard_characters(localize); // mask 0
+    if (!team && rename_online) name_popup->valid_characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_'"; // HOST: the online name's
     name_popup->accepted = [this, team](const std::string& name) {
+        if (!team && !name.empty() && rename_online && !rename_online(name)) {
+            events.push_back("TeamManagement: '" + name + "' is not a name the online server takes: the name is unchanged");
+            return;
+        }
         if (!name.empty()) (team ? team_name_ : player_name) = name;
         save();
         queue_state(team ? team_update_info : team_update_teammate);
@@ -1707,8 +1736,11 @@ bool TeamManagementScreen::on_input(FeInput in) { // ReceiveInput 0x82651EE0
         return true;
     case FeInput::legend: // Y: TU3's logo grid. HOST: none (user 2026-12-15: "Remove the Y team logo"; the team box is hidden too)
         return false;
-    case FeInput::option: // X: a new team name (0x82652118, ID_TEAM_MANAGEMENT_ENTER_NEW_TEAM_NAME)
-        if (mode_ == 0) open_name_entry(true);
+    case FeInput::option: // X: TU3's new team name (0x82652118). HOST: none (user 2026-12-17: "remove team name")
+        return false;
+    case FeInput::left: case FeInput::right: // the team cards. HOST: hidden (user 2026-12-17: "remove team skaters"), the player's card stays
+        if (mode_ == 0) return false;
+        update_input(key_of(in));
         return false;
     default:
         update_input(key_of(in)); // the cards / Edit Skater menu, or the logo grid (A -> SelectLogo)

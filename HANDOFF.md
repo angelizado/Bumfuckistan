@@ -22,6 +22,97 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SHADER SETS AFTER A LOAD: THE NEAREST KEPT SET DRAWS, AND "COMPILING SHADERS" WITH A BAR (2026-12-17, branch `standin-nearest-set`
+  from CE main 532e50b8, worktree .CLAUDE WORKSPACES\skate3-ce-standin-fix, session "performance bugs"; user, on the merged shader
+  rewrite: "the hair and skin on shader rewrite works fine on first boot but when loading in after its like it defaults to
+  performance mode looking hair almost", "after playing for a bit it fixed itself", "if it was just shader compilation thats fine
+  but you need to report that to the user maybe add a loading bar when shaders are compiling"). In CE main (fast-forward) on the
+  user's word of the same day, on the before / after picture: "cool put ts in main". Not pushed; not in a playtest yet. Details:
+  research/SHADER_LEAN.md 30.
+- What it was: the stand-in shader set (the simple start-up shaders) drawing after loads, for as long as the new place's or
+  setting's own set compiled: 40 s to 4.5 minutes each time in the user's run (their test folder's last_run.log), because no kept
+  set covered the new frame mask and the whole base set (370 s there) was not in yet.
+- Now: (1) where nothing covers the mask and the base is still the stand-in, the kept set nearest the mask draws meanwhile (the
+  blocks it lacks are not drawn until the mask's own set is in; another game's kept set lends its skater alone); (2) while a frame
+  draws with less than its own shaders, "Compiling shaders" and a bar show under the FPS counter's place (an estimate by the last
+  compile's time; not in rendered videos). Diagnostics SKATE3_HOLD_BASE_SET=1, SKATE3_NEAREST_SET=0.
+- Checked: this branch's own dev build; before / after stills inside the compile window after a load (MegaPark -> University,
+  University -> Skate 2's San Vanelona), the log lines of each, no notice at a normal start nor once the set is in; full build,
+  ctest 258 / 258 (-E world_query_candidate). Not checked: AMD / Intel; the bar is an estimate, not a measured progress.
+EDIT SKATERS: ONE CARD, ONLINE NAME (2026-12-17, branch `edit-skaters-card` from CE main 2515b1ea, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-edit-skaters; user, on a photo: "remove the stars in yellow and the brighter bit outlined in red", "also
+  remove team skaters we dont need em and remove team name", "name of the skater should be your online name too, pull it from the online
+  name and then changing name changes that").
+- TeamManagementScreen::fit_edit_menu (assets/src/pause_submenus.cpp): mPlayerCards' player_1..4 hidden and player_0 moved to player_2's x;
+  the six faint stars (mPlayerCards' unnamed children, one symbol) hidden; the lighter bar under the menu is mColor.mBacker: hidden, and
+  mColor's other shape stretched down to the bar's bottom so the card is one colour to the footer; the bar's X New Team Name hidden. X does
+  nothing now, left / right too (they moved onto the teammate cards).
+- Online name: TeamManagementScreen::online_name / rename_online (PauseMenuHost members, set in main.cpp at each load). The player's name
+  shows config.ini online_name when set; Change Name takes only the server's characters, and an accepted name goes to online_settings,
+  Session::rename (the next sign-in uses it; a session signed in now keeps the old name) and config.ini online_name (save_setting).
+- Checked: hidden runs (--menu-screen MyCareerTeam, scratch config.ini online_name = ClientTest): one card in the middle named ClientTest,
+  no stars / bar / team cards / X; right, right, left change nothing, down goes to Change Name. NOT checked: typing a new name (no
+  typing test aid); the player's real portrait in the card.
+MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4b8db2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
+  user: "make every UI mouse and keyboard navigatable", then "naw let the mouse actually select items too"). Details: research/MENU_MOUSE.md.
+- Mouse on the game's own menus: the APT player records where each named part drew (apt_record_drawn); viewer/examples/menu_mouse.hpp
+  maps the shared controls (menu_picker / crossbar / Game Settings / Edit Skater rows, teammate cards, tabs, button prompts, value
+  arrows). Hover moves the highlight, a click selects, the wheel steps, the right button is B. The host's settings grid (Mods > Other,
+  Party Play setup) reports its cells the same way. Screens that read the pad themselves get clicks as pad presses.
+- Keyboard: over a menu Enter is A (no longer Start) and Esc is B; in play Esc opens the pause menu.
+- Checked: build/game clean; menu_mouse_units (new); ctest 259 / 259; hidden runs: crossbar rows / categories / Profile's B prompt /
+  wheel / right button, Mods > Other across both columns, Edit Skater rows, Esc / Enter / Esc / Esc by posted keys.
+- 2026-12-17 (user, on the test build: "i should be able to click here and it select it"): Edit Skater's thumbnail grids (T-Shirts and
+  the rest: mThumbnails.mThumb<n>) take hover and click, moving by rows and columns; the colour swatches (Skin / Hair / Edit Clothing,
+  controls/highlight_color) move one step a frame and never press A there (A is the screen's Accept); those screens' rows light the row
+  itself, not its label. Checked in hidden runs (T-Shirts bottom right tile -> Edit Clothing; Skin: Hue, then a swatch).
+- Main's Custom Selection card keeps its own mouse (random_picker_mouse): the menus' mouse is off while it is open.
+- Not checked: the pad-press screens (a challenge's start card, results, rewards, Party Play) in a run; slider notches have no
+  click-to-set; the Replay Editor is left to its own input.
+- State: merged into CE main 93ea3310 (user: "Merge it"); merged tree builds clean, ctest 259/259 (the @file test aid now opens through
+  skate3::io for long_paths_runtime_opens); not pushed; playtest not rebuilt.
+
+TAS HUD: A VIEWED TICK KEEPS ITS PARTY PLAY UI, THE LOWER HUD ABOVE THE EDITOR, A DEBUG READOUT (2026-12-17, branch `tas-hud` from CE
+  main a72e2125, worktree .CLAUDE WORKSPACES\skate3-ce-tas, TAS session; the user: "i still dont got the skate 3 party play UI when i
+  change inputs, or rerunning also i want some debug info, like have i landed the speed im going ... where the FPS counter normally goes").
+  docs/TAS.md (Going back, Debug info).
+- Why the UI went: a kept picture on screen (scrubbing, editing, after Re-run) cleared the whole HUD (PauseMenuHost host_overlay_only),
+  and over the game the editor (y 328..720) covers the Party Play HUD's lower half (timer, score bar, leaderboard, trick display).
+- Each tick's picture (tas_host.hpp ViewFrame) keeps the trick display's record, the party's ChallengeHud (shared while equal: the struct
+  has a defaulted ==) and timer, and a Readout. A viewed tick puts them on the HUD movies (main.cpp party block, demo_hud::trick_feed);
+  PauseMenuHost keeps the HUD layer (host_overlay_hud) and drops the live menus / end cards; seeks still show no HUD.
+- assets::set_hud_lift(editor top): with the editor over the game, every HUD element whose centre is below it is drawn the same height
+  higher. Readout: PauseMenuHost::set_tas_readout at the FPS counter's place under the TAS bar; Ctrl+D / right-click View > Debug info.
+- Checked (hidden, the user's Industrial 1-Up file, filmed): the HUD lifted over the editor live; tick 1143 viewed: its timer 17, 680 pts,
+  the trick display's "Dark Late Heelflip 180 935"; tick 874 after Re-run: its own HUD; Ctrl+D off / on; TAS tests pass.
+- Found, NOT this branch: the user's Industrial file (build 675736) desyncs at tick 111 on current main too (it then bails at 1537, 0 pts).
+- MERGED into CE main on the user's "looks good put it in main" (main merged into the branch first: demo-seal 835b1e63; the
+  merged tree rebuilt and checked hidden). Not pushed; not in a playtest yet. Not checked: real mouse / keyboard, Beside /
+  Pop out with the new HUD. Worktree .CLAUDE WORKSPACES\skate3-ce-tas kept for more TAS work.
+
+DEMO SEALS MERGED: OFFICIAL BUILDS SEAL LIVE DEMOS (2026-12-17, branch `demo-seal` from CE main a72e2125, worktree
+  .CLAUDE WORKSPACES\skate3-ce-demo-seal, CE main session; the user: "they should be sealed, with checksums so if someone makes a custom
+  build it cant be verified on ours"). Players' text: docs/DEMOS.md "Seals"; format: replay/demo demo_file.hpp "seals".
+- Save: a clip ends with `seal <hex>` = HMAC-SHA256 (BCrypt) of every byte before that line, keyed with online::demo_seal_secret()
+  (release_gen: SHA-256 of "skate3 community edition demo seal\0" + the release key, as the map pack key; all zero without the key).
+  Only the clips of a run begun sealable (main.cpp history_seal): not --hidden / --frames / --screenshot / --menu-input /
+  --script-input / --record / --virtual-pad-input / --tas, nor with any SKATE3_TEST_ variable set. TAS exports are never sealed.
+- Play / verify: check_seal at load (DEMO SEALED / DEMO NOT SEALED). A seal that does not match (an edited file, another build's
+  key) makes the demo "not verifiable" everywhere the re-run's verdict shows (demo_report, the end notice, --demo-verify's exit
+  code 2 and closing message, the Replay Editor's Validate). NO seal still verifies, with a warning ("verified, but not sealed",
+  could be suspicious; exit code 0): the user, 2026-12-17: "allow old demos to still be verified atm just warn the user that it
+  was before seals and so could be suspicous" (a `shortcut:` in main.cpp demo_seal_warning: make no seal block once old demos
+  are gone). A build without the key gives the same warning. Old builds skip the seal line (a newer build's line).
+- Checked: demo_file_tests (a seal holds; one byte changed, another key, the line removed and a non-sealable history fail),
+  ctest 258/258, 0 warnings. End-to-end, hidden: a scripted 12 s recording is saved unsealed ("clips not sealed (a scripted /
+  test / TAS run)"); --demo-verify of it: VERIFIED + the NOT SEALED warning, exit 0; the same file sealed by Python's own hmac
+  (key from the build's generated online_release.inc, never printed): DEMO SEALED + VERIFIED, exit 0 (the BCrypt seal matches an
+  independent HMAC); that copy with one header byte changed: NOT VERIFIABLE ("the seal does not match"), exit 2.
+- NOT checked: a live pad recording in a visible game (hidden runs never seal, by design); the playtest exe.
+- Limits (told to the user): the key is inside the official exe; an input tool outside the game feeding a virtual pad is sealed;
+  plugin mods (signed) can place the skater (recorded as teleports).
+- MERGED into CE main 835b1e63 on the user's "Merge it" (main had not moved: the merged tree is the tested branch tree,
+  ctest 258/258 there). Not pushed; not in a playtest yet. Worktree .CLAUDE WORKSPACES\skate3-ce-demo-seal can go.
 SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
   from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the
   user: "start a permanent separate branch with it marked as do not merg until explicitly said"; merged on the user's word of

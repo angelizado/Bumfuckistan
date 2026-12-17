@@ -1,7 +1,8 @@
 // Build step of online play (online/CMakeLists.txt): writes online_release.inc, the build secret of the Skate 2 Rust
 // port release this build joins, derived from the private release key so that the key itself never reaches the
-// executable. Also the map pack secret (Community Edition map packs, viewer/map_pack.hpp): another one-way derivation of
-// the same key, with no version in it, so a pack stays playable when the release version is raised.
+// executable. Also the map pack secret (Community Edition map packs, viewer/map_pack.hpp) and the demo seal key (demo
+// files, replay/demo demo_file.hpp): one-way derivations of the same key, with no version in them, so a pack stays playable
+// and a sealed demo checkable when the release version is raised.
 //
 //   skate3_online_release_gen <key folder> <release version> <game version> <output.inc>
 //
@@ -36,15 +37,15 @@ bool plain(const std::string& text) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 5 && argc != 6) {
-        std::cerr << "usage: skate3_online_release_gen <key folder> <release version> <game version> <output.inc> [fallback version]\n";
+    if (argc != 5) {
+        std::cerr << "usage: skate3_online_release_gen <key folder> <release version> <game version> <output.inc>\n";
         return 2;
     }
     const std::string folder = argv[1], version = argv[2], game_version = argv[3], output = argv[4];
     using skate3::online::Build;
     Build build;
     bool release = false;
-    skate3::online::Key32 map_pack{};
+    skate3::online::Key32 map_pack{}, demo_seal{};
     const std::string release_key = read_trimmed(folder + "/release-secret.txt");
     if (const auto derived = Build::release(release_key, version)) {
         build = *derived;
@@ -54,10 +55,12 @@ int main(int argc, char** argv) {
         hash.update(std::string_view("skate3 community edition map pack\0", 34));
         hash.update(skate3::online::to_hex(*skate3::online::key_from_hex(release_key)));
         map_pack = hash.finish();
+        // the demo seal key (replay/demo demo_file.hpp "seals"): the same with its own label, so it is no other key
+        skate3::online::Sha256 seal;
+        seal.update(std::string_view("skate3 community edition demo seal\0", 35));
+        seal.update(skate3::online::to_hex(*skate3::online::key_from_hex(release_key)));
+        demo_seal = seal.finish();
     }
-    Build fallback; // shortcut: the 0.3.7 -> 0.3.8 switch-over build only (user 2026-12-16); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
-    if (release && argc == 6 && argv[5][0])
-        if (const auto derived = Build::release(release_key, argv[5])) fallback = *derived;
     std::string server = read_trimmed(folder + "/release-server.txt");
     if (server.empty() || !plain(server)) server = "127.0.0.1:32082";
     if (!plain(version) || !plain(game_version)) {
@@ -71,7 +74,7 @@ int main(int argc, char** argv) {
         << "#define SKATE3_ONLINE_RELEASE_VERSION \"" << version << "\"\n"
         << "#define SKATE3_ONLINE_GAME_VERSION \"" << game_version << "\"\n"
         << "#define SKATE3_MAP_PACK_SECRET \"" << skate3::online::to_hex(map_pack) << "\"\n"
-        << "#define SKATE3_ONLINE_FALLBACK_SECRET \"" << skate3::online::to_hex(fallback.secret()) << "\"\n";
+        << "#define SKATE3_DEMO_SEAL_SECRET \"" << skate3::online::to_hex(demo_seal) << "\"\n";
     if (!out) {
         std::cerr << "skate3_online_release_gen: cannot write " << output << "\n";
         return 1;

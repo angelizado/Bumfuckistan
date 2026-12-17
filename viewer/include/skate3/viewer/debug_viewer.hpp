@@ -304,6 +304,7 @@ public:
     bool world_stream_settled() const;
     bool world_shaders_final() const; // render::VulkanRenderer::map_shaders_final
     void set_reflection_probes(const std::string& file);
+    float shader_compile_progress() const; // ==== shader notice ==== render::VulkanRenderer::shader_compile_progress (-1: none)
     // ==== colour grade toggle ==== the map's colour cube on / off at once (Video Settings > Colour Grade; the LUT stays loaded)
     void set_colour_grade(bool enabled);
 

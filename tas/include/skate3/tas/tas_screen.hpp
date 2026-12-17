@@ -47,6 +47,9 @@ struct TasLinks {
     // inputs of the tick on screen (the Replay Editor's controller cam): 0 off, 1 Xbox, 2 PlayStation; set returns a line ("" = none)
     std::function<int()> controller_cam;
     std::function<std::string(int)> set_controller_cam;
+    // ==== TAS HUD ==== (user, 2026-12-16: "i want some debug info") the readout where the FPS counter goes: on / off (Ctrl+D)
+    std::function<bool()> readout;
+    std::function<void(bool)> set_readout;
 };
 
 class TasScreen {
@@ -111,6 +114,7 @@ public:
     std::array<float, 4> game_area() const;
     std::array<float, 4> background() const; // the surface's colour around the picture / behind the editor
     float editor_top() const { return panel_.y; } // the editor's top edge over the game (UI units, 720 high)
+    float bar_bottom() const { return bar_bottom_; } // ==== TAS HUD ==== the bar's bottom edge while it is at the top (else 0)
 
     // One displayed frame: the mouse and keyboard; draws the status bar (a TAS run) and the editor (open).
     void frame(const ui::Input&, double seconds);
@@ -138,7 +142,7 @@ private:
         nudge_down, toggle_buttons, trim,
         marker_add, marker_rename, marker_delete, marker_prev, marker_next,
         clip_save, clip_library,
-        controller_cam, fit, table, beside, popout, hide,
+        controller_cam, readout, fit, table, beside, popout, hide,
         branch, stitch, save, save_new, open, export_demo
     };
     enum class Naming : std::uint8_t { marker_add, marker_rename, clip };
@@ -245,6 +249,7 @@ private:
     std::optional<std::uint64_t> seek_target_, seek_from_view_;
     Layout layout_ = Layout::over_game;
     float surface_aspect_ = 0.f;
+    float bar_bottom_ = 0.f;
     Popup popup_ = Popup::none;
     std::vector<std::filesystem::path> list_;
     std::string message_;
