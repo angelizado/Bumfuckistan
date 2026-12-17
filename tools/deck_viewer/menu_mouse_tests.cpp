@@ -104,6 +104,32 @@ int main() {
     check(to8.size() == 2 && to8[0].act == Act::down && to8[0].count == 2 && to8[1].act == Act::right && to8[1].count == 1,
           "a click on the bottom right tile: two down, one right");
     check(is(t.frame(thumbs(8), at(-.8f + .17f * 2 + .07f, -.7f + .56f + .12f), true, false, 0.f, letter), Act::select), "then selects it once lit");
+    // Edit Skater's Skin: the Skin Color row (mItem0) holds swatches item0..4 (item1 lit: frame 8, the rest 27); the Hue row below
+    const auto skin = [](int row, int swatch) {
+        std::vector<AptDrawn> d;
+        for (int r = 0; r < 2; ++r) {
+            const std::string item = "mMorphmenu.mItem" + std::to_string(r);
+            const float y = -.6f + .3f * r;
+            d.push_back({"m", item + ".mTitle.mTitle", 0, {-.8f, y, -.6f, y + .05f}});
+            d.push_back({"m", item + ".mTitle", 19u, {-.8f, y, -.6f, y + .05f}}); // (these rows' labels stay unlit: the row plays 9 / 19)
+            d.push_back({"data/fe\\source/controls/highlight_morph.apt", item, r == row ? 9u : 19u, {-.8f, y, -.3f, y + .2f}});
+        }
+        for (int k = 0; k < 5; ++k) {
+            const float x = -.8f + .06f * k;
+            d.push_back({"data/fe\\source/controls/highlight_color.apt", "mMorphmenu.mItem0.item" + std::to_string(k), k == swatch ? 8u : 27u, {x, -.55f, x + .05f, -.4f}});
+        }
+        return d;
+    };
+    const float sw3 = -.8f + .06f * 3 + .025f;
+    MenuMouse c;
+    check(is(c.frame(skin(1, 1), at(sw3, -.47f), true, false, 0.f, letter), Act::up), "a swatch of another row: up to that row first (no A)");
+    check(c.frame(skin(0, 1), at(sw3, -.47f), false, false, 0.f, letter).empty(), "the click does not select the row");
+    check(is(c.frame(skin(0, 1), at(sw3 + .003f, -.47f), false, false, 0.f, letter), Act::right), "then over swatch 3 on the lit row: one right");
+    check(c.frame(skin(0, 1), at(sw3 + .003f, -.47f), false, false, 0.f, letter).empty(), "still at swatch 1: wait for that step");
+    check(is(c.frame(skin(0, 2), at(sw3 + .003f, -.47f), false, false, 0.f, letter), Act::right), "swatch 2 lit: the next right");
+    check(c.frame(skin(0, 3), at(sw3 + .003f, -.47f), false, false, 0.f, letter).empty(), "there: nothing more");
+    c.frame(skin(0, 3), at(sw3, -.47f), false, false, 0.f, letter);
+    check(c.frame(skin(0, 3), at(sw3, -.47f), true, false, 0.f, letter).empty(), "a click on the lit swatch: nothing (A is the screen's Accept)");
     if (failures) { std::cout << failures << " failure(s)\n"; return 1; }
     std::cout << "menu mouse units: ok\n";
     return 0;
