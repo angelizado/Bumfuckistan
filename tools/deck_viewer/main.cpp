@@ -4049,7 +4049,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             else if(arg=="--party-flag"){const std::string v=argv[++i];const auto eq=v.find('='); // ==== demo files v2 ==== a Better Party Play switch pinned
                 if(eq!=std::string::npos)viewer::host::PauseMenuHost::party_flag_overrides()[v.substr(0,eq)]=v.substr(eq+1)!="0";}   // (KEY=0|1: a played demo's)
             else if(arg=="--party-cutscenes") party_cutscenes_arg=std::stoi(argv[++i]); // Better Party Play: 0 = no Party Play cutscenes // ==== Party Play ==== "CHALLENGE:recipe,recipe[,..]": run that challenge's rounds here
-            else if(arg=="--menu-input") menu_inputs=argv[++i]; // ==== pause submenus ==== "frame:action,..." FE inputs for captures (up down left right select back option legend tab_next tab_previous pause type=TEXT enter_code)
+            else if(arg=="--menu-input"){ menu_inputs=argv[++i]; // ==== pause submenus ==== "frame:action,..." FE inputs for captures (up down left right select back option legend tab_next tab_previous pause type=TEXT enter_code)
+                if(menu_inputs.starts_with("@")){std::ifstream f(menu_inputs.substr(1));std::string all,line;while(std::getline(f,line))all+=line;menu_inputs=all;}} // "@file": the script from a file (a long one)
             else if(arg=="--save-icon-shot") viewer::host::PauseMenuHost::save_icon_shot()=argv[++i]; // ==== saves ==== HOST capture: PNGs of each save icon
             else if(arg=="--scene-row") scene_row=std::stoi(argv[++i]); // the picker row whose skater this scene viewer shows
             else if(arg=="--cas") cas_scene=true; // ==== Create-A-Skater ==== (with --scene-picker) the set runs Edit Skater (FE state 15)
@@ -19890,6 +19891,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 if(menu_test_pad.frames>0&&--menu_test_pad.frames==0)std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad released\n";
                 for(const auto& [frame,path]:menu_shots)if(viewer.presented_frames()==frame)viewer.request_screenshot(path); // (--shot-every)
+                static std::vector<std::pair<std::uint64_t,int>> test_key_ups; // ==== keyboard ==== the vk= keys to let go (frame, key)
+                if(win32)for(auto k=test_key_ups.begin();k!=test_key_ups.end();){
+                    if(viewer.presented_frames()<k->first){++k;continue;}
+                    PostMessageW(static_cast<HWND>(win32->native().hwnd),WM_KEYUP,static_cast<WPARAM>(k->second),static_cast<LPARAM>(0xC0000001u));k=test_key_ups.erase(k);}
                 if(!menu_inputs.empty()){ // ==== pause submenus ==== --menu-input test script ("|" ends this scene's part: a CAS reload runs the rest)
                     std::istringstream commands(menu_inputs.substr(0,menu_inputs.find('|')));std::string token;
                     while(std::getline(commands,token,',')){
@@ -20030,6 +20035,25 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 if (sscanf_s(action.c_str() + 13, "%f/%f/%f", &pointer[0], &pointer[1], &pointer[2]) == 3)
                                     menu_test_lamp_pointer = pointer;
                             }
+                        }
+                        else if(action.starts_with("vk=")&&options.hidden&&win32){ // ==== keyboard ==== vk=NAME[/frames]: a PC key held that long (default 4)
+                            // as the window gets it (WM_KEYDOWN / WM_KEYUP: Enter / Esc over the menus, typing) plus what a Keyboard pad's
+                            // default bindings make of it (src/input/pad_config.cpp: arrows the D-pad, X A, C B, Z X, V Y, Q LB, E RB, Return Start,
+                            // Space Back), as the pad= presses: a hidden run has no keyboard to poll
+                            static const std::map<std::string,std::pair<int,WORD>,std::less<>> keys{{"ESCAPE",{VK_ESCAPE,0}},{"RETURN",{VK_RETURN,XINPUT_GAMEPAD_START}},
+                                {"UP",{VK_UP,XINPUT_GAMEPAD_DPAD_UP}},{"DOWN",{VK_DOWN,XINPUT_GAMEPAD_DPAD_DOWN}},{"LEFT",{VK_LEFT,XINPUT_GAMEPAD_DPAD_LEFT}},
+                                {"RIGHT",{VK_RIGHT,XINPUT_GAMEPAD_DPAD_RIGHT}},{"X",{'X',XINPUT_GAMEPAD_A}},{"C",{'C',XINPUT_GAMEPAD_B}},{"Z",{'Z',XINPUT_GAMEPAD_X}},
+                                {"V",{'V',XINPUT_GAMEPAD_Y}},{"Q",{'Q',XINPUT_GAMEPAD_LEFT_SHOULDER}},{"E",{'E',XINPUT_GAMEPAD_RIGHT_SHOULDER}},
+                                {"SPACE",{VK_SPACE,XINPUT_GAMEPAD_BACK}},{"TAB",{VK_TAB,0}},{"BACK",{VK_BACK,0}},{"T",{'T',0}}};
+                            const auto spec=action.substr(3);const auto slash=spec.find('/');
+                            const int hold=slash==std::string::npos?4:std::max(1,std::stoi(spec.substr(slash+1)));
+                            if(const auto k=keys.find(spec.substr(0,slash));k!=keys.end()){
+                                const auto hwnd=static_cast<HWND>(win32->native().hwnd);
+                                PostMessageW(hwnd,WM_KEYDOWN,static_cast<WPARAM>(k->second.first),1);
+                                test_key_ups.emplace_back(viewer.presented_frames()+static_cast<std::uint64_t>(hold),k->second.first);
+                                // (+1: the window sees the key a frame later; Return over a menu: the real Keyboard pad's Start is taken out there)
+                                if(k->second.second&&!(k->second.second==XINPUT_GAMEPAD_START&&menu->active())){menu_test_pad={};menu_test_pad.buttons=k->second.second;menu_test_pad.frames=hold+1;}}
+                            else std::cout<<"MENU_INPUT unknown key "<<spec<<'\n';
                         }
                         else if(action.starts_with("pad=")){ // the editors' held buttons / triggers (FE key codes + the GodHand's held actions)
                             static const std::map<std::string,WORD,std::less<>> bits{{"a",XINPUT_GAMEPAD_A},{"b",XINPUT_GAMEPAD_B},{"x",XINPUT_GAMEPAD_X},{"y",XINPUT_GAMEPAD_Y},
