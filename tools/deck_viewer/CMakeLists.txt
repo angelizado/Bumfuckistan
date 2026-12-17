@@ -359,7 +359,7 @@ add_test(NAME other_settings COMMAND skate3_other_settings_tests)
 # ==== custom challenges ==== challenge_packs.hpp: the packs' challenges.json, their folders, and the Smokey's Challenges pack's 97 sessions
 add_executable(skate3_challenge_packs_tests challenge_packs_tests.cpp)
 target_compile_features(skate3_challenge_packs_tests PRIVATE cxx_std_20)
-target_link_libraries(skate3_challenge_packs_tests PRIVATE skate3_replay_studio skate3_assets)
+target_link_libraries(skate3_challenge_packs_tests PRIVATE skate3_replay_studio skate3_assets skate3_modding) # skate3_modding: the maker's ModChallenge
 target_compile_definitions(skate3_challenge_packs_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 add_test(NAME challenge_packs COMMAND skate3_challenge_packs_tests "${CMAKE_SOURCE_DIR}/assets/mods/smokeys-challenges")
 set_tests_properties(challenge_packs PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASSED")

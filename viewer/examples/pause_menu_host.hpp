@@ -1014,6 +1014,8 @@ public:
             if(party_setup_->chosen())return pause_fe->open_screen(assets::PauseFrontEnd::kPartySetupRow,true);
             return pause_fe->open_party_map();}
         return pause_fe->open_screen(row);}
+    // test aid (HOST, --menu-input host=KEY): the Mods screen opened on the host page KEY (core:mods/custom-challenges.maker)
+    bool open_host_screen(const std::string& key){if(!mods_)return false;mods_->open_on=key;if(pause_fe->open_screen("Mods"))return true;mods_->open_on.clear();return false;}
     assets::OptionsScreen* options_screen()const{return options_;} // HOST mod: the HUD colour check (verify-hud-colours)
     bool name_box_preview_shown()const{return name_box_preview_&&name_box_preview_->showing();} // ==== online name colour boxes ==== (tests)
     // 825C9F88: FE state 54 pushed OVER the editor (state 53), which stays open under it and is the current screen again when 54
@@ -1471,6 +1473,13 @@ public:
         if(party_play_request_)pause_fe->toggle();
         return std::exchange(party_play_request_,std::nullopt);}
     const std::vector<std::string>& party_play_recipes()const{return party_play_recipes_;} // each player's pro (the request's)
+    // ==== challenge maker ==== Save and Play: a Party Play game of that location now, The Legend for every player (one with Better
+    // Party Play, else Party Play's two), the settings' defaults
+    void reload_party_locations(){if(party_setup_)party_setup_->reload_locations();} // ==== challenge maker ==== a saved / deleted challenge
+    void request_party_play(assets::PartyPlaySetupScreen::Location at){
+        party_play_request_=std::move(at);
+        party_play_recipes_=party_better_?std::vector<std::string>{"player"}:std::vector<std::string>{"player","player"};
+        party_play_physics_=-1;party_play_round_=0;party_play_cutscenes_=-1;}
     // The party's locations per event, from the game data (the deck viewer's challenge database and missions.big locators).
     std::function<std::array<std::vector<assets::PartyPlaySetupScreen::Location>,4>()> party_play_locations;
     // ==== Party Play setup ==== a Party Play row's details on the map (main.cpp, from MissionHost::party_place): the challenge's

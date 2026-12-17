@@ -895,6 +895,7 @@ public:
     // a Session Spot box (CumulativeScoring) as the retail Session Spots (not set); the other types are not set either.
     static std::optional<bool> custom_manuals_rule(const Custom& c) {
         if (c.type != 53) return std::nullopt;
+        for (const auto& [name, v] : c.fields) if (name == "SetManualAndWalkAsConnector") return v.truthy(); // a pack's manual map
         for (const auto& [name, v] : c.fields) if (name == "CumulativeScoring" && v.truthy()) return std::nullopt;
         return false;
     }

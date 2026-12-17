@@ -846,8 +846,9 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 ```
 
 - `id`: lower-case letters, digits, `_` or `-` (at most 64), unique across the installed packs (the first pack keeps it).
-- `type`: `1up` (the default), `spot_battle`, `session_spot`, `skate` or `hall_of_meat`. A Spot Battle's turn is one line; a Session
-  Spot's turn runs its whole time and adds its lines up (the game's Session Spots, as Megapark).
+- `type`: `1up` (the default), `spot_battle`, `session_spot`, `manual_spot`, `skate` or `hall_of_meat`. A Spot Battle's turn is one line
+  and a manual ends it (a "revert map", as Library Exit); a `manual_spot` is the same with manuals keeping the line going (a "manual
+  map", as Rock Blocks (Manual)); a Session Spot's turn runs its whole time and adds its lines up (the game's Session Spots, as Megapark).
 - `world`: the world's stream, as the game's own Party Play rows name it (`DIST_University`, `DIST_DownTown`, `DIST_Industrial`,
   `DIST_SkateSchool`, `DIST_BlackBoxPark`, `DIST_AGPark` (the Art Gallery), `DLC_DW_MegaCompund` (sic), `DIST_SanitariumDLC`,
   `DIST_MaloofMoneyCupDLC`, Skate 2's `SanVanelona` and DLC worlds `DLC_Community_Center`, `DLC_School`, `DLC_Parkade`,
@@ -857,6 +858,17 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 - `area`: the spot round the start (optional): `[x, y, z]` half sizes in metres, or `"anywhere"` (a line scores wherever it is landed and
   nothing is out of bounds, as in a 1-Up). Without it, a 16 x 12 x 16 m box. A Spot Battle's line must touch it to score; S.K.A.T.E.'s
   trick must be set in it; leaving it is out of bounds. A 1-Up has no spot.
+- `spot`: the area's centre and facing (`{"position", "heading"}`, optional: the start).
+
+### Challenge Maker (in the game)
+
+Game Settings > Mods > Custom Challenges > Challenge Maker makes these files in the game: pick New Challenge (or a saved one to edit),
+name it, pick its type (1 Up, Session Spot, Many (Manual Map) or Revert Map), skate to where it starts and press A on Set Start Here
+(the start's world is the one you are in), and if you like on Set Waiting Spot Here and Set Spot Centre Here, then the Spot Size
+(Anywhere or a box) and the Time Limit. Save keeps it, Save and Play starts a Party Play game of it at once, Delete (A twice) removes
+it. They are saved as the pack "My Challenges" (`my-challenges` in the packs' first folder: `gamedata\challenges` from the launcher), so
+they are in Party Play under My Challenges right away and on the Challenge Map and online after the next launch; share the folder (or
+zip it as a .sce) to share them.
 
 The launcher refuses a pack without `mod/challenges.json` or with a file that is not format-1 JSON, and warns about entries the game
 leaves out (the game's log says the same). See `research/modding/CUSTOM_CHALLENGES.md`.

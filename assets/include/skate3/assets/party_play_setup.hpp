@@ -80,6 +80,8 @@ public:
 
     void prepare();                                                     // reads the lists (once)
     const std::array<std::vector<Location>, 4>& locations() { prepare(); return locations_; }
+    // ==== challenge maker ==== a challenge saved or deleted since the lists were read: read them again (no-op before the first read)
+    void reload_locations();
     bool choose(int event, int index);                                  // the map's pick: true when it is a location
     std::optional<std::pair<int, int>> chosen() const;                  // (event, index) of the picked challenge
     const Location* location() const;

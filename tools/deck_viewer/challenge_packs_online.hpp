@@ -29,7 +29,12 @@ inline std::string online_rules(const Pack& p, const Challenge& c) {
     std::snprintf(at, sizeof at, "/type=%d/world=%s/start=%.3f,%.3f,%.3f,%.2f/wait=%.3f,%.3f,%.3f,%.2f/area=%.1f,%.1f,%.1f", c.type, c.world.c_str(),
                   c.start.position[0], c.start.position[1], c.start.position[2], c.start.heading, c.wait.position[0], c.wait.position[1],
                   c.wait.position[2], c.wait.heading, c.area_half[0], c.area_half[1], c.area_half[2]);
-    return ::party_play::Host::custom_rules_key(custom_of(c)) + "/pack=" + p.id + "@" + p.version + at;
+    std::string key = ::party_play::Host::custom_rules_key(custom_of(c)) + "/pack=" + p.id + "@" + p.version + at;
+    if (c.spot) { // only when set: the packs without one keep their keys
+        std::snprintf(at, sizeof at, "/spot=%.3f,%.3f,%.3f,%.2f", c.spot->position[0], c.spot->position[1], c.spot->position[2], c.spot->heading);
+        key += at;
+    }
+    return key;
 }
 
 } // namespace skate3::viewer::challenge_packs
