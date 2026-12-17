@@ -39,7 +39,7 @@ SELECT RANDOM: SMOKEY'S CHALLENGES BACK IN A SESSION; CUSTOM SELECTION OF THE MA
   "Search" entry; results across every game); the mouse on the card; a Presets row: the current choices saved under a typed name
   (A load, X delete, Y save; local/select-random-presets.txt). Checked in the hidden duo (search, save / load / delete a preset).
 - NOT checked: the Party Play popup's Custom Selection in a run; a real pad; a real mouse (scripted pointer only).
-- State: merged into CE main 2026-12-17 (user: "Yes, merge it"); not pushed.
+- State: merged into CE main 4ad45579 (user: "Yes, merge it"); main builds clean, ctest 259/259; not pushed; playtest not rebuilt.
 
 CS:GO CHAT BOX (2026-12-17, branch `chat-box` from CE main 3a60ee2d, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user:
   "change chats, so its a proper chat with chat history, and a chat box the gold standard looks wise in my opinion is csgo", then
