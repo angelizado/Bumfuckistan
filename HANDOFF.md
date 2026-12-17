@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
 
 ENTRIES, NEWEST FIRST
+CS:GO CHAT BOX (2026-12-17, branch `chat-box` from CE main 3a60ee2d, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user:
+  "change chats, so its a proper chat with chat history, and a chat box the gold standard looks wise in my opinion is csgo", then
+  "still do top left btw").
+- The online chat is a host-drawn box at the top left (viewer/examples/chat_box.hpp, drawn with the PB overlay's CeListKit; the
+  Movable HUD moves it as the Online Event Log element). Closed: the newest lines over the game, shadowed, each 12 s then fading
+  (CS:GO's hud_saytext_time). Open (T): a see-through dark box with the history (last 200 lines; mouse wheel / Page Up / Down) and a
+  "Say:" line under it. Enter sends, Esc closes, the pad keeps playing.
+- Typing stays on assets::TextEdit (caret, Shift selection, key repeat, Ctrl+A / C / X / V) fed from the window's key queue; the
+  sk8popup "Lobby Chat" prompt is gone (the user's ask overrides the popup rule for chat only).
+- Names take the player's slot colour: HUD Colours > Online Name Colour Boxes when picked, else CS:GO's yellow, purple, green, blue,
+  orange, then pink, teal, red. Joins, leaves, host and location changes are grey lines in the same feed; the retail event log movie
+  is no longer fed online (cleared as before). online_play Event gains `slot`; a chat Event's text is the bare line.
+- Checked: build/game clean; chat_box_units (new: wrapping, sending, the 200-line cap, the fade); ctest 258 / 258; two hidden clients on
+  the local server (nm_chat.ps1 in the ce-new-mods notes): join line, B's line, A types a 110-character line in the box and sends it,
+  both feeds show it wrapped, names yellow / purple.
+- Not checked: by hand with a real keyboard (mouse wheel, Page Up / Down, selection drawing), a 21:9 screen, the Movable HUD editor
+  with the box, HUD Style Skate 1 / 2.
+- State: committed on the branch; not merged; not pushed.
+
 GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
   "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.
 - Foliage Season (Graphics Overhaul > Enhancements, and Replay Studio) gains Cherry Blossom (`foliage_season` cherry_blossom = 5):

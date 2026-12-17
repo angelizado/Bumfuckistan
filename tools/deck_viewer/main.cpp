@@ -17444,7 +17444,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
               // menus while they are up (user, 2026-12-03: "anytime its rendering and custom ui element the mouse needs to be enabled");
               // the Advanced Editor is the Replay Editor's (replay_active)
                 bool menu_mouse=scene_picker||(menu&&(menu->active()||menu->freeskate_open()||menu->cas_open()||menu->replay_active()||
-                                                      menu->typing()!=nullptr||(menu->host_overlay_mouse&&menu->host_overlay_mouse())));
+                                                      menu->typing()!=nullptr||menu->chat_typing()||(menu->host_overlay_mouse&&menu->host_overlay_mouse())));
 #if defined(SKATE3_HAS_MISSIONS)
                 menu_mouse=menu_mouse||(mission_host&&(mission_host->modal()||mission_host->objectives_view_open()));
 #endif
@@ -17803,7 +17803,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // the menu host (and the open prompt) can outlive this scene's locals.
                     static std::string demo_rename_notice;
                     if(!demo_rename_notice.empty())demo_notice_text=std::exchange(demo_rename_notice,std::string());
-                    if(demo_rename_file&&menu&&std::chrono::steady_clock::now()>=demo_rename_at&&!menu_up&&!menu->typing()&&!demo_file&&!scene_picker&&!demo_render){
+                    if(demo_rename_file&&menu&&std::chrono::steady_clock::now()>=demo_rename_at&&!menu_up&&!menu->typing()&&!menu->chat_typing()&&!demo_file&&!scene_picker&&!demo_render){
                         const auto file=*demo_rename_file;
                         const auto rename_demo=[file](const std::string& typed){
                             auto& demo_notice_text=demo_rename_notice;
@@ -19817,12 +19817,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(!online_chat_test.empty()&&online_chat.enabled()){
                         if(online_chat_test_step==0&&online_chat.chat_enabled()){online_chat_test_wait+=frame_seconds;if(online_chat_test_wait>online_chat_test_after){online_chat_open_now=true;online_chat_test_step=1;}}
                         else if(online_chat_test_step==1&&menu->chat_typing()){
-                            if(online_chat_test_typed<online_chat_test.size()){if(viewer.presented_frames()%2==0)menu->typing()->type(online_chat_test[online_chat_test_typed++]);online_chat_test_frame=viewer.presented_frames();}
+                            if(online_chat_test_typed<online_chat_test.size()){if(viewer.presented_frames()%2==0)menu->chat_box().type(online_chat_test[online_chat_test_typed++]);online_chat_test_frame=viewer.presented_frames();}
                             else if(viewer.presented_frames()==online_chat_test_frame+30&&!online_chat_shots.empty())viewer.request_screenshot(std::filesystem::path(online_chat_shots)/"chat_prompt.png");
                             else if(viewer.presented_frames()>=online_chat_test_frame+60){menu->chat_input(assets::FeInput::select);online_chat_test_step=2;online_chat_test_frame=viewer.presented_frames();}
                         }else if(online_chat_test_step==2&&viewer.presented_frames()==online_chat_test_frame+90){
                             if(!online_chat_shots.empty())viewer.request_screenshot(std::filesystem::path(online_chat_shots)/"chat_view.png");
-                            std::cout<<"ONLINE chat test done: "<<(menu->hud_eventlog_screen()?menu->hud_eventlog_screen()->lines():0)<<" line(s) in the event log:"<<(menu->hud_eventlog_screen()?menu->hud_eventlog_screen()->describe():std::string(" (no event log movie)"))<<'\n';online_chat_test_step=3;}
+                            std::cout<<"ONLINE chat test done: "<<menu->chat_box().lines()<<" line(s) in the chat box:"<<menu->chat_box().describe()<<'\n';online_chat_test_step=3;}
                     }
                     if(online_chat_open_now&&online_chat.enabled()&&online_chat.chat_enabled()&&!menu->active()&&!menu->freeskate_open()&&!menu->typing()&&!debug_cam&&!scene_picker)
                         if(menu->open_chat())std::cout<<"ONLINE chat prompt open\n";
@@ -19831,10 +19831,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const bool demo_naming=menu->demo_name_typing()&&!menu->active(); // ==== demo names ==== Rename Demo, typed as the chat is
                 // The menus take the pad only: the keyboard types in the open text entry below and nothing else.
                 if(!menu->active()&&!online_chat_typing&&!demo_naming&&!tas_screen.is_open()&&!realistic_screen.typing())viewer.set_text_input(false); // (==== TAS ==== the TAS editor keeps it on; ==== Realistic Mod ==== its name box)
-                if(online_chat_typing){ // the chat prompt: the keyboard alone (the pad is the skater's)
+                if(online_chat_typing){ // the chat box: the keyboard alone (the pad is the skater's); Page Up / Down scroll its history
                     viewer.set_text_input(true);
                     const auto clipboard=viewer.text_clipboard();
-                    for(const auto& key:viewer.consume_text_keys())menu->typing()->key(key,clipboard);
+                    for(const auto& key:viewer.consume_text_keys())menu->chat_box().key(key,clipboard);
+                    if(viewer.key_pressed(VK_PRIOR))menu->chat_box().scroll(6);else if(viewer.key_pressed(VK_NEXT))menu->chat_box().scroll(-6);
                     if(viewer.key_pressed(VK_RETURN))menu->chat_input(assets::FeInput::select);
                     else if(viewer.key_pressed(VK_ESCAPE)){menu->chat_input(assets::FeInput::back);std::cout<<"ONLINE chat prompt cancelled\n";}
                 }
@@ -20299,6 +20300,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(menu_test_wheel!=0.f){mods_wheel+=menu_test_wheel;menu_test_wheel=0.f;}
                     menu->mods_mouse(mods_pointer,mods_down,mods_wheel);
                     menu->pb_mouse(mods_pointer,mods_down,mods_wheel); // ==== PB Leaderboard ==== the overlay's rows and buttons (open only)
+                    if(mods_wheel!=0.f)menu->chat_box().scroll(mods_wheel>0.f?3:-3); // ==== chat box ==== its history (open only)
                 }
                 if(assets::hud_editor_has_pad())menu_buttons=0; // ==== Movable HUD ==== the layout editor has the pad (Start does not pause over it)
                 {const skate3::viewer::frame_profile::Scope profile_hud(skate3::viewer::frame_profile::hud);menu->frame(viewer,menu_buttons,options.screenshot?1.0/60.0:frame_seconds);} // HOST diagnostic scope
@@ -23436,28 +23438,30 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         }
                     }
                     for(auto& line:online.take_messages()){if(menu&&line.starts_with("ID_"))line=menu->localize_utf8(line);online_notices.push_back(std::move(line));}
-                    // ==== online chat ==== The game's event lines (a player joined or left, a chat line) go to the game's own online
-                    // event log at the top left (hud2/hud_online_eventlog2, PauseMenuHost::hud_eventlog_screen), as TU3 puts its
-                    // ID_ONLINE_EVENT_ lines there and the Skate 2 Rust port its chat: five lines, twenty seconds each, a chat line
-                    // "[name]: line" broken into rows of 50 characters. Without the movie (no game data) they are central messages.
+                    // ==== online chat ==== The game's event lines (a player joined or left, the host changed, a chat line) go to the
+                    // chat box at the top left (chat_box.hpp; user 2026-12-16: CS:GO's chat, "still do top left"), where the game's own
+                    // online event log put them before: a chat line with its player's name in their colour, the game's events grey.
+                    // Without a menu host (no game data) they are central messages.
                     static bool online_chat_heard=false;
-                    const auto online_log_line=[&](std::string online_text){ // one line into the event log (in rows), else a central message
+                    const auto online_log_line=[&](std::string online_text){ // one of the game's lines (grey) into the chat box, else a central message
                         std::cout<<"ONLINE log: "<<online_text<<'\n';
-                        if(auto* online_log=menu?menu->hud_eventlog_screen():nullptr)for(auto& online_row:online_play::Session::event_rows(online_text))online_log->add("#"+online_row);
-                        else online_notices.push_back(std::move(online_text));};
+                        if(menu)menu->chat_box().add({},std::move(online_text),-1,true);else online_notices.push_back(std::move(online_text));};
                     for(auto& online_event:online.take_events()){
                         std::string online_line=online_event.text;
                         if(online_event.chat)online_chat_heard=true;
                         if(menu&&!online_event.key.empty()){ // the game's own wording: "{0:s} joined."
                             std::string online_format=menu->localize_utf8(online_event.key);
                             if(const auto online_at=online_format.find("{0:s}");online_at!=std::string::npos){online_format.replace(online_at,5,online_event.name);online_line=std::move(online_format);}}
-                        online_log_line(std::move(online_line));}
-                    if(menu&&menu->hud_eventlog_screen()){
-                        if(!online.in_game())menu->hud_eventlog_screen()->clear(); // FE::OnlineEventLog::Clear: the game left, the connection lost
+                        if(!online_event.chat){online_log_line(std::move(online_line));continue;}
+                        std::cout<<"ONLINE log: "<<online_event.name<<": "<<online_line<<'\n';
+                        if(menu)menu->chat_box().add(online_event.name,std::move(online_line),online_event.slot,false);
+                        else online_notices.push_back("["+online_event.name+"]: "+online_line);}
+                    if(menu){
+                        if(!online.in_game()){menu->chat_box().clear();if(menu->hud_eventlog_screen())menu->hud_eventlog_screen()->clear();} // FE::OnlineEventLog::Clear: the game left, the connection lost
                         static const std::string online_view_shots=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_SHOTS")==0&&e)v=e;std::free(e);return v;}();
                         static std::uint64_t online_view_shot_frame=0; // test aid (HOST): a PNG a moment after the first chat line came (a client that only listens)
                         if(!online_view_shots.empty()&&online_chat_heard&&online_view_shot_frame==0)online_view_shot_frame=viewer.presented_frames()+20;
-                        if(online_view_shot_frame&&viewer.presented_frames()==online_view_shot_frame){viewer.request_screenshot(std::filesystem::path(online_view_shots)/"chat_heard.png");std::cout<<"ONLINE event log: "<<menu->hud_eventlog_screen()->lines()<<" line(s)\n";}
+                        if(online_view_shot_frame&&viewer.presented_frames()==online_view_shot_frame){viewer.request_screenshot(std::filesystem::path(online_view_shots)/"chat_heard.png");std::cout<<"ONLINE chat box: "<<menu->chat_box().lines()<<" line(s)\n";}
                     }
                     { // test aids (HOST): env SKATE3_ONLINE_TEST_PRIVATE=<seconds> turns the session private that long into a game (the host's
                       // Host Actions row), env SKATE3_ONLINE_TEST_MOVE=<seconds>:<challenge> moves the session there (Move to Challenge).
