@@ -87,6 +87,11 @@ std::array<float, 4> hud_place_box(HudElement, const std::array<float, 4>& box, 
 
 // Moves vertices [first, end) (clip space) by the element's placement, and notes the box they cover (before placement) for the editor.
 void place_hud_vertices(HudElement, std::vector<render::UiVertex>& vertices, std::size_t first);
+// ==== TAS HUD ==== (user, 2026-12-16: "i still dont got the skate 3 party play UI when i change inputs") the TAS editor covers the
+// screen from `band` down (UI units, 720 high; 0: nothing covered): until set again, a placed element whose centre is below it is drawn
+// the same height higher (all of them alike, so the lower HUD keeps its own layout above the editor). The screen-edge drawing (the FPS
+// counter, the controller cam) is not moved.
+void set_hud_lift(float band);
 // The host, once a frame before it draws the HUD: a new frame of drawn boxes.
 void hud_layout_frame();
 struct HudDrawn {

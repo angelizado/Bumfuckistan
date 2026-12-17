@@ -41,6 +41,24 @@ MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4
 - State: merged into CE main 93ea3310 (user: "Merge it"); merged tree builds clean, ctest 259/259 (the @file test aid now opens through
   skate3::io for long_paths_runtime_opens); not pushed; playtest not rebuilt.
 
+TAS HUD: A VIEWED TICK KEEPS ITS PARTY PLAY UI, THE LOWER HUD ABOVE THE EDITOR, A DEBUG READOUT (2026-12-17, branch `tas-hud` from CE
+  main a72e2125, worktree .CLAUDE WORKSPACES\skate3-ce-tas, TAS session; the user: "i still dont got the skate 3 party play UI when i
+  change inputs, or rerunning also i want some debug info, like have i landed the speed im going ... where the FPS counter normally goes").
+  docs/TAS.md (Going back, Debug info).
+- Why the UI went: a kept picture on screen (scrubbing, editing, after Re-run) cleared the whole HUD (PauseMenuHost host_overlay_only),
+  and over the game the editor (y 328..720) covers the Party Play HUD's lower half (timer, score bar, leaderboard, trick display).
+- Each tick's picture (tas_host.hpp ViewFrame) keeps the trick display's record, the party's ChallengeHud (shared while equal: the struct
+  has a defaulted ==) and timer, and a Readout. A viewed tick puts them on the HUD movies (main.cpp party block, demo_hud::trick_feed);
+  PauseMenuHost keeps the HUD layer (host_overlay_hud) and drops the live menus / end cards; seeks still show no HUD.
+- assets::set_hud_lift(editor top): with the editor over the game, every HUD element whose centre is below it is drawn the same height
+  higher. Readout: PauseMenuHost::set_tas_readout at the FPS counter's place under the TAS bar; Ctrl+D / right-click View > Debug info.
+- Checked (hidden, the user's Industrial 1-Up file, filmed): the HUD lifted over the editor live; tick 1143 viewed: its timer 17, 680 pts,
+  the trick display's "Dark Late Heelflip 180 935"; tick 874 after Re-run: its own HUD; Ctrl+D off / on; TAS tests pass.
+- Found, NOT this branch: the user's Industrial file (build 675736) desyncs at tick 111 on current main too (it then bails at 1537, 0 pts).
+- MERGED into CE main on the user's "looks good put it in main" (main merged into the branch first: demo-seal 835b1e63; the
+  merged tree rebuilt and checked hidden). Not pushed; not in a playtest yet. Not checked: real mouse / keyboard, Beside /
+  Pop out with the new HUD. Worktree .CLAUDE WORKSPACES\skate3-ce-tas kept for more TAS work.
+
 DEMO SEALS MERGED: OFFICIAL BUILDS SEAL LIVE DEMOS (2026-12-17, branch `demo-seal` from CE main a72e2125, worktree
   .CLAUDE WORKSPACES\skate3-ce-demo-seal, CE main session; the user: "they should be sealed, with checksums so if someone makes a custom
   build it cant be verified on ours"). Players' text: docs/DEMOS.md "Seals"; format: replay/demo demo_file.hpp "seals".

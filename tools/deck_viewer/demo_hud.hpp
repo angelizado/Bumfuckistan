@@ -411,4 +411,33 @@ private:
     std::optional<std::size_t> fed_;
 };
 
+// ==== TAS HUD ==== TrickPlayer::seek over a record per tick (a TAS run's kept pictures: `record(t)` the one after tick t - 1, nullptr
+// where none): on from the tick fed last when that is up to 60 ticks back, else the jump (the display clean, fed from the record before
+// the last trick event within kJumpTicks). `fed`: the tick fed last (the caller keeps it).
+inline TrickPlayer::Feed trick_feed(const std::function<const online_hud::Record*(std::uint64_t)>& record, std::uint64_t tick,
+                                    std::optional<std::uint64_t>& fed) {
+    TrickPlayer::Feed out;
+    if (!record(tick)) {
+        if (fed) { out.reset = true; fed.reset(); }
+        return out;
+    }
+    if (fed && *fed == tick) return out;
+    std::uint64_t first = tick;
+    if (fed && tick > *fed && tick - *fed <= 60 && record(*fed)) first = *fed;
+    else {
+        out.reset = true;
+        for (std::uint64_t t = tick; t > 0 && t + TrickPlayer::kJumpTicks >= tick; --t) {
+            const auto* a = record(t - 1);
+            const auto* b = record(t);
+            if (!a || !b) break;
+            if (a->counts[online_hud::trick] != b->counts[online_hud::trick]) { first = t - 1; break; }
+        }
+        out.steps.push_back({*record(first), {}});
+    }
+    for (std::uint64_t t = first + 1; t <= tick; ++t)
+        if (const auto *a = record(t - 1), *b = record(t); a && b) out.steps.push_back({*b, online_hud::between(*a, *b)});
+    fed = tick;
+    return out;
+}
+
 } // namespace demo_hud

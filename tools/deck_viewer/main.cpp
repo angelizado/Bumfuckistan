@@ -3299,6 +3299,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // players (a played online demo's frames, the Replay Editor with its HUD row On), and whether they put anything on the movies
         demo_hud::Recorder hud_tape_rec;demo_hud::Player hud_tape_play;demo_hud::TrickPlayer hud_trick_play;
         bool hud_editor_shown=false,hud_playback_shown=false;assets::TrickDisplayInput hud_editor_input;
+        bool tas_trick_shown=false;std::optional<std::uint64_t> tas_trick_fed; // ==== TAS HUD ==== the trick display fed from a viewed tick's records
         const auto demo_round_bail_text=[](const std::optional<float>& seconds){if(!seconds)return std::string("-");char x[16];std::snprintf(x,sizeof x,"%08x",replay::demo::bits(*seconds));return std::string(x);};
         const auto demo_round_join=[](const std::vector<std::string>& groups){std::string out;for(const auto& g:groups)out+=(out.empty()?"":",")+g;return out;};
         const auto demo_round_split=[](const std::string& text){std::vector<std::string> out;std::size_t at=0;
@@ -16456,6 +16457,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             tas_host::state().controller_cam=static_cast<int>(skin);menu->set_controller_skin(skin);
             std::cout<<"CONTROLLER_CAM "<<replay::controller_skin_name(skin)<<" (TAS)\n";
             return {};};
+        tas_screen.links.readout=[]{return tas_host::state().readout;}; // ==== TAS HUD ==== the debug readout (the block before the menu's frame)
+        tas_screen.links.set_readout=[](bool on){tas_host::state().readout=on;};
         tas_screen.links.status=[&]()->std::string{ // ==== TAS in Party Play ==== the standings as the leaderboard HUD has them
 #if defined(SKATE3_HAS_MISSIONS)
             if(!party||!party->running())return "";
@@ -17372,6 +17375,30 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #if defined(SKATE3_HAS_SKATER_DRIVES)
             if(lab.skater()&&!character_part.empty()){auto [tick_joints,tick_hips]=build_character_pose(1.f,false);s.joints=std::move(tick_joints);s.hips=tick_hips;}
 #endif
+            { // ==== TAS HUD ==== (tas_host.hpp Readout) what the HUD and the readout show after this tick
+                const auto& views=tas_host::state().views;
+                const tas_host::ViewFrame* before=at<views.size()?views[at].get():nullptr; // the tick before's (this run's: ticks run in order)
+                if(score_feed.loaded())kept->trick=score_feed.hud_record();
+#if defined(SKATE3_HAS_MISSIONS)
+                if(party&&party->running()){const auto& hud=party->context().hud;
+                    kept->party=before&&before->party&&*before->party==hud?before->party:std::make_shared<const skate3::missions::ChallengeHud>(hud);
+                    if(hud.timer.on)if(const auto left=party->runtime().timer_seconds_left(hud.timer.timer_id))kept->party_timer=static_cast<float>(*left);}
+#endif
+                auto& r=kept->readout;
+                r.state=static_cast<int>(rf::state_value(state));
+                if(riding)for(std::size_t w=0;w<4;++w)r.wheels+=riding->ground.parts[w].in_contact?1:0;
+                r.phase=air==Air::wipeout?"Bail":air==Air::biped?"Off board":air==Air::plant?"Plant":air==Air::grind?"Grind":air==Air::grind_trick?"Grind trick"
+                       :air==Air::takeoff?"Take-off":air==Air::air?"Air":audio_manual_balance?"Manual":"Ground";
+                const rf::V4 v=deck_v4(8),n=riding&&r.wheels?riding->ground.wheel_normal:rf::V4{0.f,1.f,0.f,0.f};
+                r.speed=rf::length(rf::sub(v,rf::scale(n,rf::dot3(v,n))));r.vertical=v[1];r.height=deck_v4(4)[1];
+                r.air_ticks=(air==Air::air||air==Air::takeoff)&&r.wheels==0?(before?before->readout.air_ticks:0u)+1u:0u;
+                r.takeoff_height=r.air_ticks>1&&before?before->readout.takeoff_height:before?before->readout.height:r.height;
+                if(before){r.land_at=before->readout.land_at;r.land=before->readout.land;r.land_height=before->readout.land_height;r.land_drop=before->readout.land_drop;}
+                if(kept->trick&&before&&before->trick){const auto& t=*kept->trick;const auto& b=*before->trick;
+                    if(t.counts[online_hud::air_finished]!=b.counts[online_hud::air_finished]){ // an air ended (landed, into a grind, or bailed)
+                        r.land_at=at+1;r.land=!t.just_landed?3:t.sketchy?2:1;r.land_height=t.landed_height;r.land_drop=t.landed_drop;}
+                    else if(t.counts[online_hud::wiped_out]!=b.counts[online_hud::wiped_out]){r.land_at=at+1;r.land=3;r.land_height=r.land_drop=0.f;}}
+            }
             tas_host::keep_view(at+1,std::move(kept));
         };
         while ([&]{const skate3::viewer::frame_profile::Scope profile(skate3::viewer::frame_profile::render);return viewer.frame();}()) {
@@ -17983,11 +18010,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     tas_layout_now=layout;
                     if(menu)menu->set_controller_bottom(tas_run&&tas_screen.is_open()&&layout==TasLayout::over_game // ==== TAS controller cam ==== above the editor
                         ?std::optional<float>((tas_screen.editor_top()-34.f)/360.f-1.f):std::nullopt);
+                    assets::set_hud_lift(tas_run&&tas_screen.is_open()&&layout==TasLayout::over_game?tas_screen.editor_top():0.f); // ==== TAS HUD ==== the lower HUD above it too
                     if(menu)menu->host_overlay=[&tas_screen,&realistic_screen,&tas_layout_now](std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
                         if(tas_layout_now==skate3::tas::TasScreen::Layout::over_game)tas_screen.render(v,b);realistic_screen.render(v,b);}; // (==== Realistic Mod ==== its window over both)
                     if(menu)menu->host_overlay_mouse=[&tas_screen,&realistic_screen,pb_menu=menu.get()]{return tas_screen.wants_mouse()||realistic_screen.is_open()||pb_menu->pb_is_open();}; // (==== PB Leaderboard ====)
                     if(menu)menu->host_overlay_only=[&tas_screen,tas_run]{ // ==== TAS scrubbing ==== an earlier tick's picture, or the one held while a seek runs
                         return tas_run&&(tas_screen.view_tick().has_value()||tas_host::state().freeze!=nullptr);};
+                    if(menu)menu->host_overlay_hud=[&tas_screen,tas_run]{ // ==== TAS HUD ==== a viewed tick (not a seek's held picture: the run's own
+                        return tas_run&&tas_screen.view_tick().has_value()&&!tas_host::state().freeze;}; // ticks move the HUD then): its HUD is on the movies
                 }
                 { // ==== Realistic Mod ==== the mod's settings window (realistic_screen.hpp; user, 2026-12-03: "a custom UI popup would be better
                   // like the advanced replay editor or tas tool"). F12 opens / shuts it; the mod page's Open Settings Window closes the pause
@@ -18543,9 +18573,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     }
                     for(auto it=party_shots_due.begin();it!=party_shots_due.end();){
                         if(viewer.presented_frames()>=it->first){viewer.request_screenshot(it->second);std::cout<<"PARTY_PLAY screenshot "<<it->second.string()<<'\n';it=party_shots_due.erase(it);}else ++it;}
+                    // ==== TAS HUD ==== (user, 2026-12-16: "i still dont got the skate 3 party play UI when i change inputs, or rerunning") a
+                    // viewed tick of a TAS run: the party's HUD as that tick left it on the movies (tas_host.hpp; the live one is the held
+                    // game's, ticks ahead, maybe at the event's end); its events (central messages, letters, the 3-2-1) wait for the game
+                    std::shared_ptr<const tas_host::ViewFrame> tas_hud_keep;
+                    const tas_host::ViewFrame* tas_hud_frame=tas_run&&!tas_host::state().freeze&&!menu->replay_active()?tas_host::viewed_frame(tas_screen.view_tick(),tas_hud_keep):nullptr;
+                    const bool tas_hud_view=tas_hud_frame&&tas_hud_frame->party;
+                    const auto& hud=tas_hud_view?*tas_hud_frame->party:ctx.hud;
+                    if(tas_hud_view){if(auto* c=menu->hud_central_screen();c&&c->showing())c->hide();if(auto* c=menu->hud_countdown_screen();c&&c->showing())c->hide();}
                     // central messages: the original hud2/hudcentral movie with the challenge's formatted text (==== Better Party Play ====
                     // the run's "Player N, ..." waits while the host's 1-Up ready screen is up, so it is seen as the run starts)
-                    if(auto* central=menu->hud_central_screen();central&&ctx.hud.central.serial!=party_central_serial&&!party->ready_held()){
+                    if(auto* central=menu->hud_central_screen();central&&!tas_hud_view&&ctx.hud.central.serial!=party_central_serial&&!party->ready_held()){
                         party_central_serial=ctx.hud.central.serial;const auto& m=ctx.hud.central;
                         const std::string text=m.id.starts_with("ID_")?menu->localize_utf8(m.id):m.id;
                         std::vector<std::string> args(m.args.begin(),m.args.end());
@@ -18561,17 +18599,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // shown while its group's TimerHUD is visible (StartTimer shows it; S.K.A.T.E. hides it as each attempt state exits,
                         // the ChallengeTimer still running: without this the last turn's countdown ran on into the next player's)
                         bool timer_shown=false;
-                        if(const auto g=ctx.hud.groups.find(ctx.hud.timer.group);g!=ctx.hud.groups.end())if(const auto it=g->second.shown.find(0);it!=g->second.shown.end())timer_shown=it->second;
-                        if(ctx.hud.timer.on&&timer_shown)if(const auto s=party->runtime().timer_seconds_left(ctx.hud.timer.timer_id))left=static_cast<float>(*s);
-                        static int timer_state=-1;const int now_state=ctx.hud.timer.on?(left?2:1):0;
+                        if(const auto g=hud.groups.find(hud.timer.group);g!=hud.groups.end())if(const auto it=g->second.shown.find(0);it!=g->second.shown.end())timer_shown=it->second;
+                        if(hud.timer.on&&timer_shown){if(tas_hud_view)left=tas_hud_frame->party_timer;
+                            else if(const auto s=party->runtime().timer_seconds_left(hud.timer.timer_id))left=static_cast<float>(*s);}
+                        static int timer_state=-1;const int now_state=hud.timer.on?(left?2:1):0;
                         if(now_state!=timer_state){timer_state=now_state;std::cout<<"PARTY_PLAY timer HUD "<<(now_state==2?"counting":now_state==1?"on, no timer":"off")
-                            <<" (timer "<<ctx.hud.timer.timer_id<<(left?", "+std::to_string(*left)+" s left":std::string())<<")\n";}
+                            <<" (timer "<<hud.timer.timer_id<<(left?", "+std::to_string(*left)+" s left":std::string())<<")\n";}
                         timer->set_time(left);
                     }
                     // the leaderboard (hud2/leaderboardhud): LeaderboardHUDData from the graph's HUD2 Leaderboard* calls, shown while a
                     // group has HUD2.Show(group, eHUDComponent.LeaderboardHUD = 10, true)
                     if(auto* board=menu->hud_leaderboard_screen()){
-                        const auto& lb=ctx.hud.leaderboard;assets::HudLeaderboardScreen::Data d;
+                        const auto& lb=hud.leaderboard;assets::HudLeaderboardScreen::Data d;
                         d.layout=lb.menu_type;d.count=lb.count;d.teams=lb.teams;d.show_players=lb.show_players;d.party_play=true;
                         // LeaderboardHUDData::SetContestVariantNameString 0x8266A800: the id's localized text ("#Unknown" for ID_COMMON_UNKNOWN /
                         // none: an empty variant here, hud_leaderboard.cpp sends "#Unknown" and the movie hides the line)
@@ -18579,21 +18618,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         d.title=party->challenge().title_id.empty()?std::string("#"):party->challenge().title_id;
                         for(const auto& r:lb.rows)d.rows.push_back({r.name,r.rank,r.value,r.team,r.index,r.fvalue,r.fvalue2,r.highlight,r.ignored,r.turn,r.flag});
                         board->set(d);
-                        bool on=false;for(const auto& [name,group]:ctx.hud.groups)if(const auto it=group.shown.find(10);it!=group.shown.end()&&it->second)on=true;
+                        bool on=false;for(const auto& [name,group]:hud.groups)if(const auto it=group.shown.find(10);it!=group.shown.end()&&it->second)on=true;
                         static std::set<std::string> board_missing;for(const auto& m:board->missing())if(board_missing.insert(m).second)std::cout<<"PARTY_PLAY leaderboard native not answered: "<<m<<'\n';
                         if(on!=board->showing()){board->show(on);if(on)party_shot("leaderboard",40);std::cout<<"PARTY_PLAY leaderboard "<<(on?"shown":"hidden")<<" ("<<d.count<<" players, layout "<<d.layout<<")\n";}
                     }
                     // S.K.A.T.E.'s column (hud2/hudabd, research/PARTY_PLAY.md section 14): ABDHUDData's dirty parts become the movie's states
                     // (list 4, set 5, copy 6, list visibility 7 / 8) as the ABD component's Update sends them; HUD2.Show(group, ABDHUD (14))
                     // shows / hides it; HUD2.Show('main', TrickDisplayHUD, false) takes the trick display (text, score, multiplier) away
-                    menu->set_trick_display_hidden(!ctx.hud.trick_display);
+                    menu->set_trick_display_hidden(!hud.trick_display);
                     // the gesture glyphs face the player's own stance (HUDComponents.PlayerStance_IsRegular: TU3 reads the controller
                     // profile's stance; here the skater's natural stance, goofy too. User: "it always shows the icon as im in reg")
                     if(graph)if(auto* abd=menu->hud_abd_screen())abd->regular_stance=graph->natural_checkpoint_stance()==1;
                     if(auto* abd=menu->hud_abd_screen()){
-                        const auto& a=ctx.hud.abd;
+                        const auto& a=hud.abd;
                         const auto conv=[](const skate3::missions::ChallengeHud::Abd::Trick& t){return assets::HudAbdScreen::Trick{t.hal,t.gesture,t.spin};};
-                        bool on=false;for(const auto& [name,group]:ctx.hud.groups)if(const auto it=group.shown.find(14);it!=group.shown.end()&&it->second)on=true;
+                        bool on=false;for(const auto& [name,group]:hud.groups)if(const auto it=group.shown.find(14);it!=group.shown.end()&&it->second)on=true;
                         if(on&&!abd->showing()){ // OnShow reads everything again: bring the data up to date first
                             std::vector<assets::HudAbdScreen::Trick> rows;for(const auto& t:a.list)rows.push_back(conv(t));
                             abd->set_list(std::move(rows));abd->set_set_trick(conv(a.set));abd->set_copy_trick(conv(a.copy));abd->set_list_visible(a.list_visible);
@@ -18608,14 +18647,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     }
                     if(party_hud_ctx!=&ctx){party_hud_ctx=&ctx;party_skate_serial=0;party_dpo_a=party_dpo_b=-1;party_dpo_text_a.clear();party_dpo_text_b.clear();}
                     // the letters (hud2/hudthrowmes): each HUD2.ShowSkateMessage is one SetState (S.K.A.T.E. n, 1-Up n + 5) and one native sound
-                    if(auto* tm=menu->hud_throwmes_screen()){const auto& s=ctx.hud.skate;
-                        if(s.serial!=party_skate_serial){party_skate_serial=s.serial;
+                    if(auto* tm=menu->hud_throwmes_screen()){const auto& s=hud.skate;
+                        if(!tas_hud_view&&s.serial!=party_skate_serial){party_skate_serial=s.serial;
                             if(const auto h=tm->message(s.letters,s.on,s.flag))menu->queue_fe_sound(h);
                             party_shot("throwmes",25);std::cout<<"PARTY_PLAY letters "<<s.letters<<(s.on?" (S.K.A.T.E.)":s.flag?" (1-Up, local)":" (1-Up)")<<"\n";}
                         static std::set<std::string> tm_missing;for(const auto& m:tm->missing())if(tm_missing.insert(m).second)std::cout<<"PARTY_PLAY letters native not answered: "<<m<<'\n';}
                     // the DPO bar (hud2/dpo): 1-Up's score to beat, Session Spot's score. HUD2.Show(group, DPOHUD (15)); the texts as 0x8266AF68
                     // builds them from the format (Ints 0, Points 1, Time 2, Distance 3, Players 4)
-                    if(auto* dpo=menu->hud_dpo_screen()){const auto& p=ctx.hud.dpo;
+                    if(auto* dpo=menu->hud_dpo_screen()){const auto& p=hud.dpo;
                         const auto number=[](double v){return assets::HudLeaderboardScreen::format_number(static_cast<long long>(static_cast<int>(v)));};
                         const auto distance=[&](double v){char b[32];std::snprintf(b,sizeof b,"%.1f",v);return assets::fe_format(menu->localize_utf8("ID_COMMON_DISTANCE"),{b});};
                         const auto time=[](double v){char b[32];const int t=static_cast<int>(v*100.0+.5);std::snprintf(b,sizeof b,"%d:%02d.%02d",t/6000,t/100%60,t%100);return std::string(b);}; // PROVISIONAL (no party graph uses Time)
@@ -18626,7 +18665,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 party_dpo_text_b=(p.format==1?assets::fe_format(menu->localize_utf8("ID_DPO_STR_POINTS"),{n}):p.format==4?assets::fe_format(menu->localize_utf8("ID_DPO_STR_FINISHED"),{n}):
                                     p.format==3?distance(p.b):p.format==2?time(p.b):assets::fe_format(menu->localize_utf8("ID_COMMON_NUMBER"),{n}));}}
                         dpo->set({party_dpo_text_a,party_dpo_text_b,p.title,p.icon,1});
-                        bool on=false;for(const auto& [name,group]:ctx.hud.groups)if(const auto it=group.shown.find(15);it!=group.shown.end()&&it->second)on=true;
+                        bool on=false;for(const auto& [name,group]:hud.groups)if(const auto it=group.shown.find(15);it!=group.shown.end()&&it->second)on=true;
                         if(on!=dpo->showing()){dpo->show(on);if(on)party_shot("dpo",40);std::cout<<"PARTY_PLAY DPO "<<(on?"shown":"hidden")<<" \""<<party_dpo_text_a<<"\" / \""<<party_dpo_text_b<<"\" "<<p.title<<"\n";}
                         static std::set<std::string> dpo_missing;for(const auto& m:dpo->missing())if(dpo_missing.insert(m).second)std::cout<<"PARTY_PLAY DPO native not answered: "<<m<<'\n';}
                     // Hall of Meat's bail score (hud2/homscoring): PhysOutModule_Hud shows it at a bail's start while the HoM visuals are on
@@ -18649,7 +18688,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // (the host expires the countdown's timer in the update that starts it: party_play_host.hpp take_countdown_skip)
                     // HUD2.StartCountdown: the 3-2-1-GO (hud2/hudcountdown) follows the countdown timer's whole seconds (INFERRED)
                     // (==== Better Party Play ==== not while the host's 1-Up ready screen holds the run: its 3-2-1 / GO! start after A)
-                    if(auto* cd=menu->hud_countdown_screen();cd&&!party->ready_held()){
+                    if(auto* cd=menu->hud_countdown_screen();cd&&!party->ready_held()&&!tas_hud_view){
                         // ==== Better Party Play ==== the 3-2-1 removed: GO! (the movie's "#0") at once, never a number
                         if(party->take_countdown_skip()){cd->show(0);party_countdown_shown=0;party_countdown_hide=hud_clock+1.0;} // ==== Better Party Play ==== GO! at once
                         std::optional<double> left;
@@ -20316,6 +20355,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             for(const auto& hud_step:feed.steps){assets::TrickDisplayEvents ev{};if(score_feed.watched_step(hud_step,hud_editor_input,ev))td->publish(hud_editor_input,ev);}
                             if(hud_editor_input.localized_trick_name!=hud_name_before)std::cout<<"DEMO_EDITOR trick display at tick "<<t<<": \""<<hud_editor_input.localized_trick_name<<"\" "<<hud_editor_input.sequence_score<<'\n';}
                         if(!std::exchange(hud_editor_shown,true))std::cout<<"DEMO_EDITOR HUD shown from the "<<(editor_demo_file?"demo's":"run's")<<" notes ("<<hud_notes.size()<<")\n";
+                    }else if(tas_run&&tas_screen.view_tick()&&!tas_host::state().freeze){ // ==== TAS HUD ==== a viewed tick: the trick display as
+                        // that tick left it (its kept records, as the editor's), the game's own again once the viewing ends (below)
+                        std::shared_ptr<const tas_host::ViewFrame> keep;
+                        if(const auto* vf=tas_host::viewed_frame(tas_screen.view_tick(),keep);vf&&score_feed.loaded())if(auto* td=menu->trick_display_screen()){
+                            const auto feed=demo_hud::trick_feed([](std::uint64_t p)->const online_hud::Record*{const auto& v=tas_host::state().views;
+                                return p<v.size()&&v[p]&&v[p]->trick?&*v[p]->trick:nullptr;},vf->sample.tick,tas_trick_fed);
+                            if(feed.reset){score_feed.watched_reset();hud_editor_input={};if(feed.steps.empty())td->publish(hud_editor_input,{});}
+                            for(const auto& tas_step:feed.steps){assets::TrickDisplayEvents ev{};if(score_feed.watched_step(tas_step,hud_editor_input,ev))td->publish(hud_editor_input,ev);}}
+                        tas_trick_shown=true;
+                    }else if(std::exchange(tas_trick_shown,false)){ // the viewing ended: the game's own display again (it goes on from its own state)
+                        tas_trick_fed.reset();score_feed.watched_reset();hud_editor_input={};
+                        if(auto* td=menu->trick_display_screen()){assets::TrickDisplayEvents close{};close.close_tricks=true;td->publish(hud_input,close);}
                     }else if(std::exchange(hud_editor_shown,false)){ // the editor left (or its HUD row Off): this game's own HUD again
                         hud_tape_play.clear(hud_screens);hud_trick_play.clear();score_feed.watched_reset();hud_editor_input={};
                         // the replay's trick goes (CloseTrickDisplay), this game's own display again (it kept the replay's last trick)
@@ -20351,6 +20402,39 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(tas_pad)menu->set_controller_input(tas_pad);
                     else if(row)menu->set_controller_input(replay::ControllerInput{row->buttons,row->left_trigger,row->right_trigger,row->left_x,row->left_y,row->right_x,row->right_y});
                     else menu->set_controller_input(std::nullopt);}
+                { // ==== TAS HUD ==== (user, 2026-12-16: "i want some debug info, like have i landed the speed im going and anything else you
+                  // think would be useful make it show up where the FPS counter normally goes") the tick on screen's readout (tas_host.hpp
+                  // Readout): the viewed tick's, a seek's held picture's, else the game's last tick's. Ctrl+D in the editor turns it off.
+                    std::vector<std::string> lines;
+                    const auto& ts=tas_host::state();
+                    std::shared_ptr<const tas_host::ViewFrame> keep;
+                    const tas_host::ViewFrame* vf=!tas_run||!ts.readout||menu->replay_active()?nullptr:ts.freeze?ts.freeze.get()
+                        :tas_screen.view_tick()?tas_host::viewed_frame(tas_screen.view_tick(),keep):tas_host::last_frame();
+                    if(vf){
+                        const auto& r=vf->readout;const auto at=vf->sample.tick;
+                        const bool imperial=menu->game_settings().units!=0;
+                        const auto speed=[&](float ms){char b[48];if(imperial)std::snprintf(b,sizeof b,"%.1f mph",ms*2.236936f);else std::snprintf(b,sizeof b,"%.1f km/h",ms*3.6f);return std::string(b);};
+                        const auto length=[&](float m){char b[32];if(imperial)std::snprintf(b,sizeof b,"%.2f ft",m*3.28084f);else std::snprintf(b,sizeof b,"%.2f m",m);return std::string(b);};
+                        char b[200];
+                        std::snprintf(b,sizeof b,"TICK %llu%s   %s",static_cast<unsigned long long>(at),tas_screen.view_tick()&&!ts.freeze?" (VIEW)":"",r.phase);
+                        std::string line=b;
+                        if(r.air_ticks){std::snprintf(b,sizeof b,"   air %.2f s",static_cast<double>(r.air_ticks)/60.0);line+=b;}
+                        else{std::snprintf(b,sizeof b,"   %d wheel%s down",r.wheels,r.wheels==1?"":"s");line+=b;}
+                        std::snprintf(b,sizeof b,"   (state %d)",r.state);lines.push_back(line+b);
+                        line="SPEED "+speed(r.speed)+"   UP "+speed(r.vertical)+"   Y "+length(r.height);
+                        if(r.air_ticks)line+="   ("+std::string(r.height>=r.takeoff_height?"+":"")+length(r.height-r.takeoff_height)+" over take-off)";
+                        lines.push_back(line);
+                        if(r.land_at==0)lines.push_back("LANDED: not yet");
+                        else{
+                            const auto ago=at>=r.land_at?at-r.land_at:0;
+                            std::snprintf(b,sizeof b,"%s at tick %llu (%llu ago)",r.land==1?"LANDED clean":r.land==2?"LANDED sketchy":"BAILED",
+                                          static_cast<unsigned long long>(r.land_at),static_cast<unsigned long long>(ago));
+                            line=b;if(r.land!=3)line+="   air "+length(r.land_height)+", drop "+length(r.land_drop);
+                            lines.push_back(line);}
+                        if(vf->trick&&vf->trick->line_score>0){std::snprintf(b,sizeof b,"LINE %u x%.1f",vf->trick->line_score,static_cast<double>(vf->trick->multiplier));lines.push_back(b);}
+                    }
+                    menu->set_tas_readout(std::move(lines),tas_screen.bar_bottom()+6.f);
+                }
                 { // ==== mods list ==== the mouse on Game Settings > Mods (over an entry highlights it, a click opens it, the wheel scrolls):
                   // the window's cursor, or the scripted one (--menu-input mouse=x/y/down, the window 0..1), in UI units (720 high)
                     std::optional<std::array<float,2>> mods_pointer;bool mods_down=false,mods_right=false;float mods_wheel=0.f;
@@ -25184,10 +25268,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }else replay_test_frames=0;
             if(tas_run&&!(menu&&menu->replay_active())){ // ==== TAS scrubbing ==== a tick behind the game: its kept picture instead of the held game's
                 const auto& tas_held=tas_host::state().freeze; // (a seek under way: the picture the player was on, held until it is done)
-                const auto vt=tas_screen.view_tick();
-                const tas_host::ViewFrame* vf=tas_held?tas_held.get():vt?tas_host::view_frame(*vt):nullptr;
                 std::shared_ptr<const tas_host::ViewFrame> stale; // the viewed tick after an edit before it: its old picture still (not the
-                if(!vf&&vt){stale=tas_host::shown_picture(vt);vf=stale.get();} // held game's far ahead) until the inputs run again
+                const tas_host::ViewFrame* vf=tas_held?tas_held.get():tas_host::viewed_frame(tas_screen.view_tick(),stale); // held game's far ahead) until the inputs run again
                 if(vf){
                     const auto& s=vf->sample;
                     if(viewer.publish(s.snapshot)){

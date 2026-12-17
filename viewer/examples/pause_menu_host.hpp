@@ -308,6 +308,11 @@ public:
     std::function<void(std::vector<render::UiVertex>&,std::vector<render::UiBatch>&)> host_overlay;
     std::function<bool()> host_overlay_mouse; // a host_overlay screen is up that takes the mouse: the cursor shown, a Mouse Lock let go (main.cpp)
     std::function<bool()> host_overlay_only;  // ==== TAS scrubbing ==== the picture is an earlier tick's: no live HUD, menus or menu blur over it
+    std::function<bool()> host_overlay_hud;   // ==== TAS HUD ==== ... but the HUD movies carry that tick's HUD (main.cpp): they stay
+    // ==== TAS HUD ==== (user, 2026-12-16: "i want some debug info, like have i landed the speed im going and anything else ... make it
+    // show up where the FPS counter normally goes") the host's lines, at the FPS counter's place (under it while it is on, and under
+    // `top`: the TAS bar there) and moved with it (Movable HUD)
+    void set_tas_readout(std::vector<std::string> lines, float top) { tas_readout_ = std::move(lines); tas_readout_top_ = top; }
     // (==== Custom Font ==== the player's font of that name first, at the menu size)
     const assets::AptFontBinding* fe_font(std::string_view name) const {
         if(const auto* custom=assets::custom_font(name,false))return custom;
@@ -2855,8 +2860,11 @@ public:
         // editor's own screens; the HUD the run did not keep (career cards, the event log ...) stays off there. A played demo with the
         // row Off: no HUD.
         const bool editor_hud=replay_active()&&replay_hud_&&!render_over_editor_;
-        const bool hud_off=!editor_hud&&(pause_fe->active()||(party_start_&&party_start_->is_open())||std::exchange(party_nis_,false)||end_challenge_active()||(demo_playing_&&!replay_hud_));
-        if(!loading_outro)party_black(party_fade_[0]); // ==== Party Play ==== the challenge effect fade, under the HUD (set_party_fade)
+        // ==== TAS HUD ==== a viewed tick's picture with its own HUD on the movies: drawn whatever is up over the held game (the end of
+        // the event's cards, a menu), which is left off it (host_only below)
+        const bool tas_hud=host_overlay_only&&host_overlay_only()&&host_overlay_hud&&host_overlay_hud()&&!loading_outro;
+        const bool hud_off=!editor_hud&&(pause_fe->active()||(party_start_&&party_start_->is_open())||std::exchange(party_nis_,false)||end_challenge_active()||(demo_playing_&&!replay_hud_))&&!tas_hud;
+        if(!loading_outro&&!tas_hud)party_black(party_fade_[0]); // ==== Party Play ==== the challenge effect fade, under the HUD (set_party_fade)
         if(trick_display&&hud&&!hud_off&&!loading_outro&&!trick_display_hidden_){trick_display->update(dt);trick_display->render(pause_vertices,pause_batches);}
         if(hud_central&&!hud_off&&!loading_outro){hud_central->update(dt);hud_central->render(pause_vertices,pause_batches);} // central challenge messages
         if(killed_it_&&!hud_off&&!editor_hud&&!loading_outro){killed_it_->update(dt);killed_it_->render(pause_vertices,pause_batches);} // ==== career chain ==== KILLED IT stamp
@@ -2890,6 +2898,7 @@ public:
                 v.colour[0]=v.colour[1]=v.colour[2]=v.colour[3]=1.f;v.texture=a.texture;pause_vertices.push_back(v);}
             pause_batches.push_back(render::UiBatch{first,6u,false});
         }
+        const std::size_t hud_vertices=pause_vertices.size(),hud_batches=pause_batches.size(); // ==== TAS HUD ==== the HUD's end (host_only)
         if(!loading_outro)party_black(party_fade_[1]); // ==== Party Play ==== the FE loading fader (set_party_fade), over the HUD
         party_fade_={0.f,0.f};
         for(auto* screen:{end_challenge_.get(),end_failed_.get(),end_table_.get(),end_throwdown_.get(),end_photo_.get(),end_teams_.get(),end_magazine_.get()})if(screen&&screen->is_open()){screen->update(dt);if(!pause_fe->active()&&!loading_outro)screen->render(pause_vertices,pause_batches);} // end-of-challenge result
@@ -2979,9 +2988,12 @@ public:
         }
         if(replay_editor_.studio_active()&&!render_over_editor_)replay_editor_.studio->render(pause_vertices,pause_batches); // ==== replay studio ==== over the (hidden) normal editor
         // ==== TAS scrubbing ==== the game shown as it was (a kept picture of an earlier tick): none of the live game's HUD or menus over it
-        // (a Party Play run's results card at its end covered the playback), only the host's own screens
+        // (a Party Play run's results card at its end covered the playback), only the host's own screens; ==== TAS HUD ==== the HUD
+        // stays when it is the viewed tick's (tas_hud)
         const bool host_only=host_overlay_only&&host_overlay_only()&&!loading_outro;
-        if(host_only){pause_vertices.clear();pause_batches.clear();if(!controller_only_)draw_controller_cam();} // (==== TAS controller cam ==== stays: the viewed tick's inputs)
+        if(host_only){
+            if(tas_hud){pause_vertices.resize(hud_vertices);pause_batches.resize(hud_batches);}else{pause_vertices.clear();pause_batches.clear();}
+            if(!controller_only_)draw_controller_cam();} // (==== TAS controller cam ==== stays: the viewed tick's inputs)
         if(host_overlay&&!loading_outro)host_overlay(pause_vertices,pause_batches); // ==== TAS ==== the TAS tools' status bar and graph editor (tas/tas_screen.hpp)
         pb_.update(dt); // ==== PB Leaderboard ==== the overlay over the game and the HUD (pb_overlay.hpp)
         if(!loading_outro&&!host_only)render_pb_overlay();
@@ -3073,6 +3085,12 @@ public:
             const auto first = pause_vertices.size();
             render_fps_counter(viewer.frames_per_second());
             assets::place_hud_vertices(assets::HudElement::fps_counter, pause_vertices, first); // ==== Movable HUD ====
+        }
+        if (!tas_readout_.empty() && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video) { // ==== TAS HUD ==== the readout
+            const auto first = pause_vertices.size();
+            float y = std::max(options_ && options_->fps_counter() ? 54.f : 18.f, tas_readout_top_);
+            for (const auto& line : tas_readout_) { draw_hud_label(line, 22.f, y, 20.f, true); y += 22.f; }
+            assets::place_hud_vertices(assets::HudElement::fps_counter, pause_vertices, first);
         }
         if (!pause_fe->active() && !loading_outro && !boot_black_ && !movie_overlay_) {
             render_lamp_editor(assets::lamp_editor_panel());
@@ -5318,6 +5336,8 @@ private:
             draw_hud_label(plugin_text_, (width - measure(plugin_text_, h)) * .5f, 720.f - 96.f, h, true);
         }
     }
+    std::vector<std::string> tas_readout_; // ==== TAS HUD ==== set_tas_readout
+    float tas_readout_top_ = 0.f;
 public:
     void render_fps_counter(double fps) {
         if (fps <= 0.0) return;
