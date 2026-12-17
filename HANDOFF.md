@@ -38,7 +38,8 @@ MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4
 - Main's Custom Selection card keeps its own mouse (random_picker_mouse): the menus' mouse is off while it is open.
 - Not checked: the pad-press screens (a challenge's start card, results, rewards, Party Play) in a run; slider notches have no
   click-to-set; the Replay Editor is left to its own input.
-- State: committed on the branch; not merged; not pushed.
+- State: merged into CE main 93ea3310 (user: "Merge it"); merged tree builds clean, ctest 259/259 (the @file test aid now opens through
+  skate3::io for long_paths_runtime_opens); not pushed; playtest not rebuilt.
 
 DEMO SEALS MERGED: OFFICIAL BUILDS SEAL LIVE DEMOS (2026-12-17, branch `demo-seal` from CE main a72e2125, worktree
   .CLAUDE WORKSPACES\skate3-ce-demo-seal, CE main session; the user: "they should be sealed, with checksums so if someone makes a custom

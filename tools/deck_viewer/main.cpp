@@ -4050,7 +4050,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(eq!=std::string::npos)viewer::host::PauseMenuHost::party_flag_overrides()[v.substr(0,eq)]=v.substr(eq+1)!="0";}   // (KEY=0|1: a played demo's)
             else if(arg=="--party-cutscenes") party_cutscenes_arg=std::stoi(argv[++i]); // Better Party Play: 0 = no Party Play cutscenes // ==== Party Play ==== "CHALLENGE:recipe,recipe[,..]": run that challenge's rounds here
             else if(arg=="--menu-input"){ menu_inputs=argv[++i]; // ==== pause submenus ==== "frame:action,..." FE inputs for captures (up down left right select back option legend tab_next tab_previous pause type=TEXT enter_code)
-                if(menu_inputs.starts_with("@")){std::ifstream f(menu_inputs.substr(1));std::string all,line;while(std::getline(f,line))all+=line;menu_inputs=all;}} // "@file": the script from a file (a long one)
+                if(menu_inputs.starts_with("@")){skate3::io::ifstream f(menu_inputs.substr(1));std::string all,line;while(std::getline(f,line))all+=line;menu_inputs=all;}} // "@file": the script from a file (a long one)
             else if(arg=="--save-icon-shot") viewer::host::PauseMenuHost::save_icon_shot()=argv[++i]; // ==== saves ==== HOST capture: PNGs of each save icon
             else if(arg=="--scene-row") scene_row=std::stoi(argv[++i]); // the picker row whose skater this scene viewer shows
             else if(arg=="--cas") cas_scene=true; // ==== Create-A-Skater ==== (with --scene-picker) the set runs Edit Skater (FE state 15)
