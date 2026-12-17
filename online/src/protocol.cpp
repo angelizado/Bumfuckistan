@@ -308,7 +308,6 @@ Bytes hello(std::string_view nickname, std::string_view game_version, std::span<
     w.u8(0);
     w.string(nickname);
     w.string(game_version);
-    if (wire_version() < 20) return w.take(); // a 0.3.7 server's Hello has no hardware IDs (set_wire_version)
     w.varint(hardware.size());
     for (const hardware::HardwareId& id : hardware) {
         w.u8(id.kind);

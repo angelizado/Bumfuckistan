@@ -10,8 +10,6 @@ namespace skate3::online {
 
 namespace {
 
-thread_local std::uint8_t g_wire_version = PROTOCOL_VERSION; // set_wire_version
-
 constexpr std::uint32_t half_range = 1u << 31;
 // The largest reliable message either side sends: a recipe with its header.
 constexpr std::size_t largest_message = MAX_RECIPE + 1024;
@@ -25,7 +23,7 @@ constexpr std::uint8_t fragment_last = 1;
 Writer write_header(std::uint8_t kind) {
     Writer writer;
     writer.u16(MAGIC);
-    writer.u8(g_wire_version);
+    writer.u8(PROTOCOL_VERSION);
     writer.u8(kind);
     return writer;
 }
@@ -42,9 +40,6 @@ Duration since(TimePoint now, TimePoint then) {
 }
 
 } // namespace
-
-void set_wire_version(std::uint8_t version) { g_wire_version = version; }
-std::uint8_t wire_version() { return g_wire_version; }
 
 std::optional<DatagramHeader> read_header(ByteSpan datagram) {
     if (datagram.size() < 4) return std::nullopt;
