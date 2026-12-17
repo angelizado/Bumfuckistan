@@ -139,7 +139,7 @@ add_custom_command(
   OUTPUT "${SKATE3_OTHER_PANEL_SOURCE}"
   COMMAND "${CMAKE_COMMAND}" "-DDIR=${SKATE3_OTHER_PANEL_DIR}" "-DGLOB=*.png" "-DOUTPUT=${SKATE3_OTHER_PANEL_SOURCE}"
           -DNAMESPACE=skate3::assets -DFUNCTION=other_panel_file -P "${CMAKE_CURRENT_LIST_DIR}/../cmake/embed_files.cmake"
-  DEPENDS "${SKATE3_OTHER_PANEL_DIR}/other_panel.png" "${CMAKE_CURRENT_LIST_DIR}/../cmake/embed_files.cmake"
+  DEPENDS "${SKATE3_OTHER_PANEL_DIR}/other_panel.png" "${SKATE3_OTHER_PANEL_DIR}/edit_skaters_card.png" "${CMAKE_CURRENT_LIST_DIR}/../cmake/embed_files.cmake"
   COMMENT "Other page card -> other_panel_art.cpp"
   VERBATIM)
 target_sources(skate3_assets PRIVATE "${SKATE3_OTHER_PANEL_SOURCE}")

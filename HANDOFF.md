@@ -30,12 +30,19 @@ EDIT SKATERS: ONE CARD, ONLINE NAME (2026-12-17, branch `edit-skaters-card` from
   the six faint stars (mPlayerCards' unnamed children, one symbol) hidden; the lighter bar under the menu is mColor.mBacker: hidden, and
   mColor's other shape stretched down to the bar's bottom so the card is one colour to the footer; the bar's X New Team Name hidden. X does
   nothing now, left / right too (they moved onto the teammate cards).
+- Narrow card (user, a photo of the middle column: "squish the ui too so its only like this send the bg if you need and ill edit it"):
+  assets/art/other_panel/edit_skaters_card.png (720 x 1506 = 240 x 502 UI units at 3 px a unit; cut from the full card's 4K capture,
+  the left 200 px + the right 520 px joined where the torn edges match; the user may send an edited one) is embedded with other_panel.png,
+  loaded by PauseMenuHost into TeamManagementScreen::card_art and drawn as panelParts' image_override, squeezed to 240 units around the
+  stage's middle; panelShadow / panelGakBlue / panelGakYellow / panelPatternFill and mColor hidden; buttonHelp right-aligned in its footer.
+  Without the art the full-width card above is kept.
 - Online name: TeamManagementScreen::online_name / rename_online (PauseMenuHost members, set in main.cpp at each load). The player's name
   shows config.ini online_name when set; Change Name takes only the server's characters, and an accepted name goes to online_settings,
   Session::rename (the next sign-in uses it; a session signed in now keeps the old name) and config.ini online_name (save_setting).
 - Checked: hidden runs (--menu-screen MyCareerTeam, scratch config.ini online_name = ClientTest): one card in the middle named ClientTest,
-  no stars / bar / team cards / X; right, right, left change nothing, down goes to Change Name. NOT checked: typing a new name (no
-  typing test aid); the player's real portrait in the card.
+  no stars / bar / team cards / X; right, right, left change nothing, down goes to Change Name; the narrow card at load, after B (gone,
+  the crossbar back) and reopened from the crossbar (fades in narrow from its first frame). NOT checked: typing a new name (no typing
+  test aid); the player's real portrait in the card.
 MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4b8db2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
   user: "make every UI mouse and keyboard navigatable", then "naw let the mouse actually select items too"). Details: research/MENU_MOUSE.md.
 - Mouse on the game's own menus: the APT player records where each named part drew (apt_record_drawn); viewer/examples/menu_mouse.hpp
