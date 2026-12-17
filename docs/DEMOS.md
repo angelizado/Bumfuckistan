@@ -88,10 +88,11 @@ recording bit for bit) or 2 (it does not; the first tick that differs is in the 
 With `--hidden` it shows nothing at all, for scripts.
 
 **Seals.** An official Community Edition build seals every clip of a run you play on your pad: a line at the end of the
-file that only an official build can make or check. A demo verifies only with a good seal, so a demo from a custom or
-modified build, a TAS export, a scripted run, or a file edited after it was saved says "not verifiable" (exit code 2),
-however well it plays back. Demos saved before seals (December 2026) have none and say the same. A build made without the
-release key cannot check seals at all.
+file that only an official build can make or check. A demo edited after it was saved, or sealed by another build, says
+"not verifiable" (exit code 2), however well it plays back. A demo with no seal still verifies for now, with a warning
+("verified, but not sealed"): demos saved before seals (December 2026) have none, but so does a custom build's, a TAS
+export or a scripted run, so treat one as suspicious. A build made without the release key cannot check seals at all and
+gives the same warning.
 
 Checking re-runs the clip's whole map run from its load, about 7 to 8 times faster than real time on the PC it was measured
 on: a clip saved an hour into a session takes about 8 minutes to check. Playing a clip runs the part before it the same

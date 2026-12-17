@@ -166,14 +166,15 @@ bool save(const std::filesystem::path& path, const Header& header, std::span<con
 // ==== seals ==== (user 2026-12-17: "they should be sealed, with checksums so if someone makes a custom build it cant be verified on
 // ours") An official build ends a run it recorded live with "seal <hex>": HMAC-SHA256 of every byte before that line, keyed with
 // online::demo_seal_secret() (derived from the release key at build time, as the map pack key; never in the repo). Only a build that
-// holds the key can make or check one, so a demo from a custom build, a TAS export, a scripted / test run or a file changed after it
-// was saved does not verify. Older builds read the line as a newer build's and skip it.
+// holds the key can make or check one. A seal that does not match (a file changed after it was saved, another build's key) makes a
+// demo not verifiable; a demo with no seal (saved before seals, a custom build's, a TAS export, a scripted / test run) still verifies
+// for now, with a warning (main.cpp demo_seal_warning; user 2026-12-17). Older builds read the line as a newer build's and skip it.
 using SealKey = std::array<std::uint8_t, 32>;
 void set_seal_key(const SealKey& key); // once at start; all zero (a build without the release key): no seals made or checked
 bool can_seal();
 enum class Seal { valid, none, broken, no_key };
 Seal check_seal(const std::filesystem::path& path);
-// Why a demo cannot be verified for its seal (empty: Seal::valid).
+// What is wrong with a demo's seal, for the player (empty: Seal::valid).
 std::string seal_problem(Seal seal);
 
 inline std::uint32_t bits(float v) { return std::bit_cast<std::uint32_t>(v); }

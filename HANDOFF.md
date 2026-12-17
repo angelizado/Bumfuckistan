@@ -29,13 +29,17 @@ DEMO SEALS: ONLY AN OFFICIAL BUILD'S LIVE RECORDING VERIFIES (2026-12-17, branch
   (release_gen: SHA-256 of "skate3 community edition demo seal\0" + the release key, as the map pack key; all zero without the key).
   Only the clips of a run begun sealable (main.cpp history_seal): not --hidden / --frames / --screenshot / --menu-input /
   --script-input / --record / --virtual-pad-input / --tas, nor with any SKATE3_TEST_ variable set. TAS exports are never sealed.
-- Play / verify: check_seal at load (DEMO SEALED / DEMO NOT SEALED). Without a good seal a demo is "not verifiable" everywhere the
-  re-run's verdict shows (demo_report, the end notice, --demo-verify's exit code 2 and closing message, the Replay Editor's
-  Validate). So demos saved before this, TAS exports, custom builds' and edited files say not verifiable; a build without the key
-  cannot check seals. Old builds skip the seal line (a newer build's line).
+- Play / verify: check_seal at load (DEMO SEALED / DEMO NOT SEALED). A seal that does not match (an edited file, another build's
+  key) makes the demo "not verifiable" everywhere the re-run's verdict shows (demo_report, the end notice, --demo-verify's exit
+  code 2 and closing message, the Replay Editor's Validate). NO seal still verifies, with a warning ("verified, but not sealed",
+  could be suspicious; exit code 0): the user, 2026-12-17: "allow old demos to still be verified atm just warn the user that it
+  was before seals and so could be suspicous" (a `shortcut:` in main.cpp demo_seal_warning: make no seal block once old demos
+  are gone). A build without the key gives the same warning. Old builds skip the seal line (a newer build's line).
 - Checked: demo_file_tests (a seal holds; one byte changed, another key, the line removed and a non-sealable history fail),
-  ctest 258/258, 0 warnings. End-to-end (a hidden recording sealed by Python's hmac, verified; tampered): scratch seal_e2e.ps1,
-  waiting for the user's game to close when this was written.
+  ctest 258/258, 0 warnings. End-to-end, hidden: a scripted 12 s recording is saved unsealed ("clips not sealed (a scripted /
+  test / TAS run)"); --demo-verify of it: VERIFIED + the NOT SEALED warning, exit 0; the same file sealed by Python's own hmac
+  (key from the build's generated online_release.inc, never printed): DEMO SEALED + VERIFIED, exit 0 (the BCrypt seal matches an
+  independent HMAC); that copy with one header byte changed: NOT VERIFIABLE ("the seal does not match"), exit 2.
 - NOT checked: a live pad recording in a visible game (hidden runs never seal, by design); the playtest exe.
 - Limits (told to the user): the key is inside the official exe; an input tool outside the game feeding a virtual pad is sealed;
   plugin mods (signed) can place the skater (recorded as teleports).

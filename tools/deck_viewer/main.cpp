@@ -16305,9 +16305,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             demo_props_after();
             return h;
         };
-        // ==== demo seals ==== why the played file's seal does not stand (empty: an official build sealed it); a demo without a good seal
-        // is not verifiable, whatever its re-run shows (demo_file.hpp "seals")
-        std::string demo_seal_problem;
+        // ==== demo seals ==== the played file's seal (demo_file.hpp "seals"): one that does not match makes the demo not verifiable,
+        // whatever its re-run shows (demo_seal_problem); no seal, or a build that cannot check one, still verifies with a warning
+        // (demo_seal_warning). shortcut: unsealed demos verify (user 2026-12-17: "allow old demos to still be verified atm just warn the
+        // user that it was before seals and so could be suspicous"); make Seal::none a problem once the old demos are gone.
+        std::string demo_seal_problem,demo_seal_warning;
         const auto demo_unverifiable=[&]()->const std::string&{return demo_file->header.unverifiable.empty()?demo_seal_problem:demo_file->header.unverifiable;};
         const auto demo_report=[&]{
             const auto n=demo_file->rows.size();
@@ -16316,7 +16318,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 <<replay::demo::length_text(*demo_first_difference)<<" in)\n";
             else if(demo_unverifiable().empty())std::cout<<"DEMO VERIFIED: all "<<n<<" ticks ("<<replay::demo::length_text(n)<<") reproduce the recording bit for bit ("
                 <<demo_checked<<" checksums compared"<<(demo_file->header.clip?", the clip "+replay::demo::length_text(demo_file->header.clip->second-demo_file->header.clip->first)+" from "
-                +replay::demo::length_text(demo_file->header.clip->first)+" in":std::string())<<"), sealed by official build "<<demo_file->header.build<<"\n";
+                +replay::demo::length_text(demo_file->header.clip->first)+" in":std::string())<<")"
+                <<(demo_seal_warning.empty()?", sealed by official build "+demo_file->header.build:"; NOT SEALED: "+demo_seal_warning)<<"\n";
             if(!demo_file->complete)std::cout<<"DEMO note: the file has no end line (the recording was cut short)\n";
             if(demo_file->header.living_world)std::cout<<"DEMO note: recorded with the living world on; pedestrians and traffic are not replayed\n";
             if(!demo_file->teleports.empty())std::cout<<"DEMO note: "<<demo_file->teleports.size()<<" teleport(s) asked for from outside the simulation (marker / menu / camera)\n";
@@ -16324,8 +16327,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         if(demo_play_path){ // the file was checked at launch (deck_viewer_main); the rows feed the ticks from the first one
             demo_file=replay::demo::read(*demo_play_path);
-            {const auto seal=replay::demo::check_seal(*demo_play_path);demo_seal_problem=replay::demo::seal_problem(seal); // ==== demo seals ====
-                std::cout<<(seal==replay::demo::Seal::valid?"DEMO SEALED by an official build (build "+demo_file->header.build+")":"DEMO NOT SEALED: "+demo_seal_problem)<<'\n';}
+            {const auto seal=replay::demo::check_seal(*demo_play_path);const auto why=replay::demo::seal_problem(seal); // ==== demo seals ====
+                (seal==replay::demo::Seal::broken?demo_seal_problem:demo_seal_warning)=why;
+                std::cout<<(seal==replay::demo::Seal::valid?"DEMO SEALED by an official build (build "+demo_file->header.build+")":"DEMO NOT SEALED: "+why)<<'\n';}
             { // ==== round events ==== HOST test aids (research/DEMO_FILES.md "Round events"): SKATE3_DEMO_TEST_NOTES="TICK KIND VALUE;..."
               // adds round events to the file's (to try what an older recording left out); SKATE3_DEMO_TEST_TELEPORT_SHIFT=N[@FROM] moves
               // the file's teleports after tick 0 (from tick FROM on) N ticks later (an older recording noted a round's teleport on the
@@ -21485,7 +21489,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"DEMO party event tick "<<demo_tick<<": "<<due->kind<<" not applied (no party to take it)\n";++demo_next_party_note;continue;}
 #endif
                     const bool before_clip=demo_tick<clip_start;
-                    if(!demo_played_tick()){demo_done=true;demo_report();demo_notice_text=!demo_unverifiable().empty()?"Demo ended: not verifiable":demo_first_difference?"Demo ended: not verified":"Demo ended: verified";break;}
+                    if(!demo_played_tick()){demo_done=true;demo_report();demo_notice_text=!demo_unverifiable().empty()?"Demo ended: not verifiable":demo_first_difference?"Demo ended: not verified":demo_seal_warning.empty()?"Demo ended: verified":"Demo ended: verified, but not sealed";break;}
 #if defined(SKATE3_HAS_SKATER_DRIVES)
                     if(foot_ik_trace&&demo_verify&&lab.skater()&&!character_part.empty()){TransformSnapshot shown;const auto gap_bodies=lab.bodies();
                         for(std::size_t n=0;n<gap_bodies.size();++n)shown.bodies.push_back(viewer::host::interpolate_body(gap_bodies[n],gap_bodies[n],1.f,static_cast<std::uint32_t>(n+1)));
@@ -21504,7 +21508,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(!demo_unverifiable().empty()&&!demo_first_difference)g_exit_problem="This demo cannot be verified.\n\n"+demo_unverifiable()+"."; // ==== demo seals ==== (or a re-run cannot repeat it)
                         else if(demo_first_difference)g_exit_problem="This demo does not play back the way it was recorded.\n\nIt differs from tick "+std::to_string(*demo_first_difference)+" of "+std::to_string(ticks)
                             +" ("+replay::demo::length_text(*demo_first_difference)+" in). The file was changed, or another build of the game recorded it (its header says build "+demo_file->header.build+").";
-                        else g_exit_note="Demo verified.\n\nAll "+std::to_string(ticks)+" ticks ("+replay::demo::length_text(ticks)+") play back exactly as they were recorded.";
+                        else g_exit_note="Demo verified.\n\nAll "+std::to_string(ticks)+" ticks ("+replay::demo::length_text(ticks)+") play back exactly as they were recorded."
+                            +(demo_seal_warning.empty()?std::string():"\n\nWarning: "+demo_seal_warning+".");
                         render_result=demo_first_difference||!demo_unverifiable().empty()?2:0;
                     }}
             } else if (record_script && !record_dir && script_realtime) {

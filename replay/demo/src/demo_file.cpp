@@ -216,9 +216,10 @@ Seal check_seal(const std::filesystem::path& path) {
 std::string seal_problem(Seal seal) {
     switch (seal) {
     case Seal::valid: return {};
-    case Seal::none: return "not sealed: an official Community Edition build did not record it live (another build, a TAS or a scripted run)";
+    case Seal::none: return "no seal (saved before seals were added in December 2026, or not by an official build's live run: a custom build, a TAS "
+                            "or a scripted run), so it could be suspicious";
     case Seal::broken: return "the seal does not match: the file was changed after it was saved, or another build sealed it";
-    case Seal::no_key: return "this build cannot check seals (a build without the release key)";
+    case Seal::no_key: return "this build cannot check seals (it was built without the release key), so it could be suspicious";
     }
     return {};
 }
