@@ -49,6 +49,7 @@
 //   data lzms <raw bytes> <packed bytes>, a newline, the packed bytes, a newline
 //   track lzms <raw bytes> <packed bytes> ...   (optional) the clip's presentation track (replay_track.hpp)
 //   end <ticks>
+//   seal <64 hex digits>           (an official build's live recording only: see "Seals" below)
 // A tick in binary: a flags byte, then only what changed since the tick before (buttons, triggers, sticks, push / steer /
 // brake), the camera basis only on a tick that read it (the off-board and bail stick remap), the checksum only where kept
 // (demo_file.cpp encode_rows). Version 1 files (text ticks) are still read.
@@ -158,8 +159,22 @@ std::vector<std::uint8_t> pack(std::span<const std::uint8_t> raw);
 std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size_t raw_size);
 // A v2 file: the header (its clip, checks and unverifiable lines included), the events before the last row, the ticks, the
 // presentation track (may be empty). Written to <path>.part and renamed: a file appears whole or not at all.
+// `seal`: end it with the seal line (only when this build has the key).
 bool save(const std::filesystem::path& path, const Header& header, std::span<const Row> rows, std::span<const Teleport> teleports,
-          std::span<const Note> notes, std::span<const std::uint8_t> track, std::string* error = nullptr);
+          std::span<const Note> notes, std::span<const std::uint8_t> track, std::string* error = nullptr, bool seal = false);
+
+// ==== seals ==== (user 2026-12-17: "they should be sealed, with checksums so if someone makes a custom build it cant be verified on
+// ours") An official build ends a run it recorded live with "seal <hex>": HMAC-SHA256 of every byte before that line, keyed with
+// online::demo_seal_secret() (derived from the release key at build time, as the map pack key; never in the repo). Only a build that
+// holds the key can make or check one, so a demo from a custom build, a TAS export, a scripted / test run or a file changed after it
+// was saved does not verify. Older builds read the line as a newer build's and skip it.
+using SealKey = std::array<std::uint8_t, 32>;
+void set_seal_key(const SealKey& key); // once at start; all zero (a build without the release key): no seals made or checked
+bool can_seal();
+enum class Seal { valid, none, broken, no_key };
+Seal check_seal(const std::filesystem::path& path);
+// Why a demo cannot be verified for its seal (empty: Seal::valid).
+std::string seal_problem(Seal seal);
 
 inline std::uint32_t bits(float v) { return std::bit_cast<std::uint32_t>(v); }
 inline float from_bits(std::uint32_t v) { return std::bit_cast<float>(v); }

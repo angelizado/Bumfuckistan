@@ -22,6 +22,24 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DEMO SEALS: ONLY AN OFFICIAL BUILD'S LIVE RECORDING VERIFIES (2026-12-17, branch `demo-seal` from CE main a72e2125, worktree
+  .CLAUDE WORKSPACES\skate3-ce-demo-seal, CE main session; the user: "they should be sealed, with checksums so if someone makes a custom
+  build it cant be verified on ours"). Players' text: docs/DEMOS.md "Seals"; format: replay/demo demo_file.hpp "seals".
+- Save: a clip ends with `seal <hex>` = HMAC-SHA256 (BCrypt) of every byte before that line, keyed with online::demo_seal_secret()
+  (release_gen: SHA-256 of "skate3 community edition demo seal\0" + the release key, as the map pack key; all zero without the key).
+  Only the clips of a run begun sealable (main.cpp history_seal): not --hidden / --frames / --screenshot / --menu-input /
+  --script-input / --record / --virtual-pad-input / --tas, nor with any SKATE3_TEST_ variable set. TAS exports are never sealed.
+- Play / verify: check_seal at load (DEMO SEALED / DEMO NOT SEALED). Without a good seal a demo is "not verifiable" everywhere the
+  re-run's verdict shows (demo_report, the end notice, --demo-verify's exit code 2 and closing message, the Replay Editor's
+  Validate). So demos saved before this, TAS exports, custom builds' and edited files say not verifiable; a build without the key
+  cannot check seals. Old builds skip the seal line (a newer build's line).
+- Checked: demo_file_tests (a seal holds; one byte changed, another key, the line removed and a non-sealable history fail),
+  ctest 258/258, 0 warnings. End-to-end (a hidden recording sealed by Python's hmac, verified; tampered): scratch seal_e2e.ps1,
+  waiting for the user's game to close when this was written.
+- NOT checked: a live pad recording in a visible game (hidden runs never seal, by design); the playtest exe.
+- Limits (told to the user): the key is inside the official exe; an input tool outside the game feeding a virtual pad is sealed;
+  plugin mods (signed) can place the skater (recorded as teleports).
+- Not merged, not pushed.
 SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
   from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the
   user: "start a permanent separate branch with it marked as do not merg until explicitly said"; merged on the user's word of

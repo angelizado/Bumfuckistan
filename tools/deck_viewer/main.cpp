@@ -15901,6 +15901,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // keeps one too since 2026-11-30 (F10 saves a player's last run there); since 2026-12-06 a Party Play or online run re-runs (its
         // party set-up in the header, its round and party events), and only a career challenge's is "unverifiable" (history_watch).
         const bool history_allowed=!demo_play_path&&!scene_picker&&!cas_scene&&!trick_guide_scene&&!call_skater_scene&&!swap_skater_scene;
+        // ==== demo seals ==== (demo_file.hpp "seals") only a run played live on a pad is sealed: not a hidden, scripted, screenshot or
+        // menu-input run, a virtual pad script, a TAS run, nor one with a test aid in the environment (any SKATE3_TEST_ variable)
+        const bool history_seal=[&]{
+            if(options.hidden||options.frames||options.screenshot||!menu_inputs.empty()||script_path||record_dir||!virtual_pad_input.empty()||tas_run_arg)return false;
+            bool test_aid=false;
+            if(wchar_t* env=GetEnvironmentStringsW()){
+                for(const wchar_t* v=env;*v;v+=std::wcslen(v)+1)if(_wcsnicmp(v,L"SKATE3_TEST_",12)==0){test_aid=true;break;}
+                FreeEnvironmentStringsW(env);}
+            return !test_aid;}();
         lw::Settings history_lw_start;bool history_v10_start=false;std::uint64_t history_quick_change_start=0;
         // ==== demo files v2 ==== THE LAST RUN OF A CHALLENGE (user, 2026-11-30: "if you're in a challenge either online or party play and
         // you click f10 after its your round make it save the full last run instead of saving the flashback length"): F10 saves this
@@ -15986,7 +15995,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)line+=(r+k?",":"")+hex(l.rows[r][k]);
                     h.world.push_back(line);}
             }
-            history.begin(std::move(h));history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;
+            history.begin(std::move(h),history_seal);history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;
             demo_round_noted=DemoRound{}; // ==== round events ==== a new run notes from a free skater with nothing of a round's
             // a teleport asked before the first tick (a map travel's arrival at a Challenge Map location: the new run puts the skater
             // there before it ticks) belongs to the start: the history's first event, at tick 0 (a playback asks for it there too)
@@ -15995,7 +16004,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!lw_skate_with.empty())history.taint(0,"called skaters ride along (not in a demo yet)");
             const auto& started=history.header();
             std::cout<<"HISTORY begins: map "<<started.map<<", "<<started.physics<<", spawn "<<(started.spawn.empty()?"the map's":started.spawn)
-                     <<", living world "<<(started.living_world?"on":"off")<<", "<<started.world.size()<<" prop line(s)\n";
+                     <<", living world "<<(started.living_world?"on":"off")<<", "<<started.world.size()<<" prop line(s), clips "
+                     <<(!replay::demo::can_seal()?"not sealed (no seal key)":history_seal?"sealed":"not sealed (a scripted / test / TAS run)")<<'\n';
         };
         // What a re-run from the load cannot repeat (not recorded yet): the first such tick marks every clip that reaches it unverifiable.
         const auto history_watch=[&]{
@@ -16295,14 +16305,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             demo_props_after();
             return h;
         };
+        // ==== demo seals ==== why the played file's seal does not stand (empty: an official build sealed it); a demo without a good seal
+        // is not verifiable, whatever its re-run shows (demo_file.hpp "seals")
+        std::string demo_seal_problem;
+        const auto demo_unverifiable=[&]()->const std::string&{return demo_file->header.unverifiable.empty()?demo_seal_problem:demo_file->header.unverifiable;};
         const auto demo_report=[&]{
             const auto n=demo_file->rows.size();
-            if(!demo_file->header.unverifiable.empty())std::cout<<"DEMO NOT VERIFIABLE: "<<demo_file->header.unverifiable<<" (a re-run from the load cannot repeat it)\n";
+            if(!demo_unverifiable().empty())std::cout<<"DEMO NOT VERIFIABLE: "<<demo_unverifiable()<<(demo_file->header.unverifiable.empty()?"":" (a re-run from the load cannot repeat it)")<<'\n';
             if(demo_first_difference)std::cout<<"DEMO NOT VERIFIED: this run differs from the recording from tick "<<*demo_first_difference<<" of "<<n<<" ("
                 <<replay::demo::length_text(*demo_first_difference)<<" in)\n";
-            else if(demo_file->header.unverifiable.empty())std::cout<<"DEMO VERIFIED: all "<<n<<" ticks ("<<replay::demo::length_text(n)<<") reproduce the recording bit for bit ("
+            else if(demo_unverifiable().empty())std::cout<<"DEMO VERIFIED: all "<<n<<" ticks ("<<replay::demo::length_text(n)<<") reproduce the recording bit for bit ("
                 <<demo_checked<<" checksums compared"<<(demo_file->header.clip?", the clip "+replay::demo::length_text(demo_file->header.clip->second-demo_file->header.clip->first)+" from "
-                +replay::demo::length_text(demo_file->header.clip->first)+" in":std::string())<<")\n";
+                +replay::demo::length_text(demo_file->header.clip->first)+" in":std::string())<<"), sealed by official build "<<demo_file->header.build<<"\n";
             if(!demo_file->complete)std::cout<<"DEMO note: the file has no end line (the recording was cut short)\n";
             if(demo_file->header.living_world)std::cout<<"DEMO note: recorded with the living world on; pedestrians and traffic are not replayed\n";
             if(!demo_file->teleports.empty())std::cout<<"DEMO note: "<<demo_file->teleports.size()<<" teleport(s) asked for from outside the simulation (marker / menu / camera)\n";
@@ -16310,6 +16324,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         if(demo_play_path){ // the file was checked at launch (deck_viewer_main); the rows feed the ticks from the first one
             demo_file=replay::demo::read(*demo_play_path);
+            {const auto seal=replay::demo::check_seal(*demo_play_path);demo_seal_problem=replay::demo::seal_problem(seal); // ==== demo seals ====
+                std::cout<<(seal==replay::demo::Seal::valid?"DEMO SEALED by an official build (build "+demo_file->header.build+")":"DEMO NOT SEALED: "+demo_seal_problem)<<'\n';}
             { // ==== round events ==== HOST test aids (research/DEMO_FILES.md "Round events"): SKATE3_DEMO_TEST_NOTES="TICK KIND VALUE;..."
               // adds round events to the file's (to try what an older recording left out); SKATE3_DEMO_TEST_TELEPORT_SHIFT=N[@FROM] moves
               // the file's teleports after tick 0 (from tick FROM on) N ticks later (an older recording noted a round's teleport on the
@@ -16634,7 +16650,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto saved=it->written.get();
                 std::cout<<"DEMO "<<(saved.ok?"saved ":"not saved ")<<it->file.string()<<": the clip "<<replay::demo::length_text(it->to-it->from)<<" ("<<it->from<<" to "<<it->to<<") of a run of "
                          <<replay::demo::length_text(it->to)<<", "<<(saved.ok?std::to_string(saved.bytes)+" bytes":saved.error)<<", written in "<<saved.milliseconds<<" ms"
-                         <<(saved.unverifiable.empty()?std::string():"; NOT VERIFIABLE: "+saved.unverifiable)<<std::endl;
+                         <<(saved.unverifiable.empty()?std::string():"; NOT VERIFIABLE: "+saved.unverifiable)<<(saved.sealed?", sealed":", not sealed")<<std::endl;
                 if(!it->done.empty())demo_notice_text=saved.ok?it->done:std::string("The demo could not be saved");
                 if(saved.ok&&it->rename&&!wait){demo_rename_file=it->file;demo_rename_at=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);} // ==== demo names ====
                 it=pending_saves.erase(it);}};
@@ -21469,7 +21485,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"DEMO party event tick "<<demo_tick<<": "<<due->kind<<" not applied (no party to take it)\n";++demo_next_party_note;continue;}
 #endif
                     const bool before_clip=demo_tick<clip_start;
-                    if(!demo_played_tick()){demo_done=true;demo_report();demo_notice_text=!demo_file->header.unverifiable.empty()?"Demo ended: not verifiable":demo_first_difference?"Demo ended: not verified":"Demo ended: verified";break;}
+                    if(!demo_played_tick()){demo_done=true;demo_report();demo_notice_text=!demo_unverifiable().empty()?"Demo ended: not verifiable":demo_first_difference?"Demo ended: not verified":"Demo ended: verified";break;}
 #if defined(SKATE3_HAS_SKATER_DRIVES)
                     if(foot_ik_trace&&demo_verify&&lab.skater()&&!character_part.empty()){TransformSnapshot shown;const auto gap_bodies=lab.bodies();
                         for(std::size_t n=0;n<gap_bodies.size();++n)shown.bodies.push_back(viewer::host::interpolate_body(gap_bodies[n],gap_bodies[n],1.f,static_cast<std::uint32_t>(n+1)));
@@ -21485,10 +21501,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             std::cout<<"DEMO verifying "<<(rows?demo_tick*100/rows:100)<<" % (tick "<<demo_tick<<" of "<<rows<<")"<<std::endl;}}
                     if(demo_done){ // what the game's exe shows when it closes (main()): it has no console
                         const auto ticks=demo_file->rows.size();
-                        if(demo_first_difference)g_exit_problem="This demo does not play back the way it was recorded.\n\nIt differs from tick "+std::to_string(*demo_first_difference)+" of "+std::to_string(ticks)
+                        if(!demo_unverifiable().empty()&&!demo_first_difference)g_exit_problem="This demo cannot be verified.\n\n"+demo_unverifiable()+"."; // ==== demo seals ==== (or a re-run cannot repeat it)
+                        else if(demo_first_difference)g_exit_problem="This demo does not play back the way it was recorded.\n\nIt differs from tick "+std::to_string(*demo_first_difference)+" of "+std::to_string(ticks)
                             +" ("+replay::demo::length_text(*demo_first_difference)+" in). The file was changed, or another build of the game recorded it (its header says build "+demo_file->header.build+").";
                         else g_exit_note="Demo verified.\n\nAll "+std::to_string(ticks)+" ticks ("+replay::demo::length_text(ticks)+") play back exactly as they were recorded.";
-                        render_result=demo_first_difference?2:0;
+                        render_result=demo_first_difference||!demo_unverifiable().empty()?2:0;
                     }}
             } else if (record_script && !record_dir && script_realtime) {
                 // --script-realtime: the script feeds the pad of each real-time fixed tick (as a player's pad would), so
@@ -26253,6 +26270,7 @@ static int pack_map_command(int argc,char** argv){
 
 int main(int argc,char** argv){
     skate3::viewer::set_map_pack_key(skate3::online::map_pack_secret()); // ==== map packs ==== the key packs are sealed and opened with
+    skate3::replay::demo::set_seal_key(skate3::online::demo_seal_secret()); // ==== demo seals ==== the key demos are sealed and checked with
     if(argc>=3&&std::string_view(argv[1])=="--pack-map")return pack_map_command(argc,argv);
     // ==== controller config ==== `skate 3.exe -controller` (the playtest's "controller config.bat"; user 2026-11-18: "make it so
     // theres a command argument for the skate3.exe thats -controller and a bat file in the same folder called controller
