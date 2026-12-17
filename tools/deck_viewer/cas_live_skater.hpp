@@ -1167,9 +1167,8 @@ private:
                     }
             Geometry g;
             try { g = geometry(p); }
-            catch (const std::exception& e) {
-                if (!puppet) throw;
-                std::cout << "CAS part " << p.slot << " left out of a puppet: " << e.what() << '\n';
+            catch (const std::exception& e) { // (user 2026-12-17: one damaged DLC part must not lose the whole skater)
+                std::cout << "CAS part " << p.slot << " (model " << std::hex << p.asset << std::dec << ") left out" << (puppet ? " of a puppet: " : ": ") << e.what() << '\n';
                 continue;
             }
             try {
