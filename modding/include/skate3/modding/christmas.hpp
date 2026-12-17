@@ -220,18 +220,6 @@ inline std::vector<Point> catenary(const Point& from, const Point& to, float sla
     return out;
 }
 
-// How far the wire hangs below the straight line between its pins, at its lowest (metres): the editor shows it.
-inline float sag(const Point& from, const Point& to, float slack) {
-    const auto points = catenary(from, to, slack, 32);
-    float most = 0.f;
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const float t = float(i) / float(points.size() - 1);
-        const float line_y = from[1] + (to[1] - from[1]) * t;
-        most = std::max(most, line_y - points[i][1]);
-    }
-    return most;
-}
-
 // Points every `spacing` metres along a polyline (by arc length), starting `spacing / 2` in: where the bulbs hang.
 inline std::vector<Point> along(const std::vector<Point>& line, float spacing) {
     std::vector<Point> out;

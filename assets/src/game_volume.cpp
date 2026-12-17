@@ -708,10 +708,6 @@ MountedContainer mount_container(const std::filesystem::path& path) {
     return mount_container_impl(path, false);
 }
 
-MountedContainer mount_disc_gameplay(const std::filesystem::path& path) {
-    return mount_container_impl(path, true);
-}
-
 std::vector<MountedContainer> mounted_containers() {
     std::shared_lock lock(layer().mutex());
     std::vector<MountedContainer> out;

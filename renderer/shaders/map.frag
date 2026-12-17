@@ -106,7 +106,7 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     mat4 host_lamp_shadow_transform[3];
     vec4 host_glows[16];        // HOST (custom maps): an emissive object's halo: xyz centre, w radius
     vec4 host_glow_colours[16]; // rgb its colour (brightest channel 1), w its Emission Strength
-    vec4 host_glow_params;      // x custom halos from the front, y All Mart sign lights from the back, z Foliage Season, w Surface Detail (1 on)
+    vec4 host_glow_params;      // x custom halos from the front, y All Mart sign lights from the back, z Foliage Season (5 Cherry Blossom), w Surface Detail (1 on)
     vec4 host_lamp_grid;        // local origin X/Z, inverse light and head cell sizes
     uvec4 host_lamp_cells[1024]; // 32 x 32 (==== optimize ====): light bits, then head bits
     vec4 host_halo_screen;      // framebuffer pixel to band scale
@@ -1967,7 +1967,7 @@ void main() {
     // (the DMO props carry dynamic_lit with their world bank); its draws (map, props) never reach the character branch, which only
     // the character variant (skater, board, actors) compiles.
     native_character=(m2.w & FLAG_DYNAMIC_LIT)!=0u&&m3.w!=0u;
-    if(performance_world)native_character=false; // ==== performance mode ==== the characters on the plain path too
+    if(performance_world)native_character=false; // ==== performance mode ==== the characters on the plain path too (dyed below)
 #endif
     // HOST performance (research/PERFORMANCE.md): a translated world program (native_world, not glass, the lit view) reads none of the
     // stand-in's inputs below (the six samples, the derivative normal basis, the CSM term of the lightmap): a subgroup none of whose
@@ -2047,6 +2047,23 @@ void main() {
     // Sample before any discard so implicit derivatives stay in uniform control flow.
     albedo = host_detail ? textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), detail_uv, detail_du1, detail_du2)
                          : texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv); // id 0 = white
+    // ==== performance mode ==== a character on the plain path gets Edit Skater's look the cheap way (user 2026-12-14: "Cheap"): the
+    // part's own diffuse from its bank (role 0, the texture its program reads: the skin tone's, the item's; the mesh's material
+    // texture is the default's), then below the program's dye i_modulateColor1 (skin, hair, clothes; the programs multiply it after
+    // squaring the diffuse: its square root in this gamma-space colour) and the host whole-item tint (bank word 14, as s3_diffuse_grad).
+    // shortcut: no colour masks, stamps, tattoos or hair highlight (i_modulateColor2); the programs path has them (+0.27 ms, refused)
+#ifdef SKATE3_NATIVE_DYE
+    const bool plain_character = performance_world && (m2.w & FLAG_DYNAMIC_LIT) != 0u && m3.w != 0u;
+    const vec2 uv_dx = dFdx(uv), uv_dy = dFdy(uv); // (here, in uniform control flow: the part's own fetch below is in a branch)
+    if (plain_character) {
+        const uint own = s3_native_texture(m3.w, 0);
+        if (own != 0u) albedo.rgb = textureGrad(sampler2D(textures[nonuniformEXT(own)], samplers[0]), uv, uv_dx, uv_dy).rgb; // (the alpha stays the material's: hair's cut)
+        const int dye = s3_native_dye_register(s3_native_word(m3.w, 7));
+        if (dye >= 0) albedo.rgb *= sqrt(max(strip4(m3.w, 32 + 4 * dye).rgb, vec3(0.0))); // (the dye at full strength: darker than the programs)
+        const vec4 whole = unpackUnorm4x8(s3_native_word(m3.w, 14));
+        if (whole.a > 0.5) albedo.rgb *= whole.rgb;
+    }
+#endif
     // Lightmap atlas cells must not wrap or blend with neighbouring cells through
     // generated/anisotropic mips: the existing recomp's scene.hlsl records this
     // fetch as clamped, bilinear, mip 0 (canopy/awning brightness mismatch).
@@ -2736,11 +2753,18 @@ void main() {
         const float lum = dot(colour, vec3(0.2126, 0.7152, 0.0722));
         const float leaf = smoothstep(0.01, 0.21, (colour.g - colour.r) / max(colour.g, 0.035));
         const float green = clamp((colour.g - colour.b) / max(colour.g, 0.035), 0.0, 1.0);
-        const vec3 palette = season == 1 ? vec3(0.93, 1.20, 0.61)
-                           : season == 2 ? vec3(0.69, 1.08, 0.57)
-                           : season == 3 ? mix(vec3(1.74, 0.64, 0.28), vec3(1.58, 1.02, 0.33), green)
-                                         : vec3(0.77, 0.91, 0.94);
-        colour = mix(colour, lum * palette, leaf * (season == 3 ? 0.92 : 0.66));
+        if (season == 5) {
+            // Cherry Blossom: pale-to-mid pink, a smooth per-place shade so neighbouring trees differ, lifted so blossom reads lighter than leaves.
+            const float shade = 0.5 + 0.5 * sin(dot(world_position.xz, vec2(0.173, 0.119))) * sin(dot(world_position.xz, vec2(-0.091, 0.157)) + 1.3);
+            const vec3 pink = mix(mix(vec3(1.78, 0.74, 1.04), vec3(1.56, 1.10, 1.22), shade), vec3(1.40, 1.16, 1.22), green * 0.3);
+            colour = mix(colour, (lum * 1.5 + 0.05) * pink, leaf * 0.9);
+        } else {
+            const vec3 palette = season == 1 ? vec3(0.93, 1.20, 0.61)
+                               : season == 2 ? vec3(0.69, 1.08, 0.57)
+                               : season == 3 ? mix(vec3(1.74, 0.64, 0.28), vec3(1.58, 1.02, 0.33), green)
+                                             : vec3(0.77, 0.91, 0.94);
+            colour = mix(colour, lum * palette, leaf * (season == 3 ? 0.92 : 0.66));
+        }
     }
     // ==== skate 2 world ==== Skate 2's sky (effect `sky`, RECOVERED: Rust environment_shading.rs SKY_PS from sky_defaultPS.updb):
     // gradient desaturated by P1.w and tinted by P1.xyz, plus the clouds - 0.5, squared; the sun glow from the sun table's first row at

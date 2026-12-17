@@ -1155,6 +1155,15 @@ thing at the end of a online challenge in the comp community its gets called cha
 - **The switch (developers only).** config.ini `[dev] last_run_window = off` gives back TU3's rule; on when unset. Not written into
   the shipped config.ini (playtest_config.hpp default_text): the user asked for it not to be shown to players. The game logs
   `LAST_RUN_WINDOW ...` when the key is set and `ONLINE_CHALLENGE the last run's 2 s after the timer: on|off` at each online round.
+- **Challenge packs: no window at all (2026-12-14, branch `pack-timer-cut`; user: "the custom smokey challenges make em so they, cut
+  off when the timer finishes like skate 2 challenges no extra 2 seconds").** A `cc_` game (Party Play and online) gets
+  `kTu3CutAtTimerSource` in place of the last-run wrapper (`cut_at_timer`, whatever the switch): when timerexpired or
+  sequencecomplete starts the 2.0 s window (a new `vars.EndRunTimerID`), that timer is removed and the turn ends at once, as TU3 ends
+  the last run. The window is started by sequencecomplete in a plain battle (NumSequencesToEndTurn 1: the lab's auto play lands its
+  line 60 updates in, so ots_univ_01_ol's runs end by their line, not their timer as the checks above say) and by timerexpired in a
+  Session Spot. Checks: `spot_battle_last_run_window` adds the cut graphs (ots_univ_01_ol 60 x6; by hand ots_dwtn_10_ol 1201 x6 against
+  1322 x5 + 1201); hidden Party Play cc_s3cv_megapark (22 s, two players): six turns of 1321 frames each, results and leaderboard.
+  Online: the lab's online graph only. A CE game of an older build in the same pack round still gives its own runs the 2 s.
 - **Online.** Every game of the round runs the same graph, so every CE game of this build gives the last run its window; a game
   without it (an older CE build) would end the last turn 2 s sooner than this one. A Skate 2 port game runs Skate 2's script, which
   already has it.
@@ -1231,3 +1240,120 @@ games the lists have places of), `take_party_pick` fills the map again and puts 
 (it opens no setup page). HOST. Checked (hidden run, pause > Party Play): 181 challenges; Skate 1 26, Skate 2 63, Skate 3 87,
 Custom Maps 5 (Example Plaza: Ledge Lord, Bank Session under "Example Plaza Session Spots"). research/ONLINE.md "Custom maps on the
 Online Challenge Map; the Game filter".
+
+## 33. Rock Blocks: TU3's manual boxes, and Rock Blocks (Manual) (2026-12-15, branch `rock-blocks-manual`)
+
+User: "rock blocks now player 1 it's a manual map so they can hold a manual and it doesn't drop the points and player 2 it's revert
+map ... look at tu3 code and find wtf is wrong w it", "It's whoever is "red" player so the player with the red square", and "add
+another version of rock blocks that's the opposite of what rock blocks is ATM".
+
+- **RECOVERED (TU3, names from sk83_tu3 symbols; code read in tu3-mapped.bin).** `Sk8::Challenge::cSequenceConnectorManager`
+  (vtable 822FF348; ctor 8256C278) decides each player's manuals rule (the player row byte +116 = ExternalInput +0xAE4 bit 30):
+  - `RunMainActivity` 8256C918 (the challenge activity's start; not for ChallengeType 8 Best Trick or 15): when the global data
+    has `SetManualAndWalkAsConnector` (= Hash_0661A17AA0E5C774, the name hashed at run time by Attrib::hash64 from the string at
+    0x82235520) `SetGlobalManualConnectorForChallenge` 8256C840 gives rows 0..6 its value; true also turns the boxes off (+1104).
+    Then `AddSpotVolumes` 8256C738 lists the local data's `ManualWalkConnectInSpotVolumes` (= Hash_0A67561520C85C04, named by
+    Num_ManualWalkConnectInSpotVolumes 8255E468; missions/skate2_challenge.cpp calls it "LocalSpotVolumes") and resets each one's
+    trigger state (cTriggerVolumeManager::ResetTriggerVolumeCollisionState 82DD7EB8). The per-player counts (+1072, 7 ints) start at 0.
+  - `ReceiveTriggerEnterCollisionMessage` 8256CBF0 / `...Exit...` 8256CC60 (message ids 0x5EAD1B62 / 0xE961529A, subscribed in the
+    ctor): for a listed volume, `AdjustManualConnector(on, msg.PlayerID)` 8256CB60: the first box entered sets the row to 1 (manuals
+    connect), the last one left sets it to 0; leaving the last one while in a manual (Score::IsDoingATrickOfType 82DA1838, type 8)
+    sets row byte +117 (the line is ended). Activity end 8256CAB0 sets every row back to 1.
+  - Wispp's Skate 2 port has the same manager (`skate 2 rust rewrite` crates/skate2-core/src/challenge/sequence_connector.rs,
+    Skate 2 addresses), the same rules.
+  - The ids agree: the trigger message's PlayerID is the tester's Actor +1768 (cTriggerVolumeMessageGroup::Update 82DD70E8: tester
+    vt+8 82594600 -> Actor vt+44 8258E8E8), and the scoring's row is Actor +1768 too (8275F670: PhysicalPlayerHiLOD vt+104 82DB8860
+    -> its +1924, the Actor's IActorQuery (+56, the Actor ctor's Init_IPhysical +36) vt+20 825A1200 -> 8258E8E8).
+- **Rock Blocks' data.** ots_indu_02_ol sets SetManualAndWalkAsConnector false (a revert map, as Library Exit) and lists its spot box
+  (ots_indu_02_spotvolume_01, 0008938203e38706, the same box as its SpotVolumes; 31.7 x 5 x 11.2 m) as a manual box. So by design
+  Rock Blocks is a manual map inside its spot and a revert map outside it. ots_dwtn_01_ol and ots_indu_01 / 03 / 04 / 05_ol list
+  manual boxes too; univ_01..05 and dwtn_02..04 / 06 do not (challenge_lab --all-fields).
+- **What can break it (RECOVERED code, INFERRED effect).** The Spot Battle graph's `challenge_running` stateenter calls
+  `Trigger.ResetTriggerVolumeState` on every SpotVolumes box at each turn's start; cTriggerVolumeMessageGroup::ResetTriggerVolumeState
+  82DD7018 erases the box from every tester's "inside" list and posts no exit. A skater still marked inside then gets a second enter
+  (count 2) or never gets its exit, so its count cannot get back to 0: its manuals connect everywhere until the challenge ends.
+  The connector manager is never told about the reset.
+- **Why only the red player (INFERRED, the last step not proven).** Nothing in this code treats player 0 apart: the counts, rows
+  and ids are per player. What differs is where the players stand when the challenge starts. Rock Blocks' marker (its Location,
+  ots_indu_02_challengelocator_01, 374.58, 69.59, -40.93: where Party Play loads player 1, the online sign-up ribbon) is in the
+  middle of the box, 0.2 m above its top; the start / waiting locator (377.09, 66.31, -59.78, both the same) is 0.75 m outside it
+  (the tester is a 0.34 m cylinder from 0.07 m below the feet). A hidden CE Party Play game from the marker logs "player 1 entered
+  ots_indu_02_spotvolume_01" at its first frame (CE tests the deck point, smaller than TU3's tester), player 2 never. So at
+  RunMainActivity's box reset only player 1 is inside: count 1. If that player's exit is lost (the move to the start happens while
+  the trigger test keeps the old list, and challenge_running's ResetTriggerVolumeState wipes "inside" before an exit is posted),
+  the count stays 1 for the whole game: manuals connect everywhere for player 1 only, while the others get the box as designed
+  (manuals connect only inside it, and leaving it in a manual ends the line). Not proven: that the exit is lost (needs the row
+  bytes, table [0x83067068] + 168 * player + 116, and the counts, manager +1072, per tick in a real two-player game). Prediction:
+  the other two spots whose manual box is their spot box and whose marker is inside it, Planter Madness (ots_dwtn_01_ol, marker
+  inside by 1.3 m) and Grinds of Destiny (ots_indu_01_ol, inside by 0.2 m), do the same; Library Exit (no box) does not. Park
+  This, Splitter and Concrete Playground (indu_03 / 04 / 05) list a different manual box from their spot.
+- **CE.** Party Play and online apply only the record's rule (manuals_rule_), not the boxes: CE's Rock Blocks is a revert map for
+  every player, inside the spot too. **Rock Blocks (Manual)** (party_play_host.hpp kManualVariants): a second Spot Battle row,
+  "ots_indu_02_ol~manual", the same game with the rule true for every player; its own title and PB key. Party Play only. The
+  game's own row (and its banner / results) is titled "Rock Blocks (Revert)" (user: "call 1 Rock Blocks (Manual) and 1 Rock
+  Blocks(Revert)"); online keeps the retail title.
+  Checked: hidden two-player game from the marker: "manuals keep a combo going", six turns, results, leaderboard, clean
+  shutdown; PB key party|ots_indu_02_ol~manual|University; demo label "Rock Blocks (Manual)" with no revert tag. ctest 258/258.
+
+## 34. Every revert Spot Battle that spawns player 1 in a manual box; Planter Madness and Grinds of Destiny (Manual) (2026-12-15, branch `manual-map-spots`)
+
+User: "check what maps are revert maps that spawn the players in the spawning box and make it a "manual map"".
+
+- **Scan** (challenge_lab `--spatial` now also prints the manual boxes, Hash_0A67561520C85C04; markers from MISSION_SPAWN_INDEX.csv
+  SIGNUP_MAP_LOCATION; margins in each box's own axes): of the 32 Spot Battles (type 53) with a marker position, six are revert
+  maps (SetManualAndWalkAsConnector false) with a manual box, and in all six the marker (player 1's spawn) is inside it:
+
+  | game | name | manual box | marker | turn start / waiting spot |
+  |---|---|---|---|---|
+  | ots_dwtn_01_ol | Planter Madness | the spot box | inside (13.1 / 6.3 m in, 1.3 m under the top) | outside |
+  | ots_indu_01_ol | Grinds of Destiny | the spot box | inside (25.9 / 2.5 m in, 0.2 m under the top) | outside |
+  | ots_indu_02_ol | Rock Blocks | the spot box | inside (13.6 / 5.6 m in, 0.2 m over the top) | outside (0.76 m) |
+  | ots_indu_03_ol | Park This | its scoreboundary box | inside | outside |
+  | ots_indu_04_ol | Splitter | its scoreboundary box (68 x 24 x 52 m) | inside | inside (all three the same spot) |
+  | ots_indu_05_ol | Concrete Playground | its scoreboundary box | inside | start outside, waiting spot inside |
+
+  ots_ind_01_ol has no marker in the index (not scanned). The other revert Spot Battles (univ_01..05, dwtn_02..04 / 06) list no
+  manual box.
+- **INFERRED split.** The lost exit of section 33 needs the per-turn `ResetTriggerVolumeState`, which the Spot Battle graph runs on
+  SpotVolumes only. Where the manual box is the spot box (Planter Madness, Grinds of Destiny, Rock Blocks) it can leave player 1's
+  manuals on everywhere; where it is another box (Park This, Splitter, Concrete Playground) nothing resets it per turn, so player 1's
+  exit should be posted as usual. Neither traced in a real game.
+- **CE.** kManualVariants (party_play_host.hpp) now holds the three spot-box games: rows "Planter Madness (Manual)" /
+  "Grinds of Destiny (Manual)" (`<game>~manual`, rule true for every player) beside the games' own rows, now titled "... (Revert)".
+  Party Play only; online keeps the retail titles.
+  Checked (hidden two-player games from the markers on the right maps, DownTown.skate / Industrial.skate): both Manual rows "manuals
+  keep a combo going", six turns, "All rounds completed", two results, clean shutdown at 12000 frames; PB keys
+  party|ots_dwtn_01_ol~manual|DownTown and party|ots_indu_01_ol~manual|Industrial; demo labels "Planter Madness (Manual)" /
+  "Grinds of Destiny (Manual)"; the plain rows (700 frames) "Planter Madness (Revert)" / "Grinds of Destiny (Revert)" with the revert
+  rule. ctest 258/258.
+- **REMOVED again** (2026-12-15, branch `manual-maps-online`; user: "only do rock blocks the planter madness and grinds of destiny
+  dont need adding remove those from the game i told you earlier they didnt need to be added i was just curios"): kManualVariants
+  holds Rock Blocks only; Planter Madness and Grinds of Destiny are their plain rows with their retail titles again. The scan above
+  stays as research.
+- Correction to section 33: its Rock Blocks runs loaded University.skate (the challenge's volumes and spots are coordinates, so the
+  rule and turns ran, but the place was not the real one, the top of Industrial's quarry). Its PB key there read ...|University.
+
+## 35. TU3's manual boxes in CE: Park This, Splitter, Concrete Playground, Planter Madness, Grinds of Destiny (2026-12-16, branch `online-dlc-maps`)
+
+User: "the map park this that has a manual zone isnt there so idk if any other maps with manual zones have it set the same".
+
+- **Scan, every challenge of db.big and the five packs** (skate3_challenge_lab --fields ManualWalkConnectInSpotVolumes,
+  SetManualAndWalkAsConnector): manual boxes in the Spot Battles ots_dwtn_01_ol (Planter Madness), ots_indu_01..05_ol (Grinds of
+  Destiny, Rock Blocks, Park This, Splitter, Concrete Playground), the career's Own the Spots ots_indu_01..05, film_dwtn_03,
+  otl_indu_02_tag_02 and street_univ_02 (ChallengeType 8: RunMainActivity skips it). All set the rule false. No DLC challenge has one.
+  Park This' box is its ScoringBoundary ots_indu_03_scoreboundary_01 (2c70170600250473; centre -273.65, -0.47, 11.98, half 24.4 m
+  along world Z, 8.9 m along X, 5 m tall: the spot box and around it).
+- **CE now runs them** (section 33's cSequenceConnectorManager, the design, not the lost exit): sm::ChallengeDatabase::manual_boxes
+  (challenge_data.hpp: the local data's Hash_0A67561520C85C04 ids; none when the rule is true or for types 8 / 15). A player inside
+  one has manuals keep the combo going; leaving the last one sets the record's rule again, which ends a manual in progress (the
+  scoring's UpdateManual turns a manual off under the revert rule; TU3's +117 line end is not ported apart). Party Play
+  (party_play_host.hpp: the shown player's deck position, the same box test as the trigger volumes), online (online_challenge.hpp:
+  the local player's tester base) and the career (challenge_bridge.hpp: player 0's point, the trigger volumes' capsule).
+  **Rock Blocks is left as it was:** its two rows are the user's all-revert / all-manual versions (kManualVariants), so neither
+  takes the box.
+- Checked: party_play_tweaks_tests (Park This' box is its scoring boundary, Rock Blocks' its spot box, Library Exit and a 1-Up
+  have none); hidden Party Play of Splitter (ots_indu_04_ol, Industrial.skate, scratchpad party_box.ps1, Better Party Play on, Press
+  A off): "player 1 is in a manual box: manuals keep a combo going" at the turn's start (its spots lie inside), "left the manual
+  boxes: manuals do not keep" when it rolled out, the same for player 2 on its turn. Park This ran too (its turn starts outside the
+  box; the run's script pad does not drive a Party Play skater, so it only rolled downhill, past the box). NOT checked: a real pad
+  holding a manual across the box's edge; the career Own the Spots in game.

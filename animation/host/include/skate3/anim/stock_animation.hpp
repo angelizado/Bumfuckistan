@@ -22,6 +22,11 @@ namespace skate3::anim {
 PlaybackTree build_stock_tree(const AnimationMetadata& metadata, const std::string& name,
                               std::span<const std::pair<AttributeName, AttributeName>> construction);
 
+// ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): every clip of `tree` that has a twin "<tag>_<clip>" in `metadata` (a trick pack's
+// bank) plays the twin instead. The twin has the clip's frame count, events and hand poses (the pack's converter copies them), so
+// only the pose changes.
+void use_twin_clips(PlaybackTree& tree, std::string_view tag, const AnimationMetadata& metadata);
+
 // Both stock skater banks (OnBoard, OffBoard), their merged metadata and frames.
 // Also the clips' authored blend-pose streams (Clip::EvalBlendPose 82D26010).
 class StockAnimation : public FrameSource, public BlendPoseSource {

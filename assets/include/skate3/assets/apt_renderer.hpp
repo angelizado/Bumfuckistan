@@ -397,7 +397,6 @@ public:
     // call a method on a script value (screen.SetState(n)), and MovieClip.attachMovie.
     AptValue variable(AptInstance& timeline, std::string_view name);
     AptValue global_member(std::string_view name); // _global.<name> as the movies set it (e.g. _global.MeterForManualing)
-    AptValue global_object(); // _global itself (call_method(global_object(), "Chyron_Display", ...) runs a _global function)
     AptValue call_method(const AptValue& object, std::string_view method, std::span<const AptValue> args);
     AptInstance* attach(AptInstance& parent, std::string_view linkage, std::string name, std::int32_t depth);
     // MovieClip.createEmptyMovieClip / createTextField: a child with a run-time character (an empty sprite, or a

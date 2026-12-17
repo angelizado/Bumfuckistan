@@ -68,6 +68,19 @@ using Matrix = std::array<float, 16>; // rows: x axis, y axis, z axis, translati
 // locations() for the setup's Select round page. Main thread.
 inline std::map<std::string, int>& one_up_round_counts() { static std::map<std::string, int> counts; return counts; }
 
+// ==== Rock Blocks (Manual) ==== (user 2026-12-15: "add another version of rock blocks that's the opposite of what rock blocks is
+// ATM") CE's Rock Blocks is a revert map for every player (its record's SetManualAndWalkAsConnector false; CE does not run TU3's
+// ManualWalkConnectInSpotVolumes boxes). "<game>~manual" is that game with manuals keeping the combo going for every player: its
+// own row next to it, its own title and PB key (the name), the retail game's record, volumes and spot. The game's own row is
+// titled as the revert one (user: "call 1 Rock Blocks (Manual) and 1 Rock Blocks(Revert)").
+// Rock Blocks only (user 2026-12-15: "only do rock blocks the planter madness and grinds of destiny dont need adding"; the scan of
+// the other revert maps that spawn player 1 in a manual box is research/PARTY_PLAY.md section 34).
+inline constexpr std::string_view kManualSuffix = "~manual";
+struct ManualVariant { std::string_view game, manual_title, revert_title; };
+inline constexpr std::array<ManualVariant, 1> kManualVariants{{
+    {"ots_indu_02_ol", "#Rock Blocks (Manual)", "#Rock Blocks (Revert)"}}};
+inline std::string_view base_challenge(std::string_view name) { return name.ends_with(kManualSuffix) ? name.substr(0, name.size() - kManualSuffix.size()) : name; }
+
 inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(const std::filesystem::path& big_dir) {
     std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> out;
     try {
@@ -141,6 +154,11 @@ inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(
             out[static_cast<std::size_t>(event - types.begin())].push_back({c.name, c.title_id, stream, start});
             // a Session Spot (the Party Play map's heading, as retail's Versus list splits the Spot Battles): CumulativeScoring
             if (c.type == 53) try { if (const auto self = db.data(c)) if (const auto f = self->field("CumulativeScoring")) out[0].back().session_spot = f->truthy(); } catch (const std::exception&) {}
+            for (const auto& v : kManualVariants) // ==== Rock Blocks (Manual) ==== its row beside the game's (now "... (Revert)")
+                if (c.type == 53 && c.name == v.game) {
+                    out[0].back().title = v.revert_title;
+                    auto row = out[0].back(); row.challenge += kManualSuffix; row.title = v.manual_title; out[0].push_back(std::move(row));
+                }
             if (c.type == 32) try { one_up_round_counts()[c.name] = tweaks::round_count(*db.data(c)); } catch (const std::exception&) {} // Better Party Play
             if (trace) std::printf("PARTY_PLAY location key %016llX source %d %s %s at %s\n", static_cast<unsigned long long>(c.key), c.source, c.name.c_str(), stream.c_str(), start.c_str());
         }
@@ -391,7 +409,8 @@ public:
             custom_.reset();
             for (const auto& c : customs) if (c.id == challenge) custom_ = c;
             std::optional<sa::Skate1SpotBattle> imported;
-            auto ch = db_->challenge(challenge);
+            const auto base = base_challenge(challenge); // ==== Rock Blocks (Manual) ==== "<game>~manual" runs <game>
+            auto ch = db_->challenge(base);
             // ==== Skate 1 Spot Battles ==== (Drifty, fix/ce-spot-battle-picker-layer 97f827a4) a "skate1_<id>" party game: Skate 1's
             // own battle (its spot, volumes, rounds and turn time, skate1_party_play.hpp) run on the retail Spot Battle graph
             if (std::string_view(challenge).starts_with(skate1::prefix)) {
@@ -424,6 +443,10 @@ public:
             }
             if (!ch) { error = "no challenge " + challenge + " in db.big"; return false; }
             challenge_ = *ch;
+            const bool manual_variant = base.size() != challenge.size();
+            if (manual_variant) challenge_.name = challenge; // ==== Rock Blocks (Manual) ==== its own name (PB key, demo label)
+            for (const auto& v : kManualVariants) // and both rows' titles (banner, results)
+                if (v.game == base) challenge_.title_id = manual_variant ? v.manual_title : v.revert_title;
             skate1_observer_ = imported ? imported->observer_locator : std::string();
             skate1_scene_big_.clear();
             index_ = std::move(prepared.index);
@@ -504,8 +527,15 @@ public:
             // Session Spots and the DLC spots (Maloof Edge ...) do not set it, and a manual keeps the combo going
             // (a Skate 2 game: Skate 2's own Own the Spot and Hall of Meat scripts never set it, its S.K.A.T.E. sets it in its states as
             // TU3's does; the retail game it runs on is not its own place, so that record's rule is not taken)
-            manuals_rule_ = imported || skate2_game ? std::nullopt : custom_ ? custom_manuals_rule(*custom_) : db_->manuals_are_connectors(challenge_);
+            manuals_rule_ = manual_variant ? std::optional<bool>(true) : imported || skate2_game ? std::nullopt : custom_ ? custom_manuals_rule(*custom_) : db_->manuals_are_connectors(challenge_);
             if (manuals_rule_) log.push_back(std::string("PARTY_PLAY manuals ") + (*manuals_rule_ ? "keep" : "do not keep") + " a combo going (the challenge's rule)");
+            // ==== manual boxes ==== (user 2026-12-16: "the map park this that has a manual zone isnt there") TU3's manual boxes
+            // (sm::ChallengeDatabase::manual_boxes): manuals keep the combo going inside them. Not Rock Blocks: its two rows are the
+            // user's all-revert / all-manual versions (kManualVariants).
+            manual_boxes_.clear();
+            if (!imported && !skate2_game && !custom_ && std::none_of(kManualVariants.begin(), kManualVariants.end(), [&](const ManualVariant& v) { return v.game == base; }))
+                manual_boxes_ = db_->manual_boxes(challenge_);
+            if (!manual_boxes_.empty()) log.push_back("PARTY_PLAY manuals keep a combo going inside " + std::to_string(manual_boxes_.size()) + " manual box(es)");
             if (custom_) place_custom();
             restart();
             log.push_back("PARTY_PLAY started " + challenge + " (graph " + challenge_.graph + ", type " + std::to_string(challenge_.type) + ") with " +
@@ -530,8 +560,9 @@ public:
             auto graph = db_->graph(challenge_);
             std::shared_ptr<const sm::ChallengeDataProvider> runtime_self = self_;
             end_pending_ = end_taken_ = false;
+            const bool cut_at_timer = challenge_.name.starts_with("cc_"); // ==== challenge packs end at the timer ====
             if (endless_) {
-                if (auto endless_graph = sm::spot_battle_online_graph(graph)) {
+                if (auto endless_graph = sm::spot_battle_online_graph(graph, cut_at_timer)) {
                     graph = std::move(*endless_graph);
                     runtime_self = std::make_shared<tweaks::EndlessRoundsData>(self_);
                 } else {
@@ -542,13 +573,14 @@ public:
             // ==== QOL: the last run's two seconds ==== (sm::set_last_run_window) every Spot Battle (TU3's graph: Skate 3, Skate 2 and
             // Skate 1 spots alike) gives its last run the 2 s after the timer too; Infinite Rounds' graph has it already
             if (!endless_ && challenge_.type == 53)
-                if (auto window = sm::spot_battle_last_run_graph(graph)) graph = std::move(*window);
+                if (auto window = sm::spot_battle_last_run_graph(graph, cut_at_timer)) graph = std::move(*window);
             runtime_ = std::make_unique<sm::ChallengeRuntime>(std::move(graph), runtime_self, challenge_.key);
         }
         round_plan_ = tweaks::round_plan(*self_, static_cast<int>(players_.size()), round_choice); // ==== Better Party Play ====
         skip_serial_ = 0; countdown_skips_ = 0; // a new context counts its countdowns from 0
         ready_hold_ = false; ready_entry_ = ~0ull; // ==== Better Party Play ==== the 1-Up ready screen: none up in a new context
         manuals_.fill(manuals_rule_.value_or(true)); // ==== manuals connect ==== the activity starts: every player's row takes the rule
+        manual_in_.fill(false); // ==== manual boxes ==== the counts start at 0: a skater already inside enters on the next test
         sm::register_challenge_natives(*runtime_, *this, *context_);
         if (endless_) { // the join sources' natives (spot_battle_online_graph): Party Play has no join in play, no carried state
             runtime_->add_native("Online", "SpotBattleHold", [](sm::ChallengeRuntime&, std::span<const V>) -> std::vector<V> { return {V::number(0)}; });
@@ -1205,6 +1237,16 @@ private:
                 post_now(now ? "triggerentercollision" : "triggerexitcollision", {{"VolumeID", V::string(vid)}, {"PlayerID", pid}});
                 log.push_back(std::string("PARTY_PLAY player ") + std::to_string(id + 1) + (now ? " entered " : " left ") + it->second.name.substr(0, it->second.name.find("_0x")));
             }
+        if (t.valid && !manual_boxes_.empty()) { // ==== manual boxes ==== AdjustManualConnector 8256CB60: in one, manuals connect
+            const bool now = std::any_of(manual_boxes_.begin(), manual_boxes_.end(), [&](const std::string& vid) {
+                const auto it = index_.volumes.find(std::stoull(vid, nullptr, 16));
+                return it != index_.volumes.end() && inside(it->second, t.position); });
+            // leaving the last box ends a manual's line in TU3 (+117); here the rule going false stops the manual (scoring.cpp UpdateManual)
+            if (std::exchange(manual_in_[static_cast<std::size_t>(id)], now) != now) {
+                manuals_[static_cast<std::size_t>(id)] = now;
+                log.push_back(std::string("PARTY_PLAY player ") + std::to_string(id + 1) + (now ? " is in a manual box: manuals keep a combo going" : " left the manual boxes: manuals do not keep"));
+            }
+        }
         // ScoreModule events -> the challenge messages (PhysOutModule_MissionSystem::GenerateScoringMessages; INFERRED mapping)
         in_air_ = t.in_air;
         const bool cut = skate2_ && cut_.update(*context_, *runtime_, pinned_); // ==== Skate 2 timer cut ==== (RunTimerCut)
@@ -1332,6 +1374,8 @@ private:
     bool position_valid_ = false, spawn_on_board_ = true, finished_reported_ = false;
     std::optional<bool> manuals_rule_;              // ==== manuals connect ==== the challenge's rule (nullopt: it sets none)
     std::array<bool, 4> manuals_{true, true, true, true}; // each player's row byte +0x74 while the challenge runs
+    std::vector<std::string> manual_boxes_;         // ==== manual boxes ==== the challenge's (volume ids, hex)
+    std::array<bool, 4> manual_in_{};               // each player inside one of them
     bool in_air_ = false, wiping_ = false, wipeout_over_ = false;
     int air_first_ = -1, bones_ = -1;
     std::uint64_t frame_ = 0;

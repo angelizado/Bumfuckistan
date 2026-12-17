@@ -333,7 +333,6 @@ public:
     // true when the move waits for a transition (it runs later from update / an effect's end), false when it ran now
     bool teleport(double seconds, Move, const Post&);
     void loading_screen(bool open, bool instant);
-    void open_loading_screen_now(); // the fader already black (a challenge started from the Party Play setup: INFERRED)
     void update(const Post&);       // one 60 Hz game update
     bool transition() const { return in_transition_; }
     float effect_amount() const { return amount_; }

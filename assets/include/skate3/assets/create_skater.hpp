@@ -281,11 +281,18 @@ struct CasSession {
     // ==== closet ==== (HOST, user 2026-12-10: "switching genders now just sometimes resets the skater completely") TU3 keeps the
     // closet in the save, so the other gender's outfit comes back after a restart; the port kept it for the process only, so the
     // first switch of a run (or after Swap Skater) gave InitializePlayer's new skater. The player's other-gender outfit is now
-    // written beside record_path on every save_record (closet_file: closet-male.txt / closet-female.txt, the record's own text
-    // format) and read back by ensure_loaded; Swap Skater drops it with the in-memory closet.
+    // written on every save_record (closet_file: closet-male.txt / closet-female.txt, the record's own text format) and read back
+    // by load_closet.
+    // (user 2026-12-14: "it still fully resets your skater if you haven't been on the other gender for awhile") It was still lost
+    // three ways: Swap Skater dropped it; Customize Teammate emptied the in-memory closet and the player's next save removed the
+    // file; and the file was beside record_path, which in a player's install is the game's cache folder (gamedata\cache\files), not
+    // their save. Now: the file is beside the profile save; a swap keeps the closet (a skater of the other gender stores the one
+    // worn, as a gender switch does); an empty entry is read from its file before a switch; a save never removes the other
+    // gender's file.
     std::array<std::optional<cac::Record>, 2> closet;
-    std::filesystem::path closet_file(bool male) const { return record_path.parent_path() / (male ? "closet-male.txt" : "closet-female.txt"); }
-    void save_closet() const;               // the other gender's outfit to its closet file (none: the file removed)
+    std::filesystem::path closet_file(bool male) const; // beside the profile save, else (no profile) beside record_path
+    bool load_closet();                     // the other gender's kept outfit into its empty closet entry (true: the entry holds one)
+    void save_closet() const;               // the other gender's outfit to its closet file; the worn gender's file removed
     std::array<float, 21> default_morphs{}; // cac_morph_params defaults (CASMorphParams::GetDefaultSetting), InitializePlayer's
     int preview = -1;                       // CASSimManager::PreviewItem part (-1 none)
     std::uint64_t camera_key = 0xAD454A0ECD0E2EDFull; // SetCACCameraPresentationState (cac_camera key), "standing"
@@ -511,6 +518,9 @@ public:
     std::optional<Popup> popup;     // an open StateManagerFrontEnd popup (shown on popup_screen)
     void popup_choice(int option);
     void show_popup(Popup);
+    // Finish's Yes without its question (any popup closed, a colour being slid kept): saved, `finished`, closed. ==== online ==== the
+    // session moves or a round loads while Edit Skater is up (user 2026-12-15: "pulls the client out of edit skater").
+    void finish_now();
     void local_graphic_imported(std::string_view reference);
     void delete_highlighted_logo();
     // ==== item codes ==== (HOST, user 2026-12-02: "if you have dev mode enabled you can press ctrl c with the keybind showing in the

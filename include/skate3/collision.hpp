@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -34,6 +35,12 @@ struct DecodeOptions { bool include_surfaceless_meshes = false; };
 CollisionAsset decode_rwcmset(std::span<const std::uint8_t> bytes, DecodeOptions = {});
 CollisionAsset load_collision_asset(const std::filesystem::path&, DecodeOptions = {});
 std::uint64_t collision_fingerprint(std::span<const Triangle>);
+// ==== no invisible walls ==== HOST (Community Edition, Mods > Other): the undrawn out-of-bounds slabs at the map edges (Downtown: 100
+// closed boxes, packed surface 0x300 = out of bounds with no sound material). Ascending indices. A connected piece of that surface
+// counts when its sides outweigh its tops and bottoms, so a floor of the same surface (Industrial's, under the map) never does.
+std::vector<std::uint32_t> invisible_wall_triangles(std::span<const Triangle>);
+// While true every collision query leaves those triangles out; false = retail. The game sets it at the start of a tick.
+inline std::atomic<bool> invisible_walls_off{false};
 // Decodes VMX unsigned halfword offsets, signed saturating add, float
 // conversion, then granularity multiplication. Never reinterpret the offset
 // as a signed 16-bit value or weld/rotate the authored vertices.
@@ -98,6 +105,7 @@ private:
     std::vector<std::uint32_t> dynamic_tree_input_;
     std::vector<Body> bodies_;
     std::size_t static_count_{};
+    std::vector<std::uint32_t> invisible_walls_; // invisible_wall_triangles of the static triangles
     Bounds bounds_of(std::uint32_t first, std::uint32_t end) const;
     std::uint32_t build(Tree&, std::uint32_t begin, std::uint32_t end); // the one-thread recursive build (node order = pre-order)
     // The same tree, written into nodes pre-sized for it (node_index = this subtree's root); large subtrees run on other threads.

@@ -11,6 +11,7 @@
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/custom_fonts.hpp"
+#include "skate3/assets/fe_format.hpp"
 #include "skate3/assets/host_graphics.hpp"
 #include "skate3/assets/host_settings.hpp"
 #include "skate3/assets/local_cas_graphics.hpp"
@@ -85,7 +86,7 @@ int main() {
                 {"custom-font", "custom_font", true}, {"custom-logos", "custom_logos", true}, {"graphics-overhaul", "graphics_overhaul", true},
                 {"hud-colours", "hud_colours", true}, {"hud-style", "hud_style", true}, {"media-controls", "media_controls", false},
                 {"movable-hud", "movable_hud", true}, {"party-play-plus", "party_play_plus", true}, {"pb-leaderboard", "pb_leaderboard", true},
-                {"realistic-mod", "realistic_mod", false},
+                {"realistic-mod", "realistic_mod", false}, {"trick-packs", "trick_packs", true},
                 {"weather", "weather", true}};
             bool ids = all.size() == std::size(expected), keys = ids, defaults = ids;
             for (std::size_t i = 0; ids && i < all.size(); ++i) {
@@ -93,8 +94,8 @@ int main() {
                 keys = keys && all[i].config_key == expected[i].key;
                 defaults = defaults && all[i].default_on == expected[i].on;
             }
-            check(ids, "the game has fourteen built-in mods (Regular Board Catch and the Skater Trail taken out 2026-12-08, HUD Style and Custom "
-                       "Challenges in 2026-12-09, PB Leaderboard 2026-12-11)");
+            check(ids, "the game has fifteen built-in mods (Regular Board Catch and the Skater Trail taken out 2026-12-08, HUD Style and Custom "
+                       "Challenges in 2026-12-09, PB Leaderboard 2026-12-11, Trick Packs 2026-12-16)");
             check(keys, "each has its on / off key for the launcher's config.ini");
             check(defaults, "every mod starts on but Media Controls and the Realistic Mod");
             check(modding::mod_id("Graphics_Overhaul") == std::optional<std::string>("graphics-overhaul") && !modding::mod_id("nope"),
@@ -385,6 +386,16 @@ int main() {
         o.mute_audio = true;
         auto host = viewer::host::PauseMenuHost::load(o);
         check(bool(host), "front end loaded");
+        { // ==== location photos ==== the generated photos' names (LP_<name> resources; none in a test exe), Skate 2's own photos
+            check(viewer::host::PauseMenuHost::location_photo_name("fe:skate1_Z_ArtGallery") == "skate1_z_artgallery" &&
+                  viewer::host::PauseMenuHost::location_photo_name("fe:skate2_dlc_c_1x_41_jam-comm") == "skate2_dlc_c_1x_41_jam_comm", "location photo names");
+            if (assets::find_skate2_data()) {
+                check(host->map_photo_exists("fe\\skate2\\ss_sh_0_soho"), "Skate 2 photo ss_sh_0_soho not read from fe/locations.big");
+                check(host->map_photo_exists("fe\\skate2\\ss_dt_9_theater"), "Skate 2 photo ss_dt_9_theater (only its _sm ships) not found");
+                check(!host->map_photo_exists("fe\\skate2\\no_such_photo"), "a missing Skate 2 photo was found");
+                std::cout << "ok Skate 2 location photos\n";
+            } else std::cout << "Skate 2 location photos not checked (no Skate 2 data)\n";
+        }
         auto* options = host->options_screen();
         options->free_play = true;
         auto tick = [&](int n = 45) { for (int i = 0; i < n; ++i) host->update_for_test(1. / 60.); };
@@ -760,7 +771,7 @@ int main() {
         pump();
         check(!modding::realistic_request().on && !modding::realistic_control().running(),
               "the Realistic Mod switched off from the check again: stock asked, the window sees it off");
-        enum class GraphicsSection { lighting, sky, water, dof, enhancements, tools, presets };
+        enum class GraphicsSection { lighting, sky, rays, water, dof, enhancements, tools, presets };
         auto open_graphics_section = [&](GraphicsSection section) {
             open_mod("Graphics Overhaul");
             for (int k = 0; k < kOwnRows + static_cast<int>(section); ++k) press(assets::FeInput::down);
@@ -778,7 +789,7 @@ int main() {
 
         open_mod("Graphics Overhaul");
         print_shown("in Graphics Overhaul");
-        check(has(u"Enabled") && has(u"Lighting & Shadows") && has(u"Sky & Fog") && has(u"Water") && has(u"Enhancements") &&
+        check(has(u"Enabled") && has(u"Lighting & Shadows") && has(u"Sky & Fog") && has(u"Lighting") && has(u"Water") && has(u"Enhancements") &&
                   has(u"Editing Tools") && has(u"Presets") && has(u"Version") && has(u"By Skate 3 Community Edition") &&
                   !has(u"Dynamic Lighting") && !has(u"Scene Refinements") && !has(u"Lamp Editor"),
               "Graphics Overhaul opens to its groups, Presets and Enabled switch");
@@ -842,6 +853,21 @@ int main() {
         }
         press(assets::FeInput::left);
         check(!render::host_lighting().fog_look.custom() && has(u"Default"), "Left goes back to the Default fog");
+        // The light shafts have a page of their own, Lighting (user 2026-12-14): both off by default
+        check(!has(u"Sun Rays") && !has(u"God Rays"), "Sky & Fog has no ray rows");
+        check(render::host_lighting().sun_rays == 0.f && render::host_lighting().god_rays == 0.f, "Sun Rays and God Rays start off");
+        open_graphics_section(GraphicsSection::rays);
+        check(has(u"Sun Rays") && has(u"Ray Strength") && has(u"God Rays") && has(u"God Ray Strength") && graphics_panel_fits(),
+              "Lighting lists the Sun Rays and God Rays rows within the viewport");
+        press(assets::FeInput::right); // (the cursor starts on Sun Rays)
+        check(render::host_lighting().sun_rays == 1.f, "Right on Sun Rays turns them on at the default strength");
+        press(assets::FeInput::left);
+        check(render::host_lighting().sun_rays == 0.f, "Left turns Sun Rays off again");
+        press(assets::FeInput::down); press(assets::FeInput::down);
+        press(assets::FeInput::right);
+        check(render::host_lighting().god_rays == 1.f, "Right on God Rays turns them on at the default strength");
+        press(assets::FeInput::left);
+        check(render::host_lighting().god_rays == 0.f, "Left turns God Rays off again");
 
         // Depth of Field (user 2026-12-11: "could u add dof settings"): off by default; its page turns it on in the renderer
         check(!render::host_lighting().dof.on, "Depth of Field starts off");
@@ -1385,6 +1411,29 @@ int main() {
                 std::cout << "    event log:" << state << '\n';
                 return state.find("line0=shown '[Tester]: hello chat'") != std::string::npos;
             };
+            // Skate 2's big-trick popups (user 2026-12-15: "when it has like the tricks in a sequence it just says undefined"): a 5-trick
+            // sequence and a pedestrian cleared, as context_tricks_skate2, written by the movie itself
+            const auto popups = [&] {
+                auto* hud = host->trick_display_screen();
+                if (!hud) return std::string();
+                assets::TrickDisplayInput in;
+                in.available = true; in.localized_trick_name = "Kickflip";
+                in.context_tricks_skate2 = {assets::AptValue::of(7.0)};
+                for (int i = 0; i < 7; ++i)
+                    for (const double v : i == 0 ? std::vector<double>{1, 0, 10, 0, 5, 0, 0, 1, 0} : i == 1 ? std::vector<double>{1, 1, 0, 0, 0, 0, 0, 1, 0}
+                                                                                                 : std::vector<double>(9, 0.0))
+                        in.context_tricks_skate2.push_back(assets::AptValue::of(v));
+                hud->publish(in, {.new_trick = true, .context_changed = true});
+                for (int i = 0; i < 40; ++i) hud->update(1. / 60.);
+                std::string shown;
+                for (const char* path : {"bigTrick_mc0.dmo1_mc.title", "bigTrick_mc1.dmo1_mc.title"}) {
+                    const auto* field = hud->player()->root().find(path);
+                    shown += (shown.empty() ? "" : " | ") + (field ? assets::fe_utf8(field->text()) : std::string("(none)"));
+                }
+                hud->publish({});
+                std::cout << "    Skate 2 popups: " << shown << '\n';
+                return shown;
+            };
             using G = assets::HudGame;
             check(host->hud_game() == G::skate3 && source().ends_with("hud2/trickdisplay2.apt") && !source().starts_with("[Skate") && draws() &&
                       chat_shows(),
@@ -1397,11 +1446,12 @@ int main() {
             press(assets::FeInput::right);
             tick();
             check(style_storage().find("game\ts:skate2") != std::string::npos && has(u"Skate 2"), "Right: Skate 2, saved");
-            if (assets::hud_game_available(G::skate2))
+            if (assets::hud_game_available(G::skate2)) {
                 check(host->hud_game() == G::skate2 && source().starts_with("[Skate 2] ") && source().ends_with("hud2/trickdisplay2.apt") && draws() &&
                           host->hud_central_screen() && host->hud_leaderboard_screen() && host->hud_countdown_screen() && chat_shows(),
                       "Skate 2's HUD: its trickdisplay2 runs and draws, the other HUD screens are there, its chat line is shown");
-            else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
+                check(popups() == "Tricks in Sequence 5 | Over: Pedestrian", "Skate 2's big-trick popups: \"Tricks in Sequence 5\", \"Over: Pedestrian\" (not undefined)");
+            } else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
             press(assets::FeInput::right);
             tick();
             check(style_storage().find("game\ts:skate1") != std::string::npos && has(u"Skate 1"), "Right: Skate 1, saved");
@@ -1504,6 +1554,10 @@ int main() {
                   read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:autumn") != std::string::npos,
               "Autumn reaches the renderer and persists with the Graphics Overhaul settings");
         press(assets::FeInput::right);
+        press(assets::FeInput::right);
+        check(has(u"Cherry Blossom") && render::host_lighting().foliage_season == 5 &&
+                  read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:cherry_blossom") != std::string::npos,
+              "Cherry Blossom reaches the renderer and persists");
         press(assets::FeInput::right);
         check(render::host_lighting().foliage_season == 0, "The season selector wraps back to Original");
         press(assets::FeInput::down); // Subsurface Skin

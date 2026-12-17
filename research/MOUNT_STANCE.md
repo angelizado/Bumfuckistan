@@ -163,3 +163,32 @@ for a hand-back tick of a recording that starts from rest at a session marker.
 
 TU3 addresses read (IDA copy and the ReXGlue listing): 82BDE060, 82BD8918, 82BD8F10, 82D78D30 (through the port),
 82D75370, 82D74FD8, 82D751D8, 82DB6120, 82C04708, 82C0D5C0, 82C04368 / 82C041C0 call sites.
+
+## No Board Magnetism (Mods > Other, 2026-12-15)
+
+User: "can u make a togleable mod in other to stop all magnitisation to jumping on your board". Branch `no-board-magnetism`.
+
+What pulls the skater onto the board when off it (this port, Easy):
+- **The jump catch, RETAIL** (LandingOnDeckManager::assist 82D78D30, `offboard_air.hpp` `Manager::assist`, run every BipedAir 501
+  tick from `finish_air`): the deck's landing point is aimed at (deck + up x ApproxCOMHeightOnLanding), the jump's arc is replaced
+  by one that lands there (`proposed_96`) when the velocity change is under 3.5 m/s in the first ticks, falling to 0.5 m/s by
+  0.194 s (`landing_assist_limit`). That sets CanLandOnBoard -> `Mount.Air.IntoLandingOnBoard` -> LandingOnDeck 503, which flies
+  the skater along the new arc onto the deck. This is the "magnet".
+- LandingOnDeck 503 (RETAIL): only after the catch; it keeps landing while the deck stays within 0.5 m (0.55) and upright.
+- Y from foot (RETAIL Mount.Ground: OB_RetrieveBoard pulls the board into the hands, then 500 -> 200 -> 201 -> 100) and Y in the
+  air (the hand-back 501 -> 200): deliberate presses. Left as they are.
+- The hippy jump 100 -> 503 is on the board, not a way on. Not touched.
+- HOST: none active. The old Regular Board Catch mod (cb8e4af2, removed 4f8f316d) left `require_deck_intercept` in the assist.
+
+Toggle on (`no_board_magnetism`, `--no-board-magnetism`, off online and in a played demo): `finish_air` passes
+`require_deck_intercept`, so the catch is allowed only when the jump's OWN arc already comes down on the deck (its crossing of the
+deck's landing plane within 0.5 m / 0.55 m of the deck point, the retail 503 tolerance); otherwise no catch, the skater lands
+on foot. Off = retail (the flag is false and the assist runs unchanged). Unit test: ctest `offboard_deck_catch`.
+
+Hidden runs (University, Easy, `--advance-ticks 60`; script: Y off, LT drop, walk back N ticks, X jump at tick 291, Y at 420):
+| back | skater-deck at take-off | off (retail) | on |
+| --- | --- | --- | --- |
+| 20 | 0.46 m | 503 at 293, lands riding at 331 | the same (the jump comes down on the deck) |
+| 25 | 0.49 m | 503 at 293, lost at 298, on foot | no catch, on foot; Y: 200 at 439, riding |
+| 27 | 0.54 m | 503 at 293, lands riding at 332 | no catch, on foot at 343; Y: 200 at 439, riding at 447 |
+| 30 | 2.0 m | no catch | no catch; Y gets on |

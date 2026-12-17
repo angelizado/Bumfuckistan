@@ -18,7 +18,7 @@ using TimePoint = Clock::time_point;
 using Duration = Clock::duration;
 
 inline constexpr std::uint16_t MAGIC = 0x5332;        // identifies the protocol at the start of every datagram
-inline constexpr std::uint8_t PROTOCOL_VERSION = 19;  // a mismatch refuses the connection (19: the Rust port's 0.3.7; 17 was 0.3.6)
+inline constexpr std::uint8_t PROTOCOL_VERSION = 20;  // a mismatch refuses the connection (20: the Rust port's 0.3.8, hardware IDs in Hello; 19 was 0.3.7)
 inline constexpr std::size_t MAX_DATAGRAM = 1200;
 inline constexpr std::size_t MAX_FRAGMENT = 1000;     // the largest reliable fragment; longer messages are split
 inline constexpr std::size_t TRANSPORT_HEADER_BYTES = 12;
@@ -48,6 +48,10 @@ struct DatagramHeader {
 
 // A datagram's version and kind; nullopt for anything that is not this protocol's. The body starts at byte 4.
 std::optional<DatagramHeader> read_header(ByteSpan datagram);
+// The protocol version the datagrams this thread writes carry (PROTOCOL_VERSION unless set). 19 only for a 0.3.7 server:
+// shortcut: the 0.3.7 -> 0.3.8 switch-over build only (user 2026-12-16); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
+void set_wire_version(std::uint8_t version);
+std::uint8_t wire_version();
 Bytes connect_datagram(std::uint64_t nonce, const Key32& key, const std::array<std::uint8_t, PROOF_BYTES>& proof);
 
 struct TransportStats {

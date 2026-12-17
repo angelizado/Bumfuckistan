@@ -482,7 +482,6 @@ public:
     bool vsync() const;
     // Takes effect on the next frame; render targets are rebuilt as needed.
     void set_resolution(const RenderResolution&);
-    void set_upscale(UpscaleFilter); // next frame
     UpscaleFilter upscale() const;
     // Returns false when nothing was presented (zero-size or out-of-date
     // swapchain). With `capture`, the INTERNAL render image (unscaled, before

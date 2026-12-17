@@ -599,7 +599,6 @@ AptValue AptPlayer::variable(AptInstance& timeline, std::string_view name) {
 AptValue AptPlayer::global_member(std::string_view name) {
     return script_->get_member(AptValue::of(script_->global()), std::string(name));
 }
-AptValue AptPlayer::global_object() { return AptValue::of(script_->global()); }
 
 AptValue AptPlayer::call_method(const AptValue& object, std::string_view method, std::span<const AptValue> args) {
     auto result = script_->call_method(object, std::string(method), args);

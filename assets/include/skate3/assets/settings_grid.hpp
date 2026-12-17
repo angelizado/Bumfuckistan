@@ -4,6 +4,7 @@
 // HOST (Community Edition): a settings page the host draws as a grid on the user's own card art (assets/art/other_panel, the
 // widened Mods card: PauseMenuHost::render_settings_grid). Game Settings > Mods > Other (OptionsScreen::grid) and the Party Play
 // setup (party_play_setup.hpp) hand it what to draw; the screens run their own cursors.
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,6 +17,7 @@ namespace skate3::assets {
 struct SettingsGridCell {
     std::string title, value;
     bool selected = false, plain = false, arrows = false, disabled = false;
+    bool marked = false; // the game's chevrons round the title, whatever its look (Select Random's Custom Selection: its cursor, as its lit cells are the ones on)
     int column = -1, line = -1;
 };
 struct SettingsGrid {
@@ -24,6 +26,9 @@ struct SettingsGrid {
     std::vector<SettingsGridCell> cells;
     // The buttons at the bottom right (the game's own button pictures): letter ("A", "B", "X", "Y") and label. Empty: A Change, B Back.
     std::vector<std::pair<std::string, std::string>> hints;
+    // A search bar across the top of the body, showing these words (empty: the placeholder "Search"); unset: none.
+    std::optional<std::string> search;
+    float line_height = 0.f; // a line's height in UI units (0: the card's own, a title with a value under it)
 };
 
 // ==== mods list ==== Game Settings > Mods as the host draws it (OptionsScreen::mod_list, PauseMenuHost::render_mod_list): the entries

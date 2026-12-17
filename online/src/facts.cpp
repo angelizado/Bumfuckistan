@@ -482,6 +482,20 @@ MissionFrame standing_frame(const MissionFrame& frame) {
     return standing;
 }
 
+MissionFrame scoreless_frame(const MissionFrame& frame) {
+    MissionFrame scoreless = frame;
+    scoreless.finished_grind.reset();
+    scoreless.finished_air.reset();
+    scoreless.finished_manual.reset();
+    scoreless.finished_powerslide.reset();
+    scoreless.tricks_ended.clear();
+    scoreless.performed_gesture.reset();
+    scoreless.sequence_begun = false;
+    if (scoreless.sequence_completed && scoreless.sequence_completed->successfully) scoreless.sequence_completed.reset();
+    scoreless.banked_point_change = 0;
+    return scoreless;
+}
+
 std::int64_t FactsCoder::History::predict(std::size_t index) const {
     const std::int64_t value = last[index];
     if (samples == 0) return 0;

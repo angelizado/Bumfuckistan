@@ -9,11 +9,12 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <map>
+#include <utility>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace skate3::anim::input {
@@ -49,6 +50,8 @@ public:
     // authored coordinate (82699738 push-front).
     std::optional<std::size_t> held(std::array<float, 2> sample);
     std::optional<GestureRecognition> sample(std::array<float, 2> sample, RecognizerSettings settings);
+    // ==== trick packs ==== HOST: the most points any pattern has matched so far without completing (0: none under way).
+    std::size_t progress() const;
 
 private:
     struct Node {
@@ -186,6 +189,20 @@ public:
                                       std::vector<PublishedIntent>& published);
 
     const std::vector<std::pair<unsigned, GestureRecognizer>>& recognizers() const { return recognizers_; }
+    // ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): a trick pack's flicks. `patterns[k]` go beside stock file k (0 skater.pat,
+    // 1 skater90.pat, 2 skaterN90.pat; the pack names them), `publish_as` names the stock flick each is published as (the trick it
+    // rides: "Kickflip", "90_N_Kickflip", ...). While the pack is active (set_pack_active), a flick of those three files that completes
+    // while a pack pattern is under way (two or more of its points matched) waits (a pack
+    // pattern may start the way a stock flick does and go on past it): the pack's flick completing drops it; the stick leaving the rim (under 0.5) or the pack's pattern
+    // being given up (the recogniser's own misses) publishes it. Every other flick, and every flick with no pack or the pack inactive, is TU3's at once.
+    struct PackGestures {
+        std::array<std::vector<GesturePattern>, 3> patterns;
+        std::map<std::string, std::string, std::less<>> publish_as;
+    };
+    void set_pack(PackGestures pack);
+    void set_pack_active(bool active) { pack_active_ = active; }
+    // Whether a pack flick was published since the last call.
+    bool take_pack_flick() { return std::exchange(pack_flick_, false); }
     const std::optional<std::string>& held_pattern() const { return held_pattern_; }
     // ==== trick analyzer ==== the last publish's samples per stick ([0] left, [1] right): Y negated, dead zone applied, as
     // PlayerInput::UpdateInput 826962D8 push_fronts them into mSticksInputHistory.
@@ -194,6 +211,10 @@ public:
 private:
     std::array<std::array<float, 2>, 2> samples_{};
     std::vector<std::pair<unsigned, GestureRecognizer>> recognizers_;
+    std::vector<GestureRecognizer> pack_recognizers_; // ==== trick packs ==== (stick 1)
+    std::map<std::string, std::string, std::less<>> pack_publish_as_;
+    bool pack_active_{}, pack_flick_{};
+    std::vector<GestureEvent> pack_waiting_; // stock flicks held back while a pack pattern is under way
     std::array<std::uint8_t, 2> maximum_misses_;
     // Only Kickflip/Heelflip/N_Kickflip/N_Heelflip are retained; never cleared.
     std::optional<std::string> held_pattern_;

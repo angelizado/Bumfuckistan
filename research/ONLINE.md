@@ -848,6 +848,17 @@ ticks every twentieth of a second) and the others keep seeing the player where i
 animation; during the two loads (into the set and back) only Busy goes out, so the puppet can blink out for the load.
 RUN: the watcher's PNG while the other client was in Edit Skater shows it standing in the lobby (st_W d2300.png).
 
+**Pulled out of Edit Skater (2026-12-15, branch `edit-skater-online`).** User: "when someone's in edit skater and the map
+switches it bugs the whole lobby out, make it so if the lobby is gonna switch maps or start the challenge it pulls the client
+out of edit skater". Before: the session's move to another district travelled straight from the set (a plain map load with the
+set's arguments), and a round that loaded while the set was up was declined (`round_loaded(false)`: out of that round). Now,
+while Edit Skater is up and the session has a move (`travel_pending`) or a round to load (`round_load_pending`), main.cpp runs
+Edit Skater's Finish without its question (`CreateSkaterScreen::finish_now`: any popup closed, the record saved, the skater
+built, the take_cas_exit path) and goes back into play (no crossbar). Neither is taken on the set; `Session::configure` keeps
+them on the way back (`back_from_scene`: no travel reset; a loading round is not left), so the world then travels or loads the
+round (the server waits up to 90 s for every player's load, `LOAD_TIMEOUT`). The set's other screens (Free Play picker, Call /
+Swap Skater, Trick Guide) keep the old behaviour.
+
 **RUN** (hidden clients on a local Rust server, PNGs looked at): Edit Skater signed in and inside a joined game; two port
 clients, a pro and a created skater, each drawn on the other's screen; a jacket changed in Edit Skater mid-session shown on
 the other client; the real Rust game joining this game's lobby with its default skater and with a created skater (a copy of
@@ -1896,6 +1907,16 @@ the host told its lobby code, the second client's listing decoded and joined (HA
 - RUN on a local 0.3.7 server (a397ddc, throwaway key): the probe joins by code, a wrong code answers NO_MATCH, the listing has the
   names; two games share a private free skate by its code.
 - NOT RUN in a game: the entry over the map, its pad digits, the tab filling again; the official server; a Rust game as a peer.
+- HOST (2026-12-15, branch `host-options-anywhere`; user: "when you click lobby code in host options copy it to clipboard, also make
+  it so host options is always available even in a challenge cause it's useful to change lobby to public while being in infinite
+  rounds"): A on the lobby code line copies the six digits to the system clipboard (main.cpp action `CopyLobbyCode`); the menu stays
+  up and the line reads "Lobby Code: NNNNNN - Copied" until the menu closes (not " (Copied)": `CrossbarMenuModel::localize` cuts a
+  "##" literal at " (", TU3's "(Need Loc TODO)" notes). In a round the host's Multiplayer column gets Host Actions too, above Leave
+  Challenge / Quit Session (`CrossbarMenuModel::rows`); the server takes CHANGE_PRIVATE_STATUS in any state.
+  RUN (local server, HostTest + ClientTest, ots_univ_01_ol in its second turn): the column read Player List, PBs, Host Actions, Leave
+  Challenge, Quit Session; A copied the code (the clipboard held it, the test put the old text back); Make Session Private worked
+  mid-round (both games heard it, the turns went on). NOT RUN: an Infinite Rounds battle (the same rows), a guest's column (no row,
+  `online_row_enabled`).
 - Read in the Rust port, not ported (user: the rest is on purpose or already there): its host's End Challenge for every type and Enter
   Challenge. INFERRED from both sources: a Rust host ending a Spot Battle without Infinite Rounds leaves this game playing on
   (`online_challenge::Host` takes ChallengeEnded with Infinite Rounds only).
@@ -1961,6 +1982,25 @@ this game plays as before.
   read back exactly; `custom_items_client`: the connect without / with the ask, no grant from an older server, item messages only
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
+
+## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
+
+User: Wispp's server update needs a new release so players keep playing online. The 0.3.8 code (skate6743/skate2-rust-port
+0d9c701, pushed 2026-12-16, no tag or GitHub release yet) raises `PROTOCOL_VERSION` 19 -> 20 (transport.rs). The one wire change
+for clients: `Hello` (client message 0) ends with the machine's hardware IDs, a varint count (at most 16), then each `kind` (u8,
+1..5) and its 32-byte digest. A 0.3.8 server refuses a sign-in with none, an unknown kind, a digest twice, or a digest of fewer than
+16 different bytes (`hardware::flaw`), and refuses hardware-banned machines silently (the connection times out).
+- `online/src/hardware.cpp` ports hardware.rs for Windows: HMAC-SHA-256 under the Rust game's key `skate2-pc hardware id v1` over the
+  kind byte and the value (NULs dropped, white space runs one space, trimmed, uppercase), so a machine has the same IDs as in the
+  Rust game and one hardware ban covers both. Read once: `HKLM\SOFTWARE\Microsoft\Cryptography` MachineGuid (kind 1) and the
+  SMBIOS table in `HKLM\SYSTEM\CurrentControlSet\Services\mssmbios\Data` SMBiosData: type 1's serial (3) and UUID (2, its text
+  little-endian from SMBIOS 2.6), the first type 2's serial (4); placeholders ("To be filled by O.E.M.", counting UUIDs, ...) skipped.
+  Disks (5) are read on Linux only there. The server only ever sees digests.
+- Not taken: the server's moderation panel, ban lists and JSON (server side only); the Rust game's own UI changes.
+- The build secret is SHA-256 of the release key and Cargo.toml's version. At 0d9c701 that version still reads 0.3.7, so check the
+  v0.3.8 tag's Cargo.toml when Wispp releases: if it says 0.3.8, raise `_online_release_default` (online/CMakeLists.txt) to match.
+- Checks: online_net_tests (digests against Python's hmac, the Rust port's placeholder / SMBIOS cases, this machine's IDs pass
+  `flaw`, Hello's bytes with IDs). RUN on a local server built from 0d9c701 with the release key: see HANDOFF.md.
 
 ## The 1-Up's turn player and its fresh facts: the Rust port's 0.3.5 rules (2026-12-07, branch online-sync)
 
@@ -2479,3 +2519,190 @@ own"; the worktrees passed because they cannot see `..\skate 2 data`, so San Van
   players in San Vanelona's place, not in Downtown NorthWest, until they update.
 - Checked: `online_places` / `online_places_retail` in the main checkout (San Vanelona listed) and a new check that runs without the
   Skate 2 world too; full ctest.
+
+## LB + B spectating in free skate (2026-12-14, branch `spectate-lb-b`)
+
+User: "online to spectate it should be lb and b to scroll though and spectate people". HOST (TU3 has no free-skate
+spectating). In an online game outside a round LB + B watches the first player that can be watched, again: the next one, in
+user id order, wrapping (`skate3/online/spectate_cycle.hpp`); B alone still stops. It takes the same path as Player List >
+Spectate (`online_free_watch`). The shortcut was free online: the object dropper and park editor are refused there.
+
+- The combo is read where the frame's pad is built, not in the dropper's block further down: the sim ticks run in between.
+  Its B is removed from `pad_state`, `frame_pads` and the test pad until let go, so it is never a bail, get-off-board, menu
+  back or "stop watching".
+- Not while a screen has the pad (menu, crossbar, chat, lamp editor, debug camera, demo, cutscene), nor in a round: there
+  `can_spectate` refuses and LB + B does what it did (the "DROPPER not available" line).
+- Nobody to watch: "Nobody to watch right now". Each switch: "Watching <name>: B to stop, LB + B for the next" (replaces a
+  "Watching" line still queued or on screen).
+- Keyboard: no key of its own; a Keyboard pad in the input config gives LB and B like any pad (as for the dropper).
+- Test aid: `--menu-input F:padbtn=LB+B:N`.
+- RUN (three hidden clients, local 0.3.7 `skate2-server` with a throwaway key; `--character` a .s3skater, else the dev
+  viewer draws and watches nobody): alone "nobody to watch"; then TestC, TestB, TestC (wrap), B stops, LB + B again, B
+  stops; notices and views seen in screenshots. Offline `--record --script-input` (LB, then B) with `--menu-open 0` still
+  opens the dropper.
+- Not checked: a real pad (so not the B reaching the skater on a real press, only the code path and the unit test), a
+  running round, an online park, the watched player leaving after a switch, the official server.
+
+## Online Free Roam (2026-12-14, branch `online-free-roam`)
+
+User: "can u get rid of the online bounds on the skate 3 map so u can go anywhere in said district". HOST, Mods > Other,
+`online_free_roam` / `--online-free-roam`, default off. One test (`online_free_roaming`, main.cpp): the switch, in an online
+game, no round loading or running (`Session::round_busy`, no round host), not a played demo.
+
+- While it holds: the play area is inactive (no static, no send-back, no breadcrumb gate), and Skate Out of Bounds and No
+  Invisible Walls, each by its own switch, work as offline.
+- Hand-over to a round (`online_roam_hold`): breadcrumbs recorded outside are not gated, so a round loading while the skater is
+  out there would have the send-back (and, with Skate Out of Bounds, the ground under them) fire before the round places them.
+  Both wait until the round is running and has the skater inside its area; then they apply as ever. In free skate the hold
+  clears at once, so switching off outside is the ordinary send-back: once, to the newest breadcrumb still inside (if none is
+  left in the 32, the history's fallback, and the existing guard stops after two sends: no loop).
+- Other players far away: frame positions are 32-bit at 1/1024 m; streaming follows the local skater (or the watched one).
+  Seen live at about 140 m from the arrival spot, both ways. A spot 40 m past the free skate corner nearest the arrival has its
+  ground 55 m lower: going off there is an ordinary long fall respawn.
+- Test aids: `--menu-input F:put=x;y;z`, `F:where`, `F:freeroam=on|off`.
+- RUN (hidden, local 0.3.7 `skate2-server`, throwaway key): off, put outside University Central = sent back; on, stays, no
+  static, a second client watching sees the skater there; switched off = sent back once; on again = stays. 1-Up
+  (`1up_univ_02`, two clients): round started from outside twice, no send-back and no counted respawn, placed at the start; left
+  the round, free roam again. In a turn the area is active; `SKATE3_ONLINE_TEST_OOB=400:bounds` behaved the same with the
+  switch on and off.
+- Not checked: a real pad, skating out (only the test teleport), Downtown's walls or out-of-bounds ground online, DLC /
+  custom / Skate 2 places, the official server.
+
+## Skate 2 places: the turn that never ended (2026-12-15, branch claude/s2-turn-stall-0139cc)
+
+User: a turn on a Skate 2 map "can get stalled at the end of a players run and not switch to the next player leaving everyone
+looking at a player with no timer left but infinate time", on a few Skate 2 maps.
+
+- RETAIL (Skate 2 db.big ChallengeCore.bin, the Own the Spot handlers read with the Rust repo's tools/career luadump): in
+  `challenge_running`, `timerexpired` ends the turn at once; `wipeout` (the turn player, not a physics teleport) hides the timer,
+  removes MainTimerID, sets IsWipedOut; `wipeoutover` of the turn player removes the indicators and changes to `end_turn`.
+- Cause: the Skate 2 timer cut (online_challenge.hpp local_frame, 060c0abf) took a removed timer for a run out
+  (`party_play::run_timer_ran_out`), so a bail started the cut, and the cut sent `standing_frame` of its first frame every tick
+  until the skater was pinned. That frame says "wiping out" forever and never `hom_bail_completed`, so no game posted
+  `wipeoutover`: the turn stayed in `challenge_running` with the timer gone. Every `skate2_own` round (all Skate 2 places).
+- Fix: during the cut the local skater's facts are live minus what scores (`net::scoreless_frame`: finished air / grind /
+  manual / powerslide, ended tricks, gesture, begun or landed line, banked points); the bail's end, teleports and a bailed line's
+  end go through. All games run on the sent facts, so they agree on the turn's end. No script timeout added: the rounds are shared
+  with the Skate 2 port's players, who would not run it.
+- Test: online_net_tests facts() "Skate 2 timer cut" block (the held frames never end the bail; the cut frames do, through
+  type 9's FactsCoder; a cut line scores nothing). - RUN (hidden, local 0.3.7 server, throwaway key, a test bail at round tick 1500 in turn 1): before, f_1a_01_ots_pj01_books
+  stalled in that turn until the bailing game quit; after, f_1a_01_ots_pj01_books and f_1a_02_ots_wf01_artstructure_ol end the
+  turn at @1770 and play 6 turns over 3 rounds to "Challenge Complete!", both games on the same ticks.
+
+## The (Manual) Spot Battles online (2026-12-15, branch manual-maps-online)
+
+User: "if you add a challenge to party play add it to online bro" (about Rock Blocks (Manual), which was Party Play only). Each
+Party Play `"<game>~manual"` row (party_play_host.hpp `kManualVariants`: Rock Blocks only since "only do rock blocks the planter
+madness and grinds of destiny dont need adding remove those"; research/PARTY_PLAY.md sections 33-34) is an online game too. The
+checks below ran with all three; the two removed rows are gone from both Party Play and the online list (not rerun: user "dont
+test").
+
+- The list (main.cpp, after the retail bank's games): beside its game, a `ChallengeInfo` named `<game>~manual`, titled
+  "#<title> (Manual)", key `challenge_wire_key` = this port's own ("skate3-native/<game>~manual"): Community Edition players only.
+  The game's own row is titled "#<title> (Revert)"; its key is unchanged (5d3e61479c93ca9c for Rock Blocks), so older builds still
+  meet in it. Log: "ONLINE <game>~manual listed (...)".
+- The map (mission_host.hpp `populate_online_map`): a `~manual` row reads its game's record (description, map place) and both rows
+  read "<title> (Manual)" / "<title> (Revert)", sorted together. Select Random lists them too.
+- The round (online_challenge.hpp `load`): `~manual` loads its game, keeps its own name (PB key, demo label) and sets the manuals rule
+  on, as party_play::Host does. The arrival is its game's start (`challenge_start(base_challenge(...))`). The round's start line now
+  says the rule ("manuals keep a combo going" / "manuals do not keep").
+- Checked (hidden, local 0.3.7 server, HostTest + ClientTest on Industrial): `--online-challenge ots_indu_02_ol~manual`: server
+  "game 1 created: type 0 challenge 072098eb2d1f8d2d", both joined game 1, arrival 374.578, 69.590, -40.929 (Rock Blocks' marker,
+  slot 1 1.2 m aside), "ONLINE_CHALLENGE started ots_indu_02_ol~manual ... manuals keep a combo going" in both, turns passed
+  between the two, demo "spot online|ots_indu_02_ol~manual|Spot Battle|Rock Blocks (Manual)|", PB key
+  online|ots_indu_02_ol~manual|Industrial. `ots_indu_02_ol`: key 5d3e61479c93ca9c, "manuals do not keep", demo "... Rock Blocks
+  (Revert)|revert". Online Challenge Map (1280x720 shots, Versus > Spot Battle): Grinds of Destiny (Manual) / (Revert), Planter
+  Madness (Manual) / (Revert), Rock Blocks (Manual) / (Revert), each pair together in the title order.
+- NOT RUN: a real pad, a Move to Challenge onto the Manual row, any run after the two rows were removed.
+
+
+## Skate 3 DLC games online; manual boxes online (2026-12-16, branch online-dlc-maps)
+
+User: "skate 3 dlc maps are not on online and the map park this that has a manual zone isnt there so idk if any other maps with
+manual zones have it set the same".
+
+- **Why the DLC maps were missing (HOST).** main.cpp's online list took only the challenges whose world is dist_university /
+  dist_downtown / dist_industrial. RETAIL data (skate3_challenge_lab <db.big> --challenges --dlc <pack>, then --fields
+  AvailableOnline): the packs hold 19 online games of the four online types, every one AvailableOnline: Maloof 2010 NYC
+  (dist_maloofmoneycupdlc) 1up_mmcn_01, ots_mmcn_01_ol, ots_mmcn_02_ol; The Art Gallery (dist_artgallerydlc) skate_artg_01,
+  1up_artg_01, ots_artg_01..04_ol; After Dark (dist_sanitariumdlc) ots_dark_01_ol, ots_dark_02_ol, 1up_dark_01; Danny Way's Mega
+  Compound (dlc_dw_megacompound) 1up_dwmc_01, ots_dwmc_01_ol, ots_dwmc_02_ol; Danny Way's park (dist_dannywaydlc) 1up_dwgh_01,
+  ots_dwgh_01_ol, hom_dwgh_01_ol, skate_dwgh_01. Their Dominations and Own the Lots are not online types here.
+- **Now.** A pack's game (Challenge::source != 0) in another world is listed when this install has that world's map, on the map stem
+  its free skate places use (WorldDirectory: the world's stream, lower case: agpark, sanitariumdlc, maloofmoneycupdlc,
+  dlc_dw_megacompund), so travel (`world_of` through the DLC free skates) and the session's map match. Keys as the base game's
+  (`challenge_wire_key`). The Versus rows come from the catalogue like the base game's, in the type's list by title. Here 15 (Danny
+  Way's park has no map here). Log: "ONLINE Skate 3 DLC games: <name> [<stem>] ...". The join prompt names the world.
+- **Manual boxes online.** online_challenge.hpp loads the challenge's manual boxes (sm::ChallengeDatabase::manual_boxes; research/
+  PARTY_PLAY.md section 35) and tests the local player's tester base against them each tick: inside one, manuals keep the combo
+  going, outside, the record's rule (off). Not Rock Blocks' two rows, not custom maps / Skate 1 / Skate 2 games. Log:
+  "ONLINE_CHALLENGE @<tick> in a manual box ..." / "... left the manual boxes ...".
+- Checked: ctest online_places_retail (The Art Gallery's ots_artg_01_ol is a Spot Battle row beside ots_univ_01_ol, the catalogue
+  read with the packs); two hidden clients on the local 0.3.8 server (scratchpad dlc_game_duo.ps1 -Game ots_artg_01_ol, both from
+  University via SKATE3_TEST_TELEPORT "300:online:ots_artg_01_ol@0"): both "travelling to DIST_AGPark", game 1 slots 0 / 1,
+  arrivals (72.61, 44.82, 62.39) / (71.76, 44.82, 63.24), play area of 4 points from the play pack, "ONLINE_CHALLENGE started
+  ots_artg_01_ol ... manuals keep a combo going" (a DLC spot sets no rule), the same seed, four turns on the same ticks on both,
+  clean shutdowns.
+  Splitter online (dlc_game_duo.ps1 -Game ots_indu_04_ol: both travel to Industrial, game 1, "manuals do not keep"): each client's
+  own player "in a manual box: manuals keep a combo going" on its turn, "left the manual boxes: manuals do not keep" as it rolled
+  out; three turns in the run's two minutes, clean shutdowns. NOT checked: a real pad holding a manual across a box's edge.
+
+## Select Random: Smokey's Challenges back in a session; Custom Selection (2026-12-16, branch random-custom-select)
+
+User: "add smokeys challenges back to the random map selection, also allow the user to pick out a "custom selection" where your able
+to disable specific maps". HOST (retail has no Select Random).
+
+- **Challenge Packs back.** 241fde4d (2026-12-14) left the packs' and custom maps' games out of the host's Select Random while
+  others are in the session (a player without them is put out). The packs' games are in again (main.cpp, the "online:random:"
+  request): Smokey's Challenges ships with every Community Edition build. Custom maps stay out while others are in the session.
+  A player who switched the Custom Challenges mod off (or who lacks another pack) is put out as before 241fde4d.
+- **Custom Selection** (pause_menu_host.hpp `register_random_screen`, `RandomPicker`; user, after a first version of nested
+  Game Settings pages: "dont do it in the list make a custom UI element try and follow the skate 3 style", then "dont have on or
+  off have it glow if its enabled and not if its not"): both popups (Online Challenge Map and Party Play map) get a "Custom
+  Selection" row before the count. A opens a card of its own over the popup: the house settings card (`render_settings_grid`,
+  the Party Play setup page's and Mods > Other's: the user's card art, the Futura menu font, the game's list colours, the game's
+  button pictures), titled with a game and how many of its challenges are enabled ("Skate 3 Session Spots: 24 of 24 Enabled").
+  The game's challenges two to a line, sorted by title (case ignored), fifteen tight lines shown (32 UI units a line, half the card's own 62 that holds a value too; user: "make the
+  space between rows alot tighter", "they still could be packed tighter on the listing"), scrolling a line at a time. An enabled
+  challenge is drawn lit and glowing (the game's cursor look); a disabled one plain, with no On / Off words. The cursor is the
+  game's chevrons round its title (SettingsGridCell::marked, new: the retail arrow bitmaps the setup page draws round a value).
+- The card's pad (random_picker_input; the pad and --menu-input both reach it before the front end): up / down a line, left /
+  right a side, A enable / disable, X the whole game (Enable All while any is disabled, else Disable All), LB / RB the
+  previous / next game (button_L_Bumper / button_R_Bumper in the hints), B back to the popup, whose count follows. Games: a
+  game, and a kind in a game that has both ("Skate 3 Spot Battles", "Skate 3 Session Spots", "Skate 2", "Challenge Packs").
+  (The first version, nested Game Settings pages, showed why a card: the popup draws every row of its page and shrinks to fit
+  them, it does not scroll; a page of ~200 rows was a thin bar.)
+- A challenge switched off is "map:<key>" in the popup's Off set, kept in local/select-random.txt with the kinds / games
+  ("online<TAB>map:ots_dwtn_05_ol"); `online_random_matches` / `party_random_matches` skip it. The last challenge left on stays on
+  (a switch, or Disable All, that would leave 0 is refused). Keys: online, the place's row name (MissionHost::OnlineRandomPlace now
+  carries its row `title`: the catalogue's, " (Manual)" / " (Revert)" for Rock Blocks' two rows); Party Play, the location's
+  challenge id (a challenge listed twice is one row).
+- Checked (two hidden games on a local server built from the Rust port's 0.3.8 source, made-up names, both in the district free
+  skate, A its host; menu-input online_map, tab_next, Spot Battle, Select Random): with B in the session A's popup lists Challenge
+  Packs and offers 193 games; a blind run's Move to Challenge picked cc_s3c_ale_outskirts (Challenge Packs) and moved the session.
+  The card: RANDOM_PICKER open (193 challenges, 4 games); A on two Skate 3 Spot Battles, RB to Skate 3 Session Spots, X ("0 of 24"),
+  down past the eighth line (the card scrolled to The Ditch), B: the popup read "167 challenges to pick from" (193 - 2 - 24);
+  select-random.txt held the 26 "map:" lines (the real file put back). The glow
+  look in a later run: enabled challenges lit and glowing, disabled ones plain, the chevrons on the cursor's (a disabled one too);
+  X Disable All / Enable All on Skate 3 Session Spots (0, then 24 of 24); the bumpers' hint pictures spaced by their own width
+  (render_settings_grid's game_button returns it: they are wider than a button and ran into "Game").
+- 2026-12-17 (user: "flip the arrows arround so they point in and add a search bar at the top thats clickable, and lets you type";
+  "have a way to save the preset to a name, so the user can make multi presets of random stuff"):
+  - The cursor's chevrons point in at its title ("> Bump Riser <"; a marked cell only, a selector's value keeps them pointing out).
+  - A search bar across the top of the card (SettingsGrid::search; "Search" in the list's blue while empty). A click on it, Y, or
+    Tab opens the menu search's own entry ("Search", the house text entry: typing never happens on the card itself); Enter lists
+    every game's challenges whose title has the words ("Search Results: 2 of 3 Enabled", LB / RB idle), X then acts on the
+    results; Backspace clears it. Opening Custom Selection starts with no search.
+  - The mouse (main.cpp's mods_mouse feed; render_settings_grid records the cells' and the bar's boxes, GridLayout): over a cell
+    highlights it, a click acts as A, a click on the bar opens the search, the wheel moves a line a notch.
+  - Presets: the popup's "Presets" row (after Custom Selection) opens the same card on the saved presets (RandomPresets: a name ->
+    the popup's Off set, kinds / games / "map:" challenges). A loads one (refused when it leaves this type nothing to pick), X
+    deletes it, Y saves the current choices under a name typed in the same entry titled "Save Preset As", with the first free
+    "Preset N" in it (a pad saves without a keyboard; a name in use is replaced). The preset that matches the current choices
+    glows. Each popup (party / online) has its own: local/select-random-presets.txt, "<party|online><TAB><name><TAB>" and a
+    "<party|online><TAB><name><TAB><entry>" line for each of its entries.
+  - Checked (the same two hidden games): click on the bar -> "Search" entry, type rock, Enter: 3 shown; A on Rock Blocks (Manual);
+    Backspace; back, Presets (0 saved), Y, Enter: "Preset 1" saved (1 off) and glowing; a map switched off; Presets: Preset 1 loaded
+    (glowing again), X deleted it. The real select-random(-presets).txt put back (the presets file did not exist).
+- NOT checked: the Party Play map's Custom Selection in a run (same builder, its keys are the list's challenge ids); a real pad;
+  a real mouse (only the scripted pointer).

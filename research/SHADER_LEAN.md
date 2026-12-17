@@ -1019,3 +1019,39 @@ San Vanelona 112 s / 370 s.
 **Diagnostics kept** (`report_world_programs`): `SKATE3_FIND=text,text|*` with `SKATE3_FIND_NEAR=x,y,z,r` lists the
 materials whose name, collection or a parameter value holds a text and that reach into the box, with program id,
 layout, cull state and a small one's triangles; `SKATE3_HIDE=index,...` collapses those materials' triangles.
+
+## 29. A sign without lightmap coordinates; Skate 1's light cards blended (built 2026-12-17, the user's two reports before the merge)
+
+- **University's entrance sign** (user: "this sign in university is fucked up"). Material `tex_obj_signs_gl_un_ccsigns_01`
+  (environmentsimple.alphatest, `alphatestdefaultenvironment_defaultPS`), four vertices at 37.164, 52.966..53.567,
+  -121.912..-119.334 (look: `--fixed-camera 27,54.5,-121.2 36.2,54.2,-121.2`). Its vertex declaration is the district's D6
+  (docs/rendering/RX2_WORLD.md 3.1: POSITION + TEXCOORD0, one mesh), while its material instance names a lightmap page
+  (`..._proc_0044`). world_district.cpp gave such vertices the base uv as their lightmap uv, and the program sampled the page with
+  it: a strip of the atlas inside the letters. CE main's exe draws the same from the same eye (not from this branch).
+  - Tried first: D3D's default for an absent element, (0, 0). The page's corner texel is empty: letters exactly (0, 0, 0),
+    where the picture's own letters are white (`--map-view albedo`). Dropped.
+  - Built: the district reader marks the material of a world-stream mesh that binds a lightmap without a TEXCOORD1
+    (`__no_lightmap_uv`), and retail_world.cpp gives it lightmap word 33 = 0 (white). HOST: the rule the plain path already had
+    (`light = lm && ...`: Performance Mode drew these letters white all along). What the console shows is NOT known (no real-game
+    picture of the door; the game's fetch of an absent element was not recovered).
+  - Reach: `SKATE3_FIND=__no_lightmap_uv` lists them: University 1 (the sign). The far sea's plane (`oceanliteun`, a model read
+    apart, asset 0) has no TEXCOORD1 either and is left as it was. The other worlds were not listed.
+- **Skate 1's glare cards** (user, a picture of the X Games arena: "alpha cutouts for the lights in x games are wrong these need
+  blending"). `model_glare` (101 materials), `model_xgamesglare` (12) and `model_xgameslightcone` (21) run passes with blend state
+  `CSrcSrcAlpha_CDestInvSrcAlpha_Add`: gameeffects.cpp AddDefaultBlendStates (0x82EFD6A0) = mBlendEnable, SRC_ALPHA /
+  INV_SRC_ALPHA for colour and alpha, alpha test >= 1 of 255. The reader's generic rule (a `transparent` parameter: cut out at
+  0.5) had drawn the cards alpha-tested, and the cones opaque. apply_skate1_programs gives that state alpha_mode 2 (the blend
+  pass; glare.psh's alpha is its diffuse texel's). The arena is at `fe:skate1_z_xgames` (8.18, -26.82, 1988.51); look:
+  `--fixed-camera -10,-8,1965 -75,2,1960`.
+  - Left: `CSrcSrcAlpha_CDestInvSrcAlpha_Add_NoBloom` (the same factors, alpha not written) is the state of spectransmap 77,
+    environmenttransmap 270 and specnormaltransmap 141 (glass, fences): still cut out at 0.5 (the load's "on the late test"
+    list). Blending them changes more of the picture and adds sorted triangles: asked the user.
+- **Checks.** Stills on the real set: the sign's letters white and whole; the arena's lights soft, no cut edge. The merged tree
+  (main 35e2a1d1 + this branch): full build, ctest 258 / 258; University, San Vanelona and Skate 1's world load with
+  `WORLD_PROGRAMS ... without one: none`; `--validation` 0 messages with a warm cache.
+- **Traps.** (1) After EVERY build the first run of a map draws on the start-up set (`LOADING map pipelines (stand-in ...)`, then
+  `MAP_VARIANT using off=0x0`): a still counts only after a `MAP_VARIANT using off=<the frame's mask>` line. Cold, beside the
+  user's game: University's variant 77 s, Skate 1's 288 s. That first run also reports the one known validation message (the
+  stand-in set's depth pre-pass: map.vert's `material` output with no fragment input, "not invalid"). (2) The scratch run scripts
+  copy the test folder's live config.ini: when the user changes settings while playing, the frame mask and the picture change
+  between two runs (0x63807fd -> 0x6380139 here), and a before / after pixel count across that is void.

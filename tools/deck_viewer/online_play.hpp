@@ -1158,6 +1158,9 @@ public:
         std::string stem(map_stem);
         for (char& c : stem) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         const bool back_from_scene = in_scene_ && !scene;
+        // ==== online ==== back from Edit Skater's set, which a move of the session or a round's load pulled the player out of
+        // (main.cpp; user 2026-12-15): the move and the loading round were left pending for this map, so they are kept
+        const bool keep_round = back_from_scene && round_loading_ && round_load_;
         in_scene_ = scene;
         if (scene) stem = map_;
         else {
@@ -1202,13 +1205,15 @@ public:
         } else if (back_from_scene && in_game_ && !moving_ && place_known(game_type_, location_)) {
             arrive(); // back from the character-creator set: at the game's place again, as on joining it
         }
-        if (!scene) travel_.reset();
+        if (!scene && !back_from_scene) travel_.reset();
         if (!scene && pending_join_ && pending_join_->map != stem) pending_join_.reset(); // the player went somewhere else instead
         // The frame loop that ran a round is gone: this game is out of it (the others go on).
-        if (in_game_ && (round_running_ || round_loading_)) leave_challenge();
-        round_loading_ = false;
-        end_round();
-        round_events_.clear();
+        if (!keep_round) {
+            if (in_game_ && (round_running_ || round_loading_)) leave_challenge();
+            round_loading_ = false;
+            end_round();
+            round_events_.clear();
+        }
         wanted_warned_ = false;
     }
 
@@ -1217,6 +1222,7 @@ public:
     // The challenge to load. ==== online 0.3.6 ==== a Spot Battle loaded again for a joiner (no lobby in between) leaves the
     // replaced round's events queued (its Ended above all): they are that round's, which the caller ends itself before it
     // makes the new round's host, so they go with it (else its Ended would end the new host).
+    bool round_load_pending() const { return round_load_.has_value(); } // ==== online ==== Edit Skater is left before it is taken
     std::optional<std::string> take_round_load() {
         if (round_load_) round_events_.clear();
         return std::exchange(round_load_, std::nullopt);
@@ -1492,30 +1498,6 @@ public:
     // A line in the game's text chat (the server relays it to everyone in the game): 1 to 200 printable ASCII characters,
     // none at either end a space (the server drops a connection that sends any other). The server takes it once this
     // player's skater is in the game's world (its frames have started).
-    // A line for the event log broken into rows of at most `width` characters at its spaces (a longer word fills its row and
-    // goes on in the next): the Rust port's chat::lines, 50 characters.
-    static std::vector<std::string> event_rows(std::string_view line, std::size_t width = 50) {
-        std::vector<std::string> rows;
-        std::string current;
-        std::size_t at = 0;
-        while (at < line.size()) {
-            const std::size_t space = line.find(' ', at);
-            std::string_view word = line.substr(at, space == std::string_view::npos ? std::string_view::npos : space - at);
-            at = space == std::string_view::npos ? line.size() : space + 1;
-            if (word.empty()) continue;
-            const std::size_t gap = current.empty() ? 0 : 1;
-            if (current.size() + gap + word.size() <= width) { if (gap) current += ' '; current += word; continue; }
-            if (word.size() > width) {
-                const std::size_t room = width > current.size() + gap ? width - current.size() - gap : 0;
-                if (room) { if (gap) current += ' '; current += word.substr(0, room); word.remove_prefix(room); }
-            }
-            if (!current.empty()) { rows.push_back(std::move(current)); current.clear(); }
-            while (word.size() > width) { rows.emplace_back(word.substr(0, width)); word.remove_prefix(width); }
-            current = word;
-        }
-        if (!current.empty()) rows.push_back(std::move(current));
-        return rows;
-    }
     bool send_chat(std::string_view text) {
         if (!client_ || !in_game_ || !chat_enabled_ || !net::valid_chat(text)) return false;
         client_->send(net::client_message::chat(text));
@@ -1525,10 +1507,10 @@ public:
     // its lines are relayed from now on; one sent earlier is dropped unseen. The Rust port opens its prompt on the same word.
     bool chat_enabled() const { return in_game_ && chat_enabled_; }
     // The lines for the game's online event log since the last call, oldest first (the HUD's five lines at the top left,
-    // FE::OnlineEventLog): a retail event (key = its string id, name = its {0:s}) or a line shown as it is (a chat line,
-    // "[name]: line", this player's own too: the server sends a line back to its sender). text is the line without the
-    // game's strings.
-    struct Event { std::string key, name, text; bool chat = false; };
+    // FE::OnlineEventLog): a retail event (key = its string id, name = its {0:s}) or a chat line (name = who said it, text = the
+    // line, slot = their player slot; this player's own too: the server sends a line back to its sender). text is the line
+    // without the game's strings.
+    struct Event { std::string key, name, text; bool chat = false; int slot = -1; };
     std::vector<Event> take_events() { return std::exchange(events_, {}); }
     double seconds_in_game() const { return in_game_ ? now_ - joined_at_ : 0.0; }
     // The Player List's host actions (the server's KICK_PLAYER / MAKE_HOST requests, by user id).
@@ -1582,6 +1564,7 @@ public:
     // Once: the map the game went to (the host moved it to another district, or the game joined is in one). The caller
     // travels there; the game is kept (configure) and the skater put at its place once that map is up.
     std::optional<std::string> take_travel() { return std::exchange(travel_, std::nullopt); }
+    bool travel_pending() const { return travel_.has_value(); } // ==== online ==== Edit Skater is left before it is taken
     // Once per move the host announced: where the game is going (TU3: "Moving to <type>: <challenge>").
     struct Move {
         std::uint8_t net_type = 0;
@@ -1922,7 +1905,7 @@ private:
         server_ = settings_.server.empty() ? std::string(net::default_server()) : settings_.server;
         const net::Build build = net::release_build();
         std::cout << "ONLINE connecting to " << server_ << " as " << nickname_ << " (build " << build.id() << (build.is_development() ? ", no release key: a release server will refuse it" : "") << ")\n";
-        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build, ask_items());
+        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build, ask_items(), net::fallback_build());
         items_granted_ = false;
         signed_in_ = in_game_ = false;
         list_requested_ = joined_requested_ = false;
@@ -2207,6 +2190,11 @@ private:
             }
     }
 
+    int slot_of(std::uint64_t user_id) const { // ==== chat box ==== the name's colour
+        if (user_id == user_id_) return slot_;
+        const auto found = remotes_.find(user_id);
+        return found == remotes_.end() ? -1 : found->second.slot;
+    }
     std::string name_of(std::uint64_t user_id) const {
         if (user_id == user_id_) return nickname_;
         const auto found = remotes_.find(user_id);
@@ -2553,7 +2541,7 @@ private:
         case Kind::Chat: // into the event log (take_events), as the Rust port's: a line the game's prompt cannot make is not shown
             if (net::valid_chat(m.text)) {
                 std::cout << "ONLINE chat [" << name_of(m.user_id) << "]: " << m.text << '\n';
-                events_.push_back({"", name_of(m.user_id), "[" + name_of(m.user_id) + "]: " + m.text, true});
+                events_.push_back({"", name_of(m.user_id), m.text, true, slot_of(m.user_id)});
             }
             break;
         case Kind::HostChanged:

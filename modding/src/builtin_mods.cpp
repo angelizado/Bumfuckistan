@@ -476,6 +476,12 @@ class GraphicsOverhaul final : public Mod {
         int fog_tint = 0;
         // Depth of Field (HostLighting::DepthOfField): off by default; focus 0 the skater, 1 a distance; strength 1..10 (x 0.15 of 1 % of
         // the picture's height); sharp range in metres; near: things in front of the focus blur too.
+        // Sun Rays (HostLighting::sun_rays): off by default; strength 1..10, 5 = the default
+        bool sun_rays = false;
+        double sun_ray_strength = 5;
+        // God Rays (HostLighting::god_rays): the same scale
+        bool god_rays = false;
+        double god_ray_strength = 5;
         bool dof = false, dof_near = false;
         int dof_focus = 0;
         double dof_distance = 10, dof_strength = 4, dof_range = 4;
@@ -562,7 +568,7 @@ class GraphicsOverhaul final : public Mod {
     static constexpr int kDofRanges[] = {0, 1, 2, 4, 8, 16, 32};
     static constexpr int kTemperatureStep = 500;
     static constexpr const char* kLampModes[] = {"auto", "on", "off"};
-    static constexpr const char* kSeasons[] = {"original", "spring", "summer", "autumn", "winter"};
+    static constexpr const char* kSeasons[] = {"original", "spring", "summer", "autumn", "winter", "cherry_blossom"};
     static constexpr const char* kFogModes[] = {"off", "light", "medium", "heavy"};
     struct SavedPreset { std::string name; fs::path file; };
     static constexpr std::size_t kPresetNameLength = 24;
@@ -642,6 +648,8 @@ class GraphicsOverhaul final : public Mod {
         // (optional in a preset, as water_shader: one saved before them loads with the fog's own look)
         file.set("fog_density", cfg_.fog_density); file.set("fog_start", cfg_.fog_start); file.set("fog_brightness", cfg_.fog_brightness);
         file.set("fog_tint", static_cast<double>(cfg_.fog_tint));
+        file.set("sun_rays", cfg_.sun_rays); file.set("sun_ray_strength", cfg_.sun_ray_strength); // (optional too)
+        file.set("god_rays", cfg_.god_rays); file.set("god_ray_strength", cfg_.god_ray_strength); // (optional too)
         file.set("subsurface_skin", cfg_.skin);
         file.set("neon_indicators", cfg_.neon);
         file.set("scene_refinements", cfg_.scene_refinements);
@@ -673,6 +681,10 @@ class GraphicsOverhaul final : public Mod {
         cfg_.fog_start = std::clamp(number("fog_start", 60), 0.0, 500.0);
         cfg_.fog_brightness = std::clamp(number("fog_brightness", 100), 0.0, 200.0);
         cfg_.fog_tint = std::clamp(static_cast<int>(std::lround(number("fog_tint", 0))), 0, render::host_fog_tint_count - 1);
+        cfg_.sun_rays = file.flag("sun_rays", false);
+        cfg_.sun_ray_strength = std::clamp(number("sun_ray_strength", 5), 1.0, 10.0);
+        cfg_.god_rays = file.flag("god_rays", false);
+        cfg_.god_ray_strength = std::clamp(number("god_ray_strength", 5), 1.0, 10.0);
         cfg_.skin = file.flag("subsurface_skin", true);
         cfg_.neon = file.flag("neon_indicators", true);
         cfg_.scene_refinements = file.flag("scene_refinements", true);
@@ -806,7 +818,7 @@ class GraphicsOverhaul final : public Mod {
         write_appearance(expected);
         if (preset.number("format", 0.0) != 1.0 ||
             !std::all_of(expected.values.begin(), expected.values.end(), [&](const auto& entry) {
-                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr;
+                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || entry.first.rfind("sun_ray", 0) == 0 || entry.first.rfind("god_ray", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr;
             })) {
             preset_status_ = "Invalid preset";
             return;
@@ -866,6 +878,8 @@ class GraphicsOverhaul final : public Mod {
         g.fog_look.start = static_cast<float>(cfg_.fog_start);
         g.fog_look.brightness = static_cast<float>(cfg_.fog_brightness / 100.0);
         g.fog_look.tint = cfg_.fog_tint;
+        g.sun_rays = cfg_.sun_rays ? static_cast<float>(cfg_.sun_ray_strength / 5.0) : 0.f;
+        g.god_rays = cfg_.god_rays ? static_cast<float>(cfg_.god_ray_strength / 5.0) : 0.f;
         g.dof.on = cfg_.dof;
         g.dof.focus = cfg_.dof_focus;
         g.dof.distance = static_cast<float>(cfg_.dof_distance);
@@ -1928,6 +1942,7 @@ public:
         screens.push_back(screen("renderer", "Graphics Overhaul", {
             submenu_row("Lighting & Shadows", "lighting"),
             submenu_row("Sky & Fog", "sky"),
+            submenu_row("Lighting", "rays"),
             submenu_row("Water", "water"),
             submenu_row("Depth of Field", "dof"),
             submenu_row("Enhancements", "enhancements"),
@@ -1966,6 +1981,13 @@ public:
             selector_row("Fog Colour", [] { std::vector<std::string> v; for (const auto& t : render::host_fog_tints) v.push_back(t.name); return v; },
                          [this] { return cfg_.fog_tint + 1; },
                          [this](int i) { cfg_.fog_tint = std::clamp(i - 1, 0, render::host_fog_tint_count - 1); save(); apply(); }),
+        }));
+        // the light shafts (user 2026-12-14: "put them both into there own submenu called lighting")
+        screens.push_back(screen("rays", "Lighting", {
+            toggle("Sun Rays", &Settings::sun_rays),
+            slider_row("Ray Strength", 1, 10, 1, [this] { return cfg_.sun_ray_strength; }, [this](double n) { cfg_.sun_ray_strength = n; save(); apply(); }),
+            toggle("God Rays", &Settings::god_rays),
+            slider_row("God Ray Strength", 1, 10, 1, [this] { return cfg_.god_ray_strength; }, [this](double n) { cfg_.god_ray_strength = n; save(); apply(); }),
         }));
         // Depth of Field (user 2026-12-11: "could u add dof settings"): off by default. Focus Skater follows the player (the replay camera
         // too); Focus Distance is used with Focus Distance chosen.
@@ -2007,7 +2029,7 @@ public:
             toggle("Scene Refinements", &Settings::scene_refinements),
             toggle("Live Reflections", &Settings::reflections),
             mode_row("Foliage Season", &Settings::foliage_season, kSeasons,
-                     {"Original", "Spring", "Summer", "Autumn", "Winter"}),
+                     {"Original", "Spring", "Summer", "Autumn", "Winter", "Cherry Blossom"}),
             toggle("Subsurface Skin", &Settings::skin),
             toggle("Neon Indicators", &Settings::neon),
             toggle("Surface Detail", &Settings::detail),       // custom maps (Skater XL): normal, mask and height maps
@@ -2035,7 +2057,7 @@ public:
         g.sun_temperature_kelvin = retail.sun_temperature_kelvin; g.lamp_temperature_kelvin = retail.lamp_temperature_kelvin;
         g.live_reflections = retail.live_reflections; g.subsurface_skin = retail.subsurface_skin; g.neon_indicators = retail.neon_indicators;
         g.surface_detail = retail.surface_detail; g.ambient_occlusion = retail.ambient_occlusion;
-        g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof;
+        g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof; g.sun_rays = retail.sun_rays; g.god_rays = retail.god_rays;
         g.weather_off = true; // ==== weather ==== the Weather mod draws nothing without the overhaul (none left drying or melting either)
         g.scene_refinements = retail.scene_refinements; g.foliage_season = retail.foliage_season;
         g.debug_camera = false;
@@ -3294,6 +3316,33 @@ public:
     void stop() override {}
 };
 
+// ==== trick packs ==== (docs/MODDING.md "Trick packs") the tricks of the trick packs installed (a tricks .sce): the game reads the packs at launch (main.cpp
+// trick_pack.hpp) and plays their tricks while this mod runs. Off: every flick is the game's own.
+class TrickPacks final : public Mod {
+public:
+    void start() override {
+        std::vector<assets::HostSettingRow> rows;
+        const auto label = [&](std::function<std::string()> text) {
+            assets::HostSettingRow row;
+            row.label = true;
+            row.title_now = std::move(text);
+            row.title = row.title_now();
+            rows.push_back(std::move(row));
+        };
+        label([this]() -> std::string {
+            const auto packs = game && game->host.trick_packs ? game->host.trick_packs() : std::vector<std::string>{};
+            if (packs.empty()) return "No trick packs installed (or the mod was off at launch)";
+            std::string out = "Packs: ";
+            for (std::size_t i = 0; i < packs.size(); ++i) out += (i ? "; " : "") + packs[i];
+            return out;
+        });
+        label([this] { return game && game->host.trick_packs_how ? game->host.trick_packs_how() : std::string(); });
+        label([] { return std::string("Add a pack: a tricks .sce in the launcher (Import SCE)"); });
+        screens.push_back(screen("trick-packs", "Trick Packs", std::move(rows)));
+    }
+    void stop() override {}
+};
+
 // ==== PB Leaderboard ==== (user, 2026-12-11: "want a PB leaderboard, so basically it shows a list of all the scores youve got on that
 // session") every score a run of yours gets in Party Play and online, kept in data_dir/pbs.txt (main.cpp writes it), the best first, with
 // the demos saved of the runs; the overlay (viewer/examples/pb_overlay.hpp) opens with Tab while you skate, the PBs row of the Party Play
@@ -3451,6 +3500,10 @@ const std::vector<Entry>& entries() {
             "Mod). Demos and TAS runs keep their own settings; online play is always stock. "
             "Starts off.",
             make_mod<RealisticMod>, false);
+        add("trick-packs", "trick_packs", "Trick Packs", "1.0.0",
+            "New flick tricks from the trick packs you install (a tricks .sce in the launcher). Flick a trick's pattern with the right "
+            "stick; with no pack installed every flick is the game's own. Offline only. Off: the game's tricks only.",
+            make_mod<TrickPacks>);
         add("weather", "weather", "Weather", "1.1.0",
             "Snow, rain and thunderstorms (lightning, and thunder that comes later the further the strike), cloudy and sunny days, or "
             "Random Weather: another weather every few minutes, snow only now and then. Snow lies and takes your board's tracks and "
@@ -3473,6 +3526,7 @@ const std::vector<Entry>& entries() {
             {"party-play-plus", "Party Play for 1 to 4 players with your own skater: solo 1-Up, no 3-2-1, round reset."},
             {"pb-leaderboard", "Every score of each session, the best first, your PB as a ghost and its demo saved: Tab while you skate."},
             {"realistic-mod", "Skater XL-style physics sliders with the Flick-It controls kept."},
+            {"trick-packs", "New flick tricks from the trick packs you install (a tricks .sce in the launcher)."},
             {"weather", "Snow, rain and thunderstorms, cloudy and sunny days, or Random Weather."},
         };
         for (auto& e : out)

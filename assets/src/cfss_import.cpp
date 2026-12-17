@@ -145,8 +145,11 @@ CfssImport import_cfss(const CasDb& db, const fs::path& folder, std::string name
         catch (const std::exception& e) { result.skipped.push_back(where + ": " + e.what()); continue; }
         if (decoded.empty()) { result.skipped.push_back(where + " holds no texture"); continue; }
         const auto& image = *std::max_element(decoded.begin(), decoded.end(), [](const auto& a, const auto& b) { return a.width * a.height < b.width * b.height; });
-        const auto used = users(texture);
-        if (used.empty()) { result.skipped.push_back(where + " is no Create-A-Skater item's texture in your game data"); continue; }
+        auto used = users(texture);
+        if (used.empty()) { result.skipped.push_back(where + " is no Create-A-Skater item's colour texture (normal maps are not imported)"); continue; }
+        // a head is never a pack item (custom_cosmetics.cpp apply_packs), so a painted face stays the game's
+        std::erase_if(used, [&](const auto& u) { return db.models.at(u.first).slot == "Rostral"; });
+        if (used.empty()) { result.skipped.push_back(where + " is a face: custom faces cannot be imported yet"); continue; }
         // the items the skater wears with it ({model, drawn variant}, and the worn variants that draw as it), else the first the game lists
         std::vector<std::pair<std::uint64_t, std::uint64_t>> items;
         std::vector<CacPartId> worn;

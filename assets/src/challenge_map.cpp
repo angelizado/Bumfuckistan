@@ -211,6 +211,16 @@ void ChallengeMapScreen::relist() {
 
 void ChallengeMapScreen::close() {
     if (!screen_ || closing_) return;
+    // HOST: the model back on its top list at the row it was on (user 2026-12-16: "the challenge map doesnt reset its selection"). The
+    // career map's model is not filled again on the next open, so one closed inside a list (Start, a teleport) or filtered came back
+    // there with no list above it: B could not reach the districts again. (The list on screen is not refreshed: the outro is unchanged.)
+    const std::size_t tab = static_cast<std::size_t>(model_.super_category);
+    if (!search_.empty()) { // as set_search("") puts it back
+        search_.clear();
+        if (tab < model_.listings.size()) show_listing(model_.listings[tab]);
+        else if (unsearched_) show_listing(*unsearched_);
+    } else if (!parent_listings_.empty()) { model_.items = std::move(parent_listings_.front().items); model_.selected = parent_listings_.front().selected; }
+    parent_listings_.clear(); unsearched_.reset(); model_.sub_listing = false; model_.stuff_title.clear();
     set_screen_state(leave_map);
     closing_ = true;
     events_.push_back("ScreenManager.CloseScreen");
@@ -490,7 +500,8 @@ void ChallengeMapScreen::refresh_cic() {
     cic_description_text_.clear();
     if (model_.selected < 0 || static_cast<std::size_t>(model_.selected) >= model_.items.size()) return;
     const auto& item = model_.items[static_cast<std::size_t>(model_.selected)];
-    cic_image_name_ = !item.image.empty() ? item.image : location_image ? location_image(item.mission_id) : std::string{};
+    if (location_image) cic_image_name_ = location_image(item.mission_id);
+    if (cic_image_name_.empty()) cic_image_name_ = item.image;
     if (cic_image_name_.size() > 255) cic_image_name_.resize(255); // byte_830B88B1: 256 bytes
     cic_image_ = !cic_image_name_.empty();
     // byte_830B89B2 holds 400 bytes of the string id (fe_locations) or localized text (challenges); the port's rows carry the
@@ -1036,7 +1047,11 @@ void PauseFrontEnd::render(std::vector<render::UiVertex>& vertices, std::vector<
     if (map_) map_->render(vertices, batches);
     if (options_ && options_->is_open()) options_->render(vertices, batches);
     if (picker_ && picker_->is_open()) picker_->render(vertices, batches);
-    for (const auto& [row, screen] : screens_) if (screen && screen->is_open()) screen->render(vertices, batches);
+    // ==== quick change ==== an overlay (push_overlay) over the screens under it, whatever the rows' names sort as ("GameSettings" over
+    // "MyCareerTeam")
+    const FeScreen* overlay = under_.empty() ? nullptr : current_;
+    for (const auto& [row, screen] : screens_) if (screen && screen->is_open() && screen != overlay) screen->render(vertices, batches);
+    if (overlay && overlay->is_open()) overlay->render(vertices, batches);
 }
 
 } // namespace skate3::assets

@@ -25,6 +25,7 @@ carry over.
 | Better Party Play (was Party Play+) | `party-play-plus` | `party_play_plus` | Party Play for 1 to 4 players (1 to start with) with The Legend (your own skater) first in every player's list. The Party Play settings page (after the Challenge Map pick) also has Difficulty (Easy / Normal / Hardcore physics for the whole party, saved), for a 1-Up Round (All Rounds or one of its rounds, as many as the event has), for a Spot Battle Infinite Rounds (no last round; the pause menu's End Challenge ends the battle after the turn in play), Cutscenes (On / Off, saved) and each player's name (A on a player, saved); the mod's own page (Game Settings > Mods > Better Party Play) has the saved ones on one page too, and Scoring Boxes (On / Off, saved, off to start with: the outline of a Spot Battle's own scoring box drawn in the world, in Party Play and in online rounds; scoring is the same; 1-Ups have no box). Solo 1-Up plays 1-Up's own rules; no 3-2-1 before a run; LB + D-pad Up resets the round (1-Up: the run again; other events: the event again); one spawn per turn setup; alone, no ready screen between turns. The id and config key are unchanged. With your Skate 1 disc image set (`skate1_data`), Skate 1's local Spot Battles are on Party Play's Challenge Map too (the Spot Battle tab, under San Van), played on Skate 3's Spot Battle rules with Skate 1's spots, turn times and rounds (Drifty). A skips a Party Play cutscene. |
 | PB Leaderboard | `pb-leaderboard` | `pb_leaderboard` | Every score you get in Party Play and online, kept for each session (a challenge on a map: its runs, the best first, a PB tag on the best, who skated it and when), with the demos of your runs: F10 right after a run saves its demo beside its score (a DEMO tag), and A on it plays the run in the Replay Editor (a demo of another map loads that map after a question). Opens with Tab while you skate, the PBs row (its own trophy icon) of the Party Play and online pause menus, the Party Play map's PBs list or Game Settings > Mods > PB Leaderboard > Open PB Leaderboard. A see-through panel over the game: up / down (D-pad, left stick, arrows, mouse wheel) move the outlined row, Y switches between this session and All Sessions, B or Esc closes (the pad is the list's while it is up). The mod's page has two switches, both on: PB Ghost (your best run with a demo that began where your Party Play run or online turn begins skates beside you, only for you, see-through and wearing the skater the demo was recorded with, "PB <score>" over it) and Auto Save PB Demos (a new PB saves its run as a demo named after the game and the score, in the demos' `PBs` folder: Load Demo lists the folder as a row and opens it). The launcher's PB Leaderboard card switches the mod and has the same two switches. The scores are in `mod-data/pb-leaderboard/pbs.txt`. |
 | Realistic Mod | `realistic-mod` | `realistic_mod` | Off by default. Skater XL-style physics for your own skater with the Flick-It controls kept (one stick does the tricks, never two): gravity, pop height, push strength, top speed, rolling friction, carve, air spin, board weight, landing tolerance, powerslide friction and manual wobble sliders; trick speed, or the speed of your flick setting the trick's speed; Manual Catch; grind magnetism; the auto revert, air auto-align, grind air assist and auto push assists; the follow camera's height, distance and field of view; built-in presets (Realistic, where the mod starts, Skate 3 Default and Krinsher Realistic) and your own saved as preset files; Krinsher's Tunables (the sliders and switches of his realistic mod, the Reflipped table, credited). Demos and TAS runs keep their own settings; online play is always stock. See [Realistic Mod](#realistic-mod). |
+| Trick Packs | `trick-packs` | `trick_packs` | New flick tricks from the trick packs you install (a `tricks` .sce in the launcher). Flick a trick's pattern with the right stick; a game flick the pattern starts with still works when you let go early. With no pack installed every flick is the game's own. Offline only. Off: the game's tricks only. See [Trick packs](#trick-packs-tricks). |
 | Weather | `weather` | `weather` | Snow, rain and thunderstorms, cloudy and sunny days, or Random Weather (another weather every few minutes, snow only now and then). Needs the Graphics Overhaul on: without it its entry in Game Settings > Mods is greyed out (Weather (Needs Graphics Overhaul)) and nothing is drawn. The overhaul can be on with the weather off. See [Weather](#weather). |
 
 With a mod off, the part of the game it touches is as the original.
@@ -96,6 +97,10 @@ show it), **A** steps to the next value, **B** goes back.
 | Custom Meshes | `online_custom_meshes` | the next look a player sends: off, other players' full characters show as the default skater (their files are not even fetched) and their custom items with a mesh of their own as the game's own item; custom pictures still show |
 | 1.0 Bounce Pop | `v10_bounce_pop` | at once (F5 does the same in play) |
 | Barrier Break | `skate_barrier_break` | at once (the next challenge) |
+| Skate Out of Bounds | `skate_out_of_bounds` | at once: out-of-bounds ground no longer teleports you back and grass no longer makes you bail; online only with Online Free Roam, in free skate |
+| No Invisible Walls | `no_invisible_walls` | at once: the walls you cannot see at the edges of Downtown are gone; online only with Online Free Roam, in free skate |
+| No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only, not in a played demo |
+| Online Free Roam | `online_free_roam` | at once: no play area in an online free skate; rounds keep theirs |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
 | World Objects | `world_dmos` | next map |
@@ -327,7 +332,7 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 - **Enhancements**
   - **Scene Refinements** reduce shimmer on distant foliage and help scenery keep its detail as you move across streaming boundaries. They also soften cloth shine, tame distant truck highlights, vary window reflections with viewing angle, and add subtle haze, night sky fill and ripples along translucent water. They use the existing render passes.
   - **Live Reflections** reflect nearby scenery in water and other reflective surfaces. Ripples follow spillways and waterfalls. The two closest visible water levels can show mirrored scenery, while steep and distant water use the live environment cube. Water remains visible when surrounding scenery switches to low detail.
-  - **Foliage Season** recolours retail foliage with Original, Spring, Summer, Autumn or Winter palettes. Winter gives foliage a muted colour. The same trees and leaf animation carry through each season.
+  - **Foliage Season** recolours retail foliage with Original, Spring, Summer, Autumn, Winter or Cherry Blossom palettes (Cherry Blossom: pale-to-mid pink canopies that vary from tree to tree; trunks keep their colour). Winter gives foliage a muted colour. The same trees and leaf animation carry through each season.
   - **Subsurface Skin** softens the transitions from light to shadow on skin. Thin edges such as ears and fingers pick up a reddish tint from backlighting.
   - **Neon signs** keep their glow at night: the retail lit signs (every `incandescent` material: neon, backlit signs, the stadium
     ticker, video screens) are drawn at their own brightness whatever the sky, and the neon tubes of the two sign pages drawn as
@@ -582,7 +587,8 @@ linear A8R8G8B8, each standing in for the game's Create-A-Skater texture `<id>`)
 the texture of (the one the save's skater wears, else the first the game lists), in a pack `cfss_<file name>` that is installed and
 enabled; `skater.png` is the pack's picture and `config.json`'s `desc` its description. Player 1 of the save becomes a Swap Skater
 setup named after the file, wearing those items (Career > Edit Skaters > Swap Skater). Importing the same file again replaces the
-pack and that setup. The game does the work: `skate 3.exe --import-cfss FOLDER NAME PACK_OUT` (an unpacked `.cfss`; the log line
+pack and that setup. A painted face (a head's texture) and normal maps are skipped and listed in the result; the rest still
+imports. The game does the work: `skate 3.exe --import-cfss FOLDER NAME PACK_OUT` (an unpacked `.cfss`; the log line
 is `IMPORT_CFSS ...`).
 
 ## Replay FX packs
@@ -855,6 +861,40 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 The launcher refuses a pack without `mod/challenges.json` or with a file that is not format-1 JSON, and warns about entries the game
 leaves out (the game's log says the same). See `research/modding/CUSTOM_CHALLENGES.md`.
 
+## Trick packs (`tricks`)
+
+New flick tricks, as a plain .sce mod of type `tricks` (no encryption). Install it in the launcher and keep it enabled; at each launch
+the launcher copies it into `gamedata\tricks` (a folder placed there by hand is left alone); disabled, it is taken out again and every
+flick is the game's own. The game reads every pack there at launch while Game Settings > Mods > Trick Packs (`trick_packs`) is on.
+A checkout's game reads `tricks` beside the exe and `local\tricks`, or `--tricks-dir DIR`.
+
+    info.json ("type": "tricks"), thumb.png
+    mod/tricks.json      the tricks (format 1, below)
+    mod/<bank>.abin      the animation clips: "<TAG>_<a stock clip>", the stock clip's twin (same frame count, events and hand poses)
+
+```json
+{"format": 1, "bank": "ExampleFlip.abin", "speed": {"B_LASERFLIP_A": 0.8}, "tricks": [
+  {"tag": "EXFL", "name": "Example Flip", "word": "Example Flip", "flick": "Kickflip", "route": "Laserflip", "tolerance": 0.4,
+   "pattern": [[0, 0.95], [-0.95, 0], [0, -0.95], [0.95, 0], [0, 0.95]]}]}
+```
+
+- A game flick the pattern runs through (a circle's first quarter may be a shuvit) waits while the stick goes on along the
+  pattern: completing it is the pack's trick, letting go is the game's flick (a few frames late).
+- `speed` (optional): `{"B_LASERFLIP_A": 0.75}`: an animation (name prefix) plays at that rate while one of the pack's tricks plays.
+- `pattern`: the right stick's points in order, as in the game's `.pat` files (+y = the stick pulled down); the game turns them for the
+  rotated stances. `tolerance`: how near the stick must pass each point (0.4 = the stock flicks').
+- `flick`: the stock flick the trick is selected as (Kickflip, Heelflip, N_Kickflip, N_Heelflip ...): the game's mapping then picks it,
+  so mirroring (goofy) and the nose / tail rules work as for that flick.
+- `route`: the stock trick it plays (its motion graph, physics and score); the bank's twins of that trick's clips play instead of the
+  stock ones; a pack trick never underflips. `tag`: the twins' prefix. `word`: the trick's word in the HUD names in place of the
+  route's ("Nollie Laser Flip" -> "Nollie Example Flip").
+
+Making the bank: `tools/trick_mod` reads your own stock bank (`stock_bank.py`: a clip's frames through
+`skate3_clip_bank_list --dump`, and `twin_record` writes a twin with new frames), writes the bank (`abin_write.py`) and packs the .sce
+through the launcher's validator (`pack.py`). `example_pack.py` builds `ExampleFlip.sce`, the stock laserflip on a full circle of the
+right stick from down round the left: the whole path with no new animation. A pack is built from your own game files: keep it out of
+the repository.
+
 ## Plugin mods (`plugin`)
 
 Some mods are code that comes in their own `.sce` instead of in the game: without the pack the mod is not in the game at all (no entry on
@@ -950,6 +990,9 @@ Skate 2 player sees the slot's default item in place of a marquee one.
   class `Christmas` (on / off), `tools/deck_viewer/christmas_pack.hpp` (the pack, its glTF reader, the decorations' geometry),
   `render::VulkanRenderer::upload_decorations` (their own buffer), `launcher/backend/christmas.py` (the launcher), ctest `mods_builtin`,
   launcher `tests/test_christmas.py`, `research/modding/CHRISTMAS.md`.
+- Trick packs: `tools/deck_viewer/trick_pack.hpp` (the game), `AnimationBanks::set_extra_banks`, `GestureInput::set_pack`,
+  `ActionHost::host_pack_flicks`, `MotionHost::host_clip_tag` / `use_twin_clips`, `launcher/backend/tricks.py` (the launcher), ctest
+  `anim_input_unit` (the flicks), launcher `tests/test_tricks.py`, `tools/trick_mod` (bank tools and the example pack).
 - Plugin mods: the ABI `modding/include/skate3/modding/plugin_abi.h`, the game's host `tools/deck_viewer/plugin_host.hpp` (and its hooks in
   main.cpp, `ModManager::add_pack_mod`), `launcher/backend/plugins.py` + `plugin_signing.py`, `tools/sign_plugin.py`, launcher
   `tests/test_plugins.py`, ctest `mods_builtin`, `research/modding/PLUGINS.md`. First Person Bhop: `plugins/bhop` (ctest `bhop_movement`),

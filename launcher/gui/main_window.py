@@ -16,6 +16,7 @@ from backend.tas import TAS_TYPE
 from backend.weather import WEATHER_TYPE
 from backend.christmas import CHRISTMAS_TYPE
 from backend.challenges import CHALLENGES_TYPE
+from backend.tricks import TRICKS_TYPE
 from backend.plugins import PLUGIN_TYPE
 from backend.errors import ConfirmationRequired, LauncherError, ValidationError
 from backend.play_time import PlayTime, format_duration, format_last_played
@@ -26,6 +27,7 @@ from .controllers_page import ControllersPage, input_configs_for
 from .cosmetic_builder_page import CosmeticBuilderPage
 from .export_assets_page import ExportAssetsPage
 from .cfss_importer_page import CfssImporterPage
+from .saved_skaters_page import SavedSkatersPage
 from .game_settings_panel import GameSettingsPanel
 from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
 from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, ROLE_BADGE, ROLE_GROUP, ROLE_PICTURE, ROLE_SUBTITLE, ROLE_SUMMARY, TEXT_HEIGHT, ModCardDelegate,
@@ -189,7 +191,7 @@ class MainWindow(QMainWindow):
     def _connect(self) -> None:
         self.nav = [(self.ui.homeButton, 0), (self.ui.modsButton, 1), (self.ui.profilesButton, 2), (self.ui.settingsButton, self.SETTINGS_PAGE), (self.ui.controllersButton, self.CONTROLLERS_PAGE),
                     (self.cosmetic_builder_button, self.COSMETIC_BUILDER_PAGE), (self.export_assets_button, self.EXPORT_ASSETS_PAGE),
-                    (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE)]
+                    (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE), (self.saved_skaters_button, self.SAVED_SKATERS_PAGE)]
         for button, page in self.nav:
             button.setCheckable(True); button.clicked.connect(lambda _=False, i=page: self.navigate(i))
         self.ui.manageProfilesButton.clicked.connect(lambda: self.navigate(2)); self.ui.playButton.clicked.connect(self.launch_game)
@@ -368,6 +370,13 @@ class MainWindow(QMainWindow):
         self.CFSS_IMPORTER_PAGE = self.ui.pages.addWidget(self.cfss_importer)
         self.cfss_importer_button = QPushButton("⇪  CFSS Importer")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.export_assets_button) + 1, self.cfss_importer_button)
+        # ==== Saved Skaters ==== (every player) the Swap Skater setups: seen, exported with their cosmetics packs, imported
+        self.saved_skaters = SavedSkatersPage(lambda: str(self.services.settings.get("game.executable") or ""), self.services.paths.mods,
+                                              lambda sce: self.services.mods.install(sce).id, self._enable_imported_pack,
+                                              self.services.paths.data / "saved_skaters")
+        self.SAVED_SKATERS_PAGE = self.ui.pages.addWidget(self.saved_skaters)
+        self.saved_skaters_button = QPushButton("☺  Saved Skaters")
+        self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cfss_importer_button) + 1, self.saved_skaters_button)
         developer = QWidget(); layout = QVBoxLayout(developer); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
         self.developer_mode_box = ToggleSwitch(bool(self.services.settings.load()["ui"].get("developer_mode", False)))
         layout.addWidget(section_title("Tools"))
@@ -388,6 +397,10 @@ class MainWindow(QMainWindow):
         settings = self.services.settings.load(); settings["ui"]["developer_mode"] = bool(on); self.services.settings.save(settings)
         self.cosmetic_builder_button.setVisible(bool(on)); self.export_assets_button.setVisible(bool(on))
         if not on and self.ui.pages.currentIndex() in (self.COSMETIC_BUILDER_PAGE, self.EXPORT_ASSETS_PAGE): self.navigate(self.SETTINGS_PAGE)
+
+    def _enable_imported_pack(self, mod_id: str) -> None: # ==== Saved Skaters ==== an imported skater's pack, on in the active profile
+        self.services.mods.set_enabled(mod_id, self.services.settings.get("active_profile"), True, confirmed=True)
+        self.refresh()
 
     def _install_built_pack(self, folder: Path) -> str:
         metadata = self.services.mods.install_folder(folder, replace=True)
@@ -640,6 +653,8 @@ class MainWindow(QMainWindow):
                    if mod.type == CHRISTMAS_TYPE else
                    "Challenges in the Community Edition game's Party Play (its Custom Challenges mod: Game Settings > Mods > Custom Challenges)"
                    if mod.type == CHALLENGES_TYPE else
+                   "New flick tricks in the Community Edition game (its Trick Packs mod: Game Settings > Mods > Trick Packs)"
+                   if mod.type == TRICKS_TYPE else
                    "Code in the Community Edition game: its own entry on Game Settings > Mods (signed by the Community Edition)"
                    if mod.type == PLUGIN_TYPE else "Not supported by this launcher yet")
         rows = [("Runs as", html.escape(runtime))]

@@ -42,12 +42,14 @@ struct HostGraphics {
     // Fog's look and depth of field (render/host_sky.hpp HostLighting::FogLook / DepthOfField; the defaults = the fog as before, no DOF)
     render::HostLighting::FogLook fog_look;
     render::HostLighting::DepthOfField dof;
+    float sun_rays = 0.f;          // light shafts from the sun: 0 off, 1 default, up to 2 (render/host_sky.hpp HostLighting::sun_rays)
+    float god_rays = 0.f;          // shafts of sunlight in the air (trees, buildings): 0 off, 1 default, up to 2 (HostLighting::god_rays)
     bool subsurface_skin = false;  // the skater's skin scatters light (render/host_sky.hpp HostLighting::skin_scatter)
     bool surface_detail = false;   // custom maps' normal, mask and height maps (render/host_sky.hpp HostLighting::surface_detail)
     bool ambient_occlusion = false; // the Skater XL maps' screen-space ambient occlusion (render/host_sky.hpp HostLighting::ambient_occlusion)
     bool neon_indicators = false;  // location ribbons as glowing tubes (render/host_sky.hpp HostLighting::neon_indicators)
     bool scene_refinements = false;
-    int foliage_season = 0; // original, spring, summer, autumn, winter
+    int foliage_season = 0; // original, spring, summer, autumn, winter, cherry blossom
     // Water (render/host_sky.hpp HostLighting::water): the overhaul's water at all (off: the game's own water), the sea's own shader,
     // the planar reflection's size (0 low .. 3 ultra), its parts
     bool water_shader = true;
@@ -99,7 +101,6 @@ const LampEditorPanel& lamp_editor_panel();
 void set_lamp_editor_panel(LampEditorPanel);
 void request_debug_camera_state(bool open);
 std::optional<bool> take_debug_camera_state();
-void request_debug_camera_toggle(); // a mod's toggle: main.cpp toggles the debug camera on the next frame (as F2)
 void set_debug_camera_active(bool);  // main.cpp, every frame: the debug camera is flying (the Lamp Editor works only then)
 bool debug_camera_active();
 bool take_debug_camera_toggle();

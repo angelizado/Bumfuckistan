@@ -61,8 +61,9 @@ std::uint64_t read_u64(ByteSpan bytes, std::size_t at) {
 
 } // namespace
 
-ClientCore::ClientCore(std::uint64_t nonce, std::string_view nickname, std::string_view game_version, const Build& build, TimePoint now, bool ask_items)
-    : build_(build), hello_(client_message::hello(nickname, game_version)), nonce_(nonce), next_attempt_(now), deadline_(now + connect_timeout), epoch_(now),
+ClientCore::ClientCore(std::uint64_t nonce, std::string_view nickname, std::string_view game_version, std::span<const hardware::HardwareId> hardware,
+                       const Build& build, TimePoint now, bool ask_items)
+    : build_(build), hello_(client_message::hello(nickname, game_version, hardware)), nonce_(nonce), next_attempt_(now), deadline_(now + connect_timeout), epoch_(now),
       ask_items_(ask_items) {
     handshake_ = Handshake::create();
     if (!handshake_) {
@@ -434,16 +435,18 @@ Socket open_socket(const std::string& server, std::string& error) {
 }
 
 void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string& server, const std::string& nickname, const std::string& game_version, const Build& build,
-                bool ask_items);
+                bool ask_items, std::optional<Build> fallback);
 
 } // namespace
 
-Client::Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items) : shared_(std::make_shared<Shared>()) {
+Client::Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items, std::optional<Build> fallback)
+    : shared_(std::make_shared<Shared>()) {
 #ifdef _WIN32
     shared_->wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 #endif
-    shared_->thread = std::thread([shared = shared_, server = std::move(server), nickname = std::move(nickname), game_version = std::move(game_version), build, ask_items] {
-        run_client(shared, server, nickname, game_version, build, ask_items);
+    shared_->thread = std::thread([shared = shared_, server = std::move(server), nickname = std::move(nickname), game_version = std::move(game_version), build, ask_items,
+                                  fallback] {
+        run_client(shared, server, nickname, game_version, build, ask_items, fallback);
     });
 }
 
@@ -511,7 +514,8 @@ TransportStats Client::stats() const {
 namespace {
 
 void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string& server, const std::string& nickname, const std::string& game_version, const Build& build,
-                bool ask_items) {
+                bool ask_items, std::optional<Build> fallback) {
+    set_wire_version(PROTOCOL_VERSION);
     using Command = Client::Shared::Command;
 #ifdef _WIN32
     WSADATA wsa{};
@@ -559,7 +563,8 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
             for (const std::uint8_t byte : bytes) nonce = (nonce << 8) | byte;
         nonce |= 1;
     }
-    ClientCore core(nonce, nickname, game_version, build, Clock::now(), ask_items);
+    std::optional<ClientCore> core;
+    core.emplace(nonce, nickname, game_version, hardware::local(), build, Clock::now(), ask_items);
     std::array<std::uint8_t, 2048> buffer;
     std::optional<TimePoint> loading;
     TimePoint alive_sent = Clock::now();
@@ -575,14 +580,14 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
             case Command::Kind::Send:
                 for (const Bytes& message : command.messages) {
                     if (message.size() == 1 && message[0] == 17) alive_sent = Clock::now(); // Busy
-                    core.send(message);
+                    core->send(message);
                 }
                 break;
             case Command::Kind::Tick:
-                for (const Bytes& message : command.messages) core.send(message);
+                for (const Bytes& message : command.messages) core->send(message);
                 if (!command.frames.empty()) {
                     alive_sent = Clock::now();
-                    core.send_frames(command.frames);
+                    core->send_frames(command.frames);
                 }
                 break;
             case Command::Kind::Loading:
@@ -593,13 +598,13 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
                 }
                 break;
             case Command::Kind::Shutdown: shutdown = true; break;
-            case Command::Kind::Upload: core.upload_item(command.hash, std::move(command.item)); break;
-            case Command::Kind::CancelUploads: core.cancel_uploads(); break;
+            case Command::Kind::Upload: core->upload_item(command.hash, std::move(command.item)); break;
+            case Command::Kind::CancelUploads: core->cancel_uploads(); break;
             }
         }
         if (shutdown) {
-            core.disconnect();
-            for (const Bytes& datagram : core.take_outgoing()) ::send(socket, reinterpret_cast<const char*>(datagram.data()), static_cast<int>(datagram.size()), 0);
+            core->disconnect();
+            for (const Bytes& datagram : core->take_outgoing()) ::send(socket, reinterpret_cast<const char*>(datagram.data()), static_cast<int>(datagram.size()), 0);
             break;
         }
 #ifdef _WIN32
@@ -609,7 +614,7 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
         for (;;) {
             const auto length = ::recv(socket, reinterpret_cast<char*>(buffer.data()), static_cast<int>(buffer.size()), 0);
             if (length > 0) {
-                core.receive(ByteSpan(buffer.data(), static_cast<std::size_t>(length)), Clock::now());
+                core->receive(ByteSpan(buffer.data(), static_cast<std::size_t>(length)), Clock::now());
                 continue;
             }
             // Nothing waiting, or an ICMP port-unreachable from a datagram the server was not up for.
@@ -617,19 +622,29 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
         }
         const TimePoint now = Clock::now();
         if (loading && since(now, *loading) < loading_busy_limit && since(now, alive_sent) >= loading_busy_interval) {
-            core.send(client_message::busy());
+            core->send(client_message::busy());
             alive_sent = now;
         }
-        core.update(Clock::now());
-        for (const Bytes& datagram : core.take_outgoing()) ::send(socket, reinterpret_cast<const char*>(datagram.data()), static_cast<int>(datagram.size()), 0);
-        auto events = core.take_events();
+        core->update(Clock::now());
+        for (const Bytes& datagram : core->take_outgoing()) ::send(socket, reinterpret_cast<const char*>(datagram.data()), static_cast<int>(datagram.size()), 0);
+        auto events = core->take_events();
+        // A 0.3.7 server refuses protocol 20 (refuse::VERSION) before anything is signed in: connect again once as that release.
+        // shortcut: the 0.3.7 -> 0.3.8 switch-over build only (user 2026-12-16); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
+        if (fallback && core->closed() && std::any_of(events.begin(), events.end(), [](const ClientEvent& e) {
+                return e.kind == ClientEvent::Kind::Disconnected && e.disconnect.kind == Disconnect::Kind::Refused && e.disconnect.code == refuse::VERSION;
+            })) {
+            set_wire_version(19);
+            core.emplace(nonce + 2, nickname, game_version, std::span<const hardware::HardwareId>{}, *fallback, Clock::now(), ask_items);
+            fallback.reset();
+            continue;
+        }
         {
             const std::lock_guard lock(shared->mutex);
             for (ClientEvent& event : events) shared->events.push_back(std::move(event));
-            shared->stats = core.stats();
+            shared->stats = core->stats();
         }
-        if (const auto rtt = core.rtt()) shared->rtt_ms.store(std::chrono::duration<double, std::milli>(*rtt).count());
-        if (core.closed()) {
+        if (const auto rtt = core->rtt()) shared->rtt_ms.store(std::chrono::duration<double, std::milli>(*rtt).count());
+        if (core->closed()) {
             linger();
             break;
         }

@@ -144,6 +144,32 @@ int main() {
             const auto top2 = refused.debug_raycast({-1,60,-1},{0,-1,0},20);
             require(top2 && top2->triangle == 11 && top2->distance == 10,"Nor one for other points");
         }
+        { // No Invisible Walls: an upright out-of-bounds box is left out of every query while the switch is on; a floor of that surface stays
+            const auto box = [](Vec3 lo, Vec3 hi, std::uint16_t surface) {
+                const auto at = [&](int c) { return Vec3{c & 1 ? hi.x : lo.x, c & 2 ? hi.y : lo.y, c & 4 ? hi.z : lo.z}; };
+                std::vector<Triangle> out;
+                for (const auto& f : {std::array{0,2,3,1}, std::array{4,5,7,6}, std::array{0,4,6,2}, std::array{1,3,7,5}, std::array{0,1,5,4}, std::array{2,6,7,3}})
+                    for (const auto& c : {std::array{0,1,2}, std::array{0,2,3}}) {
+                        Triangle t; t.points = {at(f[c[0]]), at(f[c[1]]), at(f[c[2]])}; t.surface = surface; t.has_surface = true; out.push_back(t);
+                    }
+                return out;
+            };
+            CollisionAsset edge;
+            for (const auto& part : {box({10,0,-20},{13,30,20},0x300), box({-50,-1,-50},{50,-0.5f,50},0x300), box({-13,0,-20},{-10,30,20},0x30A)})
+                edge.triangles.insert(edge.triangles.end(), part.begin(), part.end());
+            const auto walls = invisible_wall_triangles(edge.triangles);
+            require(walls.size() == 12 && walls.front() == 0 && walls.back() == 11,"Only the upright 0x300 box is an invisible wall");
+            CollisionWorld map(std::move(edge));
+            const auto blocked = [&](float side) { return map.debug_raycast({0,5,0},{side,0,0},20,false).has_value() && map.sphere_cast({0,5,0},{side,0,0},20,0.3f).has_value(); };
+            const auto listed = [&] { const auto near_wall = map.query_bounds({9,4,-1},{14,6,1}); return !near_wall.empty() && near_wall.front() < 12; }; // the broadphase: ascending
+            const auto open = [&](float side) { return !map.debug_raycast({0,5,0},{side,0,0},20,false) && !map.sphere_cast({0,5,0},{side,0,0},20,0.3f); };
+            require(blocked(1) && blocked(-1) && listed(),"Switch off: both walls block");
+            invisible_walls_off = true;
+            require(open(1) && blocked(-1) && !listed(),"Switch on: the invisible wall is gone, the other stays");
+            require(map.debug_raycast({0,5,0},{0,-1,0},20,false).has_value(),"Switch on: the out-of-bounds floor stays");
+            invisible_walls_off = false;
+            require(blocked(1),"Switch off again: the wall is back");
+        }
         std::cout << "PASS " << checks << " collision contract checks\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }

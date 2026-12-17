@@ -110,6 +110,13 @@ std::optional<GestureRecognition> GestureRecognizer::sample(std::array<float, 2>
     return GestureRecognition{*best, strength, node.distance, static_cast<float>(node.elapsed)};
 }
 
+std::size_t GestureRecognizer::progress() const {
+    std::size_t most = 0;
+    for (const auto& node : nodes_)
+        if (node.active && !node.complete) most = std::max(most, node.next);
+    return most;
+}
+
 // ---- gesture_patterns.rs ----------------------------------------------------
 namespace {
 // Rust str::split_whitespace: Unicode White_Space code points.
@@ -333,6 +340,15 @@ GestureInput GestureInput::load(const std::filesystem::path& joystick_dir, std::
     return GestureInput(std::move(recognizers), maximum_misses);
 }
 
+void GestureInput::set_pack(PackGestures pack) {
+    pack_recognizers_.clear();
+    for (auto& patterns : pack.patterns)
+        if (!patterns.empty()) pack_recognizers_.emplace_back(std::move(patterns));
+    pack_publish_as_ = std::move(pack.publish_as);
+    pack_flick_ = false;
+    pack_waiting_.clear();
+}
+
 bool gesture_permitted(std::string_view name, std::uint32_t flags, std::uint32_t state, const IntentMap& ag) {
     const auto bit = [&](unsigned n) { return (flags & (1u << n)) != 0; };
     const auto member = [&](std::initializer_list<std::string_view> names) {
@@ -370,6 +386,11 @@ std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>,
     samples_ = samples; // ==== trick analyzer ====
     std::vector<GestureEvent> events;
     bool held = false;
+    // ==== trick packs ==== the pack's recognisers (stick 1) run while the pack is active
+    const bool pack_on = pack_active_ && !pack_recognizers_.empty();
+    if (!pack_on) pack_waiting_.clear();
+    std::vector<std::size_t> pack_events;
+    bool pack_completed = false;
     for (const unsigned stick : {1u, 0u}) {
         // Held checks precede *all* matches on this stick.
         for (auto& [owner, recognizer] : recognizers_) {
@@ -378,14 +399,51 @@ std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>,
                 if (held_pattern_ && ascii_iequal(*held_pattern_, recognizer.patterns()[*index].name)) held = true;
             }
         }
+        if (stick == 1 && pack_on)
+            for (auto& recognizer : pack_recognizers_)
+                if (const auto index = recognizer.held(samples[stick]))
+                    if (held_pattern_ && ascii_iequal(*held_pattern_, recognizer.patterns()[*index].name)) held = true;
+        if (stick == 1 && pack_on)
+            for (auto& recognizer : pack_recognizers_)
+                if (const auto result = recognizer.sample(samples[stick], {maximum_misses_[stick], difficulty})) {
+                    const std::string& own = recognizer.patterns()[result->pattern].name;
+                    const auto as = pack_publish_as_.find(own);
+                    if (as == pack_publish_as_.end()) continue;
+                    const std::string& name = as->second;
+                    if (name == "Kickflip" || name == "Heelflip" || name == "N_Kickflip" || name == "N_Heelflip")
+                        held_pattern_ = own; // held on the pack's own last point
+                    pack_completed = true;
+                    pack_events.push_back(events.size());
+                    events.push_back({stick, name, result->strength});
+                }
+        const bool under_way = stick == 1 && pack_on && !pack_completed &&
+                               std::any_of(pack_recognizers_.begin(), pack_recognizers_.end(),
+                                           [](const GestureRecognizer& r) { return r.progress() >= 2; });
+        std::size_t file = 0;
         for (auto& [owner, recognizer] : recognizers_) {
+            const bool stock_flicks = file++ < 3; // skater.pat, skater90.pat, skaterN90.pat
             if (owner != stick) continue;
             if (const auto result = recognizer.sample(samples[stick], {maximum_misses_[stick], difficulty})) {
+                if (pack_completed && stock_flicks) continue; // ==== trick packs ==== the pack's flick takes this tick
                 const std::string& name = recognizer.patterns()[result->pattern].name;
                 // The listener retains only these four hold-capable events.
                 if (name == "Kickflip" || name == "Heelflip" || name == "N_Kickflip" || name == "N_Heelflip")
                     held_pattern_ = name;
+                if (under_way && stock_flicks) { // ==== trick packs ==== wait: the stick may go on round the pack's circle
+                    pack_waiting_.push_back({stick, name, result->strength});
+                    continue;
+                }
                 events.push_back({stick, name, result->strength});
+            }
+        }
+        if (stick == 1 && !pack_waiting_.empty()) { // ==== trick packs ==== the circle completed, or the wait is over
+            const bool off_rim = std::hypot(samples[1][0], samples[1][1]) < 0.5f;
+            if (pack_completed) {
+                pack_waiting_.clear();
+            } else if (off_rim || !under_way) {
+                events.insert(events.begin(), pack_waiting_.begin(), pack_waiting_.end());
+                for (auto& i : pack_events) i += pack_waiting_.size();
+                pack_waiting_.clear();
             }
         }
     }
@@ -393,8 +451,10 @@ std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>,
         ag.insert("HoldPattern", 1.0f);
         published.push_back({"HoldPattern", 1.0f});
     }
-    for (const auto& event : events) {
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        const auto& event = events[i];
         if (!gesture_permitted(event.name, flags, physical_state, ag)) continue;
+        if (std::find(pack_events.begin(), pack_events.end(), i) != pack_events.end()) pack_flick_ = true;
         ag.insert("Trick", 1.0f);
         ag.insert(event.name, 1.0f);
         ag.insert("GestureSpeed", event.strength);

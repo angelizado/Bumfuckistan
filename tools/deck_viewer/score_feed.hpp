@@ -438,6 +438,14 @@ public:
             next.context_tricks.push_back(assets::AptValue::of(d.full));
             next.context_tricks.push_back(assets::AptValue::of(!d.full ? std::string("#") : "#" + (d.type == 0 ? format_big(d.index, d.measurement) : d.text)));
         }
+        // ==== HUD Style ==== Skate 2's trickdisplay2 (ContextTrickDone) takes 9 facts an entry and writes "Tricks in Sequence 5" /
+        // "Over: Pedestrian" itself (UpdateBigTrickDisplay / UpdateEntityTricks); given Skate 3's [on, text] pairs it showed "undefined".
+        next.context_tricks_skate2 = {assets::AptValue::of(static_cast<double>(list_.size()))};
+        for (const auto& d : list_)
+            for (const double v : {d.full ? 1.0 : 0.0, static_cast<double>(d.type), d.type == 0 ? static_cast<double>(d.index) : 0.0,
+                                   static_cast<double>(d.achievement), static_cast<double>(d.measurement), d.type == 1 ? static_cast<double>(d.index) : 0.0,
+                                   0.0, 1.0, 0.0}) // entity group (not a single entity), 1 object, Over
+                next.context_tricks_skate2.push_back(assets::AptValue::of(v));
         const bool changed = events.new_trick || events.modified_trick || events.context_changed || next.available != input.available ||
                              next.sequence_score != input.sequence_score || next.line_score != input.line_score ||
                              next.sequence_timer != input.sequence_timer || next.multiplier != input.multiplier ||
@@ -699,10 +707,15 @@ private:
     // A scoring_trick collection's localized name (TrickName_HAL; tricks.csv carries the same localized label).
     std::string trick_label(std::string_view collection) const {
         if (collection.empty()) return {};
-        if (names_) if (const auto* r = names_->find(anim::encode_name(collection))) return r->display_name;
-        if (const auto* t = retail_->tricks.find(collection); t && !t->label.empty()) return text(t->label);
-        return std::string(collection);
+        std::string label = std::string(collection);
+        if (names_) if (const auto* r = names_->find(anim::encode_name(collection))) label = r->display_name;
+        if (label == collection) if (const auto* t = retail_->tricks.find(collection); t && !t->label.empty()) label = text(t->label);
+        return relabel ? relabel(collection, std::move(label)) : label;
     }
+public:
+    // ==== trick packs ==== HOST (trick_pack.hpp): a trick's name as the HUD shows it (a pack trick's own word); empty = TU3.
+    std::function<std::string(std::string_view collection, std::string label)> relabel;
+private:
     const TrickFeed* names_ = nullptr;
     Localize localize_;
     std::unique_ptr<viewer::RetailScoring> retail_;

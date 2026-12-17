@@ -207,12 +207,14 @@ struct Config {
     std::optional<std::string> online_challenge;   // a challenge to play online (1up_univ_02 ...); empty = online free skate
     std::optional<bool> skate_barrier_break;       // ==== barrier break ==== Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt
     std::optional<bool> skate_out_of_bounds;       // ==== skate out of bounds ==== out-of-bounds (teleport) and grass (bail) surfaces do nothing
+    std::optional<bool> no_invisible_walls;        // ==== no invisible walls ==== the undrawn walls at the map edges do not collide
+    std::optional<bool> no_board_magnetism;        // ==== no board magnetism ==== an on-foot jump is not bent onto the board
+    std::optional<bool> online_free_roam;          // ==== online free roam ==== no play area in an online free skate
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
     std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
-    std::optional<bool> dlc_challenges_all;        // ==== DLC link ==== unset = on (dlc_link.hpp)
     std::optional<float> input_delay_ms;           // [dev] ==== input delay ==== 0..input_delay_ms_max, unset = 0
     std::optional<int> pad_poll_hz;                // [dev] ==== pad poll rate ==== 0..pad_poll_hz_max, unset = default_pad_poll_hz
     std::optional<bool> startup_sequence;          // [dev] ==== startup sequence ==== unset = off (every build)
@@ -224,10 +226,10 @@ struct Config {
 };
 
 // ==== mods ==== the [mods] keys: one per mod built into the game (skate3::modding::builtin_mods' config_key).
-inline constexpr std::array<std::string_view, 14> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
+inline constexpr std::array<std::string_view, 15> mod_keys{"graphics_overhaul", "hud_colours", "custom_logos", "clean_replays",
                                                            "party_play_plus", "media_controls", "realistic_mod", "weather", "christmas",
                                                            "movable_hud", "custom_font", "hud_style", "custom_challenges",
-                                                           "pb_leaderboard"};
+                                                           "pb_leaderboard", "trick_packs"};
 
 // ==== speed wobble ==== the [dev] tuning ranges (HOST; 1 / 0 / 1 = TU3).
 inline constexpr float speed_wobble_strength_max = 5.f, speed_wobble_start_min = -20.f, speed_wobble_start_max = 50.f, speed_camera_shake_max = 5.f;
@@ -253,6 +255,9 @@ inline constexpr const char* debug_camera_description =
     "stick looks); B or Esc puts you on your board there. Also in Game Settings > Control Settings.";
 
 // ==== online physics ==== the comment save_setting writes above online_physics in a file that lacks it (the Mods > Other row's).
+// ==== no board magnetism ==== (Mods > Other row and config.ini)
+inline constexpr const char* no_board_magnetism_description =
+    "No board magnetism (on / off): a jump on foot is no longer pulled onto your board; you land on it only if the jump already comes down on the deck. Y still gets you on (the board comes to your hands). Offline only.";
 inline constexpr const char* online_physics_description =
     "Online physics (on / off): in an online game or Party Play your skater uses the real game's online physics: fewer solver "
     "passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you pass through a "
@@ -291,7 +296,6 @@ inline const char* default_text =
     "# Mega Compound: photos, films, contests, demos, Dominations, Own the Lots, Own the Spots) is open from the start of the\n"
     "# career. Off = the real game: each pack opens its challenges one at a time as you complete them. The DLC 1-Ups, Spot\n"
     "# Battles and S.K.A.T.E. are played in Party Play.\n"
-    "dlc_challenges_all = on\n"
     "\n"
     "# Field of view (percent of the game's camera, 70 to 130): 100 = the real game's view, higher = wider. Also in Game\n"
     "# Settings > Video Settings.\n"
@@ -391,6 +395,9 @@ inline const char* default_text =
     "# you skate, or the PBs row of the Party Play and online pause menus); your PB skates beside you as a ghost and a new PB\n"
     "# saves its own demo (Game Settings > Mods > PB Leaderboard switches both).\n"
     "pb_leaderboard = on\n"
+    "# Trick Packs: new flick tricks from the trick packs you install ; install a tricks .sce in the launcher\n"
+    "# and flick a trick's pattern with the right stick. Off: every flick is the game's own.\n"
+    "trick_packs = on\n"
     "\n"
     "# Custom maps: every .blend file in the maps folder is a map. The game reads them with Blender (blender.org). Leave\n"
     "# this empty to let the game find Blender, or give the path to blender.exe.\n"
@@ -428,8 +435,20 @@ inline const char* default_text =
     "skate_barrier_break = off\n"
     "\n"
     "# Skate out of bounds (on / off): the out-of-bounds ground that teleports you back and the grass that makes you bail\n"
-    "# do nothing, so you can skate and walk on them. Water still makes you bail. Never in an online game.\n"
+    "# do nothing, so you can skate and walk on them. Water still makes you bail. Online only with online_free_roam, in free skate.\n"
     "skate_out_of_bounds = off\n"
+    "\n"
+    "# No invisible walls (on / off): the walls you cannot see at the edges of the map (Downtown) are gone. The ground past\n"
+    "# them can still teleport you back: skate_out_of_bounds = on turns that off. Online only with online_free_roam, in free skate.\n"
+    "no_invisible_walls = off\n"
+    "\n"
+    "# No board magnetism (on / off): a jump on foot is no longer pulled onto your board; you land on it only if the jump\n"
+    "# already comes down on the deck. Y still gets you on (the board comes to your hands). Offline only.\n"
+    "no_board_magnetism = off\n"
+    "\n"
+    "# Online free roam (on / off): in an online free skate the play area is gone, so you can skate anywhere in the district\n"
+    "# (skate_out_of_bounds and no_invisible_walls work there too). Challenge rounds keep their play area.\n"
+    "online_free_roam = off\n"
     "\n"
     "# Online Replay Editor (on / off): the Replay Editor (Back, or Create > Replay Editor) in an online free skate, never in an\n"
     "# online challenge game or during a round. The others keep seeing your skater where it stood.\n"
@@ -648,17 +667,24 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "skate_out_of_bounds") { // ==== skate out of bounds ====
             config.skate_out_of_bounds = parse_bool(value);
             if (!config.skate_out_of_bounds) std::cout << "CONFIG line " << number << ": skate_out_of_bounds needs on or off, got \"" << value << "\"\n";
+        } else if (key == "no_invisible_walls") { // ==== no invisible walls ====
+            config.no_invisible_walls = parse_bool(value);
+            if (!config.no_invisible_walls) std::cout << "CONFIG line " << number << ": no_invisible_walls needs on or off, got \"" << value << "\"\n";
+        } else if (key == "no_board_magnetism") { // ==== no board magnetism ====
+            config.no_board_magnetism = parse_bool(value);
+            if (!config.no_board_magnetism) std::cout << "CONFIG line " << number << ": no_board_magnetism needs on or off, got \"" << value << "\"\n";
+        } else if (key == "online_free_roam") { // ==== online free roam ====
+            config.online_free_roam = parse_bool(value);
+            if (!config.online_free_roam) std::cout << "CONFIG line " << number << ": online_free_roam needs on or off, got \"" << value << "\"\n";
         } else if (key == "online_replay_editor") { // ==== replay editor online ====
             config.online_replay_editor = parse_bool(value);
             if (!config.online_replay_editor) std::cout << "CONFIG line " << number << ": online_replay_editor needs on or off, got \"" << value << "\"\n";
         } else if (key == "road_camera") { // ==== road camera ====
             config.road_camera = parse_bool(value);
             if (!config.road_camera) std::cout << "CONFIG line " << number << ": road_camera needs on or off, got \"" << value << "\"\n";
-        } else if (key == "living_world" || key == "classic_pedestrians" || key == "classic_traffic") { // (older files) read and ignored:
-            // the living world and the Skate 1 & 2 peds and traffic were removed 2026-12-11 (remove_retired_keys takes them out of the file)
-        } else if (key == "dlc_challenges_all") { // ==== DLC link ====
-            config.dlc_challenges_all = parse_bool(value);
-            if (!config.dlc_challenges_all) std::cout << "CONFIG line " << number << ": dlc_challenges_all needs on or off, got \"" << value << "\"\n";
+        } else if (key == "living_world" || key == "classic_pedestrians" || key == "classic_traffic" || key == "dlc_challenges_all") { // (older files)
+            // read and ignored: the living world and the Skate 1 & 2 peds and traffic were removed 2026-12-11, the career story's
+            // DLC link (dlc_challenges_all) 2026-12-16 (remove_retired_keys takes them out of the file)
         } else if (key == "discord_status") { // ==== discord ====
             config.discord_status = parse_bool(value);
             if (!config.discord_status) std::cout << "CONFIG line " << number << ": discord_status needs on or off, got \"" << value << "\"\n";
@@ -885,7 +911,7 @@ inline bool save_setting(const std::filesystem::path& path, std::string_view key
 // the living world and the Skate 1 & 2 peds and traffic (user, 2026-12-11: "people don't want it even as a option", "remove skate 3s
 // living world too"). The file is not written when it has none.
 inline constexpr std::array<std::string_view, 2> retired_mod_keys{"regular_board_catch", "skater_trail"};
-inline constexpr std::array<std::string_view, 3> retired_top_keys{"living_world", "classic_pedestrians", "classic_traffic"};
+inline constexpr std::array<std::string_view, 4> retired_top_keys{"living_world", "classic_pedestrians", "classic_traffic", "dlc_challenges_all"};
 inline bool remove_retired_keys(const std::filesystem::path& path) {
     std::vector<std::string> lines;
     {

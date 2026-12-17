@@ -812,3 +812,20 @@ re-run of everything before the clip (the shxsta file: 181636 ticks).
   A file with no track (an older one, or a re-cut like the shxsta one) still re-runs as before. The PB list's watch does the same.
 - Loaded from a re-run demo's game, the travel starts from the player's own arguments; online it is refused (the online session's map).
 - Test hook: `SKATE3_TEST_LOAD_DEMO_YES=1` answers Load Demo's question Yes (with `SKATE3_TEST_LOAD_DEMO=N`).
+
+### Render Video: no FPS counter or now-playing card; the replayed timer was see-through (2026-12-15, branch render-hud from CE main d66f67ef)
+
+User: "dont show fps or media player in demo rendering", "timer is partially transparent in demo rendering or replay editor needs to
+render properly".
+
+- A render draws the UI layer into the video, so the FPS counter (config.ini `fps_counter`) and the now-playing card (the game's
+  music / Media Controls, `chyron`) went into it. `PauseMenuHost::rendering_video` (set by main.cpp's demo render) skips both.
+  Checked: a Party Play demo rendered with `fps_counter = on`: CE main's frames show "242 FPS" top left, this branch's none. The
+  card was not seen in a test (no music in the checkout, no Windows media session in a hidden run): its draw has the same switch.
+- The timer: where the HUD comes from the file (the Replay Editor's HUD row, an online demo's round), `demo_hud.hpp` `timer()` called
+  `set_text(nullopt)` before `set_time()` on every frame it was applied. `set_text(nullopt)` hides a shown timer (state 2, root
+  hidden) and `set_time()` then shows it again with Show(true) (state 1, the hudintro), so every frame showed the intro's first,
+  faint frame. Now it leaves the text mode only when the timer is in it. A Party Play demo is not affected: its render re-runs the
+  party, whose timer is live (checked: both builds' timers alike there). Checked on an online demo (two hidden games on the local
+  server, The Kink, the client recording; rendered 640x360 with CE main's exe and this branch's, a timer crop every 5 s): CE main's
+  white timers (14, 10, 13, 12) are see-through, this branch's solid; under 10 s both keep the movie's once-a-second red pulse.

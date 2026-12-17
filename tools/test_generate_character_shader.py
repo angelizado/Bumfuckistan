@@ -47,6 +47,28 @@ class CharacterAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no register'):
             adapt('synthetic_skateparkPS', meta, source, bank_meta={'float_constants': []})
 
+    def test_dye_register_dispatch(self):
+        # ==== performance mode ==== the plain path's characters read each program's i_modulateColor1 register (map.frag)
+        import json, tempfile
+        from pathlib import Path
+        from generate_character_shader import program_include
+        source = '''void main()
+{
+    precise vec4 r = xe_uniform_float_constants.float_constants[0];
+    xe_out_fragment_data_0 = r;
+    uint test = bitfieldExtract(xe_uniform_system_constants.flags, int(16u), int(3u));
+}
+'''
+        with tempfile.TemporaryDirectory() as d:
+            for name, constants in (('dyed_defaultPS', [{'packed': 0, 'guest': 23, 'name': 'i_modulateColor1'}]),
+                                    ('plain_defaultPS', [{'packed': 0, 'guest': 4, 'name': 'input'}])):
+                (Path(d) / (name + '.bindings.json')).write_text(json.dumps({'textures': [], 'float_constants': constants}))
+                (Path(d) / (name + '.glsl')).write_text(source)
+            text, _, _ = program_include(Path(d), ['dyed_defaultPS', 'plain_defaultPS'])
+        self.assertIn('#define SKATE3_NATIVE_DYE 1', text)
+        self.assertIn(f'case {program_id("dyed_defaultPS")}u:return 23;', text)
+        self.assertNotIn(f'case {program_id("plain_defaultPS")}u:return 4;', text)
+
     def test_diffuse_fetch_takes_the_tint_bridge(self):
         # ==== hex colours ==== the diffuse map's fetch goes through s3_diffuse_grad (map.frag: times the host whole-item tint);
         # another map's does not, and the equation body still round-trips exactly.

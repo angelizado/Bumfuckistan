@@ -596,12 +596,6 @@ const std::string& Value::as_string() const {
     static const std::string empty;
     return kind == Kind::string ? text : empty;
 }
-float Value::element_float(std::size_t index) const {
-    if (kind != Kind::bytes || element != "float" || (index + 1) * 4 > bytes.size()) return 0.f;
-    float f;
-    std::memcpy(&f, bytes.data() + index * 4, 4);
-    return f;
-}
 
 // ---------------------------------------------------------------------------------------------------------------- serialized files
 SerializedFile::SerializedFile(const Bundle& bundle, const Bundle::Node& node) : bundle_(bundle), base_(node.offset), name_(node.path) {
