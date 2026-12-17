@@ -19,9 +19,22 @@ HOW THIS FILE WORKS
 CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the codebases notes")
 - The full entries below are the current ones: today's merges (not in a playtest yet), held / unmerged branches and the latest
   playtest. Everything else is a footnote at the bottom. The 2026-11-30 LIVE AREAS list is a footnote too.
-- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
+- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Playtest 372339 (2026-12-17). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 372339 (2026-12-17, CE main 516572e1; user: "once the edit skater thing looks good merge and rebuild playtest", then on
+  GitHub's commits: "Merge, then build"). Rebuilt in place from 516572e1: Edit Skaters card (ad95c2fd, narrow card merge 516572e1), the
+  0.3.7 fallback removed (532e50b8: builds join the 0.3.8 server only), flat hair / skin after a load (fd0a1a4e), Drifty's 8 GitHub
+  commits (merge c4e92d79: Challenge Maker, Both Genders filter, lamp colour, God Rays at night, double click fullscreen; only
+  HANDOFF.md conflicted, both sides kept).
+- Checked: build/game Release clean, ctest -E world_query_candidate 260 / 260 (fd0a1a4e and again at 516572e1); probe signed in to a
+  local 0.3.8 server (build 5144b12a); launcher pytest 286 passed; .sig valid, both exe hashes match; smoke SHUTDOWN clean
+  presented=600, validation 0, "online: release 0.3.8".
+- Notes build-dist\discord-372339.md, since V.0.3.2 (GitHub tag on 3a60ee2d, the 2026-12-16 push). 997639's notes / .sig moved to the
+  shared notes folder.
+- Not checked: Wispp's official server on 0.3.8 (local server only); Drifty's features by hand; the user's edited card art (pending).
+- State: nothing pushed since 3a60ee2d; not published.
+
 SHADER SETS AFTER A LOAD: THE NEAREST KEPT SET DRAWS, AND "COMPILING SHADERS" WITH A BAR (2026-12-17, branch `standin-nearest-set`
   from CE main 532e50b8, worktree .CLAUDE WORKSPACES\skate3-ce-standin-fix, session "performance bugs"; user, on the merged shader
   rewrite: "the hair and skin on shader rewrite works fine on first boot but when loading in after its like it defaults to
