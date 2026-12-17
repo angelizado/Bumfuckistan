@@ -22,7 +22,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-DEMO SEALS: ONLY AN OFFICIAL BUILD'S LIVE RECORDING VERIFIES (2026-12-17, branch `demo-seal` from CE main a72e2125, worktree
+DEMO SEALS MERGED: OFFICIAL BUILDS SEAL LIVE DEMOS (2026-12-17, branch `demo-seal` from CE main a72e2125, worktree
   .CLAUDE WORKSPACES\skate3-ce-demo-seal, CE main session; the user: "they should be sealed, with checksums so if someone makes a custom
   build it cant be verified on ours"). Players' text: docs/DEMOS.md "Seals"; format: replay/demo demo_file.hpp "seals".
 - Save: a clip ends with `seal <hex>` = HMAC-SHA256 (BCrypt) of every byte before that line, keyed with online::demo_seal_secret()
@@ -43,7 +43,8 @@ DEMO SEALS: ONLY AN OFFICIAL BUILD'S LIVE RECORDING VERIFIES (2026-12-17, branch
 - NOT checked: a live pad recording in a visible game (hidden runs never seal, by design); the playtest exe.
 - Limits (told to the user): the key is inside the official exe; an input tool outside the game feeding a virtual pad is sealed;
   plugin mods (signed) can place the skater (recorded as teleports).
-- Not merged, not pushed.
+- MERGED into CE main 835b1e63 on the user's "Merge it" (main had not moved: the merged tree is the tested branch tree,
+  ctest 258/258 there). Not pushed; not in a playtest yet. Worktree .CLAUDE WORKSPACES\skate3-ce-demo-seal can go.
 SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
   from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the
   user: "start a permanent separate branch with it marked as do not merg until explicitly said"; merged on the user's word of
