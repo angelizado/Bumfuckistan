@@ -4131,6 +4131,14 @@ void CreateSkaterScreen::hide_blurb(bool hide) {
 // Per tick, before the stick: a press on a bar highlights its row (SetScreenState, as a typed colour redraws the rows) and the
 // value follows the pointer along the bar while the button is held; the colour goes into the record every kColourCommitTicks
 // while it moves and when the button is let go, as with the stick.
+bool CreateSkaterScreen::pointer_on_slider() const {
+    if (drag_row_ >= 0) return true;
+    const int menu = top();
+    if (kMenus[menu].layout != 3) return false;
+    for (const auto& b : slider_bars_)
+        if (b.menu == menu && pointer_[0] >= b.x0 - .03f && pointer_[0] <= b.x1 + .03f && pointer_[1] >= b.y0 && pointer_[1] <= b.y1) return true;
+    return false;
+}
 bool CreateSkaterScreen::mouse_sliders() {
     const bool pressed = pointer_down_ && !pointer_was_down_;
     pointer_was_down_ = pointer_down_;

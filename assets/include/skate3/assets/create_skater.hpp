@@ -514,6 +514,8 @@ public:
     // off the window: outside that) and the primary button held. A press on a Hue / Saturation / Brightness bar highlights that
     // row and takes the value under the pointer; dragging moves it, the colour going into the record as the stick's does.
     void pointer(float clip_x, float clip_y, bool down) { pointer_ = {clip_x, clip_y}; pointer_down_ = down; }
+    // ==== mouse ==== over one of this page's colour bars, or dragging one: the menus' mouse (PauseMenuHost::menu_mouse) leaves it here
+    bool pointer_on_slider() const;
     struct Popup { std::string title, text; std::vector<std::string> options; std::function<void(int)> chosen; };
     std::optional<Popup> popup;     // an open StateManagerFrontEnd popup (shown on popup_screen)
     void popup_choice(int option);

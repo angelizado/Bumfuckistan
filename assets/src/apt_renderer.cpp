@@ -882,6 +882,9 @@ bool same_name_nocase(const std::string& name, std::string_view wanted) {
 }
 } // namespace
 namespace { std::function<void(const AptDrawTraceItem&)> g_draw_trace; }
+namespace { bool g_record_drawn = false; std::vector<AptDrawn> g_drawn; } // ==== mouse ====
+void apt_record_drawn(bool on) { if (on) g_drawn.clear(); g_record_drawn = on; }
+const std::vector<AptDrawn>& apt_drawn() { return g_drawn; }
 void set_apt_draw_trace(std::function<void(const AptDrawTraceItem&)> trace) { g_draw_trace = std::move(trace); }
 AptHudPalette apt_hud_palette() { return hud_palette_state(); }
 void set_apt_hud_palette(const AptHudPalette& palette) {
@@ -935,6 +938,25 @@ void AptPlayer::emit(const AptInstance& inst, const AptMatrix& parent_matrix, co
                      std::vector<render::UiVertex>& vertices, std::vector<render::UiBatch>& batches,
                      const AptHudPalette& palette, PaletteLayer layer) const {
     if (!inst.visible_ || inst.clip_depth_ > 0) return;
+    struct NoteDrawn { // ==== mouse ==== apt_record_drawn: where a named instance drew, on any way out of here
+        const AptInstance& inst;
+        const std::vector<render::UiVertex>& v;
+        std::size_t first;
+        ~NoteDrawn() {
+            if (!g_record_drawn || inst.name_.empty() || v.size() <= first) return;
+            std::array<float, 4> box{1e9f, 1e9f, -1e9f, -1e9f};
+            std::optional<std::uint32_t> texture;
+            for (auto i = first; i < v.size(); ++i) {
+                if (v[i].colour[3] <= .02f) continue;
+                if (!texture) texture = v[i].texture & ~render::ui_recolour_mask;
+                box = {std::min(box[0], v[i].position[0]), std::min(box[1], v[i].position[1]), std::max(box[2], v[i].position[0]), std::max(box[3], v[i].position[1])};
+            }
+            if (box[0] > box[2]) return;
+            std::string path = inst.name_;
+            for (const auto* p = inst.parent_; p && p->parent_; p = p->parent_) path = p->name_ + "." + path;
+            g_drawn.push_back({inst.movie_->asset->source, std::move(path), inst.frame_, box, texture.value_or(0)});
+        }
+    } note_drawn{inst, vertices, vertices.size()};
     // core_menu's category tabs and row icons are authored theme accents. Match their instance
     // paths so other icons (including controller prompts) keep their own palette.
     if (inst.parent_ && movie_->asset->source.ends_with("core_menu.apt")) {

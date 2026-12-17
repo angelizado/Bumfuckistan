@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
 
 ENTRIES, NEWEST FIRST
+MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4b8db2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
+  user: "make every UI mouse and keyboard navigatable", then "naw let the mouse actually select items too"). Details: research/MENU_MOUSE.md.
+- Mouse on the game's own menus: the APT player records where each named part drew (apt_record_drawn); viewer/examples/menu_mouse.hpp
+  maps the shared controls (menu_picker / crossbar / Game Settings / Edit Skater rows, teammate cards, tabs, button prompts, value
+  arrows). Hover moves the highlight, a click selects, the wheel steps, the right button is B. The host's settings grid (Mods > Other,
+  Party Play setup) reports its cells the same way. Screens that read the pad themselves get clicks as pad presses.
+- Keyboard: over a menu Enter is A (no longer Start) and Esc is B; in play Esc opens the pause menu.
+- Checked: build/game clean; menu_mouse_units (new); ctest 259 / 259; hidden runs: crossbar rows / categories / Profile's B prompt /
+  wheel / right button, Mods > Other across both columns, Edit Skater rows, Esc / Enter / Esc / Esc by posted keys.
+- Not checked: the pad-press screens (a challenge's start card, results, rewards, Party Play) in a run; slider notches have no
+  click-to-set; the Replay Editor is left to its own input.
+- State: committed on the branch; not merged; not pushed.
+
 CS:GO CHAT BOX (2026-12-17, branch `chat-box` from CE main 3a60ee2d, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user:
   "change chats, so its a proper chat with chat history, and a chat box the gold standard looks wise in my opinion is csgo", then
   "still do top left btw").

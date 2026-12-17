@@ -22,6 +22,7 @@
 #include "ce_pbs_icon.hpp" // ==== PB Leaderboard ==== the PBs row's icon
 #include "pb_overlay.hpp"  // ==== PB Leaderboard ==== the overlay
 #include "chat_box.hpp"    // ==== chat box ==== the online chat, CS:GO's way
+#include "menu_mouse.hpp"  // ==== mouse ==== the game's own menus by the mouse
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
 #include "skate3/assets/crossbar_menu.hpp"
@@ -2408,6 +2409,48 @@ public:
         if(!available)pb_.close();}
     bool pb_available()const{return pb_available_;}
     void pb_mouse(std::optional<std::array<float,2>> at,bool down,float wheel){pb_.mouse(at,down,wheel);}
+    // ==== mouse ==== (menu_mouse.hpp) the game's own menus by the mouse, from where their parts drew last frame: main.cpp before
+    // frame(), the cursor in UI units (720 high), the buttons held, the wheel. Not under a typed entry, the Mods list or the PB overlay
+    // (they have their own) or the Replay Editor (it reads the pad itself).
+    // A screen over the game that reads the pad itself (a challenge's start card: main.cpp's `pad_menu`; results, rewards, Party Play's
+    // ready screen and popups, Free Play's options): its clicks become pad presses (take_mouse_pad), one every other frame.
+    void menu_mouse(std::optional<std::array<float,2>> at,bool left,bool right,float wheel,bool pad_menu=false){
+        const bool fe=pause_fe->active();
+        pad_menu=!fe&&(pad_menu||(party_start_&&party_start_->is_open())||(throwdown_results_&&throwdown_results_->is_open())||(end_popup_&&end_popup_->is_open())
+                      ||reward_summary_active()||milestone_unlock_active()||teammate_unlock_active()||freeskate_open());
+        std::optional<std::array<float,2>> clip;
+        if(at)clip=std::array{2.f*(*at)[0]/ui_width()-1.f,(*at)[1]/360.f-1.f};
+        if((!fe&&!pad_menu)||typing()||mods_layout_.shown||pb_.is_open()||(replay_active()&&!render_over_editor_)||(cas_open()&&create_skater_->pointer_on_slider())){ // (Edit Skater's colour bars: its own)
+            menu_mouse_.reset(clip,left,right);return;}
+        if(button_letters_for_!=fe_images.size()){button_letters_for_=fe_images.size();button_letters_.clear(); // a button picture's slot -> its name ("A", "R_Bumper" ...)
+            for(const auto& [name,image]:fe_images)if(name.starts_with("button_")&&name.ends_with(".Texture"))button_letters_[image.slot]=name.substr(7,name.size()-15);}
+        const auto letter=[this](std::uint32_t slot){const auto i=button_letters_.find(slot);return i==button_letters_.end()?std::string():i->second;};
+        using A=MenuMouse::Act;using K=assets::FeInput;
+        auto drawn=assets::apt_drawn();drawn.insert(drawn.end(),host_drawn_.begin(),host_drawn_.end()); // (the host's settings grid too)
+        for(const auto& o:menu_mouse_.frame(drawn,clip,left,right,wheel,letter)){
+            std::optional<K> in;
+            switch(o.act){
+            case A::up:in=K::up;break;case A::down:in=K::down;break;case A::left:in=K::left;break;case A::right:in=K::right;break;
+            case A::select:in=K::select;break;case A::back:in=K::back;break;case A::tab_next:in=K::tab_next;break;case A::tab_previous:in=K::tab_previous;break;
+            case A::button:{ // a prompt's picture: the pad button it names
+                static const std::map<std::string,K,std::less<>> by_name{{"A",K::select},{"B",K::back},{"X",K::option},{"Y",K::legend},
+                    {"L_Bumper",K::tab_previous},{"R_Bumper",K::tab_next},{"L_Trigger",K::tab_previous},{"R_Trigger",K::tab_next},{"LT",K::tab_previous},{"RT",K::tab_next}};
+                if(const auto i=by_name.find(o.button);i!=by_name.end())in=i->second;
+                break;}
+            }
+            std::cout<<"MENU_MOUSE "<<static_cast<int>(o.act)<<(o.button.empty()?"":" "+o.button)<<" x"<<o.count<<(in?"":" (no pad button for it)")<<(pad_menu?" (pad)":"")<<'\n';
+            if(!in)continue;
+            if(!pad_menu){for(int i=0;i<o.count;++i)input(*in);continue;}
+            static const std::map<K,WORD> pad{{K::up,XINPUT_GAMEPAD_DPAD_UP},{K::down,XINPUT_GAMEPAD_DPAD_DOWN},{K::left,XINPUT_GAMEPAD_DPAD_LEFT},
+                {K::right,XINPUT_GAMEPAD_DPAD_RIGHT},{K::select,XINPUT_GAMEPAD_A},{K::back,XINPUT_GAMEPAD_B},{K::option,XINPUT_GAMEPAD_X},
+                {K::legend,XINPUT_GAMEPAD_Y},{K::tab_next,XINPUT_GAMEPAD_RIGHT_SHOULDER},{K::tab_previous,XINPUT_GAMEPAD_LEFT_SHOULDER}};
+            if(const auto b=pad.find(*in);b!=pad.end())for(int i=0;i<o.count&&mouse_pad_.size()<32;++i)mouse_pad_.push_back(b->second);
+        }
+    }
+    // main.cpp, once a frame where it reads the pad: the next queued press (a frame down, a frame up), 0 none
+    WORD take_mouse_pad(){
+        if(mouse_pad_.empty()||std::exchange(mouse_pad_gap_,!mouse_pad_gap_))return 0;
+        const WORD b=mouse_pad_.front();mouse_pad_.pop_front();return b;}
     void input(assets::FeInput key){
         if(searching()){search_input(key);return;} // ==== menu search ====
         pause_fe->input(key);}
@@ -2623,6 +2666,7 @@ public:
             const bool lock=(end_challenge_active()&&!(end_photo_&&end_photo_->is_open()))||reward_summary_active()||milestone_unlock_active()||teammate_unlock_active();
             if(lock!=presentation_lock_){presentation_lock_=lock;pause_fe->hold_lit_blur(lock);std::cout<<"PRESENTATION "<<(lock?"locked (game paused, lit blur)":"unlocked")<<'\n';}
         }
+        assets::apt_record_drawn(true);host_drawn_.clear(); // ==== mouse ==== the boxes of the menus from here to the pause menu (menu_mouse)
         if(party_start_){ // ==== Party Play ==== the ready screen (partyplay/partyplay_start, FE state 32)
             // The world behind it is the FE background blur at its normal floors (tint 90 / 85 / 81, FeBlur sub_825C08B0, the tint in
             // both blur passes: x0.125 / 0.111 / 0.101). The retail capture (60 fps, research/PARTY_PLAY.md 11) fades down in equal
@@ -2687,7 +2731,18 @@ public:
                 std::cout<<"MAP_TUTORIAL ended at frame "<<map_tutorial_->root_frame()<<" after "<<map_tutorial_seconds_<<" s"<<(map_tutorial_->outro_complete()?" (OutroComplete)":" (timeout)")<<std::endl;
                 for(const auto& m:map_tutorial_->missing())std::cout<<"MAP_TUTORIAL native not answered: "<<m<<std::endl;
                 map_tutorial_->hide();map_tutorial_on_=false;if(!pause_fe->active())pause_fe->release_pause_blur();}}
-        pause_fe->render(pause_vertices,pause_batches);
+        pause_fe->render(pause_vertices,pause_batches);assets::apt_record_drawn(false); // ==== mouse ==== (recording since the Party Play screens above)
+        { // test aid (HOST): SKATE3_MENU_BOXES=1 logs the menus' named boxes (UI units) and frames when they change (at most every 30 frames)
+            static const bool boxes_log=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_MENU_BOXES")==0&&e&&e[0]=='1';std::free(e);return on;}();
+            static int boxes_wait=0;
+            if(boxes_log&&--boxes_wait<=0){
+                std::string key;for(const auto& d:assets::apt_drawn())key+=d.movie+":"+d.path+":"+std::to_string(d.frame)+";";
+                static std::size_t logged=0;
+                if(const auto h=std::hash<std::string>{}(key);h!=logged){logged=h;boxes_wait=30;const float w=ui_width();
+                    std::cout<<"MENU_BOXES "<<assets::apt_drawn().size()<<'\n';
+                    for(const auto& d:assets::apt_drawn()){char line[160];std::snprintf(line,sizeof line," f%u %.0f %.0f %.0f %.0f ",d.frame,(d.box[0]+1.f)*w*.5f,(d.box[1]+1.f)*360.f,(d.box[2]+1.f)*w*.5f,(d.box[3]+1.f)*360.f);
+                        std::cout<<"MENU_BOX "<<d.movie<<line<<d.path<<'\n';}}}
+        }
         if(replay_editor_.studio_active()&&!render_over_editor_)replay_editor_.studio->render(pause_vertices,pause_batches); // ==== replay studio ==== over the (hidden) normal editor
         // ==== TAS scrubbing ==== the game shown as it was (a kept picture of an earlier tick): none of the live game's HUD or menus over it
         // (a Party Play run's results card at its end covered the playback), only the host's own screens
@@ -4446,6 +4501,8 @@ private:
             const float x=body_left+static_cast<float>(column)*cell_w,y=body_top+static_cast<float>(line)*cell_h+6.f;
             const float tx=x+text_inset,ty=y+3.f,vy=y+31.f;
             const float room=cell_w-2.f*text_inset-12.f;
+            const std::string mouse_cell="settings.Item"+std::to_string(i); // ==== mouse ==== the cell as a row of the menus (menu_mouse)
+            note_host_drawn(mouse_cell,0,x,y-6.f,x+cell_w,y-6.f+cell_h);note_host_drawn(mouse_cell+".mText",cell.selected?9:19,x,y-6.f,x+cell_w,y-6.f+cell_h);
             const std::string title=fitted(cell.title,title_size,room),value=fitted(cell.value,value_size,room);
             if(cell.selected){
                 glow_text(title,tx,ty,title_size,{.25f,.65f,1.f,.95f});
@@ -4456,6 +4513,7 @@ private:
             if(cell.selected&&cell.arrows&&!value.empty()){
                 const float value_w=advance(value,value_size/std::max(1.f,metrics.line_height));
                 const float cy=vy+value_size*.5f+1.f;
+                note_host_drawn(mouse_cell+".mArrowleft",0,tx-30.f,cy-14.f,tx-2.f,cy+14.f);note_host_drawn(mouse_cell+".mArrowright",0,tx+value_w+2.f,cy-14.f,tx+value_w+30.f,cy+14.f); // ==== mouse ====
                 if(retail_arrow_left_){ // ==== retail arrows ==== the retail rows' own bitmaps (authored colour; HUD Colours: the glow swatch)
                     const auto bitmap=[&](const assets::AptTextureBinding& b,float x0,float y0,float w,float h,bool mirror,float alpha){
                         const auto first=static_cast<std::uint32_t>(pause_vertices.size());
@@ -4525,7 +4583,10 @@ private:
         for(const auto& h:hints)total+=disc+7.f+advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         float x=left+panel_w-pad-(total-hint_gap);
         const float y=top+panel_h-foot_h*.5f-disc*.5f+2.f;
-        for(const auto& h:hints){
+        for(std::size_t k=0;k<hints.size();++k){const auto& h=hints[k];
+            { // ==== mouse ==== the prompt (its picture's slot: menu_mouse presses its button)
+                const auto picture=fe_images.find("button_"+h.letter+".Texture");
+                note_host_drawn("settings.buttons.mButton"+std::to_string(k),0,x,y,x+disc+7.f+advance(h.label,hint_text/std::max(1.f,metrics.line_height)),y+disc,picture==fe_images.end()?0u:picture->second.slot);}
             if(!game_button(h.letter,x,y)){
                 round_box(x,y,x+disc,y+disc,disc*.5f,h.colour);
                 text(h.letter,x+disc*.5f-.5f*advance(h.letter,14.f/std::max(1.f,metrics.line_height)),y+4.f,14.f,{1.f,1.f,1.f,1.f},false);}
@@ -5796,6 +5857,13 @@ private:
     bool mods_scroll_by_mouse_=false; // the wheel moved the view: leave it until the cursor moves
     std::optional<std::array<float,2>> mods_mouse_at_;
     bool mods_mouse_down_=false;
+    MenuMouse menu_mouse_; // ==== mouse ==== the game's own menus (menu_mouse)
+    std::vector<assets::AptDrawn> host_drawn_; // ==== mouse ==== the host's own menus drawn this frame, as the movies' boxes (the settings grid)
+    void note_host_drawn(std::string path,std::uint32_t frame,float x0,float y0,float x1,float y1,std::uint32_t texture=0){ // UI units -> clip
+        const float w=ui_width();host_drawn_.push_back({"host",std::move(path),frame,{2.f*x0/w-1.f,y0/360.f-1.f,2.f*x1/w-1.f,y1/360.f-1.f},texture});}
+    std::deque<WORD> mouse_pad_; bool mouse_pad_gap_=false; // ==== mouse ==== presses for a screen that reads the pad (take_mouse_pad)
+    std::map<std::uint32_t,std::string> button_letters_; // a button picture's UI slot -> its name (menu_mouse's prompts)
+    std::size_t button_letters_for_=~std::size_t{0};
     static constexpr std::uint32_t kModIconSize=176;
     std::map<std::string,assets::AptTextureBinding> mod_icon_slots_; // by ModListEntry::icon_key
     static constexpr std::uint32_t kModGrainSize=128;

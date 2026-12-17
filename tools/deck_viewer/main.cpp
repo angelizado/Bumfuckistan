@@ -17714,6 +17714,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(found_slot<0){found_slot=static_cast<int>(slot);pad_state.Gamepad=XINPUT_GAMEPAD{g.buttons,g.left_trigger,g.right_trigger,g.left_x,g.left_y,g.right_x,g.right_y};}
                 }
             }
+            // ==== mouse ==== a click on a screen that reads the pad itself (PauseMenuHost::menu_mouse: a challenge's start card, results ...)
+            if(menu)if(const WORD mouse_pad=menu->take_mouse_pad();mouse_pad&&found_slot>=0){
+                pad_state.Gamepad.wButtons|=mouse_pad;if(frame_pads[static_cast<std::size_t>(found_slot)])frame_pads[static_cast<std::size_t>(found_slot)]->buttons|=mouse_pad;}
             // ==== PB Leaderboard ==== (user, 2026-12-11: "when your in the leaderboard lock the player controls") while the overlay is up the
             // pad is the list's: kept here for it (the menu host gets it as its buttons and left stick) and taken from the frame's other readers
             // (the skater, Party Play's ready screen and end options, the mods), as the debug camera takes it
@@ -19873,6 +19876,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(viewer.key_down(VK_DELETE))menu_buttons|=XINPUT_GAMEPAD_X; // (Delete = X: delete the run / the session's runs)
                     if(viewer.key_down(VK_UP))menu_buttons|=XINPUT_GAMEPAD_DPAD_UP;
                     if(viewer.key_down(VK_DOWN))menu_buttons|=XINPUT_GAMEPAD_DPAD_DOWN;}
+                // ==== keyboard ==== (user 2026-12-17: "make every UI mouse and keyboard navigatable") over the menus Enter is A and Esc
+                // is B (a Keyboard pad's Return is its Start: not over a menu, so Enter picks a row instead of closing the menu); in play
+                // Esc opens the pause menu. Presses only (a key still down from before the menu opened does nothing there).
+                if(!menu->typing()&&!menu->pb_is_open()&&!online_chat_typing&&!demo_naming&&!tas_screen.is_open()&&!realistic_screen.is_open()
+                   &&assets::lamp_editor_panel().title.empty()&&!assets::hud_editor_view().open){
+                    if(menu->active()){
+                        if(viewer.key_pressed(VK_RETURN))menu_buttons|=XINPUT_GAMEPAD_A;
+                        if(viewer.key_down(VK_RETURN))menu_buttons&=~XINPUT_GAMEPAD_START;
+                        if(viewer.key_pressed(VK_ESCAPE))menu_buttons|=XINPUT_GAMEPAD_B;}
+                    else if(viewer.key_pressed(VK_ESCAPE)&&!menu->chat_typing()&&!menu->cas_open()&&!menu->replay_active()&&!debug_cam&&!scene_picker)
+                        menu_buttons|=XINPUT_GAMEPAD_START;
+                }
                 if(menu_test_pad.frames>0&&--menu_test_pad.frames==0)std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad released\n";
                 for(const auto& [frame,path]:menu_shots)if(viewer.presented_frames()==frame)viewer.request_screenshot(path); // (--shot-every)
                 if(!menu_inputs.empty()){ // ==== pause submenus ==== --menu-input test script ("|" ends this scene's part: a CAS reload runs the rest)
@@ -20294,12 +20309,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else menu->set_controller_input(std::nullopt);}
                 { // ==== mods list ==== the mouse on Game Settings > Mods (over an entry highlights it, a click opens it, the wheel scrolls):
                   // the window's cursor, or the scripted one (--menu-input mouse=x/y/down, the window 0..1), in UI units (720 high)
-                    std::optional<std::array<float,2>> mods_pointer;bool mods_down=false;float mods_wheel=0.f;
-                    if(menu_test_mouse){mods_pointer=std::array{(*menu_test_mouse)[0]*menu->ui_width(),(*menu_test_mouse)[1]*720.f};mods_down=(*menu_test_mouse)[2]>0.f;}
-                    else if(!options.hidden){const auto mouse=viewer.mouse_input();mods_pointer=mouse.pointer;mods_down=mouse.left;mods_wheel=mouse.wheel;}
+                    std::optional<std::array<float,2>> mods_pointer;bool mods_down=false,mods_right=false;float mods_wheel=0.f;
+                    if(menu_test_mouse){mods_pointer=std::array{(*menu_test_mouse)[0]*menu->ui_width(),(*menu_test_mouse)[1]*720.f};mods_down=(*menu_test_mouse)[2]>0.f&&(*menu_test_mouse)[2]<1.5f;mods_right=(*menu_test_mouse)[2]>=1.5f;} // (down 2: the right button)
+                    else if(!options.hidden){const auto mouse=viewer.mouse_input();mods_pointer=mouse.pointer;mods_down=mouse.left;mods_right=mouse.right;mods_wheel=mouse.wheel;}
                     if(menu_test_wheel!=0.f){mods_wheel+=menu_test_wheel;menu_test_wheel=0.f;}
                     menu->mods_mouse(mods_pointer,mods_down,mods_wheel);
                     menu->pb_mouse(mods_pointer,mods_down,mods_wheel); // ==== PB Leaderboard ==== the overlay's rows and buttons (open only)
+                    bool mouse_pad_menu=false; // ==== mouse ==== the game's own menus (menu_mouse.hpp); a challenge's start card reads the pad itself
+#if defined(SKATE3_HAS_MISSIONS)
+                    mouse_pad_menu=mission_host&&mission_host->modal();
+#endif
+                    menu->menu_mouse(mods_pointer,mods_down,mods_right,mods_wheel,mouse_pad_menu);
                     if(mods_wheel!=0.f)menu->chat_box().scroll(mods_wheel>0.f?3:-3); // ==== chat box ==== its history (open only)
                 }
                 if(assets::hud_editor_has_pad())menu_buttons=0; // ==== Movable HUD ==== the layout editor has the pad (Start does not pause over it)
