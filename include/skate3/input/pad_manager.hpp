@@ -83,7 +83,6 @@ public:
     std::vector<std::uint16_t> raw_values(Handler handler, const std::string& device);
     // What drives game slot i now ("DualSense Pad #1 (USB)", "XInput Pad #1", "") and its battery (-1 unknown).
     std::string slot_source(std::size_t slot) const;
-    int slot_battery(std::size_t slot) const;
     // The handler behind game slot i on the last poll (null = no pad): ds3 / ds4 / dualsense are PlayStation pads, the rest
     // show the Xbox pad's buttons (button_style.hpp).
     Handler slot_handler(std::size_t slot) const;

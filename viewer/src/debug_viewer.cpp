@@ -4849,10 +4849,6 @@ assets::TextClipboard DebugViewer::text_clipboard() { return impl_->window->text
 void DebugViewer::set_board_trucks_hidden(bool hidden) { impl_->board_trucks_hidden = hidden; }
 void DebugViewer::set_player_hidden(bool hidden) { impl_->player_hidden = hidden; }
 void DebugViewer::set_colour_grade(bool enabled) { if (impl_->renderer) impl_->renderer->set_colour_grade_enabled(enabled); }
-void DebugViewer::clear_bodies() {
-    impl_->snapshot.reset();
-    impl_->follow_id.reset();
-}
 void DebugViewer::follow(std::optional<std::uint32_t> id) {
     impl_->follow_id = id;
     if (!id) impl_->low_camera = false;
@@ -5461,7 +5457,6 @@ std::vector<assets::TextKey> DebugViewer::consume_tool_window_text_keys() { retu
 assets::TextClipboard DebugViewer::tool_window_clipboard() { return impl_->tool_window ? impl_->tool_window->text_clipboard() : assets::TextClipboard{}; }
 void DebugViewer::set_preview_visible(bool value){impl_->preview_visible=value;}
 bool DebugViewer::character_pose_ready() const {return !impl_->character || impl_->character_poses.size()==impl_->character->skin->joint_names.size();}
-std::optional<RayHit> DebugViewer::last_pick() const { return impl_->pick; }
 std::optional<render::GlowPaintHit> DebugViewer::pick_paint_texture(const render::Ray& ray) const {
     return impl_->glow_picker->pick(ray);
 }

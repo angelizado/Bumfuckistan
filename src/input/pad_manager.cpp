@@ -865,7 +865,6 @@ std::vector<std::uint16_t> Manager::raw_values(Handler handler, const std::strin
 }
 
 std::string Manager::slot_source(std::size_t slot) const { return slot < game_slots ? impl_->sources[slot] : std::string(); }
-int Manager::slot_battery(std::size_t slot) const { return slot < game_slots ? impl_->batteries[slot] : -1; }
 Handler Manager::slot_handler(std::size_t slot) const { return slot < game_slots ? impl_->handlers[slot] : Handler::null; }
 
 } // namespace skate3::input::pad

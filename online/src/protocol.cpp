@@ -2,6 +2,7 @@
 #include "skate3/online/protocol.hpp"
 
 #include "skate3/online/codec.hpp"
+#include "skate3/online/transport.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -302,11 +303,17 @@ bool valid_chat(std::string_view text) {
 
 namespace client_message {
 
-Bytes hello(std::string_view nickname, std::string_view game_version) {
+Bytes hello(std::string_view nickname, std::string_view game_version, std::span<const hardware::HardwareId> hardware) {
     Writer w;
     w.u8(0);
     w.string(nickname);
     w.string(game_version);
+    if (wire_version() < 20) return w.take(); // a 0.3.7 server's Hello has no hardware IDs (set_wire_version)
+    w.varint(hardware.size());
+    for (const hardware::HardwareId& id : hardware) {
+        w.u8(id.kind);
+        w.raw(id.digest);
+    }
     return w.take();
 }
 

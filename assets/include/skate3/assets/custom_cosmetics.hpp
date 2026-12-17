@@ -182,6 +182,8 @@ std::span<const CustomCosmetic> custom_cosmetics();
 constexpr std::uint64_t custom_cosmetic_material_tag = 0xCE5Cull << 48, custom_cosmetic_texture_tag = 0xCE5Dull << 48;
 constexpr bool is_custom_cosmetic_material(std::uint64_t id) { return (id >> 48) == 0xCE5Cu; }
 constexpr bool is_custom_cosmetic_texture(std::uint64_t id) { return (id >> 48) == 0xCE5Du; }
+// The material id of pack `pack`'s item `key` (its "id", else its image_file) on model `model`: what a saved skater wearing it holds.
+std::uint64_t custom_cosmetic_material_id(std::string_view pack, std::string_view key, std::uint64_t model);
 const CustomCosmetic* custom_cosmetic_by_material(std::uint64_t material);
 const CustomCosmetic* custom_cosmetic_by_material(std::string_view material_hex); // a Part::material
 // ==== mesh wear styles ==== model ids marked 0xCE5E (FNV-1a of pack id + entry + base model)
@@ -318,6 +320,8 @@ std::optional<SkateTexture> decode_image_file(const std::filesystem::path& path,
 // ==== foreign cosmetics ==== the same of an image built into the exe: its RCDATA resource `name` (a resource script the build writes);
 // nullopt when the exe has no such resource (a test, a tool) or it does not decode.
 std::optional<SkateTexture> decode_image_resource(std::string_view name, std::uint32_t width = 0, std::uint32_t height = 0);
+// Whether the exe has that RCDATA resource (nothing decoded).
+bool has_image_resource(std::string_view name);
 // The same from the bytes of a PNG / JPEG held in memory (art built into the game).
 std::optional<SkateTexture> decode_image_memory(std::span<const unsigned char> bytes, std::uint32_t width = 0, std::uint32_t height = 0);
 // PNG encode (WIC) of an RGBA8 top-down image (the cosmetics tool's templates). False when it cannot be written.

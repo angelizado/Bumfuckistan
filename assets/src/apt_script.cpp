@@ -473,10 +473,6 @@ void AptScript::on_created(AptInstance& instance, const AptPlacement& placement)
     run_events(construct_event | initialize_event | load_event);
 }
 
-void AptScript::on_destroyed(AptInstance& instance) {
-    if (instance.script) instance.script->clip = nullptr;
-}
-
 // ------------------------------------------------------------------ members
 
 AptValue AptScript::clip_property(AptInstance& i, const std::string& name, bool& found) {

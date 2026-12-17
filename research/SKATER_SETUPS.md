@@ -124,3 +124,17 @@ friend's); the fix is for the cause found in the code (the user: "Just fix what 
   dropped after nearly every build, every build still makes all its parts, every preview swaps in place.
   Built with no limit and again with 64 MB: every model file both runs built (64 files: .s3skater, .native.s3matx, .ropa,
   .cosmetics.txt) is byte for byte the same; a dropped entry is built again exactly as before.
+
+## The launcher's Saved Skaters page (2026-12-15)
+
+User: "make it so you can see swap/saved skaters in the launcher and export and import those saved skaters, if exported pack has
+custom shi pack the sce file into it too so the cosmetics transport". `launcher/backend/saved_skaters.py`, `gui/saved_skaters_page.py`.
+- Lists `<game folder>\gamedata\profile\Skater Setups` with each card photo (128 x 256 big-endian ARGB, format 0x18280086; a setup
+  without one shows a blank card).
+- Export: `skate 3.exe --setup-packs FILE --cosmetics-dir <launcher mods> --export-report R` names the packs of the items the skater
+  wears (`skater_setup_custom_ids`: the record's worn parts and the host text's hex ids; bought-only items are left out, and a scan
+  of every byte offset was dropped: random record bytes carry a 0xCE5C tag now and then). The .sceskater zip holds
+  skater.s3setup as it is, skater.json and packs/<id>.sce (the installed mod folder zipped as install_folder does).
+- Import: each .sce installed (one already installed is kept) and enabled in the active profile, then the setup copied in as the
+  next setup_NNN. Checked: the user's BalenciAdidasxCD exported (3.5 s, 2.1 MB, cfss_balenciadidasxcd), imported on a fresh launcher
+  and profile, and Swap Skater showed it wearing the pack's shirt, deck and jeans from a cosmetics folder holding that pack only.

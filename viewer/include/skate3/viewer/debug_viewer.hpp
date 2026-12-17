@@ -276,7 +276,6 @@ public:
     bool publish(const render::TransformSnapshot&);
     const std::string& last_snapshot_error() const;
     void set_body_shape(std::uint32_t stable_id, render::BodyShape);
-    void clear_bodies();
     void set_body_debug_visible(bool visible);
     void set_gizmos_visible(bool visible);
     // ==== gpu load ==== HOST: keep the GPU busy at most about `percent` of the time (frame starts held the last frame's GPU time
@@ -570,7 +569,6 @@ public:
     // Last left-click collision hit (inspection raycast, one-sidedness ignored).
     void set_preview_visible(bool);
     bool character_pose_ready() const;
-    std::optional<RayHit> last_pick() const;
     std::optional<render::GlowPaintHit> pick_paint_texture(const render::Ray&) const;
 
     // Capture the next frame's internal render image to a PNG.

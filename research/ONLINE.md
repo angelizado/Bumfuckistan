@@ -848,6 +848,17 @@ ticks every twentieth of a second) and the others keep seeing the player where i
 animation; during the two loads (into the set and back) only Busy goes out, so the puppet can blink out for the load.
 RUN: the watcher's PNG while the other client was in Edit Skater shows it standing in the lobby (st_W d2300.png).
 
+**Pulled out of Edit Skater (2026-12-15, branch `edit-skater-online`).** User: "when someone's in edit skater and the map
+switches it bugs the whole lobby out, make it so if the lobby is gonna switch maps or start the challenge it pulls the client
+out of edit skater". Before: the session's move to another district travelled straight from the set (a plain map load with the
+set's arguments), and a round that loaded while the set was up was declined (`round_loaded(false)`: out of that round). Now,
+while Edit Skater is up and the session has a move (`travel_pending`) or a round to load (`round_load_pending`), main.cpp runs
+Edit Skater's Finish without its question (`CreateSkaterScreen::finish_now`: any popup closed, the record saved, the skater
+built, the take_cas_exit path) and goes back into play (no crossbar). Neither is taken on the set; `Session::configure` keeps
+them on the way back (`back_from_scene`: no travel reset; a loading round is not left), so the world then travels or loads the
+round (the server waits up to 90 s for every player's load, `LOAD_TIMEOUT`). The set's other screens (Free Play picker, Call /
+Swap Skater, Trick Guide) keep the old behaviour.
+
 **RUN** (hidden clients on a local Rust server, PNGs looked at): Edit Skater signed in and inside a joined game; two port
 clients, a pro and a created skater, each drawn on the other's screen; a jacket changed in Edit Skater mid-session shown on
 the other client; the real Rust game joining this game's lobby with its default skater and with a created skater (a copy of
@@ -1896,6 +1907,16 @@ the host told its lobby code, the second client's listing decoded and joined (HA
 - RUN on a local 0.3.7 server (a397ddc, throwaway key): the probe joins by code, a wrong code answers NO_MATCH, the listing has the
   names; two games share a private free skate by its code.
 - NOT RUN in a game: the entry over the map, its pad digits, the tab filling again; the official server; a Rust game as a peer.
+- HOST (2026-12-15, branch `host-options-anywhere`; user: "when you click lobby code in host options copy it to clipboard, also make
+  it so host options is always available even in a challenge cause it's useful to change lobby to public while being in infinite
+  rounds"): A on the lobby code line copies the six digits to the system clipboard (main.cpp action `CopyLobbyCode`); the menu stays
+  up and the line reads "Lobby Code: NNNNNN - Copied" until the menu closes (not " (Copied)": `CrossbarMenuModel::localize` cuts a
+  "##" literal at " (", TU3's "(Need Loc TODO)" notes). In a round the host's Multiplayer column gets Host Actions too, above Leave
+  Challenge / Quit Session (`CrossbarMenuModel::rows`); the server takes CHANGE_PRIVATE_STATUS in any state.
+  RUN (local server, HostTest + ClientTest, ots_univ_01_ol in its second turn): the column read Player List, PBs, Host Actions, Leave
+  Challenge, Quit Session; A copied the code (the clipboard held it, the test put the old text back); Make Session Private worked
+  mid-round (both games heard it, the turns went on). NOT RUN: an Infinite Rounds battle (the same rows), a guest's column (no row,
+  `online_row_enabled`).
 - Read in the Rust port, not ported (user: the rest is on purpose or already there): its host's End Challenge for every type and Enter
   Challenge. INFERRED from both sources: a Rust host ending a Spot Battle without Infinite Rounds leaves this game playing on
   (`online_challenge::Host` takes ChallengeEnded with Infinite Rounds only).
@@ -1961,6 +1982,25 @@ this game plays as before.
   read back exactly; `custom_items_client`: the connect without / with the ask, no grant from an older server, item messages only
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
+
+## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
+
+User: Wispp's server update needs a new release so players keep playing online. The 0.3.8 code (skate6743/skate2-rust-port
+0d9c701, pushed 2026-12-16, no tag or GitHub release yet) raises `PROTOCOL_VERSION` 19 -> 20 (transport.rs). The one wire change
+for clients: `Hello` (client message 0) ends with the machine's hardware IDs, a varint count (at most 16), then each `kind` (u8,
+1..5) and its 32-byte digest. A 0.3.8 server refuses a sign-in with none, an unknown kind, a digest twice, or a digest of fewer than
+16 different bytes (`hardware::flaw`), and refuses hardware-banned machines silently (the connection times out).
+- `online/src/hardware.cpp` ports hardware.rs for Windows: HMAC-SHA-256 under the Rust game's key `skate2-pc hardware id v1` over the
+  kind byte and the value (NULs dropped, white space runs one space, trimmed, uppercase), so a machine has the same IDs as in the
+  Rust game and one hardware ban covers both. Read once: `HKLM\SOFTWARE\Microsoft\Cryptography` MachineGuid (kind 1) and the
+  SMBIOS table in `HKLM\SYSTEM\CurrentControlSet\Services\mssmbios\Data` SMBiosData: type 1's serial (3) and UUID (2, its text
+  little-endian from SMBIOS 2.6), the first type 2's serial (4); placeholders ("To be filled by O.E.M.", counting UUIDs, ...) skipped.
+  Disks (5) are read on Linux only there. The server only ever sees digests.
+- Not taken: the server's moderation panel, ban lists and JSON (server side only); the Rust game's own UI changes.
+- The build secret is SHA-256 of the release key and Cargo.toml's version. At 0d9c701 that version still reads 0.3.7, so check the
+  v0.3.8 tag's Cargo.toml when Wispp releases: if it says 0.3.8, raise `_online_release_default` (online/CMakeLists.txt) to match.
+- Checks: online_net_tests (digests against Python's hmac, the Rust port's placeholder / SMBIOS cases, this machine's IDs pass
+  `flaw`, Hello's bytes with IDs). RUN on a local server built from 0d9c701 with the release key: see HANDOFF.md.
 
 ## The 1-Up's turn player and its fresh facts: the Rust port's 0.3.5 rules (2026-12-07, branch online-sync)
 
@@ -2549,3 +2589,60 @@ looking at a player with no timer left but infinate time", on a few Skate 2 maps
   stalled in that turn until the bailing game quit; after, f_1a_01_ots_pj01_books and f_1a_02_ots_wf01_artstructure_ol end the
   turn at @1770 and play 6 turns over 3 rounds to "Challenge Complete!", both games on the same ticks.
 
+## The (Manual) Spot Battles online (2026-12-15, branch manual-maps-online)
+
+User: "if you add a challenge to party play add it to online bro" (about Rock Blocks (Manual), which was Party Play only). Each
+Party Play `"<game>~manual"` row (party_play_host.hpp `kManualVariants`: Rock Blocks only since "only do rock blocks the planter
+madness and grinds of destiny dont need adding remove those"; research/PARTY_PLAY.md sections 33-34) is an online game too. The
+checks below ran with all three; the two removed rows are gone from both Party Play and the online list (not rerun: user "dont
+test").
+
+- The list (main.cpp, after the retail bank's games): beside its game, a `ChallengeInfo` named `<game>~manual`, titled
+  "#<title> (Manual)", key `challenge_wire_key` = this port's own ("skate3-native/<game>~manual"): Community Edition players only.
+  The game's own row is titled "#<title> (Revert)"; its key is unchanged (5d3e61479c93ca9c for Rock Blocks), so older builds still
+  meet in it. Log: "ONLINE <game>~manual listed (...)".
+- The map (mission_host.hpp `populate_online_map`): a `~manual` row reads its game's record (description, map place) and both rows
+  read "<title> (Manual)" / "<title> (Revert)", sorted together. Select Random lists them too.
+- The round (online_challenge.hpp `load`): `~manual` loads its game, keeps its own name (PB key, demo label) and sets the manuals rule
+  on, as party_play::Host does. The arrival is its game's start (`challenge_start(base_challenge(...))`). The round's start line now
+  says the rule ("manuals keep a combo going" / "manuals do not keep").
+- Checked (hidden, local 0.3.7 server, HostTest + ClientTest on Industrial): `--online-challenge ots_indu_02_ol~manual`: server
+  "game 1 created: type 0 challenge 072098eb2d1f8d2d", both joined game 1, arrival 374.578, 69.590, -40.929 (Rock Blocks' marker,
+  slot 1 1.2 m aside), "ONLINE_CHALLENGE started ots_indu_02_ol~manual ... manuals keep a combo going" in both, turns passed
+  between the two, demo "spot online|ots_indu_02_ol~manual|Spot Battle|Rock Blocks (Manual)|", PB key
+  online|ots_indu_02_ol~manual|Industrial. `ots_indu_02_ol`: key 5d3e61479c93ca9c, "manuals do not keep", demo "... Rock Blocks
+  (Revert)|revert". Online Challenge Map (1280x720 shots, Versus > Spot Battle): Grinds of Destiny (Manual) / (Revert), Planter
+  Madness (Manual) / (Revert), Rock Blocks (Manual) / (Revert), each pair together in the title order.
+- NOT RUN: a real pad, a Move to Challenge onto the Manual row, any run after the two rows were removed.
+
+
+## Skate 3 DLC games online; manual boxes online (2026-12-16, branch online-dlc-maps)
+
+User: "skate 3 dlc maps are not on online and the map park this that has a manual zone isnt there so idk if any other maps with
+manual zones have it set the same".
+
+- **Why the DLC maps were missing (HOST).** main.cpp's online list took only the challenges whose world is dist_university /
+  dist_downtown / dist_industrial. RETAIL data (skate3_challenge_lab <db.big> --challenges --dlc <pack>, then --fields
+  AvailableOnline): the packs hold 19 online games of the four online types, every one AvailableOnline: Maloof 2010 NYC
+  (dist_maloofmoneycupdlc) 1up_mmcn_01, ots_mmcn_01_ol, ots_mmcn_02_ol; The Art Gallery (dist_artgallerydlc) skate_artg_01,
+  1up_artg_01, ots_artg_01..04_ol; After Dark (dist_sanitariumdlc) ots_dark_01_ol, ots_dark_02_ol, 1up_dark_01; Danny Way's Mega
+  Compound (dlc_dw_megacompound) 1up_dwmc_01, ots_dwmc_01_ol, ots_dwmc_02_ol; Danny Way's park (dist_dannywaydlc) 1up_dwgh_01,
+  ots_dwgh_01_ol, hom_dwgh_01_ol, skate_dwgh_01. Their Dominations and Own the Lots are not online types here.
+- **Now.** A pack's game (Challenge::source != 0) in another world is listed when this install has that world's map, on the map stem
+  its free skate places use (WorldDirectory: the world's stream, lower case: agpark, sanitariumdlc, maloofmoneycupdlc,
+  dlc_dw_megacompund), so travel (`world_of` through the DLC free skates) and the session's map match. Keys as the base game's
+  (`challenge_wire_key`). The Versus rows come from the catalogue like the base game's, in the type's list by title. Here 15 (Danny
+  Way's park has no map here). Log: "ONLINE Skate 3 DLC games: <name> [<stem>] ...". The join prompt names the world.
+- **Manual boxes online.** online_challenge.hpp loads the challenge's manual boxes (sm::ChallengeDatabase::manual_boxes; research/
+  PARTY_PLAY.md section 35) and tests the local player's tester base against them each tick: inside one, manuals keep the combo
+  going, outside, the record's rule (off). Not Rock Blocks' two rows, not custom maps / Skate 1 / Skate 2 games. Log:
+  "ONLINE_CHALLENGE @<tick> in a manual box ..." / "... left the manual boxes ...".
+- Checked: ctest online_places_retail (The Art Gallery's ots_artg_01_ol is a Spot Battle row beside ots_univ_01_ol, the catalogue
+  read with the packs); two hidden clients on the local 0.3.8 server (scratchpad dlc_game_duo.ps1 -Game ots_artg_01_ol, both from
+  University via SKATE3_TEST_TELEPORT "300:online:ots_artg_01_ol@0"): both "travelling to DIST_AGPark", game 1 slots 0 / 1,
+  arrivals (72.61, 44.82, 62.39) / (71.76, 44.82, 63.24), play area of 4 points from the play pack, "ONLINE_CHALLENGE started
+  ots_artg_01_ol ... manuals keep a combo going" (a DLC spot sets no rule), the same seed, four turns on the same ticks on both,
+  clean shutdowns.
+  Splitter online (dlc_game_duo.ps1 -Game ots_indu_04_ol: both travel to Industrial, game 1, "manuals do not keep"): each client's
+  own player "in a manual box: manuals keep a combo going" on its turn, "left the manual boxes: manuals do not keep" as it rolled
+  out; three turns in the run's two minutes, clean shutdowns. NOT checked: a real pad holding a manual across a box's edge.

@@ -196,17 +196,6 @@ std::vector<std::uint8_t> encode_memcard_save(const MemcardSave& save) {
     return file;
 }
 
-MemcardSave read_memcard_save(const std::filesystem::path& path) {
-    skate3::io::ifstream in(path, std::ios::binary | std::ios::ate);
-    if (!in) throw std::runtime_error("memcard save: cannot open " + path.string());
-    const auto size = static_cast<std::size_t>(in.tellg());
-    if (size > 8u << 20) throw std::runtime_error("memcard save: file too large");
-    std::vector<std::uint8_t> bytes(size);
-    in.seekg(0);
-    in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
-    if (!in) throw std::runtime_error("memcard save: read failed");
-    return decode_memcard_save(bytes);
-}
 void write_memcard_save(const std::filesystem::path& path, const MemcardSave& save) { atomic_write(path, encode_memcard_save(save)); }
 void write_file_atomic(const std::filesystem::path& path, std::span<const std::uint8_t> bytes) { atomic_write(path, bytes); }
 

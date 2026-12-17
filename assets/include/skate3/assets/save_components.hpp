@@ -157,7 +157,7 @@ struct SaveRewardData : SaveLeafRest {
 inline constexpr std::uint32_t kSaveRewardDataTag = 0xCFA69F92u;
 // ==== Community Edition ==== everyone is at the top of the board-sales ladder (user, 2026-12-02: "make everyone allways be at max
 // board sales"): a screen shows at least the last milestone (reward_summary.hpp milestones), whatever the save holds; the save's own
-// counts are left as they are (the CE has no story to pay any: tools/deck_viewer/main.cpp kCareerStory).
+// counts are left as they are (the CE has no story to pay any: its story code was removed 2026-12-16).
 inline constexpr std::uint32_t kMaxBoardSales = 1000000;
 inline std::uint64_t shown_board_sales(std::uint64_t saved) { return saved > kMaxBoardSales ? saved : kMaxBoardSales; }
 // cObservatoryStategraphEvaluator::Data 51b2ebb6 v1 (82C1BA88 / 82C1B910): the Lua "SharedVars" table every progression

@@ -407,6 +407,13 @@ void publish() {
     l.lamp_brightness = std::clamp(g.lamp_brightness, 0.f, 4.f);
     l.sun_temperature = light_temperature(g.sun_temperature_kelvin);
     l.lamp_temperature = light_temperature(g.lamp_temperature_kelvin);
+    if (g.lamp_hue >= 0.f) { // a picked colour: linear (squared, as a Lamp Editor light's), unit luminance at full brightness
+        auto rgb = lamp_editor_rgb(g.lamp_hue, std::clamp(g.lamp_saturation, 0.f, 1.f), 1.f);
+        for (auto& c : rgb) c *= c;
+        const float level = std::clamp(g.lamp_value, 0.f, 1.f);
+        const float scale = level * level / luminance(rgb.data());
+        l.lamp_temperature = {rgb[0] * scale, rgb[1] * scale, rgb[2] * scale, 1.f};
+    }
     l.live_reflections = g.live_reflections;
     l.fog = std::clamp(g.fog, 0, 3);
     l.light_bloom = std::clamp(g.light_bloom, 0.f, 2.f);
@@ -509,7 +516,6 @@ const LampEditorPanel& lamp_editor_panel() { return light_panel(); }
 void set_lamp_editor_panel(LampEditorPanel panel) { light_panel() = std::move(panel); }
 void request_debug_camera_state(bool open) { camera_state_request() = open; }
 std::optional<bool> take_debug_camera_state() { return std::exchange(camera_state_request(), std::nullopt); }
-void request_debug_camera_toggle() { debug_toggle_requested() = true; }
 namespace { bool& debug_flying() { static bool b = false; return b; } }
 void set_debug_camera_active(bool on) { debug_flying() = on; }
 bool debug_camera_active() { return debug_flying(); }

@@ -1549,6 +1549,29 @@ void with_data(const fs::path& game, const fs::path& skate2, const fs::path& ska
                         check(std::abs(fit.gap_after - 0.012f) < 0.002f && fitted.model.vertices.size() == g.model.vertices.size(),
                               "backpack: the bag 12 mm off the back, no point lost");
                     }
+                    // (user 2026-12-14: "when selecting backpack, it crashed a guys game") the backpack fitted on every top, undershirt and arm
+                    // of every game's wardrobe, each alone: none may crash, and a part whose indices run past its points is counted
+                    {
+                        std::size_t fitted_on = 0, bad_indices = 0;
+                        for (const auto& [sid, sm] : sources->db->models) {
+                            if (sm.slot != "OuterTorso" && sm.slot != "InnerTorso" && sm.slot != "Arm") continue;
+                            const auto sb = sources->read(cas_model_path(sm));
+                            if (!sb) continue;
+                            std::optional<CasPartGeometry> part;
+                            try { part = read_cas_part_geometry(*sb, sm.slot, false); } catch (const std::exception&) { continue; }
+                            if (std::any_of(part->model.indices.begin(), part->model.indices.end(), [&](std::uint32_t i) { return i >= part->model.vertices.size(); })) {
+                                ++bad_indices;
+                                std::printf("INFO MARQUEE BACKPACK BAD PART %s (%s): indices past its %zu points\n", sm.name.c_str(), sm.slot.c_str(), part->model.vertices.size());
+                            }
+                            auto bag = g;
+                            const std::array<const CasPartGeometry*, 1> body{&*part};
+                            (void)fit_marquee_backpack(bag, body);
+                            check(bag.model.vertices.size() == g.model.vertices.size(), "backpack on " + sm.name + ": no point lost");
+                            ++fitted_on;
+                        }
+                        std::printf("INFO MARQUEE BACKPACK SWEEP: fitted on %zu tops / undershirts / arms, %zu with indices past their points\n", fitted_on, bad_indices);
+                        check(fitted_on > 50, "backpack sweep: the wardrobe's tops were read");
+                    }
                     // INFO MARQUEE MATERIAL: the backpack's variants (shader, maps, attributes): it draws shiny (user 2026-12-02)
                     for (const auto& loop : m.material_loops)
                         for (const auto variant : loop)

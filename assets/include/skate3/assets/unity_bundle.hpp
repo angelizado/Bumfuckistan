@@ -51,7 +51,6 @@ struct Value {
     std::int64_t as_int(std::int64_t fallback = 0) const;
     double as_float(double fallback = 0.0) const;
     const std::string& as_string() const;                   // empty unless a string
-    float element_float(std::size_t index) const;           // a "float" array's element
     // A PPtr record {m_FileID, m_PathID}.
     std::int32_t file_id() const { return static_cast<std::int32_t>((*this)["m_FileID"].as_int()); }
     std::int64_t path_id() const { return (*this)["m_PathID"].as_int(); }

@@ -298,7 +298,7 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 
 - **Lighting & Shadows** holds Dynamic Lighting, Dynamic Shadows, Sun Temperature, Street Lamps, Lamp Brightness, Lamp Temperature and Light Bloom.
   - Dynamic Lighting lights the scene from the active sun and sky. Turn it on to see Sun Temperature on terrain with baked lightmaps.
-  - Street Lamps can be Auto, On or Off. Auto turns them on under a dark custom sky. Lamp Brightness sets their output and Lamp Temperature sets their colour, including the glow. Light Bloom controls the halos around lamps and neon markers.
+  - Street Lamps can be Auto, On or Off. Auto turns them on under a dark custom sky. Lamp Brightness sets their output and Lamp Temperature sets their colour, including the glow. Hold A on Lamp Temperature to pick any colour for every lamp instead (the Lamp Editor's colour page: Apply keeps it, Use Kelvin goes back to the Kelvin, Cancel leaves it as it was); the row then reads Custom Colour, and left/right go back to the Kelvin steps. The colour is saved beside the Kelvin as `lamp_colour_hue`, `lamp_colour_saturation` and `lamp_colour_value` (a hue below 0, or none saved, uses the Kelvin). Light Bloom controls the halos around lamps and neon markers.
   - Both temperatures go from 2000 K to 12000 K in 500 K steps and offer the original colour as Default. [Colour temperature approximation](https://tannerhelland.com/2012/09/18/convert-temperature-rgb-algorithm-code.html)
 - **Sky & Fog** holds Sky, Sky Lighting, Sky Rotation, Sky Brightness and Fog (the weather is its own mod since 2026-12-05: [Weather](#weather)).
   - Sky lists Retail and the panoramas you imported. It accepts `.hdr` and scanline `.exr` with no compression or RLE, ZIP, ZIPS, PIZ, DWAA or DWAB. The game shrinks panoramas over 8192 x 4096 while loading. A file it cannot read falls back to the retail sky, says why in a popup and logs `HOST_SKY ... could not be read`.
@@ -580,6 +580,16 @@ deck) and `launcher/examples/example_pbr_cosmetics` (a test-pattern tee with PBR
 
 The game reads `local/cosmetics` when started from a checkout, the `cosmetics` folder beside the exe in a game folder, or
 `--cosmetics-dir DIR`; `--no-cosmetics` reads none. The game log says what each pack gave (`CUSTOM_COSMETICS ...`).
+
+**CFSS Importer.** The launcher's CFSS Importer tab takes a `.cfss`, the RPCS3 skater package format: a zip of `config.json`,
+`skater.png`, `ALIAS_SKATER/SKATER.P` (a PS3 profile save) and `CHARACTER_TEXTURES/0x<id>.psg` (PS3 textures, DXT1 / DXT3 / DXT5 or
+linear A8R8G8B8, each standing in for the game's Create-A-Skater texture `<id>`). Each texture becomes a pack item on the item it is
+the texture of (the one the save's skater wears, else the first the game lists), in a pack `cfss_<file name>` that is installed and
+enabled; `skater.png` is the pack's picture and `config.json`'s `desc` its description. Player 1 of the save becomes a Swap Skater
+setup named after the file, wearing those items (Career > Edit Skaters > Swap Skater). Importing the same file again replaces the
+pack and that setup. A painted face (a head's texture) and normal maps are skipped and listed in the result; the rest still
+imports. The game does the work: `skate 3.exe --import-cfss FOLDER NAME PACK_OUT` (an unpacked `.cfss`; the log line
+is `IMPORT_CFSS ...`).
 
 ## Replay FX packs
 

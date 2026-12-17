@@ -54,6 +54,7 @@ int main() {
             WeatherSystem w(11);
             int thunder = 0, bolts = 0;
             for (int i = 0; i < 10 * 60 * 60; ++i) {
+                w.clock(static_cast<float>(std::fmod(i * step, 1200.0)));
                 thunder += static_cast<int>(w.update(step, weather(kind, 1.f), camera).size());
                 bolts += w.frame().bolt || w.frame().flash > 0.f;
             }
@@ -68,8 +69,9 @@ int main() {
             double t = 0.0, flash_at = -1.0, thunder_at = -1.0;
             float thunder_distance = 0.f;
             for (int i = 0; i < 20 * 60 && thunder_at < 0.0; ++i) {
-                const auto due = w.update(step, weather(2), camera);
                 t += step;
+                w.clock(static_cast<float>(t));
+                const auto due = w.update(step, weather(2), camera);
                 if (flash_at < 0.0 && w.frame().flash > 0.f) flash_at = t;
                 if (!due.empty()) { thunder_at = t; thunder_distance = due.front().distance; }
             }
@@ -79,21 +81,64 @@ int main() {
             check(flash_at > 0.0 && thunder_at > 0.0 && std::abs((thunder_at - flash_at) - expected) <= 2.5 * step && thunder_distance == distance, what);
         }
     }
-    { // a thunderstorm: strikes at random, each thunder after its own flash, nearer = louder; one seed, one storm
+    { // a thunderstorm: strikes at random-looking times, each thunder after its own flash, nearer = louder; the clock's, not the seed's
         const auto run = [](std::uint32_t seed) {
             WeatherSystem w(seed);
             std::vector<float> heard;
-            for (int i = 0; i < 5 * 60 * 60; ++i)
+            for (int i = 0; i < 5 * 60 * 60; ++i) {
+                w.clock(static_cast<float>(i * step));
                 for (const auto& t : w.update(step, weather(3, 1.f), camera)) {
                     heard.push_back(t.distance);
                     check(t.distance >= 250.f && t.distance <= 6000.f, "strikes within 0.25 .. 6 km");
                     check(t.loudness > 0.f && t.loudness <= 1.f, "thunder loudness 0..1");
                 }
+            }
             return heard;
         };
-        const auto a = run(5), b = run(5);
+        const auto a = run(5), b = run(9);
         check(a.size() >= 15 && a.size() <= 80, "a heavy storm: about one strike every 7 s");
-        check(a == b, "one seed gives one storm");
+        check(a == b, "one clock gives one storm, whatever the seed");
+    }
+    { // a replay (user, 2026-12-13: "the random like thunderbolts in the sky dont show up in replays"): the same lightning at the same
+      // tick, played back to front by another system; paused on a flash it stays lit; no thunder unless the clock runs on
+        struct Lit { float flash; bool bolt; std::uint32_t seed; };
+        std::vector<Lit> live;
+        int flashes = 0;
+        {
+            WeatherSystem w(5);
+            for (int i = 0; i < 2 * 60 * 60; ++i) {
+                w.clock(static_cast<float>(i) / 60.f);
+                w.update(step, weather(3, 1.f), camera);
+                const auto f = w.frame();
+                live.push_back({f.flash, f.bolt, f.bolt ? f.bolt_seed : 0u});
+                flashes += f.flash > 0.f;
+            }
+        }
+        WeatherSystem r(77);
+        int same = 0, thunder = 0, lit = -1;
+        for (int i = static_cast<int>(live.size()) - 1; i >= 0; --i) {
+            r.clock(static_cast<float>(i) / 60.f);
+            thunder += static_cast<int>(r.update(step, weather(3, 1.f), camera).size());
+            const auto f = r.frame();
+            same += f.flash == live[i].flash && f.bolt == live[i].bolt && (f.bolt ? f.bolt_seed : 0u) == live[i].seed;
+            if (lit < 0 && f.bolt) lit = i;
+        }
+        check(flashes > 60 && same == static_cast<int>(live.size()), "replay: the same flashes and bolts at the same ticks, back to front");
+        check(thunder == 0, "replay: no thunder played backwards");
+        bool held = lit >= 0;
+        for (int n = 0; n < 30 && held; ++n) {
+            r.clock(static_cast<float>(lit) / 60.f);
+            thunder += static_cast<int>(r.update(step, weather(3, 1.f), camera).size());
+            held = r.frame().bolt && r.frame().flash == live[lit].flash;
+        }
+        check(held && thunder == 0, "replay: paused on a bolt, it stays lit (and nothing is heard)");
+        WeatherSystem wrap(1);
+        int across = 0;
+        for (int i = 0; i < 60 * 60; ++i) { // the clock wraps at 20 minutes: the slots before it are the same strikes
+            wrap.clock(static_cast<float>(std::fmod(1170.0 + i * step, 1200.0)));
+            across += static_cast<int>(wrap.update(step, weather(3, 1.f), camera).size());
+        }
+        check(across >= 3, "the clock wrapping at 20 minutes keeps the storm going");
     }
     { // the bolt: one seed one shape, from the cloud base down to its foot
         const std::array<float, 3> foot{1000.f, -20.f, 300.f};
@@ -328,7 +373,10 @@ int main() {
         for (int i = 0; i < 60 * 60; ++i) r.update(step, {6, 0.8f, 0.2f}, camera);
         check(std::abs(r.frame().puddles - 0.2f) < 1e-4f, "a lower Wetness: the puddles shrink to it");
         int thunder = 0;
-        for (int i = 0; i < 10 * 60 * 60; ++i) thunder += static_cast<int>(r.update(step, {6, 1.f, 0.5f}, camera).size());
+        for (int i = 0; i < 10 * 60 * 60; ++i) {
+            r.clock(static_cast<float>(std::fmod(i * step, 1200.0)));
+            thunder += static_cast<int>(r.update(step, {6, 1.f, 0.5f}, camera).size());
+        }
         check(thunder == 0, "after rain: no lightning");
         for (int i = 0; i < 130 * 60; ++i) r.update(step, weather(0), camera);
         check(r.frame().puddles == 0.f && r.frame().wet == 0.f, "after rain -> clear: the puddles dried in about two minutes");
@@ -487,6 +535,45 @@ int main() {
             w.update(1.0 / 60.0, {2, 1.f}, {0.f, 2.f, 5.f});
         }
         check(w.frame().snow == 0.f && !w.frame().ground.valid, "snow ground: none once the snow has gone");
+    }
+    { // the board and feet of each tick for the Replay Editor (2026-12-14): blended between ticks in a row, the nearer one's flags,
+      // none outside them; a re-run from an earlier tick drops the later ones; a paused replay (no time) makes no spray
+        using skate3::render::WeatherReplayInputs;
+        const auto board = [](float x, bool down, bool walking) {
+            WeatherReplayInputs::Inputs in;
+            for (std::size_t i = 0; i < 4; ++i) in.wheels.position[i] = {x, 0.03f, static_cast<float>(i)};
+            in.wheels.down.fill(down);
+            in.wheels.velocity = {6.f, 0.f, 0.f};
+            in.wheels.valid = true;
+            in.feet.walking = walking;
+            in.feet.toe[0] = {x, 0.f, 0.f};
+            return in;
+        };
+        WeatherReplayInputs r;
+        for (int t = 10; t <= 12; ++t) r.keep(static_cast<std::uint64_t>(t), board(static_cast<float>(t), t != 11, false), 100);
+        auto a = r.at(10.25);
+        check(a.wheels.valid && std::abs(a.wheels.position[2][0] - 10.25f) < 1e-5f && a.wheels.down[0], "replay inputs: blended, the nearer tick's contacts");
+        check(!r.at(10.75).wheels.down[0] && r.at(11.75).wheels.down[0], "replay inputs: on the ground as the nearer tick");
+        check(!r.at(9.5).wheels.valid && !r.at(12.5).wheels.valid, "replay inputs: none outside the kept ticks");
+        r.keep(11, board(50.f, true, true), 100); // a re-run from tick 11
+        check(!r.at(12.0).wheels.valid && r.at(11.0).feet.walking && r.at(11.0).wheels.position[0][0] == 50.f, "replay inputs: a re-run drops the later ticks");
+        WeatherReplayInputs gaps; // a frame that ran two ticks keeps only its last: blended across; a long gap (a jump): the nearer
+        gaps.keep(20, board(20.f, true, false), 100);
+        gaps.keep(22, board(22.f, true, false), 100);
+        gaps.keep(40, board(40.f, true, false), 100);
+        check(std::abs(gaps.at(21.0).wheels.position[0][0] - 21.f) < 1e-5f && gaps.at(30.0).wheels.position[0][0] == 22.f &&
+                  gaps.at(32.0).wheels.position[0][0] == 40.f,
+              "replay inputs: blended across a two-tick gap, the nearer across a long one");
+        WeatherReplayInputs most;
+        for (int t = 0; t < 10; ++t) most.keep(static_cast<std::uint64_t>(t), board(0.f, true, false), 4);
+        check(!most.at(5.0).wheels.valid && most.at(6.0).wheels.valid, "replay inputs: at most `most` ticks");
+        // the editor paused: the wet board's spray hangs still (step 0), then plays on
+        WeatherSystem w(3);
+        for (int i = 0; i < 120; ++i) { w.board(board(static_cast<float>(i) * 0.1f, true, false).wheels); w.update(step, weather(2, 1.f), camera); }
+        const auto before = w.frame().splashes;
+        for (int i = 0; i < 30; ++i) w.update(0.0, weather(2, 1.f), camera);
+        const auto held = w.frame().splashes;
+        check(!before.empty() && held.size() == before.size() && held.front().position == before.front().position, "replay: paused, the spray hangs still");
     }
     std::printf(failures ? "weather tests: %d failed\n" : "weather tests: all passed\n", failures);
     return failures ? 1 : 0;

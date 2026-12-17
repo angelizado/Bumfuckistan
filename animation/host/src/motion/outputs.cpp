@@ -33,13 +33,6 @@ std::string debug_list(const std::vector<std::string>& values) {
 }
 } // namespace
 
-void GraphCapabilityReport::require_complete(std::string_view graph) const {
-    if (unsupported_operations.empty() && unsupported_conditions.empty() && unsupported_hooks.empty()) return;
-    throw std::runtime_error(std::string(graph) + " contains unsupported authored features: operations=" +
-                             debug_list(unsupported_operations) + ", conditions=" + debug_list(unsupported_conditions) +
-                             ", hooks=" + debug_list(unsupported_hooks));
-}
-
 ActionGraphOutput ActionGraphOutput::from_host(std::uint64_t tick, const IntentMap& action_intents,
                                                const IntentMap& motion_intents,
                                                std::span<const AnimationAttribute> animation_attributes) {

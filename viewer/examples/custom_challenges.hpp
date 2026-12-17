@@ -796,7 +796,6 @@ public:
             entries_[line.substr(0, a)] = e;
         }
     }
-    int tier(std::string_view id) const { const auto it = entries_.find(id); return it == entries_.end() ? 0 : it->second.tier; }
     float best(std::string_view id) const { const auto it = entries_.find(id); return it == entries_.end() ? 0.f : it->second.best; }
     const std::map<std::string, Entry, std::less<>>& entries() const { return entries_; }
     void complete(std::string_view id, bool killed) {
@@ -823,29 +822,5 @@ private:
     std::filesystem::path file_;
     std::map<std::string, Entry, std::less<>> entries_;
 };
-
-// The career's answers for the map's own challenges come from `results`; every other id goes to the career as before.
-// `Hooks` is MissionHost::RetailCareer. A custom challenge is always available and discovered, completes into the map's
-// results and never advances the career.
-template <class Hooks> Hooks wrap_career(Hooks hooks, const Set& set, Results& results) {
-    const Hooks career = hooks;
-    const auto mine = [&set](std::string_view id) { return set.has(id); };
-    hooks.available = [career, mine](std::string_view id) { return mine(id) || (career.available && career.available(id)); };
-    // (not "completed" for the host: the game drops a completed challenge's walk-in sign-up, and a custom map has no Challenge Map
-    // to replay it from; its tier is still in the results and `killed` below)
-    hooks.completed = [career, mine](std::string_view id) { return mine(id) ? false : career.completed && career.completed(id); };
-    hooks.killed = [career, mine, &results](std::string_view id) { return mine(id) ? results.tier(id) > 1 : career.killed && career.killed(id); };
-    hooks.reward_preview = [career, mine](std::string_view id) {
-        return mine(id) || !career.reward_preview ? std::array<std::uint32_t, 2>{0u, 0u} : career.reward_preview(id);
-    };
-    hooks.complete = [career, mine, &results](std::string_view id, bool killed) {
-        if (mine(id)) { results.complete(id, killed); return false; }
-        return career.complete ? career.complete(id, killed) : false;
-    };
-    hooks.discovery_allowed = [career, &set] { return !set.ids.empty() || (career.discovery_allowed && career.discovery_allowed()); };
-    hooks.discovered = [career, mine](std::string_view id) { return mine(id) || (career.discovered && career.discovered(id)); };
-    hooks.discover = [career, mine](std::string_view id) { if (!mine(id) && career.discover) career.discover(id); };
-    return hooks;
-}
 
 } // namespace skate3::viewer::host::custom_challenges

@@ -77,8 +77,28 @@ So a replay draws the drops, ripples and clouds where they were at that tick: pa
 they follow. The game held (a pause menu) holds them too, as TU3's presentation clock (`set_presentation_clock`). Before, the clock
 ran on the frame's real seconds whatever the replay did.
 
-Not tied to the tick (still on the frame's seconds and the weather's own random numbers): the lightning (when a strike comes), the
-spray off the wheels and feet, the build-up of snow and wet ground. The weather kind itself is not saved: a replay shows the weather
+The lightning is the clock's too (user, 2026-12-13: "the random like thunderbolts in the sky dont show up in replays"):
+`WeatherSystem::clock` takes the same seconds before `update`, the clock's 3 s slots (`strike_slot`) each hold one strike or none,
+and when in its slot (its first second), where (from the camera), how bright, its strokes, its bolt and its thunder all come from the
+slot's number (splitmix64, not the system's seed). So a replay shows the same flashes and bolts at the same ticks, the editor paused
+on a bolt keeps it lit, and nothing is saved. Thunder sounds only while the clock runs on (0 < its step <= 0.5 s: live or a replay
+playing), not paused, scrubbed or rewound. A `--weather-strike` test strike is the one kept in the system, from the clock it came at.
+
+The board and feet too (user, 2026-12-14: "The water/snow effects off the wheels and feet don't show up in replay editor"): the
+editor used to give the weather the held game's board and feet, so nothing followed the replayed skater. Now main.cpp keeps each
+history tick's wheels (centres, on the ground, the deck's velocity) and feet (toe / ankle, down, walking) in
+`render::WeatherReplayInputs`, stamped as the recording stamps its frames and as many as it keeps. In the Replay Editor (and the
+Advanced Editor) the weather gets the ones of the tick on screen (`EditorHost::shown_at`; blended between the kept ticks around it,
+up to 8 apart, as a frame that ran several ticks keeps only its last), so the
+wheels' spray, the feet's splashes, the tracks in snow and the footprints follow the replayed skater. The editor's weather step is
+how far the playhead moved (0 .. 0.25 s), so paused the spray hangs still and makes no more, and the build-up waits. Not kept for a
+loaded demo's track (Load Demo's recorded frames): no spray there. The spray's drops are the weather's own random numbers, so a
+second look at the same moment throws other drops in the same places. Diagnostic `SKATE3_WEATHER_SPRAY=1`: a `WEATHER_SPRAY` line
+a frame (live or the editor, the tick, the step, the wheels given, the drops). Checked 2026-12-14 (hidden rain 10 at University,
+two pushes, Instant Replay: LT back, RT forward, paused): the replayed wheels every editor frame, up to ~260 drops playing
+forward, none made and none moved over 293 paused frames; validation 0.
+
+Not tied to the tick: the build-up of snow and wet ground live. The weather kind itself is not saved: a replay shows the weather
 set now.
 
 ## How it builds up
@@ -95,7 +115,7 @@ set now.
   sunny; a change from one cover to another keeps the cover (rain -> cloudy: the rain stops under clouds that stay) and moves the
   clouds' look (colour, the sun they take, the sky light's lift, cover, how broken the deck is) to the new weather's over a few seconds
   (exponential, 4 s); clouds coming into a clear sky take their own look at once.
-- Lightning (Thunderstorm only): a strike every 7 (heaviest) .. 21 s on average, the first 4..10 s after the storm comes. Mostly far
+- Lightning (Thunderstorm only): a strike every 7 (heaviest) .. 21 s on average, at least 2 s apart (the clock's slots, above). Mostly far
   (0.8..6 km), one in ten near (250..800 m); a third of the far ones stay in the cloud (sheet lightning: the clouds light up, no bolt).
   Each strike is 1..4 return strokes 50..180 ms apart (sharp rise, 70..120 ms fall). Its thunder is due distance / 343 m/s after the
   flash (about 2.9 s a kilometre), louder and less muffled the nearer.
@@ -337,7 +357,9 @@ Run script and logs: the session notes folder `ce-weather-tools\wx_run.ps1`.
 - **Thunder heard:** `--audio-out wav:` capture of a Thunderstorm 8 with a strike forced 800 m ahead at 3 s: the rain bed from the
   scene's start, the thunder rising 2.33 s after the flash (800 / 343) about 10 dB over the ambience, no clipped sample.
 - **Thunder delay:** a strike forced 500 m away fired its thunder 1.458 s after the flash (500 / 343); ctest `weather_system` checks
-  300 m / 1715 m / 4000 m to a frame, the ramps, that only a thunderstorm makes lightning, one seed = one storm, and the bolt's shape.
+  300 m / 1715 m / 4000 m to a frame, the ramps, that only a thunderstorm makes lightning, one clock = one storm whatever the seed,
+  a replay played back to front showing the same flashes and bolts at every tick (no thunder backwards or paused), the clock's
+  20-minute wrap, and the bolt's shape.
 - **Settings:** ctest `mods_builtin` (tests/rendering/mods_check.cpp): ten built-in mods, the Weather entry greyed out with the
   overhaul off and opening its page with it on, Sky & Fog without weather rows; the Weather page's rows within the viewport, each kind in
   menu order published and saved, Random Weather over 120000 s of frames (a change every 1.2..2.8 minutes, never the same twice, every

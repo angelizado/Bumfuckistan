@@ -75,7 +75,6 @@ public:
     void run_frame_action(AptInstance& timeline, std::uint32_t offset);
     // A placed instance: bind its registered class (or MovieClip), run clip events and the constructor.
     void on_created(AptInstance&, const AptPlacement&);
-    void on_destroyed(AptInstance&);
 
     std::shared_ptr<AptObject> object_for(AptInstance&);
     AptValue get_member(const AptValue& object, const std::string& name);

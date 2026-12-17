@@ -514,6 +514,7 @@ public:
     std::array<ForeignFrontEnd,2> foreign_fe_; // [0] Skate 2's, [1] Skate 1's
     std::vector<std::shared_ptr<void>> retired_hud_;
     std::uint64_t hud_style_revision_=0;
+    std::uint64_t quick_change_revision_=0; // ==== quick change ==== bumped on each change (quick_change_revision)
     assets::HudGame hud_game_=assets::HudGame::skate3;
     bool hud_textures_added_=false;
     // A movie of Skate 2's / Skate 1's front end by key ("source/screens/hud2/trickdisplay2"), as load_movie reads Skate 3's: its fonts
@@ -906,6 +907,9 @@ public:
     void set_replay_hud(bool on){replay_hud_=on;}
     bool replay_hud()const{return replay_hud_;}
     void set_demo_playing(bool on){demo_playing_=on;}
+    // ==== demo render ==== (user 2026-12-15: "dont show fps or media player in demo rendering") a video is being rendered: no FPS
+    // counter, no now-playing card in its frames
+    bool rendering_video=false;
     // ==== Party Play ==== the gFETrickGuideGestures name of a scoring_trick's first input (TrickButtonInputs Hash_03ACC9F200807B87
     // [0], 58 / 59 -> none), read from db.big at run time; "" when the trick or the field is missing
     std::string trick_gesture(std::string_view identifier){
@@ -1965,6 +1969,58 @@ public:
         replay_editor_.closed();
         return open_replay_editor();
     }
+    // ==== quick change ==== (user 2026-12-15: "a quick change thing in the edit skater menu, where It pulls up like a overlay it only allows
+    // U to change your style stance posture trucks and wheels and gestures, no like clothing items") Edit Skaters > Quick Change opens Game
+    // Settings' own screen on the host screen core:skater/quick over the Edit Skaters screen (the Filter popup's pattern: open_on +
+    // push_overlay); B closes it. Its rows are Edit Skater's own riding rows in their retail order and steps (CreateSkaterScreen::step_value):
+    // Skate Style's four gestures, Stance, Style and Posture, then the main menu's Truck Tightness and Wheel Stiffness. Each change saves
+    // the record as Edit Skater's Finish does (record.txt, SKATER.P slot 0) and bumps quick_change_revision(): main.cpp applies it to the
+    // riding skater.
+    std::uint64_t quick_change_revision()const{return quick_change_revision_;}
+    bool open_quick_change(){
+        if(!options_||!cas_session().ensure_loaded()||cas_session().cac_slot!=0){std::cout<<"QUICK_CHANGE no skater record to change\n";return false;}
+        register_quick_change_screen(); // (the mod manager clears the registry whenever a mod starts or stops)
+        options_->open_on="core:skater/quick";
+        if(!pause_fe->push_overlay("GameSettings")){options_->open_on.clear();std::cout<<"QUICK_CHANGE the settings screen could not be opened\n";return false;}
+        return true;}
+    void register_quick_change_screen(){
+        auto& registry=assets::host_settings();
+        std::erase_if(registry.screens,[](const assets::HostSettingsScreen& s){return s.key()=="core:skater/quick";});
+        assets::HostSettingsScreen screen;
+        screen.owner="core:skater";screen.id="quick";screen.title="Quick Change";screen.listed=false;
+        using Record=assets::cac::Record;
+        const auto add=[&](std::string title,std::function<std::string(const Record&)> text,std::function<void(Record&,int)> step,bool slider=false){
+            assets::HostSettingRow row;row.title=std::move(title);row.slider=slider;
+            if(slider)row.number=[text]{return std::atoi(text(cas_session().record).c_str());};
+            else row.text=[this,text]{return localize_utf8(text(cas_session().record));};
+            row.change=[this,step](int dir){
+                auto& s=cas_session();
+                step(s.record,dir);s.save_record();++quick_change_revision_;
+                const auto& r=s.record;
+                std::cout<<"QUICK_CHANGE stance "<<r.stance<<", style "<<r.style<<", posture "<<r.posture<<", truck "<<r.truck<<", wheel "<<r.wheel
+                         <<", gestures "<<r.gestures[0]<<' '<<r.gestures[1]<<' '<<r.gestures[2]<<' '<<r.gestures[3]<<'\n';};
+            screen.rows.push_back(std::move(row));};
+        const auto wrap=[](int v,int dir,int n){return ((v+dir)%n+n)%n;};
+        for(const auto& [slot,direction]:{std::pair{0,"Up"},std::pair{3,"Right"},std::pair{2,"Left"},std::pair{1,"Down"}}){ // the rows' slots (Skate Style's options 49..52)
+            const auto k=static_cast<std::size_t>(slot);
+            add(std::string("Gesture ")+direction,
+                [k](const Record& r){const int g=r.gestures[k];return std::string(g>=0&&g<37?assets::CasSession::gestures()[static_cast<std::size_t>(g)].label:"#");},
+                [k,wrap](Record& r,int dir){r.gestures[k]=wrap(r.gestures[k],dir,37);});}
+        add(localize_utf8("ID_CAC_EDIT_STANCE"),[](const Record& r){return std::string(r.stance!=0?"ID_CAC_STANCE_REGULAR":"ID_CAC_STANCE_GOOFY");},
+            [](Record& r,int){r.stance=r.stance==0?1:0;});
+        add(localize_utf8("ID_CAC_EDIT_STYLE"),[](const Record& r){static constexpr std::array<const char*,4> k{"ID_CAC_LABEL_STYLE_NORMAL","ID_CAC_LABEL_STYLE_LOOSE","ID_CAC_LABEL_STYLE_GONZO","ID_CAC_LABEL_STYLE_AGGRESSIVE"};
+                return std::string(r.style>=0&&r.style<4?k[static_cast<std::size_t>(r.style)]:"#");},
+            [wrap](Record& r,int dir){r.style=wrap(r.style,dir,4);});
+        add(localize_utf8("ID_CAC_EDIT_POSTURE"),[](const Record& r){static constexpr std::array<const char*,4> k{"ID_CAC_LABEL_POSTURE_1","ID_CAC_LABEL_POSTURE_2","ID_CAC_LABEL_POSTURE_3","ID_CAC_LABEL_POSTURE_4"};
+                return std::string(r.posture>=0&&r.posture<4?k[static_cast<std::size_t>(r.posture)]:"#");},
+            [wrap](Record& r,int dir){r.posture=wrap(r.posture,dir,4);});
+        // the sliders: 0..1 in tenths, shown 0..10 (the text is the slider's number)
+        add(localize_utf8("ID_CAC_LABEL_TRUCK_TIGHTNESS"),[](const Record& r){return std::to_string(std::lround(r.truck*10.f));},
+            [](Record& r,int dir){r.truck=std::clamp(r.truck+.1f*static_cast<float>(dir),0.f,1.f);},true);
+        add(localize_utf8("ID_CAC_LABEL_WHEEL_STIFFNESS"),[](const Record& r){return std::to_string(std::lround(r.wheel*10.f));},
+            [](Record& r,int dir){r.wheel=std::clamp(r.wheel+.1f*static_cast<float>(dir),0.f,1.f);},true);
+        registry.screens.push_back(std::move(screen));
+        ++registry.revision;}
     // ==== foreign cosmetics ==== the Filter popup's screen: one On / Off row per source of Edit Skater's items (CasSession::shown). A source
     // the player has no items of (Skate 2 / Skate 1 not set up, no cosmetics pack) says "Not found"; the last source that has items stays on.
     static void register_cas_filter_screen(){
@@ -2207,7 +2263,7 @@ public:
     // and the host's lobby code under Host Actions (0: none)
     void set_online_host_rows(bool options,bool end,std::uint32_t code){
         if(pause_fe->active()&&!pause_fe->closed())return;
-        crossbar_model->facts.online_code=code;
+        crossbar_model->facts.online_code=code;crossbar_model->facts.online_code_copied=false; // the menu is down: "- Copied" goes
         if(crossbar_model->facts.online_options==options&&crossbar_model->facts.online_end==end)return;
         crossbar_model->facts.online_options=options;crossbar_model->facts.online_end=end;
         if(!crossbar_model->mode().variants.empty()){const std::string mode=crossbar_model->mode().key;crossbar_model->set_mode(mode);} // the rows changed
@@ -2473,6 +2529,7 @@ public:
         crossbar_model->facts.trick_analyzer=settings_.trick_analyzer; // On Screen Help labels (Enable / Disable)
         crossbar_model->facts.manual_meter=settings_.manual_meter;
         if(options_)options_->free_play=crossbar_model->mode().key.starts_with("FreePlay");
+        for(auto* screen:{options_,mods_})if(screen)screen->a_held=(buttons&XINPUT_GAMEPAD_A)!=0; // a host row's hold (HostSettingRow::held)
         pause_fe->update(dt);
         if(fe_engine){ // UpdateFEHudSplices once per frame: vol = level x Master output 0 / 1 (MixMap 0x40000020) x the sliders
             auto& engine=viewer::audio::rwac::AudioEngine::get();auto guard=engine.lock();
@@ -2656,10 +2713,19 @@ public:
         if(pause_fe->active()&&!loading_outro&&party_setup_&&party_setup_->is_open()){ // ==== Party Play setup ==== the page, a name's entry over it
             render_settings_grid(party_setup_->grid());
             if(party_entry_&&party_entry_->is_open())party_entry_->render(pause_vertices,pause_batches);}
-        { // test aid (HOST): SKATE3_DUMP_UI_TEXTURES=<folder> writes the UI textures on screen while the Mods screen is open (PNG, named by slot and fe image key), once
+        { // test aid (HOST): SKATE3_DUMP_UI_TEXTURES=<folder> writes the UI textures on screen while the Mods, Options or Edit Skaters screen is open (PNG, named by slot and fe image key), every 60 frames up to 400
             static const std::string dump_dir=[]{char* e=nullptr;std::size_t n=0;std::string out;if(_dupenv_s(&e,&n,"SKATE3_DUMP_UI_TEXTURES")==0&&e)out=e;std::free(e);return out;}();
+            // SKATE3_HIDE_UI_TEXTURES=<a,b,...>: the menus' triangles drawn with a texture whose name holds one of them are not drawn
+            // (a screen's bare art for the user to edit: "futura" hides the text, "none" the untextured fills)
+            static const std::vector<std::string> hide=[]{char* e=nullptr;std::size_t n=0;std::vector<std::string> out;
+                if(_dupenv_s(&e,&n,"SKATE3_HIDE_UI_TEXTURES")==0&&e){std::stringstream in(e);for(std::string part;std::getline(in,part,',');)if(!part.empty())out.push_back(part);}
+                std::free(e);return out;}();
+            if(!hide.empty())for(auto& v:pause_vertices){
+                const auto* tex=v.texture!=std::numeric_limits<std::uint32_t>::max()?ui_texture(v.texture):nullptr;
+                const std::string name=tex?tex->name:std::string("none");
+                if(std::any_of(hide.begin(),hide.end(),[&](const std::string& h){return name.find(h)!=std::string::npos;}))v.colour[3]=0.f;}
             static int open_frames=0;
-            if(!dump_dir.empty()&&((mods_&&mods_->is_open())||(options_&&options_->is_open()))&&pause_fe->active()&&++open_frames==40){
+            if(!dump_dir.empty()&&((mods_&&mods_->is_open())||(options_&&options_->is_open())||(team_&&team_->is_open()))&&pause_fe->active()&&++open_frames%60==40&&open_frames<400){
                 std::set<std::uint32_t> slots;
                 for(const auto& v:pause_vertices)if(v.texture!=std::numeric_limits<std::uint32_t>::max())slots.insert(v.texture);
                 std::error_code ec;skate3::io::create_directories(dump_dir,ec);
@@ -2676,7 +2742,7 @@ public:
         if(hud_tutorial_&&hud_off&&object_dropper_open()&&!loading_outro){hud_tutorial_->update(dt);hud_tutorial_->render(pause_vertices,pause_batches);}
         if(search_entry_&&search_entry_->is_open()){search_entry_->update(dt);if(pause_fe->active())search_entry_->render(pause_vertices,pause_batches);} // ==== menu search ====
         else if(!loading_outro&&!cutscene_){render_search_hint();render_cas_code_hint();} // ==== menu search ==== the keys, over a list that can be searched; ==== item codes ====
-        if(chyron&&!loading_outro){chyron->update(dt);chyron->render(pause_vertices,pause_batches);} // ==== music ==== now playing, over the menus too
+        if(chyron&&!loading_outro&&!rendering_video){chyron->update(dt);chyron->render(pause_vertices,pause_batches);} // ==== music ==== now playing, over the menus too
         watch_save_screens();
         update_save_indicator(dt);
         if(loading_outro&&loading_screen){
@@ -2720,7 +2786,7 @@ public:
             const float fit=movie_screen_aspect_>0.f?movie_aspect_/movie_screen_aspect_:1.f;
             quad(fit<1.f?fit:1.f,fit<1.f?1.f:1.f/fit,1.f);
         }
-        if (options_ && options_->fps_counter() && !loading_outro && !boot_black_ && !movie_overlay_ &&
+        if (options_ && options_->fps_counter() && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video &&
             !(replay_active() && replay_editor_.screen->clean_overlay_hidden())) {
             const auto first = pause_vertices.size();
             render_fps_counter(viewer.frames_per_second());
@@ -2730,6 +2796,7 @@ public:
             render_lamp_editor(assets::lamp_editor_panel());
             render_hud_layout_editor(assets::hud_editor_view()); // ==== Movable HUD ==== Edit Layout
             render_plugin_overlay(); // ==== plugins ==== a plugin mod's line and cross (First Person Bhop)
+            if (!photo_label.empty()) draw_hud_label(photo_label, 22.f, options_ && options_->fps_counter() ? 54.f : 18.f, 24.f, true);
         }
         if(controller_only_){pause_vertices.clear();pause_batches.clear();draw_controller_cam();} // ==== controller cam ==== a video with no HUD
         viewer.set_ui_frame(pause_vertices,pause_batches);
@@ -2814,25 +2881,6 @@ public:
         if(loading_screen){std::cout<<" modules=";for(std::size_t i=0;i<loading_screen->shown_modules().size();++i)std::cout<<(i?",":"")<<loading_screen->shown_modules()[i];
             std::cout<<" coach_frank="<<(loading_screen->last_coach_frank().empty()?"-":loading_screen->last_coach_frank())<<" hint="<<(loading_screen->last_hint().empty()?"-":loading_screen->last_hint());}
         std::cout<<'\n'; }
-    // Legacy blocking presentation (kept for reference): plays the intro for at least `minimum_frames` presented frames.
-    bool show_loading(DebugViewer& viewer, unsigned minimum_frames = 72) {
-        if(!loading_screen) return true;
-        refresh_loading_stats();
-        loading_screen->restart();
-        render::ScreenBlur no_blur;
-        for(unsigned n=0;n<300&&(n<minimum_frames||!loading_screen->intro_complete());++n) {
-            loading_screen->update(1.0/60.0);
-            pause_vertices.clear(); pause_batches.clear();
-            if(compact_loading_)loading_screen->render_black_transition(pause_vertices,pause_batches);else loading_screen->render(pause_vertices,pause_batches);
-            viewer.set_ui_frame(pause_vertices,pause_batches);
-            viewer.set_screen_blur(no_blur);
-            if(!viewer.frame()) return false;
-        }
-        std::cout << "LOADING screen shown (original tiploader movie)\n";
-        for(const auto& m:loading_screen->missing())std::cout<<"LOADING unhandled host call "<<m<<"\n";
-        for(const auto& w:loading_screen->warnings())std::cout<<"LOADING warning "<<w<<"\n";
-        return true;
-    }
     const char* status() const {
         return pause_fe->active()?(pause_fe->in_challenge_map()?"PAUSED | Challenge Map | B back, Y legend":"PAUSED | Start resumes"):"";
     }
@@ -3169,6 +3217,8 @@ private:
             map_game_big_dir_=o.game_big_dir;
             challenge_map->location_image=[this](std::string_view id)->std::string{ // fe:<record> rows: the record's image field
                 if(!id.starts_with("fe:"))return {};
+                // ==== location photos ==== a generated one first (location_photo_name)
+                if(const auto own=location_photo_name(id);assets::has_image_resource("LP_"+own))return "fe\\ce\\"+own;
                 // ==== skate 1 world ==== a Skate 1 place: its photo in Skate 1's own front end (assets/skate1_world.hpp
                 // skate1_place_photo); map_photo reads "fe\skate1\<photo>" from the Skate 1 disc's fe/screens.big
                 if(id.starts_with("fe:skate1_")){const auto photo=assets::skate1_place_photo(id.substr(10));return photo.empty()?std::string{}:"fe\\skate1\\"+std::string(photo);}
@@ -3791,6 +3841,7 @@ private:
         if(create_skater_){
             pause_fe->add_screen("CreateSkater",create_skater_.get());
             if(team_)team_->edit_skater=[this]{team_->close();cas_enter_request_=true;}; // StateCAC: the set loads, then the screen opens
+            if(team_)team_->quick_change=[this]{open_quick_change();}; // ==== quick change ==== over the Edit Skaters screen
         }
         // Edit Skaters: the team save, the logo art (Game.ImageRenderer_Load "teamlogo:<asset id>") and the import-skater movie (state 68; only the career story's Preset Skaters opens it, the Edit Skaters menu has no Import Skater row).
         if(team_){
@@ -3880,7 +3931,10 @@ private:
         }
         pause_fe->sub_option_selected=[this](const assets::CrossbarItem& item,int sub){
             if(item.sub_option_kind==2&&!crossbar_model->mode().variants.empty()){ // ==== online ==== Host Actions: Make Session Private / Public
-                if(sub==1)return false; // ==== lobby codes ==== the lobby code is shown only
+                if(sub==1){ // ==== lobby codes ==== (user 2026-12-15) A copies the lobby code (main.cpp); the menu stays up, the line reads "- Copied"
+                    online_host_action_="CopyLobbyCode";crossbar_model->facts.online_code_copied=true;
+                    if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
+                    return false;}
                 online_host_action_="HostPrivacy";std::cout<<"ONLINE_HUB sub-option "<<sub<<" Host Actions: privacy\n";return true;
             }
             if(item.sub_option_kind==0){ // skate.Park (0x8261E564): 0 New Park pushes ParkSetup (state 58); 1 My Parks a browser of saved parks
@@ -4895,6 +4949,9 @@ private:
     // the middle of the screen, in the HUD's font; "" / false: nothing (main.cpp sets them every frame)
 public:
     void set_plugin_overlay(std::string text, bool crosshair) { plugin_text_ = std::move(text); plugin_crosshair_ = crosshair; }
+    // ==== location photos ==== (user 2026-12-16: "show the name of the map in the top left") the row being framed; UI, so never in
+    // the photo (taken without it). "": nothing (main.cpp)
+    std::string photo_label;
 private:
     std::string plugin_text_;
     bool plugin_crosshair_ = false;
@@ -5517,7 +5574,29 @@ private:
     static std::string map_photo_key(std::string_view name){
         std::string key(name);for(auto& c:key)c=c=='\\'?'/':static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return key;
     }
+    // ==== location photos ==== "fe/skate2/<image>": a photo of Skate 2's own front end, data/fe/source/images/locations/<image>.rx2
+    // of its fe/locations.big, else of its DLC packs; the small one (<image>_sm) where only that ships (5 of the base game's)
+    static constexpr std::string_view kSkate2PhotoPrefix="fe/skate2/";
+    // "fe/ce/<name>": a generated location photo in the exe (location_photo_name), 512 x 256 as the retail photos (user: "do it at
+    // skate 3s res"): a 16:9 shot squeezed, which the details panel's 16:9 photo box stretches back
+    static constexpr std::string_view kOwnPhotoPrefix="fe/ce/";
+    static constexpr std::uint32_t kOwnPhotoWidth=512,kOwnPhotoHeight=256;
+    static std::string own_photo_resource(std::string_view key){return "LP_"+std::string(key.substr(kOwnPhotoPrefix.size()));}
+    std::optional<std::vector<std::shared_ptr<const assets::BigArchive>>> map_skate2_bigs_; // opened on first Skate 2 lookup
+    bool skate2_photo_bytes(std::string_view key,std::vector<std::uint8_t>& bytes){
+        if(!map_skate2_bigs_){
+            map_skate2_bigs_.emplace();
+            std::vector<std::filesystem::path> bigs;
+            try{if(const auto data=assets::find_skate2_data())bigs.push_back(*data/"fe"/"locations.big");for(const auto& pack:assets::skate2_dlc_packs())bigs.push_back(pack);}catch(const std::exception&){}
+            for(const auto& big:bigs)try{map_skate2_bigs_->push_back(std::make_shared<const assets::BigArchive>(big));}catch(const std::exception& e){std::cout<<"MAP_PHOTO Skate 2 archive unreadable "<<big.string()<<": "<<e.what()<<'\n';}
+        }
+        const std::string image(key.substr(kSkate2PhotoPrefix.size()));
+        for(const char* suffix:{"","_sm"})for(const auto& big:*map_skate2_bigs_)
+            try{if(const auto* e=big->find("data/fe/source/images/locations/"+image+suffix+".rx2")){bytes=big->read(*e);return true;}}catch(const std::exception&){}
+        return false;
+    }
     bool map_photo_bytes(std::string_view name,std::vector<std::uint8_t>& bytes){
+        if(const auto key=map_photo_key(name);key.starts_with(kSkate2PhotoPrefix))return skate2_photo_bytes(key,bytes);
         const auto path="data/"+map_photo_key(name)+".rx2";
         try{
             if(!map_fe_big_)map_fe_big_=open_cas_fe_big(map_game_big_dir_);
@@ -5549,6 +5628,10 @@ private:
             auto photo=skate1_map_photo(key);
             if(!photo){std::cout<<"MAP_PHOTO not found in Skate 1's fe/screens.big: "<<key<<'\n';return nullptr;}
             decoded.push_back(std::move(*photo));
+        }else if(key.starts_with(kOwnPhotoPrefix)){ // ==== location photos ==== a generated one in the exe
+            auto photo=assets::decode_image_resource(own_photo_resource(key),kOwnPhotoWidth,kOwnPhotoHeight);
+            if(!photo){std::cout<<"MAP_PHOTO not built into the game: "<<key<<'\n';return nullptr;}
+            decoded.push_back(std::move(*photo));
         }else{
             std::vector<std::uint8_t> bytes;
             if(!map_photo_bytes(name,bytes)){std::cout<<"MAP_PHOTO not found: data/"<<key<<".rx2\n";return nullptr;}
@@ -5564,6 +5647,24 @@ private:
         return &pick->binding;
     }
 public:
+    // ==== location photos ==== a Locations row with no photo in any game's files has a generated one (the user, 2026-12-16:
+    // "generate a photo for every teleport location on skate 1/2/3 and it's dlcs if it doesn't have one"; "dont do the parks": not the
+    // skate.Park worlds' rows):
+    // assets/art/location_photos/<name>.jpg (tools/render_location_photos.py), in the exe as RCDATA "LP_<name>", <name> =
+    // location_photo_name(row id); CIC.GetImage names it "fe\ce\<name>", before the row's own (challenge_map location_image).
+    static std::string location_photo_name(std::string_view id){
+        std::string out;
+        for(const char c:id.starts_with("fe:")?id.substr(3):id)out+=std::isalnum(static_cast<unsigned char>(c))?static_cast<char>(std::tolower(static_cast<unsigned char>(c))):'_';
+        return out;
+    }
+    // Whether a CIC.GetImage name has a picture to show (the SKATE3_LOCATION_PHOTOS hook photographs the rows without one).
+    bool map_photo_exists(std::string_view name){
+        if(fe_images.find(name)!=fe_images.end())return true;
+        const auto key=map_photo_key(name);
+        if(key.starts_with(kSkate1PhotoPrefix))return skate1_map_photo(key).has_value();
+        if(key.starts_with(kOwnPhotoPrefix))return assets::has_image_resource(own_photo_resource(key));
+        std::vector<std::uint8_t> bytes;return map_photo_bytes(name,bytes);
+    }
     // ==== challenge map panel ==== reserves the photo slots before the UI textures are uploaded: the images the map's rows name
     // (CIC.GetImage), read once for their sizes, two slots per size (the shown photo and the one being replaced). Run once per host.
     void prepare_map_images(){
@@ -5572,7 +5673,8 @@ public:
         std::set<std::string> names;
         const std::function<void(const std::vector<assets::ChallengeMapModel::Item>&)> walk=[&](const auto& items){
             for(const auto& item:items){
-                const auto name=!item.image.empty()?item.image:challenge_map->location_image?challenge_map->location_image(item.mission_id):std::string{};
+                auto name=challenge_map->location_image?challenge_map->location_image(item.mission_id):std::string{}; // (as refresh_cic)
+                if(name.empty())name=item.image;
                 if(!name.empty())names.insert(map_photo_key(name));
                 walk(item.children);
             }
@@ -5585,6 +5687,7 @@ public:
                 if(const auto photo=skate1_map_photo(name)){++sizes[{photo->width,photo->height}];++found;}
                 else std::cout<<"MAP_PHOTO not found in Skate 1's fe/screens.big: "<<name<<'\n';
                 continue;}
+            if(name.starts_with(kOwnPhotoPrefix)){++sizes[{kOwnPhotoWidth,kOwnPhotoHeight}];++found;continue;} // ==== location photos ====
             std::vector<std::uint8_t> bytes;
             if(!map_photo_bytes(name,bytes)){std::cout<<"MAP_PHOTO not found: data/"<<name<<".rx2\n";continue;}
             try{const auto rx2=assets::parse_rx2(bytes,name);if(!rx2.textures.empty()){++sizes[{rx2.textures.front().width,rx2.textures.front().height}];++found;}}

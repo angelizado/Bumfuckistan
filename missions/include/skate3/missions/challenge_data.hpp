@@ -66,6 +66,19 @@ public:
         const auto v = set_field(c, "Hash_0661A17AA0E5C774");
         return v ? std::optional<bool>(v->truthy()) : std::nullopt;
     }
+    // ==== manual boxes ==== the challenge's manual boxes (RECOVERED, TU3 cSequenceConnectorManager: AddSpotVolumes 8256C738 lists
+    // the local data's ManualWalkConnectInSpotVolumes = Hash_0A67561520C85C04; research/PARTY_PLAY.md 33): a player's manuals
+    // connect while it is inside one of them (the first box entered sets its row, the last one left clears it). None when the rule
+    // above is true (it turns the boxes off, +1104) or for ChallengeType 8 / 15 (RunMainActivity skips them). Volume ids, hex.
+    // Park This, Splitter, Concrete Playground: their ScoringBoundary; Planter Madness, Grinds of Destiny, Rock Blocks: the spot box.
+    std::vector<std::string> manual_boxes(const Challenge& c) const {
+        std::vector<std::string> out;
+        if (c.type == 8 || c.type == 15 || manuals_are_connectors(c).value_or(false)) return out;
+        if (const auto v = set_field(c, "Hash_0A67561520C85C04"))
+            for (const auto& i : v->items)
+                if (i.kind == ChallengeValue::Kind::String && i.s != "0000000000000000") out.push_back(i.s);
+        return out;
+    }
 
 private:
     std::unique_ptr<assets::AttribDatabase> db_;

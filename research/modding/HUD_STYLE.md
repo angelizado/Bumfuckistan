@@ -56,6 +56,17 @@ hudthrowmes, homscoring, voting, event log, spotfound, killedit) ask for natives
   after its constructor. Skate 1's HUD keeps Skate 3's event log (no Skate 1 movie for it), so it was never affected.
   `HudEventLogScreen::describe()` (test aid) gives each line's text / shown state; the online chat test
   (SKATE3_ONLINE_TEST_CHAT) prints it.
+- Big-trick popups (2026-12-15; user: "when it has like the tricks in a sequence it just says undefined"): Skate 2's
+  ContextTrickDone reads `Tricks.TrickDisplay_GetAllTrickData` as [count, then 9 facts an entry: on, kind (0 big trick, 1 context),
+  threshold type, achievement, measurement, entity type / group, is entity, objects, context type] and writes the text itself
+  (UpdateBigTrickDisplay: `FELanguage.GetLocalizedFormatString(ID_SCORETHRESHOLDTYPE_<type>, 0)` + " " + the value, the type and
+  achievement compared with `_global.eScoreThresholdType_*` / `eScoreThreshold_Big|Huge`; UpdateEntityTricks: "#" +
+  `GetLocaleText` of "Over:" and the `eContextEntityGroup_*` name). Skate 3's movie takes [count, on, text ...] with the text made by
+  the host, and the port gave Skate 2's movie that, so the labels came out "undefined". Now `TrickDisplayInput::context_tricks_skate2`
+  (score_feed.hpp) carries the facts and TrickDisplayScreen answers the enums (the port's numbering) and both word natives. Skate 3's
+  strings are Skate 2's with the value slot ("Tricks in Sequence {0:d}" / Skate 2 "Tricks in Sequence"): the slot is dropped. The
+  movie drops the first character of `TrickDisplay_GetFormatDistance` (Skate 2's '#'), so that answer now starts with '#' ("58.9 ft",
+  not "8.9 ft"). Context entries are entity groups ("Over: Pedestrian"; Skate 3's port shows the group name only).
 Seen in hidden runs: free skate (ring, x1.5, SWITCH / FAKIE, score panel and LINE), Party Play 1-Up (the leaderboard with its
 S.K.A.T.E. letter strips, the throw-down score box, the red turn timer, 3-2-1, centre messages) and S.K.A.T.E. (its column, timer,
 leaderboard, "Time Expired").

@@ -470,6 +470,43 @@ void check_cas_session(const std::filesystem::path& cas_dir, const std::vector<s
         }
         if (!cac_record_valid(slot)) throw std::runtime_error("cas session: the saved skater is not valid for the game");
     }
+    { // ==== closet ==== (user 2026-12-14: "it still fully resets your skater if you haven't been on the other gender for awhile")
+        const bool worn = s2.record.male, other = !worn;
+        const auto kept = [&](bool male) { return s2.closet[male ? 0 : 1].has_value(); };
+        // an emptied in-memory closet (Customize Teammate's) and a save: the other gender's file stays and is read back
+        s2.closet = {};
+        s2.save_record();
+        if (!std::filesystem::exists(s2.closet_file(other))) throw std::runtime_error("closet: a save with an empty closet removed the other gender's outfit");
+        if (!s2.load_closet() || !kept(other) || s2.closet[other ? 0 : 1]->colours[9] != "#3A7F21") throw std::runtime_error("closet: the kept outfit was not read back into an empty entry");
+        // Swap Skater, the same gender: the other gender's outfit stays
+        const auto mine = *again.skaters()->records[0];
+        if (!cac_record_valid(mine)) { // (a save Swap Skater does not take: no recipe database in this run)
+            std::printf("closet: kept through an emptied closet (the swap checks need a valid saved skater: skipped)\n");
+            std::filesystem::remove_all(dir);
+            return;
+        }
+        if (!s2.swap_in(mine, {}) || !kept(other) || !std::filesystem::exists(s2.closet_file(other))) throw std::runtime_error("closet: a swap dropped the other gender's outfit");
+        // Swap Skater, a skater of the other gender: the one worn goes to the closet, and comes back on the swap the other way
+        s2.new_player(other);
+        s2.closet = {};
+        s2.save_record(); // (the profile's skater is the other gender's new one)
+        const auto theirs = *again.skaters()->records[0];
+        if (!s2.swap_in(mine, {}) || s2.record.male != worn || !kept(other) || kept(worn) || !std::filesystem::exists(s2.closet_file(other)) ||
+            std::filesystem::exists(s2.closet_file(worn)))
+            throw std::runtime_error("closet: a swap to the other gender did not store the skater worn");
+        if (!s2.swap_in(theirs, {}) || s2.record.male != other || !kept(worn) || s2.closet[worn ? 0 : 1]->installed != edited.installed)
+            throw std::runtime_error("closet: the skater stored by a swap is not the one that was worn");
+        std::printf("closet: kept through an emptied closet, a swap, and swaps between genders\n");
+        // ==== skater setups ==== a setup whose top is an item of a cosmetics pack that is not loaded: the slot's default, not bare
+        auto gone = mine;
+        auto& top = gone.installed[cac::outer_torso];
+        if (top.valid()) top.material = 0xCE5C000000001234ull; // (custom_cosmetics.hpp: a pack item's material id; no pack is loaded here)
+        if (top.valid() && cac_record_valid(gone)) {
+            const auto text = s2.record_text(gone);
+            if (!text || text->find("select\tOuterTorso\t") == std::string::npos) throw std::runtime_error("setups: a setup's unloaded pack item left its slot bare");
+            std::printf("setups: an unloaded pack item's slot takes the default part\n");
+        } else std::printf("setups: the unloaded pack item check was skipped (no top to change, or the changed record is not valid)\n");
+    }
     std::filesystem::remove_all(dir);
 }
 } // namespace

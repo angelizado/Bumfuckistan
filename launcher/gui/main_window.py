@@ -26,6 +26,8 @@ from . import ui_scale
 from .controllers_page import ControllersPage, input_configs_for
 from .cosmetic_builder_page import CosmeticBuilderPage
 from .export_assets_page import ExportAssetsPage
+from .cfss_importer_page import CfssImporterPage
+from .saved_skaters_page import SavedSkatersPage
 from .game_settings_panel import GameSettingsPanel
 from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
 from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, ROLE_BADGE, ROLE_GROUP, ROLE_PICTURE, ROLE_SUBTITLE, ROLE_SUMMARY, TEXT_HEIGHT, ModCardDelegate,
@@ -188,7 +190,8 @@ class MainWindow(QMainWindow):
 
     def _connect(self) -> None:
         self.nav = [(self.ui.homeButton, 0), (self.ui.modsButton, 1), (self.ui.profilesButton, 2), (self.ui.settingsButton, self.SETTINGS_PAGE), (self.ui.controllersButton, self.CONTROLLERS_PAGE),
-                    (self.cosmetic_builder_button, self.COSMETIC_BUILDER_PAGE), (self.export_assets_button, self.EXPORT_ASSETS_PAGE)]
+                    (self.cosmetic_builder_button, self.COSMETIC_BUILDER_PAGE), (self.export_assets_button, self.EXPORT_ASSETS_PAGE),
+                    (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE), (self.saved_skaters_button, self.SAVED_SKATERS_PAGE)]
         for button, page in self.nav:
             button.setCheckable(True); button.clicked.connect(lambda _=False, i=page: self.navigate(i))
         self.ui.manageProfilesButton.clicked.connect(lambda: self.navigate(2)); self.ui.playButton.clicked.connect(self.launch_game)
@@ -205,6 +208,10 @@ class MainWindow(QMainWindow):
         self.ui.createProfileButton.clicked.connect(self.create_profile); self.ui.renameProfileButton.clicked.connect(self.rename_profile); self.ui.duplicateProfileButton.clicked.connect(self.duplicate_profile); self.ui.deleteProfileButton.clicked.connect(self.delete_profile)
         self.ui.importProfileButton.clicked.connect(self.import_profile); self.ui.exportProfileButton.clicked.connect(self.export_profile)
         self.ui.profilesList.itemDoubleClicked.connect(lambda item: self.services.profiles.select(item.data(Qt.UserRole)) or self.refresh())
+        self._install_queue: list[Path] = []
+        self.drop_overlay = QLabel("Drop files here to install", self); self.drop_overlay.setObjectName("dropOverlay"); self.drop_overlay.setAlignment(Qt.AlignCenter); self.drop_overlay.hide()
+        self.drop_overlay.setStyleSheet("#dropOverlay { background: rgba(12, 14, 15, 225); color: #f2f2f2; font-size: 24px; font-weight: 600;"
+                                        " border: 2px dashed #e87722; border-radius: 12px; }")
         self.setAcceptDrops(True); self.navigate(0)
 
     def navigate(self, index: int) -> None:
@@ -357,6 +364,19 @@ class MainWindow(QMainWindow):
         self.EXPORT_ASSETS_PAGE = self.ui.pages.addWidget(self.export_assets)
         self.export_assets_button = QPushButton("⇩  Export Assets")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cosmetic_builder_button) + 1, self.export_assets_button)
+        # ==== CFSS Importer ==== (every player, not developer mode) an RPCS3 .cfss skater package as a cosmetics pack + a Swap Skater
+        self.cfss_importer = CfssImporterPage(lambda: str(self.services.settings.get("game.executable") or ""), self._install_built_pack,
+                                              self.services.paths.data / "cfss_import")
+        self.CFSS_IMPORTER_PAGE = self.ui.pages.addWidget(self.cfss_importer)
+        self.cfss_importer_button = QPushButton("⇪  CFSS Importer")
+        self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.export_assets_button) + 1, self.cfss_importer_button)
+        # ==== Saved Skaters ==== (every player) the Swap Skater setups: seen, exported with their cosmetics packs, imported
+        self.saved_skaters = SavedSkatersPage(lambda: str(self.services.settings.get("game.executable") or ""), self.services.paths.mods,
+                                              lambda sce: self.services.mods.install(sce).id, self._enable_imported_pack,
+                                              self.services.paths.data / "saved_skaters")
+        self.SAVED_SKATERS_PAGE = self.ui.pages.addWidget(self.saved_skaters)
+        self.saved_skaters_button = QPushButton("☺  Saved Skaters")
+        self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cfss_importer_button) + 1, self.saved_skaters_button)
         developer = QWidget(); layout = QVBoxLayout(developer); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
         self.developer_mode_box = ToggleSwitch(bool(self.services.settings.load()["ui"].get("developer_mode", False)))
         layout.addWidget(section_title("Tools"))
@@ -377,6 +397,10 @@ class MainWindow(QMainWindow):
         settings = self.services.settings.load(); settings["ui"]["developer_mode"] = bool(on); self.services.settings.save(settings)
         self.cosmetic_builder_button.setVisible(bool(on)); self.export_assets_button.setVisible(bool(on))
         if not on and self.ui.pages.currentIndex() in (self.COSMETIC_BUILDER_PAGE, self.EXPORT_ASSETS_PAGE): self.navigate(self.SETTINGS_PAGE)
+
+    def _enable_imported_pack(self, mod_id: str) -> None: # ==== Saved Skaters ==== an imported skater's pack, on in the active profile
+        self.services.mods.set_enabled(mod_id, self.services.settings.get("active_profile"), True, confirmed=True)
+        self.refresh()
 
     def _install_built_pack(self, folder: Path) -> str:
         metadata = self.services.mods.install_folder(folder, replace=True)
@@ -799,19 +823,28 @@ class MainWindow(QMainWindow):
         if profile_id: self.services.profiles.select(profile_id); self.services.activity.add("profile_selected", f"Selected profile {profile_id}"); self.refresh()
 
     def import_mod(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Import SCE package", "", "Skate 3 mod (*.sce *.zip)")
-        if path: self._install_mod(Path(path))
+        paths, _ = QFileDialog.getOpenFileNames(self, "Import SCE packages", "", "Skate 3 mod (*.sce *.zip)")
+        self._install_mods([Path(p) for p in paths])
 
-    def _install_mod(self, path: Path) -> None:
-        self.ui.importModButton.setEnabled(False); self.ui.importModButton.setText("Importing…")
-        def done(_: object) -> None:
+    def _install_mods(self, paths: list[Path]) -> None:
+        # one at a time: installs share the mods folder and the profile; files dropped while busy join the queue
+        idle = not self._install_queue; self._install_queue += paths
+        if idle and self._install_queue: self._install_next()
+
+    def _install_next(self) -> None:
+        path, left = self._install_queue[0], len(self._install_queue)
+        self.ui.importModButton.setEnabled(False); self.ui.importModButton.setText(f"Importing… ({left} left)" if left > 1 else "Importing…")
+        def finished(_: object = None) -> None:
+            self._install_queue.pop(0)
+            if self._install_queue: self._install_next(); return
             self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("Import SCE"); self.refresh()
+        def report(exc: Exception) -> None:
+            QMessageBox.critical(self, "Import failed", f"{path.name}: {exc}"); finished()
         def failed(exc: Exception) -> None:
-            self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("Import SCE")
-            if isinstance(exc, ConfirmationRequired) and QMessageBox.question(self, "Replace installed mod", str(exc)) == QMessageBox.Yes:
-                self.ui.importModButton.setEnabled(False); self._work(lambda: self.services.mods.install_path(path, replace=True), done, lambda inner: QMessageBox.critical(self, "Import failed", str(inner))); return
-            QMessageBox.critical(self, "Import failed", str(exc))
-        self._work(lambda: self.services.mods.install_path(path), done, failed)
+            if not isinstance(exc, ConfirmationRequired): report(exc)
+            elif QMessageBox.question(self, "Replace installed mod", str(exc)) == QMessageBox.Yes: self._work(lambda: self.services.mods.install_path(path, replace=True), finished, report)
+            else: finished()
+        self._work(lambda: self.services.mods.install_path(path), finished, failed)
 
     def toggle_mod(self) -> None:
         if not self.selected_mod or self.selected_mod == HUD_OPTIONS_ID: return
@@ -931,11 +964,16 @@ class MainWindow(QMainWindow):
         return bool(local) and (local.lower().endswith((".sce", ".zip")) or (Path(local).is_dir() and (Path(local) / "info.json").is_file()))
 
     def dragEnterEvent(self, event: object) -> None:
-        if any(self._installable(url.toLocalFile()) for url in event.mimeData().urls()): event.acceptProposedAction()
+        if any(self._installable(url.toLocalFile()) for url in event.mimeData().urls()):
+            event.acceptProposedAction()
+            self.drop_overlay.setGeometry(self.rect().adjusted(12, 12, -12, -12)); self.drop_overlay.raise_(); self.drop_overlay.show()
+
+    def dragLeaveEvent(self, event: object) -> None:
+        self.drop_overlay.hide()
 
     def dropEvent(self, event: object) -> None:
-        for url in event.mimeData().urls():
-            if self._installable(url.toLocalFile()): self._install_mod(Path(url.toLocalFile()))
+        self.drop_overlay.hide()
+        self._install_mods([Path(url.toLocalFile()) for url in event.mimeData().urls() if self._installable(url.toLocalFile())])
 
     def _restore_geometry(self) -> None:
         settings = self.services.settings.load()["ui"]

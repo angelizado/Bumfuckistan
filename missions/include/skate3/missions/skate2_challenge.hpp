@@ -27,6 +27,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace skate3::missions {
@@ -47,16 +48,12 @@ private:
     int dlc_vaults_ = 0;
 };
 
-// The original offline Party Play Spot Battle roster, with all locations unlocked.
-std::vector<std::string> skate2_party_spot_battles(const Skate2Database&);
-
 // The Skate 3 game types the Rust port grafts onto a Skate 2 template (this file: the three that run a Skate 2 graph).
 struct Skate2OnlineTemplate {
     int game_type;          // Skate 3 eChallengeTypes: 4, 53, 31
     int net_type;           // the wire challenge_type: 5, 0, 7
     const char* template_name;
 };
-const Skate2OnlineTemplate* skate2_online_template(int skate3_game_type); // nullptr: not one of the three
 
 // One field of a built record, for listings.
 struct Skate2FieldReport {
@@ -127,6 +124,7 @@ struct Skate2OwnGame {
     std::string location;      // global data Location: a name in BAM_Sim.loc (or a global locator)
     std::string title_id;      // global data Title
     std::vector<std::string> hulls; // RequiredChallengeHull names (missions.big data/content/missions/<hull>)
+    std::string image;         // global data FELargeImage, under fe\source\images\locations\ ("" without one; activities.rs location_image)
 };
 std::vector<Skate2OwnGame> skate2_own_online_games(const Skate2Database&, std::vector<std::string>* warnings = nullptr);
 // The challenge the Rust port runs for one of them: its own records and States (no graft), the check_players script fixes
@@ -140,10 +138,14 @@ std::optional<Skate2OnlineChallenge> build_skate2_own_challenge(std::shared_ptr<
 // fe_locations (class 0xDDCD6BC23255E508), whose layout text words are 0 unlock, 1 start locator, 2 title id, 3 image.
 struct Skate2TeleportGroup {
     std::string title_id; // ID_STUFFMENU_CATEGORY_LANDMARKS ...
-    struct Place { std::string name, locator, title_id; };
+    struct Place { std::string name, locator, title_id, image; }; // image: layout word 3, under fe\source\images\locations\ (freeskate_option.rs)
     std::vector<Place> places;
 };
 std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database&);
+// ==== location photos ==== every fe_locations record's image (layout word 3) by its locator (word 1, lower case), then every
+// challenge's FELargeImage by its global data Location, the DLC packs' vaults included: the photo of a DLC place whose online
+// challenge names none ("default"; its offline twin at the same spot does)
+std::unordered_map<std::string, std::string> skate2_location_images(const Skate2Database&);
 
 // ADAPTER for the unchanged ChallengeRuntime (see the notes file for the runtime change that makes it unnecessary):
 //  - the wrappers: one extra state "online_script_fixes" (never entered) at the end whose one handler (message
@@ -172,7 +174,7 @@ std::optional<ChallengeGraphCode> one_up_online_graph(const ChallengeGraphCode& 
 // ==== online 0.3.6 ==== Skate 3's own Spot Battle graph with Infinite Rounds' end and the join in play (the Skate 2 Rust port's
 // END_SOURCE / JOIN_SOURCE over its countdown / setup / reset stateenter, the natives Online.SpotBattleHold / SpotBattleCarry /
 // HasCarry / TakeCarry, pc_end_spot_battle_now); nullopt when one of those handlers is missing. Party Play uses the end alone.
-std::optional<ChallengeGraphCode> spot_battle_online_graph(const ChallengeGraphCode& graph);
+std::optional<ChallengeGraphCode> spot_battle_online_graph(const ChallengeGraphCode& graph, bool cut_at_timer = false);
 // ==== QOL: the last run's two seconds ==== (user, 2026-12-07: "theres a thing at the end of a online challenge in the comp community
 // its gets called challenge and it makes it so the user doesnt the extra 2 seconds you normally get, can you remove that so every round
 // gets 2s extra"; research/PARTY_PLAY.md section 29) TU3's Spot Battle graph gives a run 2.0 s after its timer runs out (a line
@@ -180,9 +182,12 @@ std::optional<ChallengeGraphCode> spot_battle_online_graph(const ChallengeGraphC
 // them too: spot_battle_online_graph wraps the timerexpired / sequencecomplete handlers of challenge_running as well, and
 // spot_battle_last_run_graph is that wrapper alone (Party Play's battles); nullopt when the graph has no timerexpired handler or
 // it is off. Off: config.ini [dev] last_run_window = off (not in the shipped config: a QOL change, the switch for developers).
+// ==== challenge packs end at the timer ==== (user, 2026-12-14: "the custom smokey challenges make em so they, cut off when the timer
+// finishes like skate 2 challenges no extra 2 seconds") cut_at_timer: no run gets the window, every run ends when its timer does
+// (TU3's own last-run end), whatever the switch; both graphs then carry that wrapper in place of the last run's window.
 void set_last_run_window(bool on);
 bool last_run_window();
-std::optional<ChallengeGraphCode> spot_battle_last_run_graph(const ChallengeGraphCode& graph);
+std::optional<ChallengeGraphCode> spot_battle_last_run_graph(const ChallengeGraphCode& graph, bool cut_at_timer = false);
 std::vector<std::uint64_t> skate2_unbound_wrappers(const ChallengeRuntime&, const Skate2OnlineChallenge&);
 
 // A host Lua 5.1 chunk (lua_dump of this build) as TU3 / Skate 2 store chunks (little endian, 4-byte int / size_t, float

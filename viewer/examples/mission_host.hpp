@@ -243,45 +243,6 @@ public:
         if(!initial_)throw std::runtime_error("Mission not in bundle district: "+std::string(id));
         std::cout<<"MISSION_ENTRY district="<<active_district_<<" initial="<<initial_->id<<"; original signup HUD/poster; native progression admission and mission completion pending\n";
     }
-    // ==== career story ==== the session's retail career (viewer/examples/retail_career.hpp: challenge::Progression, the game's own
-    // progression graphs) in place of the packed CareerProgression: what is available / completed, completions, the auto sign-up,
-    // the save snapshot and the reward totals all go to it.
-    struct RetailCareer {
-        std::function<bool(std::string_view)> available, completed;
-        std::function<bool(std::string_view)> killed; // completed as Killed It (the stored tier)
-        std::function<std::array<std::uint32_t,2>(std::string_view)> reward_preview; // board sales of the Owned / Killed blocks
-        std::function<bool(std::string_view,bool)> complete; // (id, killed it) -> the career advanced
-        std::function<std::optional<std::string>()> pending_auto_signup;
-        std::function<void()> consume_auto_signup;
-        std::function<missions::CareerProgression::Snapshot()> snapshot;
-        std::function<bool(std::uint64_t,std::uint64_t,std::uint64_t)> rewards;
-        // Own the Spot discovery (retail_career.hpp): allowed by the story, and per spot once the player has been in it
-        std::function<bool()> discovery_allowed;
-        std::function<bool(std::string_view)> discovered;
-        std::function<void(std::string_view)> discover;
-    };
-    void set_retail_career(RetailCareer career){
-        retail_career_=std::move(career);
-        // the start-up challenge again, now against the real career: the requested one when it is unlocked, else the first available here
-        // With the retail career every challenge type that has a sign-up in the career can start (its state graph runs it): the
-        // families below, base game and DLC; not the online variants (`_ol`), the Own the Lot activities (the lot starts them), the
-        // battles (Party Play / online), the free-skate locations, the teleporters and gotos (walk-through, not signed up for).
-        entries_.set_startable([](const missions::Mission& m){return graph_startable(m);});
-        const auto usable=[&](const missions::Mission& m){return (content_browser_||career_available(m.id))&&m.start&&graph_startable(m);};
-        if(const auto* wanted=catalog_.find(requested_id_);wanted&&!runtime_&&usable(*wanted))initial_=wanted;
-        else if(!runtime_&&!(initial_&&usable(*initial_)))for(const auto& m:catalog_.missions)if(m.district==active_district_&&usable(m)){initial_=&m;break;}
-        std::cout<<"MISSION_ENTRY career: the retail progression graphs (initial="<<(initial_?initial_->id:std::string("-"))<<")"<<std::endl;
-    }
-    bool retail_career()const{return retail_career_.has_value();}
-    static bool graph_startable(const missions::Mission& m){
-        // (no rule on the `_ol` names: race_dwtn_03_ol is a member of the career's `race` group, the last race needs it; the
-        // other online variants are never made available by the career)
-        std::string family=m.family;
-        if(family.starts_with("dlc_"))if(const auto pack=family.find('_',4);pack!=std::string::npos)family=family.substr(pack+1); // dlc_<pack>_<family>
-        for(const char* name:{"films","photos","anywhere_photos","anywhere_films","follow_the_leaders","tutorial","hall_of_meats","own_the_spots","races","street","vert","demos",
-                              "1ups","dominations","own_the_lots"})if(family==name)return true; // S.K.A.T.E. records are Party Play events: no career graph ever activates one
-        return false;
-    }
     // ==== online ==== (user 2026-11-29: "u can still do carreer missions in online", Reda at his sign-up in a Spot Battle's lobby)
     // while this game is in an online game the career is shut, as Party Play shuts it for a party scene (TU3's online modes run
     // the online challenge alone; INFERRED): no career challenge is available, so no sign-up character, indicator, poster or
@@ -295,15 +256,8 @@ public:
     bool online_game()const{return online_game_;}
     bool career_available(std::string_view id)const{
         if(online_game_)return false;
-        if(!retail_career_)return career_.available(id);
-        if(retail_career_->available(id))return true;
-        // ==== career story ==== an Own the Spot is offered by discovery, not by the progression's active list
-        if(!retail_career_->discovery_allowed||!retail_career_->discovered||!retail_career_->discovery_allowed())return false;
-        const auto* m=catalog_.find(id);
-        return m&&m->spot_trigger_volume_id&&retail_career_->discovered(id);}
-    bool career_completed(std::string_view id)const{return retail_career_?retail_career_->completed(id):career_.completed(id);}
-    // ==== career story ==== completed as Killed It (the stored tier; the packed career does not keep it)
-    bool career_killed(std::string_view id)const{return retail_career_&&retail_career_->killed&&retail_career_->killed(id);}
+        return career_.available(id);}
+    bool career_completed(std::string_view id)const{return career_.completed(id);}
     // The rows of a challenge's first Killed It group, as the poster / map list them.
     std::vector<std::string> killed_rows(const missions::Mission& m)const{
         std::vector<std::string> out;
@@ -311,12 +265,11 @@ public:
             if(index<m.objectives.size()&&!m.objectives[index].label_hint.empty())out.push_back(format_objective(m.objectives[index].label_hint,m.follow_max_distance_meters));
         return out;
     }
-    bool career_complete(std::string_view id,bool killed_it){return retail_career_?retail_career_->complete(id,killed_it):career_.complete(id);}
-    missions::CareerProgression::Snapshot career_snapshot() const { return retail_career_?retail_career_->snapshot():career_.snapshot(); }
+    bool career_complete(std::string_view id,bool){return career_.complete(id);}
+    missions::CareerProgression::Snapshot career_snapshot() const { return career_.snapshot(); }
     // ==== career chain ==== SKATER.P RewardData totals (board sales / cash) into the career's kind 0 / 4 / 5 triggers (the board-sales
     // milestones: milestone_01_complete at 15000 opens photo_anyw_11). Fires what now holds; true when the career changed.
     bool career_rewards(std::uint64_t board_sales,std::uint64_t cash,std::uint64_t lifetime_cash){
-        if(retail_career_)return retail_career_->rewards(board_sales,cash,lifetime_cash);
         career_.set_reward_totals(board_sales,cash,lifetime_cash);
         const auto before=career_.snapshot().fired;
         if(!career_.evaluate())return false;
@@ -332,7 +285,6 @@ public:
     // the career start (activations of DLC worlds' challenges, or of actions completed by them), skipping completed challenges and fired
     // actions. INFERRED mapping; set_worlds must come first (without the world table nothing is re-applied).
     void restore_career(const missions::CareerProgression::Snapshot& state) {
-        if(retail_career_)return; // the retail career is the session's own (RetailCareer::begin loaded it once)
         auto merged=state;std::size_t challenges=0,actions=0;
         for(const auto& op:catalog_.career_start){
             if(!dlc_start_operation(op))continue;
@@ -370,6 +322,15 @@ public:
         std::vector<std::string> out;
         for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)out.push_back(location.id+"="+location_world(d,location));
         return out;
+    }
+    // ==== location photos ==== a Locations row (any world) by id
+    const missions::MapLocation* map_location(std::string_view id)const{
+        for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)if(location.id==id)return &location;
+        return nullptr;
+    }
+    const missions::MapDistrict* map_location_district(std::string_view id)const{
+        for(const auto& d:catalog_.map_districts)for(const auto& location:d.locations)if(location.id==id)return &d;
+        return nullptr;
     }
     std::string destination_district(std::string_view id)const{
         for(const auto& location:catalog_.locations)if(location.id==id)return catalog_.district;
@@ -686,9 +647,8 @@ public:
                 for(auto index:m.owned_objectives)if(index<m.objectives.size()&&!m.objectives[index].label_hint.empty())row.objectives.push_back(text(format_objective(m.objectives[index].label_hint,m.follow_max_distance_meters))); // (the Challenge Map showed the raw {0:distance.1})
                 // ==== career story ==== the Kill It list, the standing and the row's icon (menu_picker SetIconState: owned / killed)
                 for(const auto& line:killed_rows(m))row.killed_objectives.push_back(text(line));
-                row.killable=!m.killed_it_groups.empty();row.owned=!content_browser_&&career_completed(m.id);row.killed=!content_browser_&&career_killed(m.id);
+                row.killable=!m.killed_it_groups.empty();row.owned=!content_browser_&&career_completed(m.id);
                 if(row.killed)row.icon="killed";else if(row.owned)row.icon="owned";
-                if(retail_career_&&retail_career_->reward_preview&&!content_browser_){const auto reward=retail_career_->reward_preview(m.id);row.rewards_shown=true;row.owned_reward=reward[0];row.killed_reward=reward[1];}
                 if(m.start)row.map_offset=map_offset(m.district,(*m.start)[12],(*m.start)[14]); // the cursor; its ChallengeIcon is not ported
                 (!content_browser_&&career_completed(m.id)?done_category:category).children.push_back(std::move(row));
             }
@@ -703,7 +663,7 @@ public:
             assets::ChallengeMapModel::Item district;district.text=text(d.title);district.helper=text(d.helper);
             // A location row has no helper text (HasHelper 826485A0: map_filter / map_listing only); its description and photo
             // show in the details panel (CIC, ChallengeMapScreen::location_image).
-            for(const auto& location:d.locations){assets::ChallengeMapModel::Item row;row.mission_id=location.id;row.text=text(location.title);row.description=text(location.description);
+            for(const auto& location:d.locations){assets::ChallengeMapModel::Item row;row.mission_id=location.id;row.text=text(location.title);row.description=text(location.description);row.image=location.image;
                 const auto world=location_world(d,location);row.can_travel=!world.empty()&&(iequals(world,active_district_)||!district_map(world).empty());
                 // A skate.Park row draws no map icon: the icon block is suppressed for IsSkatePark worlds (their rows show a park screenshot).
                 if(!location.id.starts_with("park:"))row.map_offset=map_offset(d.world,location.transform[12],location.transform[14]);
@@ -1075,7 +1035,7 @@ public:
                     auto& random_places=online_random_places_[type.id];random_places.clear();
                     {const bool spot=type.id=="spot";
                      const auto kind=[spot](bool session){return std::string(!spot?"":session?"Session Spots":"Spot Battles");};
-                     for(const auto& name:type.challenges)if(catalog_.find(name))
+                     for(const auto& name:type.challenges)if(catalog_.find(name.substr(0,name.find('~'))))
                          random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3"});
                      // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
                      if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2"});
@@ -1093,9 +1053,15 @@ public:
                     std::size_t places_all=0; // the type's places in every game: it stays listed (at its row) whatever the filter
                     std::vector<Item> rows,session_rows;
                     for(const auto& name:type.challenges){
-                        const auto* m=catalog_.find(name);
+                        // ==== Rock Blocks (Manual) ==== "<game>~manual" (party_play_host.hpp kManualVariants): its game's record, the
+                        // two rows "<title> (Manual)" / "<title> (Revert)" as Party Play titles them
+                        const auto base=name.substr(0,name.find('~'));
+                        const auto* m=catalog_.find(base);
                         if(!m)continue;
-                        Item row;row.mission_id="online:"+name;row.text=text(m->title.empty()?name:m->title);row.description=text(m->description);
+                        std::string title=m->title.empty()?name:m->title;
+                        if(base!=name)title+=" (Manual)";
+                        else if(std::find(type.challenges.begin(),type.challenges.end(),name+"~manual")!=type.challenges.end())title+=" (Revert)";
+                        Item row;row.mission_id="online:"+name;row.text=text(title);row.description=text(m->description);
                         if(m->start)row.map_offset=map_offset(m->district,(*m->start)[12],(*m->start)[14]);
                         place(row);
                         const bool session=std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end();
@@ -1281,13 +1247,13 @@ public:
     // captures 2026-11-03: Get Your Trick On after PCU Tour, This Is How We Do It after Get Your Trick On).
     std::optional<std::string> pending_auto_signup()const{
         if(freeplay_||online_game_)return std::nullopt;
-        const auto id=retail_career_?retail_career_->pending_auto_signup():career_.pending_auto_signup();if(!id)return std::nullopt;
+        const auto id=career_.pending_auto_signup();if(!id)return std::nullopt;
         // ==== career story ==== an Anywhere challenge has no start locator but is still the auto sign-up (milestone_1 ->
         // SetAutoSignUp(photo_anyw_11), Billboard Photo 1: it was dropped here; menu-tutorial-tsm-report.md)
         const auto* m=catalog_.find(*id);if(!m||(!m->start&&!anywhere(*m)))return std::nullopt;
         return id;
     }
-    void consume_auto_signup(){if(retail_career_)retail_career_->consume_auto_signup();else (void)career_.take_auto_signup();}
+    void consume_auto_signup(){(void)career_.take_auto_signup();}
     // The open sign-up poster's challenge starts (the A press; also a world-switch arrival).
     bool accept_selected(){
         if(!modal()||!entries_.selected())return false;
@@ -1370,14 +1336,12 @@ public:
         if(!selected&&teleport_nearby_){model.view=assets::MissionEntryModel::View::nearby;model.title=teleport_nearby_->title;model.family=teleport_nearby_->family;return;} // the SignUpHUD's teleport prompt
         if(!selected)return;
         model.view=modal()?assets::MissionEntryModel::View::confirmation:assets::MissionEntryModel::View::nearby;
-        model.title=selected->title;model.description=selected->description;model.family=selected->family;model.can_accept=!selected->objectives.empty()||retail_career_.has_value();
+        model.title=selected->title;model.description=selected->description;model.family=selected->family;model.can_accept=!selected->objectives.empty();
         // ==== career story ==== (user play 2026-11-15: "Killed Its don't exist") both lists, as the game's poster shows them:
         // the Own it rows and, for a killable challenge, the Kill it rows; the movie picks what to show from the standing.
         for(auto index:selected->owned_objectives)if(index<selected->objectives.size()&&!selected->objectives[index].label_hint.empty())model.objectives.push_back(format_objective(selected->objectives[index].label_hint,selected->follow_max_distance_meters));
         model.killed_objectives=killed_rows(*selected);
-        model.killable=!selected->killed_it_groups.empty();model.owned=career_completed(selected->id);model.killed=career_killed(selected->id);
-        if(retail_career_&&retail_career_->reward_preview&&!content_browser_){ // the reward lines (InitRewards): the career's board sales
-            const auto reward=retail_career_->reward_preview(selected->id);model.rewards_shown=true;model.owned_reward=reward[0];model.killed_reward=reward[1];}
+        model.killable=!selected->killed_it_groups.empty();model.owned=career_completed(selected->id);
         // ==== career story ==== an Own the Lot's poster lists its activities (HOST: TU3's activity list is not traced); the one the
         // accept starts is marked, the completed ones too.
         if(graph_flow_&&model.objectives.empty()){
@@ -1393,11 +1357,6 @@ public:
         if(freeplay_)return;
         if(accept_hook_&&accept_hook_seen_!=accepts_){accept_hook_seen_=accepts_;accept_hook_();}
         if(tick==last_tick_)return;last_tick_=tick;
-        // ==== career story ==== Own the Spot discovery (0x8255BD38): with discovery allowed and no challenge running, the first
-        // time the player is inside a spot's OTSTriggerBoundary the spot is discovered (its sign-up and map row appear)
-        if(retail_career_&&retail_career_->discover&&retail_career_->discovery_allowed&&!runtime_&&!freeplay_&&!online_game_&&retail_career_->discovery_allowed())
-            for(const auto& m:catalog_.missions)if(m.spot_trigger_volume_id&&iequals(m.district,active_district_)&&!retail_career_->discovered(m.id))
-                for(const auto& v:m.volumes)if(v.id==*m.spot_trigger_volume_id&&v.supported&&v.overlaps(point,point,0.3f,0.5f,1.74f)){retail_career_->discover(m.id);break;}
         entries_.update(point);last_point_=point;
         if(photographer_&&!photographer_option()){photographer_.reset();++photographer_version_;} // the challenge ended: he leaves
         const auto* was=teleport_nearby_;teleport_nearby_=nullptr;
@@ -1701,7 +1660,6 @@ public:
 private:
     bool retail_graph_{},leader_arrival_{},graph_distance_meter_{},wipeout_over_seen_{};
     GraphFeed graph_feed_;
-    std::optional<RetailCareer> retail_career_;
     bool graph_flow_{};
     std::vector<std::string> graph_rows_;
     std::uint64_t dropper_filter_=0;std::optional<bool> dropper_enabled_;bool dropper_ui_=true,dropper_cursor_=true; // ==== career story ==== (play_presentation)

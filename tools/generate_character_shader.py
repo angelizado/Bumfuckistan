@@ -295,6 +295,13 @@ def program_include(bundle, programs):
                      if name in ('cac_hair_defaultPS', 'cac_hair_ropa_defaultPS') else -1)
         dispatch.append(f'    case {program_id(name)}u:return ivec2({direct},{hair_tint});')
     dispatch += ['    default:return ivec2(-1);', '    }', '}']
+    # ==== performance mode ==== (map.frag) each program's Edit Skater dye register (i_modulateColor1), for the plain path's characters.
+    dispatch += ['#define SKATE3_NATIVE_DYE 1', 'int s3_native_dye_register(uint program) {', '    switch(program) {']
+    for name, meta in metas.items():
+        dye = {c['name']: c['guest'] for c in meta['float_constants']}.get('i_modulateColor1')
+        if dye is not None:
+            dispatch.append(f'    case {program_id(name)}u:return {dye};')
+    dispatch += ['    default:return -1;', '    }', '}']
     text='// PRIVATE GENERATED GAME SHADER EQUATIONS. NEVER COMMIT.\n'+ '\n'.join(sorted(intrinsics))+ '\n'+'\n'.join(code)+'\n'+'\n'.join(dispatch)+'\n'
     return text,metas,proof
 

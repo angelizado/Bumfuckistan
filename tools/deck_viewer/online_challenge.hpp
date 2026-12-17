@@ -242,10 +242,11 @@ public:
     // meanwhile). False (and `error`) when the challenge cannot run here.
     bool load(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::filesystem::path& content_dir, const std::string& challenge) {
         skate1_waiting_.clear();
-        skate2_own_ = false;
+        skate2_own_ = false; cut_.reset();
         try {
             db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
-            const auto found = db_->challenge(challenge);
+            const auto base = party_play::base_challenge(challenge); // ==== Rock Blocks (Manual) ==== "<game>~manual" runs <game>
+            const auto found = db_->challenge(std::string(base));
             if (!found) {
                 error = "no challenge " + challenge + " in db.big";
                 return false;
@@ -256,7 +257,14 @@ public:
             self_ = db_->data(challenge_);
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
             graph_ = db_->graph(challenge_);
-            manuals_rule_ = db_->manuals_are_connectors(challenge_); // ==== manuals connect ==== (Library Exit: false)
+            const bool manual_variant = base.size() != challenge.size(); // (as party_play::Host: its own name and both rows' titles)
+            for (const auto& v : party_play::kManualVariants)
+                if (v.game == base) challenge_.title_id = manual_variant ? v.manual_title : v.revert_title;
+            if (manual_variant) challenge_.name = challenge;
+            manuals_rule_ = manual_variant ? std::optional<bool>(true) : db_->manuals_are_connectors(challenge_); // ==== manuals connect ==== (Library Exit: false)
+            manual_boxes_.clear(); // ==== manual boxes ==== (as party_play::Host: not Rock Blocks' two rows)
+            if (std::none_of(party_play::kManualVariants.begin(), party_play::kManualVariants.end(), [&](const party_play::ManualVariant& v) { return v.game == base; }))
+                manual_boxes_ = db_->manual_boxes(challenge_);
             loaded_ = true;
             return true;
         } catch (const std::exception& e) {
@@ -284,6 +292,7 @@ public:
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
             graph_ = db_->graph(challenge_);
             manuals_rule_ = party_play::Host::custom_manuals_rule(custom); // ==== manuals connect ==== a plain Spot Battle box: false
+            manual_boxes_.clear();
             log.push_back("ONLINE_CHALLENGE " + custom.id + (custom.id.starts_with("cc_") ? " (challenge pack)" : " (custom map)") + " runs on the retail game " + retail +
                           party_play::Host::custom_fields_text(custom) + "; " +
                           party_play::Host::place_custom(custom, *self_, challenge_.start_locator, index_).second);
@@ -300,7 +309,7 @@ public:
     // volumes and locators (skate1::spatial). scene_length stays unset: the flythrough is not waited out.
     bool load_skate1(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::string& challenge) {
         skate1_waiting_.clear();
-        skate2_own_ = false;
+        skate2_own_ = false; cut_.reset();
         try {
             if (!challenge.starts_with(party_play::skate1::prefix)) {
                 error = challenge + " is not a Skate 1 Spot Battle";
@@ -319,6 +328,7 @@ public:
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
             graph_ = db_->graph(challenge_);
             manuals_rule_.reset(); // ==== manuals connect ==== Skate 1's battles: the Session Spot record it runs on sets none
+            manual_boxes_.clear();
             challenge_.name = challenge;
             challenge_.title_id = party_play::skate1::title(battle);
             challenge_.start_locator = battle.attempt_locator;
@@ -368,7 +378,8 @@ public:
     // locators first). False (and `error`) when it cannot run here.
     bool load_skate2_own(std::shared_ptr<const sm::Skate2Database> skate2, const std::filesystem::path& skate2_data, const std::string& challenge) {
         skate1_waiting_.clear();
-        skate2_own_ = true; // ==== Skate 2 timer cut ==== (local_frame)
+        skate2_own_ = true; cut_.reset(); // ==== Skate 2 timer cut ==== (local_frame)
+        manual_boxes_.clear();
         try {
             std::string why;
             auto built = sm::build_skate2_own_challenge(std::move(skate2), challenge, &why);
@@ -455,6 +466,7 @@ public:
                 pending_votes_.clear();
             } else {
                 manuals_connect_ = manuals_rule_.value_or(true); // ==== manuals connect ==== the challenge's rule (TU3 8256C840)
+                manual_in_ = false; // ==== manual boxes ==== the count starts at 0 (RunMainActivity)
                 // Hall of Meat's bail visuals (its score over a bail) only in a Hall of Meat, as Party Play's context starts them (the
                 // round set them on for every TU3 game: a revert map's Spot Battle showed a Hall of Meat score on each bail, 2026-12-06)
                 hom_visuals_ = challenge_.type == 31 || challenge_.type == 33;
@@ -518,15 +530,17 @@ public:
             // user 2026-12-04: "custom maps need the infinite rounds thing too", "add infinite rounds to skate 3 maps too"): the
             // same end and join, the Rust port's sources over TU3's handlers of the same keys (sm::spot_battle_online_graph).
             if (!skate2_graph_ && challenge_.type == 53) {
-                if (auto joined = sm::spot_battle_online_graph(graph_)) {
+                const bool cut_at_timer = challenge_.name.starts_with("cc_"); // ==== challenge packs end at the timer ====
+                if (auto joined = sm::spot_battle_online_graph(graph_, cut_at_timer)) {
                     runtime_graph = std::move(*joined);
                     spot_battle_join_ = true;
                 } else {
                     log.push_back("ONLINE_CHALLENGE no countdown / setup / reset handlers in " + challenge_.graph + ": no Infinite Rounds or join in play");
                     // ==== QOL: the last run's two seconds ==== (the online graph has it; without that graph, the window alone)
-                    if (auto window = sm::spot_battle_last_run_graph(graph_)) runtime_graph = std::move(*window);
+                    if (auto window = sm::spot_battle_last_run_graph(graph_, cut_at_timer)) runtime_graph = std::move(*window);
                 }
-                log.push_back(std::string("ONLINE_CHALLENGE the last run's 2 s after the timer: ") + (sm::last_run_window() ? "on" : "off ([dev] last_run_window)"));
+                log.push_back(cut_at_timer ? std::string("ONLINE_CHALLENGE a challenge pack's game: every run ends at its timer (no 2 s)")
+                                           : std::string("ONLINE_CHALLENGE the last run's 2 s after the timer: ") + (sm::last_run_window() ? "on" : "off ([dev] last_run_window)"));
             }
             infinite_rounds_ = spot_battle_join_ && option_infinite_rounds_;
             ended_ = end_pending_ = end_due_ = end_taken_ = parked_ = false;
@@ -614,7 +628,7 @@ public:
             runtime_->start("initial", false);
             log.push_back("ONLINE_CHALLENGE started " + challenge_.name + " (graph " + challenge_.graph + ", type " + std::to_string(challenge_.type) + ") with " + std::to_string(seats_.size()) +
                           " players, local index " + std::to_string(local_) + ", seed " + std::to_string(seed) + (turn_based_ ? ", turn based" : "") +
-                          (skate2_graph_ ? ", Skate 2 graph" : ""));
+                          (skate2_graph_ ? ", Skate 2 graph" : "") + (manuals_connect_ ? ", manuals keep a combo going" : ", manuals do not keep"));
             return true;
         } catch (const std::exception& e) {
             error = e.what();
@@ -997,6 +1011,7 @@ public:
     void pin_player(int id, bool pin) override {
         if (id != local_ || pinned_ == pin) return;
         pinned_ = pin;
+        cut_.reset(); // ==== Skate 2 timer cut ==== a new stretch of skating
         if (!pin) { ran_ = true; finished_free_ = false; } // ==== Skate 2 finished ==== (finished_free)
         else if (skate2_graph_ && !turn_based_ && ran_) {
             finished_free_ = true;
@@ -1170,6 +1185,7 @@ private:
     // here; it always reports the teleport finished, also for a location this game does not know (Rust: "unknown location").
     void teleport_player_skate2(sm::ChallengeRuntime& rt, int id, const std::string& locator, int pos, double seconds, bool set_local) {
         if (id >= 0 && id < player_count() && id < 8) seats_[static_cast<std::size_t>(id)].teleporting = true;
+        if (id == local_) cut_.reset(); // ==== Skate 2 timer cut ==== moved by the round: its run is over, the teleport's facts go out
         if (id == local_ && finished_free_) { // ==== Skate 2 finished ==== the script moves it: held again, its facts its own (the teleport's)
             finished_free_ = ran_ = false;
             log.push_back("ONLINE_CHALLENGE local skater moved by the round: no longer skating freely");
@@ -1469,17 +1485,17 @@ private:
         if (barrier_break && challenge_.type == 4 && !skate2_graph_) frame.is_offboard_and_not_hippy_jumping = frame.was_offboard_and_not_hippy_jumping = false;
         // ==== Skate 2 finished ==== while it skates freely after its run every game hears it stand as it was pinned (its first
         // frame since, without events): no trick, bail or trigger of the free skating reaches the round
+        // ==== Skate 2 timer cut ==== (RunTimerCut: only the run whose timer was seen running) a Skate 2 challenge's run past its timer: no
+        // game of the round scores what it does in the wait after the timer. Only the scoring goes (net::scoreless_frame): Skate 2's Own
+        // the Spot removes the run timer at a bail and ends the turn at its wipeoutover, so facts held from the bail's first frame never
+        // ended the bail and the round stalled on that turn with no timer (user 2026-12-15). Updated every frame so the cut sees the run.
+        const bool cut = skate2_own_ && context_ && runtime_ && cut_.update(*context_, *runtime_, pinned_);
+        if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("ONLINE_CHALLENGE the local skater's run timer ran out or was taken away: nothing more it does scores (a Skate 2 challenge)");
         if (finished_free_) {
             if (!held_facts_) held_facts_ = frame;
             return net::standing_frame(*held_facts_);
         }
         held_facts_.reset();
-        // ==== Skate 2 timer cut ==== (party_play::run_timer_ran_out) a Skate 2 challenge's run past its timer: no game of the round
-        // scores what it does in the wait after the timer. Only the scoring goes (net::scoreless_frame): Skate 2's Own the Spot
-        // removes the run timer at a bail and ends the turn at its wipeoutover, so facts held from the bail's first frame never
-        // ended the bail and the round stalled on that turn with no timer (user 2026-12-15).
-        const bool cut = skate2_own_ && !pinned_ && context_ && runtime_ && party_play::run_timer_ran_out(*context_, *runtime_);
-        if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("ONLINE_CHALLENGE the local skater's run timer ran out or was taken away: nothing more it does scores (a Skate 2 challenge)");
         return cut ? net::scoreless_frame(frame) : frame;
     }
 
@@ -1604,6 +1620,7 @@ private:
         for (const auto& f : frames) {
             if (skate2_graph_) triggers_skate2(f);
             else triggers(f);
+            if (f.player == local_) manual_box(f);
         }
         for (const double hash : std::exchange(hud_loaded_, {})) {
             V m = V::table();
@@ -1677,6 +1694,17 @@ private:
             else s.inside.erase(vid);
             post_now(now ? "triggerentercollision" : "triggerexitcollision", {{"VolumeID", V::string(vid)}, {"PlayerID", V::number(f.player)}});
         }
+    }
+    // ==== manual boxes ==== (as party_play::Host, TU3 AdjustManualConnector 8256CB60) the local player's manuals keep the combo
+    // going while its tester base is inside one of the challenge's manual boxes; leaving them turns that off (the manual ends)
+    void manual_box(const net::MissionFrame& f) {
+        if (manual_boxes_.empty() || skate2_graph_ || !f.tester_valid) return;
+        const bool now = std::any_of(manual_boxes_.begin(), manual_boxes_.end(), [&](const std::string& vid) {
+            const auto it = index_.volumes.find(std::stoull(vid, nullptr, 16));
+            return it != index_.volumes.end() && inside(it->second, f.tester_base); });
+        if (std::exchange(manual_in_, now) == now) return;
+        manuals_connect_ = now;
+        log.push_back(std::string("ONLINE_CHALLENGE @") + std::to_string(processed_) + (now ? " in a manual box: manuals keep a combo going" : " left the manual boxes: manuals do not keep"));
     }
     // ==== online ==== cTriggerVolumeMessageGroup::Update as the Rust port runs it for every player from the facts
     // (selected_session_career.rs career_collisions / 2884-2909, challenge/trigger_tester.rs): the tester is a cylinder
@@ -1823,6 +1851,8 @@ private:
     // ==== online ==== a Skate 2 graph round (set_skate2_graph) and what its natives asked of the local skater
     bool skate2_graph_ = false, manuals_connect_ = true, hom_visuals_ = true;
     std::optional<bool> manuals_rule_; // ==== manuals connect ==== the loaded challenge's rule (sm::ChallengeDatabase::manuals_are_connectors)
+    std::vector<std::string> manual_boxes_; // ==== manual boxes ==== the loaded challenge's (volume ids, hex)
+    bool manual_in_ = false;                // the local player inside one of them
     bool cumulative_ = false;          // ==== demo files v2 ==== a Session Spot (cumulative()), as loaded
     static bool cumulative_of(const std::shared_ptr<const sm::ChallengeDataProvider>& data) {
         try {
@@ -1928,6 +1958,7 @@ private:
     std::string sync_location_;               // its location (each game's skater goes to its spawn point there when released)
     std::string skate1_waiting_;              // ==== Skate 1 Spot Battles ==== the battle's waiting locator (resume_sync), else empty
     bool skate2_own_ = false, timer_cut_ = false; // ==== Skate 2 timer cut ==== a Skate 2 map challenge (load_skate2_own); the cut's log
+    party_play::RunTimerCut cut_;                 // ==== Skate 2 timer cut ====
     bool sync_told_ = false;
     std::set<std::uint32_t> released_;
     int waiting_ = 0;

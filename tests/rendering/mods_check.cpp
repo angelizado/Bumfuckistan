@@ -11,6 +11,7 @@
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/custom_fonts.hpp"
+#include "skate3/assets/fe_format.hpp"
 #include "skate3/assets/host_graphics.hpp"
 #include "skate3/assets/host_settings.hpp"
 #include "skate3/assets/local_cas_graphics.hpp"
@@ -385,6 +386,16 @@ int main() {
         o.mute_audio = true;
         auto host = viewer::host::PauseMenuHost::load(o);
         check(bool(host), "front end loaded");
+        { // ==== location photos ==== the generated photos' names (LP_<name> resources; none in a test exe), Skate 2's own photos
+            check(viewer::host::PauseMenuHost::location_photo_name("fe:skate1_Z_ArtGallery") == "skate1_z_artgallery" &&
+                  viewer::host::PauseMenuHost::location_photo_name("fe:skate2_dlc_c_1x_41_jam-comm") == "skate2_dlc_c_1x_41_jam_comm", "location photo names");
+            if (assets::find_skate2_data()) {
+                check(host->map_photo_exists("fe\\skate2\\ss_sh_0_soho"), "Skate 2 photo ss_sh_0_soho not read from fe/locations.big");
+                check(host->map_photo_exists("fe\\skate2\\ss_dt_9_theater"), "Skate 2 photo ss_dt_9_theater (only its _sm ships) not found");
+                check(!host->map_photo_exists("fe\\skate2\\no_such_photo"), "a missing Skate 2 photo was found");
+                std::cout << "ok Skate 2 location photos\n";
+            } else std::cout << "Skate 2 location photos not checked (no Skate 2 data)\n";
+        }
         auto* options = host->options_screen();
         options->free_play = true;
         auto tick = [&](int n = 45) { for (int i = 0; i < n; ++i) host->update_for_test(1. / 60.); };
@@ -815,6 +826,27 @@ int main() {
                   split_temperatures.lamp_temperature[2] > split_temperatures.lamp_temperature[0] &&
                   split_temperatures.sun_temperature == warm_light.sun_temperature,
               "Lamp Temperature cools lamps independently of sunlight");
+        press(assets::FeInput::select); // a tap: nothing new
+        check(!assets::host_graphics().debug_camera && has(u"12000 K"), "a tap of A on Lamp Temperature leaves it on the Kelvin");
+        mods->a_held = true; // held: the lamp colour picker (the Lamp Editor's colour page, its camera dismissing the menu)
+        host->input(assets::FeInput::select);
+        tick(40);
+        mods->a_held = false;
+        check(assets::host_graphics().debug_camera && assets::take_debug_camera_state() == true,
+              "holding A on Lamp Temperature opens the lamp colour picker (the editor's camera)");
+        {
+            auto g = assets::host_graphics(); // a picked colour reaches the renderer in place of the Kelvin
+            g.lamp_hue = 1.f / 3.f; g.lamp_saturation = 1.f; g.lamp_value = 1.f;
+            assets::set_host_graphics(g);
+            const auto green = render::host_lighting().lamp_temperature;
+            check(green[3] == 1.f && green[1] > green[0] && green[1] > green[2] && green[1] > .9f && green[1] < 1.5f,
+                  "a picked lamp colour (green) replaces the Kelvin at unit luminance");
+        }
+        mm.set_enabled("graphics-overhaul", false); // closes the picker; the saved Kelvin comes back
+        mm.set_enabled("graphics-overhaul", true);
+        check(!assets::host_graphics().debug_camera && assets::host_graphics().lamp_hue < 0.f &&
+                  assets::host_graphics().lamp_temperature_kelvin == 12000 && render::host_lighting().lamp_temperature[2] > render::host_lighting().lamp_temperature[0],
+              "cancelled, the lamps keep the Kelvin (an old config without a colour loads as the Kelvin)");
 
         open_graphics_section(GraphicsSection::sky);
         check(has(u"Sky Rotation") && has(u"Sky Brightness") && has(u"Fog") && has(u"Light") &&
@@ -1400,6 +1432,29 @@ int main() {
                 std::cout << "    event log:" << state << '\n';
                 return state.find("line0=shown '[Tester]: hello chat'") != std::string::npos;
             };
+            // Skate 2's big-trick popups (user 2026-12-15: "when it has like the tricks in a sequence it just says undefined"): a 5-trick
+            // sequence and a pedestrian cleared, as context_tricks_skate2, written by the movie itself
+            const auto popups = [&] {
+                auto* hud = host->trick_display_screen();
+                if (!hud) return std::string();
+                assets::TrickDisplayInput in;
+                in.available = true; in.localized_trick_name = "Kickflip";
+                in.context_tricks_skate2 = {assets::AptValue::of(7.0)};
+                for (int i = 0; i < 7; ++i)
+                    for (const double v : i == 0 ? std::vector<double>{1, 0, 10, 0, 5, 0, 0, 1, 0} : i == 1 ? std::vector<double>{1, 1, 0, 0, 0, 0, 0, 1, 0}
+                                                                                                 : std::vector<double>(9, 0.0))
+                        in.context_tricks_skate2.push_back(assets::AptValue::of(v));
+                hud->publish(in, {.new_trick = true, .context_changed = true});
+                for (int i = 0; i < 40; ++i) hud->update(1. / 60.);
+                std::string shown;
+                for (const char* path : {"bigTrick_mc0.dmo1_mc.title", "bigTrick_mc1.dmo1_mc.title"}) {
+                    const auto* field = hud->player()->root().find(path);
+                    shown += (shown.empty() ? "" : " | ") + (field ? assets::fe_utf8(field->text()) : std::string("(none)"));
+                }
+                hud->publish({});
+                std::cout << "    Skate 2 popups: " << shown << '\n';
+                return shown;
+            };
             using G = assets::HudGame;
             check(host->hud_game() == G::skate3 && source().ends_with("hud2/trickdisplay2.apt") && !source().starts_with("[Skate") && draws() &&
                       chat_shows(),
@@ -1412,11 +1467,12 @@ int main() {
             press(assets::FeInput::right);
             tick();
             check(style_storage().find("game\ts:skate2") != std::string::npos && has(u"Skate 2"), "Right: Skate 2, saved");
-            if (assets::hud_game_available(G::skate2))
+            if (assets::hud_game_available(G::skate2)) {
                 check(host->hud_game() == G::skate2 && source().starts_with("[Skate 2] ") && source().ends_with("hud2/trickdisplay2.apt") && draws() &&
                           host->hud_central_screen() && host->hud_leaderboard_screen() && host->hud_countdown_screen() && chat_shows(),
                       "Skate 2's HUD: its trickdisplay2 runs and draws, the other HUD screens are there, its chat line is shown");
-            else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
+                check(popups() == "Tricks in Sequence 5 | Over: Pedestrian", "Skate 2's big-trick popups: \"Tricks in Sequence 5\", \"Over: Pedestrian\" (not undefined)");
+            } else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
             press(assets::FeInput::right);
             tick();
             check(style_storage().find("game\ts:skate1") != std::string::npos && has(u"Skate 1"), "Right: Skate 1, saved");

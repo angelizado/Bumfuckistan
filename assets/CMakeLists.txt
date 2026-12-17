@@ -69,6 +69,7 @@ add_library(skate3_assets STATIC
   src/save_components.cpp
   src/save_cac.cpp
   src/skater_setups.cpp
+  src/cfss_import.cpp
   src/save_cac_recipe.cpp
   src/save_indicator.cpp
   src/content_save.cpp

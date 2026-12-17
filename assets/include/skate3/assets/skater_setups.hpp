@@ -37,6 +37,10 @@ struct SkaterSetupData {
 std::vector<std::uint8_t> encode_skater_setup(const SkaterSetupData&);
 // Throws std::runtime_error("skater setup: ...") for a file that is not one or is cut short.
 SkaterSetupData decode_skater_setup(std::span<const std::uint8_t>);
+// ==== saved skaters ==== (HOST, the launcher's export) the custom ids a setup's skater wears (custom cosmetic items 0xCE5C, mesh wear
+// styles 0xCE5E, full characters 0xCE61): the record's worn parts and the host text's 16-digit hex ids (its part lines: stacked rings,
+// necklaces, tattoos). Items only owned (bought, not worn) are left out. Sorted, each once. Throws as decode_skater_setup.
+std::vector<std::uint64_t> skater_setup_custom_ids(std::span<const std::uint8_t> file);
 
 struct SkaterSetup {
     std::string id;   // the file's stem: setup_001, setup_002 ... (the order they were saved in)

@@ -1286,11 +1286,6 @@ void correct_chunk(std::uint64_t handler, std::vector<std::uint8_t>& chunk) {
 
 } // namespace
 
-const Skate2OnlineTemplate* skate2_online_template(int skate3_game_type) {
-    for (const auto& g : grafts()) if (g.info.game_type == skate3_game_type) return &g.info;
-    return nullptr;
-}
-
 // ------------------------------------------------------------------------------------------------ build
 // Steps 3-5 of a Skate 2 challenge (shared by the Skate 3 graft and ==== skate 2 world ==== Skate 2's own challenges): the state graph
 // of `graph_key`'s States as `challenge` resolves them, the joined records (from Skate 3's database `s3p` when a Skate 3 game is
@@ -1680,33 +1675,6 @@ std::optional<Skate2OnlineChallenge> build_skate2_own_challenge(std::shared_ptr<
     return out;
 }
 
-std::vector<std::string> skate2_party_spot_battles(const Skate2Database& skate2) {
-    constexpr std::uint64_t global_class = 0xA4F35B159D7432B5ull;
-    constexpr std::uint64_t spot_battle = 0xE107B17103FF61C1ull;
-    const Db& db = skate2.impl();
-    std::unordered_set<std::uint64_t> parents;
-    for (const auto& [key, entry] : db.collections)
-        if (key.first == global_class && entry.parent) parents.insert(entry.parent);
-
-    std::vector<std::string> names;
-    for (const auto& [key, entry] : db.collections) {
-        if (key.first != global_class || parents.contains(key.second) || !db.collection(kChallenges, key.second)) continue;
-        for (auto parent = entry.parent; parent;) {
-            if (parent == spot_battle) {
-                const auto name = resolve(db, plain_record(db, kChallenges, key.second), kName);
-                if (name && name->value.kind == ChallengeValue::Kind::String && !name->value.s.empty())
-                    names.push_back(name->value.s);
-                break;
-            }
-            const auto* ancestor = db.collection(global_class, parent);
-            if (!ancestor || ancestor->parent == parent) break;
-            parent = ancestor->parent;
-        }
-    }
-    std::sort(names.begin(), names.end());
-    return names;
-}
-
 std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database& skate2) {
     const Db& db = skate2.impl();
     constexpr std::uint64_t kGroupClass = 0xD897E7DB651E58DCull, kFeLocations = 0xDDCD6BC23255E508ull;
@@ -1731,10 +1699,39 @@ std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database& sk
                 // the collections carry no Name: layout word 0 (the unlock name: soho, corex, gvr ...) names them, as in the Rust catalog
                 std::string name = layout_text(kFeLocations, key, 0);
                 if (name.empty()) name = record_name(db, kFeLocations, key);
-                Skate2TeleportGroup::Place p{std::move(name), layout_text(kFeLocations, key, 1), layout_text(kFeLocations, key, 2)};
+                Skate2TeleportGroup::Place p{std::move(name), layout_text(kFeLocations, key, 1), layout_text(kFeLocations, key, 2), layout_text(kFeLocations, key, 3)};
                 if (!p.locator.empty()) g.places.push_back(std::move(p));
             }
         if (!g.places.empty()) out.push_back(std::move(g));
+    }
+    return out;
+}
+
+std::unordered_map<std::string, std::string> skate2_location_images(const Skate2Database& skate2) {
+    const Db& db = skate2.impl();
+    constexpr std::uint64_t kFeLocations = 0xDDCD6BC23255E508ull;
+    std::unordered_map<std::string, std::string> out;
+    for (const auto& [ck, c] : db.collections) {
+        if (ck.first != kFeLocations || !c.layout) continue;
+        const auto word = [&](std::uint32_t index) { return db.text_at(c.layout->at(index * 4)).value_or(""); };
+        std::string locator = word(1);
+        const std::string image = word(3);
+        for (auto& ch : locator) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (!locator.empty() && !image.empty()) out.try_emplace(std::move(locator), image);
+    }
+    // the challenges' global data Location -> FELargeImage: an online DLC game names "default", its offline twin at the same spot the photo
+    for (const auto& [ck, c] : db.collections) {
+        if (ck.first != kChallenges) continue;
+        const auto global = resolve_ref(db, plain_record(db, kChallenges, ck.second), kGlobalData);
+        if (!global || !db.collection(global->first, global->second)) continue;
+        const Record g = plain_record(db, global->first, global->second);
+        const auto image = resolve(db, g, kFELargeImage);
+        const auto loc = resolve(db, g, kLocation);
+        if (!image || image->value.kind != ChallengeValue::Kind::String || image->value.s.empty() || image->value.s == "default" || !loc) continue;
+        std::string locator = loc->value.kind == ChallengeValue::Kind::String ? loc->value.s : std::string();
+        if (const auto* l = loc->value.get("Locator"); locator.empty() && l && l->kind == ChallengeValue::Kind::String) locator = l->s;
+        for (auto& ch : locator) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (!locator.empty()) out.try_emplace(std::move(locator), image->value.s);
     }
     return out;
 }
@@ -2073,6 +2070,21 @@ function h_lastrun_01A10F679F02A963(self, message, vars)
     pc_last_run_window(h_01A10F679F02A963, self, message, vars)
 end
 )lua";
+// ==== challenge packs end at the timer ==== (skate2_challenge.hpp spot_battle_last_run_graph cut_at_timer) every run ends as TU3
+// ends the last one: when timerexpired (the run timer) or sequencecomplete (a plain battle's line) starts the 2.0 s window (a new
+// vars.EndRunTimerID: the challenge lab's trace), that timer goes and the turn ends now
+const char* const kTu3CutAtTimerSource = R"lua(
+local function pc_cut(handler, self, message, vars)
+    local window = vars.EndRunTimerID
+    handler(self, message, vars)
+    if vars.EndRunTimerID ~= nil and vars.EndRunTimerID ~= window then
+        ChallengeTimer.RemoveCountdownTimer(vars.EndRunTimerID)
+        ChangeState("end_turn")
+    end
+end
+function h_cut_6C94E9C37482DE81(self, message, vars) pc_cut(h_6C94E9C37482DE81, self, message, vars) end
+function h_cut_01A10F679F02A963(self, message, vars) pc_cut(h_01A10F679F02A963, self, message, vars) end
+)lua";
 namespace {
 std::atomic<bool>& last_run_window_on() { static std::atomic<bool> on{true}; return on; }
 bool graph_has(const ChallengeGraphCode& graph, std::uint64_t key) {
@@ -2082,17 +2094,19 @@ bool graph_has(const ChallengeGraphCode& graph, std::uint64_t key) {
     return false;
 }
 // the wrapper over the handlers this graph has (nothing without the timerexpired one)
-std::optional<Skate2OnlineChallenge::Wrapper> last_run_wrapper(const ChallengeGraphCode& graph) {
-    if (!last_run_window_on() || !graph_has(graph, kSpotBattleTimerExpired)) return std::nullopt;
-    Skate2OnlineChallenge::Wrapper w{kTu3LastRunWindowSource, "spot_battle_last_run", "h_lastrun_", {kSpotBattleTimerExpired}};
+std::optional<Skate2OnlineChallenge::Wrapper> last_run_wrapper(const ChallengeGraphCode& graph, bool cut_at_timer) {
+    if (!graph_has(graph, kSpotBattleTimerExpired)) return std::nullopt;
+    if (!cut_at_timer && !last_run_window_on()) return std::nullopt;
+    Skate2OnlineChallenge::Wrapper w = cut_at_timer ? Skate2OnlineChallenge::Wrapper{kTu3CutAtTimerSource, "spot_battle_cut_at_timer", "h_cut_", {kSpotBattleTimerExpired}}
+                                                    : Skate2OnlineChallenge::Wrapper{kTu3LastRunWindowSource, "spot_battle_last_run", "h_lastrun_", {kSpotBattleTimerExpired}};
     if (graph_has(graph, kSpotBattleSequenceComplete)) w.handlers.push_back(kSpotBattleSequenceComplete);
     return w;
 }
 } // namespace
 void set_last_run_window(bool on) { last_run_window_on() = on; }
 bool last_run_window() { return last_run_window_on(); }
-std::optional<ChallengeGraphCode> spot_battle_last_run_graph(const ChallengeGraphCode& graph) {
-    auto w = last_run_wrapper(graph);
+std::optional<ChallengeGraphCode> spot_battle_last_run_graph(const ChallengeGraphCode& graph, bool cut_at_timer) {
+    auto w = last_run_wrapper(graph, cut_at_timer);
     if (!w) return std::nullopt;
     Skate2OnlineChallenge shell;
     shell.graph = graph;
@@ -2100,14 +2114,14 @@ std::optional<ChallengeGraphCode> spot_battle_last_run_graph(const ChallengeGrap
     return skate2_port_graph(shell, false);
 }
 
-std::optional<ChallengeGraphCode> spot_battle_online_graph(const ChallengeGraphCode& graph) {
+std::optional<ChallengeGraphCode> spot_battle_online_graph(const ChallengeGraphCode& graph, bool cut_at_timer) {
     for (const auto key : {kSpotBattleCountdownEnter, kSpotBattleSetupEnter, kSpotBattleResetEnter})
         if (!graph_has(graph, key)) return std::nullopt;
     Skate2OnlineChallenge shell;
     shell.graph = graph;
     shell.wrappers.push_back({kSpotBattleJoinSource, "spot_battle_join", "h_join_", {kSpotBattleCountdownEnter, kSpotBattleSetupEnter, kSpotBattleResetEnter}});
     shell.wrappers.push_back({kTu3SpotBattleEndSource, "spot_battle_end_tu3", "h_end_", {}});
-    if (auto w = last_run_wrapper(graph)) shell.wrappers.push_back(std::move(*w)); // ==== QOL: the last run's two seconds ====
+    if (auto w = last_run_wrapper(graph, cut_at_timer)) shell.wrappers.push_back(std::move(*w)); // ==== QOL: the last run's two seconds ====
     return skate2_port_graph(shell, false);
 }
 
@@ -2160,6 +2174,7 @@ std::vector<Skate2OwnGame> skate2_own_online_games(const Skate2Database& skate2,
         if (const auto title = resolve(db, challenge, kTitle); title && title->value.kind == ChallengeValue::Kind::String) game.title_id = title->value.s;
         if (game.title_id.empty())
             if (const auto title = resolve(db, g, kTitle); title && title->value.kind == ChallengeValue::Kind::String) game.title_id = title->value.s;
+        if (const auto image = resolve(db, g, kFELargeImage); image && image->value.kind == ChallengeValue::Kind::String) game.image = image->value.s;
         for (const Record* source : {&challenge, &g}) { // the CHALLENGES record's (inherited), then the global data's
             if (!game.hulls.empty()) break;
             if (const auto hulls = resolve(db, *source, kRequiredHull); hulls && hulls->value.kind == ChallengeValue::Kind::Table)

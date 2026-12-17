@@ -1,9 +1,35 @@
 from __future__ import annotations
 
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
+from PyQt5.QtGui import QDragEnterEvent, QDropEvent
+from PyQt5.QtWidgets import QFileDialog
 
 from conftest import make_sce
 from gui.main_window import MainWindow
+
+
+def test_import_takes_several_packages_at_once(qtbot, services, tmp_path, monkeypatch) -> None:
+    window = MainWindow(services); qtbot.addWidget(window)
+    files = [make_sce(tmp_path / f"pick{i}.sce", mod_id=f"pick_{i}") for i in range(2)]
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *a, **k: ([str(f) for f in files], ""))
+    window.import_mod()
+    qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)
+    assert {"pick_0", "pick_1"} <= set(services.mods.list())
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *a, **k: ([], ""))
+    window.import_mod()  # cancelled: nothing queued
+    assert window.ui.importModButton.isEnabled()
+
+
+def test_dropping_packages_shows_the_overlay_and_installs_each(qtbot, services, tmp_path) -> None:
+    window = MainWindow(services); qtbot.addWidget(window)
+    files = [make_sce(tmp_path / f"drop{i}.sce", mod_id=f"drop_{i}") for i in range(3)]
+    mime = QMimeData(); mime.setUrls([QUrl.fromLocalFile(str(f)) for f in files] + [QUrl.fromLocalFile(str(tmp_path / "notes.txt"))])
+    window.dragEnterEvent(QDragEnterEvent(QPoint(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
+    assert window.drop_overlay.isVisibleTo(window) and window.drop_overlay.text() == "Drop files here to install"
+    window.dropEvent(QDropEvent(QPointF(5, 5), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
+    assert not window.drop_overlay.isVisibleTo(window)
+    qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)
+    assert {"drop_0", "drop_1", "drop_2"} <= set(services.mods.list())
 
 
 def _installed_window(qtbot, services, tmp_path) -> MainWindow:

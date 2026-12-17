@@ -1,10 +1,10 @@
 # Online play: the client of the Skate 2 Rust port's dedicated servers (research/ONLINE.md). No game code here: the
 # connection's encryption, the transport, the protocol's messages, the replay-frame codec and the threaded client.
 add_library(skate3_online STATIC src/crypto.cpp src/range.cpp src/frames.cpp src/protocol.cpp src/transport.cpp src/client.cpp src/facts.cpp
-  src/remote_look.cpp src/ce_items.cpp)
+  src/remote_look.cpp src/ce_items.cpp src/hardware.cpp)
 target_include_directories(skate3_online PUBLIC include)
 if(WIN32)
-  target_link_libraries(skate3_online PUBLIC ws2_32 bcrypt)
+  target_link_libraries(skate3_online PUBLIC ws2_32 bcrypt advapi32)
 endif()
 if(MSVC)
   target_compile_options(skate3_online PRIVATE /W4 /WX /permissive-)
@@ -20,7 +20,7 @@ endif()
 # Raise _online_release_default with each Rust port release: its servers turn older builds away. A build folder made before
 # a raise keeps its cached version, so a cached value nobody chose (the previous default) follows the new one; a version
 # given with -DSKATE3_ONLINE_RELEASE_VERSION stays.
-set(_online_release_default "0.3.7")
+set(_online_release_default "0.3.8")
 if(DEFINED CACHE{SKATE3_ONLINE_RELEASE_VERSION})
   if(DEFINED CACHE{SKATE3_ONLINE_RELEASE_DEFAULT_SEEN})
     set(_online_release_old "${SKATE3_ONLINE_RELEASE_DEFAULT_SEEN}")
@@ -34,6 +34,10 @@ if(DEFINED CACHE{SKATE3_ONLINE_RELEASE_VERSION})
 endif()
 set(SKATE3_ONLINE_RELEASE_VERSION "${_online_release_default}" CACHE STRING "The Skate 2 Rust port release whose servers online play joins")
 set(SKATE3_ONLINE_RELEASE_DEFAULT_SEEN "${_online_release_default}" CACHE INTERNAL "The default release version this build folder last saw")
+# shortcut: the 0.3.7 -> 0.3.8 switch-over build only (user 2026-12-16: "a playtest that will work on the old and the new
+# server"): when a server refuses protocol 20, the client connects again as this release (protocol 19, its own secret).
+# Remove it, with run_client's fallback, once the official server runs 0.3.8. Empty: no fallback.
+set(SKATE3_ONLINE_FALLBACK_RELEASE_VERSION "0.3.7" CACHE STRING "The previous Rust port release, tried when a server refuses this one")
 set(SKATE3_ONLINE_GAME_VERSION "skate2-pc/0.1.0/net2" CACHE STRING "The build string players are matched on (the Rust game's GAME_VERSION)")
 set(_online_key_default "${CMAKE_SOURCE_DIR}/local/online")
 if(NOT EXISTS "${_online_key_default}/release-secret.txt" AND EXISTS "${CMAKE_SOURCE_DIR}/private/online/release-secret.txt")
@@ -54,7 +58,7 @@ foreach(_online_key_file IN ITEMS release-secret.txt release-server.txt)
 endforeach()
 add_custom_command(OUTPUT "${_online_release_inc}"
   COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
-  COMMAND skate3_online_release_gen "${SKATE3_ONLINE_KEY_DIR}" "${SKATE3_ONLINE_RELEASE_VERSION}" "${SKATE3_ONLINE_GAME_VERSION}" "${_online_release_inc}"
+  COMMAND skate3_online_release_gen "${SKATE3_ONLINE_KEY_DIR}" "${SKATE3_ONLINE_RELEASE_VERSION}" "${SKATE3_ONLINE_GAME_VERSION}" "${_online_release_inc}" "${SKATE3_ONLINE_FALLBACK_RELEASE_VERSION}"
   DEPENDS skate3_online_release_gen ${_online_release_inputs}
   VERBATIM)
 add_library(skate3_online_release STATIC src/release.cpp "${_online_release_inc}")

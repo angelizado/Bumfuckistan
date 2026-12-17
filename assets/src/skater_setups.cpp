@@ -5,8 +5,11 @@
 #include "skate3/io/long_path.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 
 namespace skate3::assets {
 namespace {
@@ -116,6 +119,26 @@ SkaterSetupData decode_skater_setup(std::span<const std::uint8_t> data) {
         setup.host.assign(host.begin(), host.end());
     }
     return setup;
+}
+
+std::vector<std::uint64_t> skater_setup_custom_ids(std::span<const std::uint8_t> file) {
+    const auto custom = [](std::uint64_t id) { const auto tag = id >> 48; return tag == 0xCE5Cu || tag == 0xCE5Eu || tag == 0xCE61u; };
+    const auto setup = decode_skater_setup(file);
+    std::vector<std::uint64_t> out;
+    for (const auto& p : setup.record.installed)
+        for (const auto id : {p.model, p.material}) if (custom(id)) out.push_back(id);
+    const auto& host = setup.host;
+    const auto hex = [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; };
+    for (std::size_t at = 0; at + 16 <= host.size(); ++at) {
+        if (at > 0 && hex(host[at - 1])) continue; // a run's start only
+        std::size_t n = 0;
+        while (n < 16 && hex(host[at + n])) ++n;
+        if (n < 16 || (at + 16 < host.size() && hex(host[at + 16]))) continue;
+        if (const auto id = std::strtoull(host.substr(at, 16).c_str(), nullptr, 16); custom(id)) out.push_back(id);
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
 }
 
 std::vector<SkaterSetup> SkaterSetups::list(std::vector<std::string>* problems) const {

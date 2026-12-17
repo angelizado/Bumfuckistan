@@ -438,6 +438,14 @@ public:
             next.context_tricks.push_back(assets::AptValue::of(d.full));
             next.context_tricks.push_back(assets::AptValue::of(!d.full ? std::string("#") : "#" + (d.type == 0 ? format_big(d.index, d.measurement) : d.text)));
         }
+        // ==== HUD Style ==== Skate 2's trickdisplay2 (ContextTrickDone) takes 9 facts an entry and writes "Tricks in Sequence 5" /
+        // "Over: Pedestrian" itself (UpdateBigTrickDisplay / UpdateEntityTricks); given Skate 3's [on, text] pairs it showed "undefined".
+        next.context_tricks_skate2 = {assets::AptValue::of(static_cast<double>(list_.size()))};
+        for (const auto& d : list_)
+            for (const double v : {d.full ? 1.0 : 0.0, static_cast<double>(d.type), d.type == 0 ? static_cast<double>(d.index) : 0.0,
+                                   static_cast<double>(d.achievement), static_cast<double>(d.measurement), d.type == 1 ? static_cast<double>(d.index) : 0.0,
+                                   0.0, 1.0, 0.0}) // entity group (not a single entity), 1 object, Over
+                next.context_tricks_skate2.push_back(assets::AptValue::of(v));
         const bool changed = events.new_trick || events.modified_trick || events.context_changed || next.available != input.available ||
                              next.sequence_score != input.sequence_score || next.line_score != input.line_score ||
                              next.sequence_timer != input.sequence_timer || next.multiplier != input.multiplier ||
