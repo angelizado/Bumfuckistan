@@ -30,7 +30,8 @@ enum class ColourMode : std::uint32_t { shaded, surface, group, mesh, sidedness,
 enum class WireMode : std::uint32_t { off, overlay, only };
 enum class FilterKind : std::uint32_t { none, surface, group, mesh };
 // Visual map debug views. `lit` is a BASIC approximation (albedo x lightmap x exposure).
-enum class MapView : std::uint32_t { lit, albedo, lightmap, material, decal };
+// distance (==== baked reflections ====, the bake's own view): knee / (knee + metres from the camera), the sky 0.
+enum class MapView : std::uint32_t { lit, albedo, lightmap, material, decal, distance };
 inline constexpr std::uint32_t no_pick = 0xffffffffu;
 inline constexpr std::size_t max_actor_looks = 128; // FrameParams::actor_looks (map.frag ShadowFrame actor_look)
 
@@ -370,6 +371,11 @@ struct Capture {
     // In: read back the presented window image (swapchain size, after the upscale and the
     // bars) instead of the internal one. Needs transfer-source swapchain support.
     bool window = false;
+    // ==== baked reflections ==== In: also read back the live reflection cube as it is after this frame (`cube`: six cube_size x
+    // cube_size RGBA8 faces, +X -X +Y -Y +Z -Z, each row by row). The bake's read-back (SKATE3_BAKE_REFLECTIONS).
+    bool reflect_cube = false;
+    std::uint32_t cube_size{};
+    std::vector<std::uint8_t> cube;
 };
 
 // Presentation only: how the internal image is enlarged into a larger window.
@@ -468,6 +474,12 @@ public:
     // ==== colour grade toggle ==== HOST (Game Settings > Video Settings > Colour Grade): false leaves the map's colour cube out of
     // every frame (the fast uber's flag 1 and the ICE / Replay Editor uber), the LUT stays loaded so it comes back at once.
     void set_colour_grade_enabled(bool);
+    // ==== baked reflections ==== (render/reflection_probes.hpp) the loaded world's probe pack, or "" for none: what the wet ground
+    // reflects where the on-screen reflection runs out. Read a probe a frame as the camera moves; a file that is not a pack is none.
+    void set_reflection_probes(const std::string& file);
+    // False while the world still draws with the start-up shader set (a first boot after a new build: the stand-in without the
+    // games' own programs, until this frame's own set or the whole set is compiled). The bake waits for it.
+    bool map_shaders_final() const;
     // Uploads decoded RX2 UI textures in the same order used by UiVertex::texture.
     void upload_ui_textures(std::span<const assets::SkateTexture>);
     // Replace pixels in an existing zero-based UI source slot (e.g. original FMV).

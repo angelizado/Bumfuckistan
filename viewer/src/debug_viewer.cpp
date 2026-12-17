@@ -1216,6 +1216,7 @@ struct DebugViewer::Impl {
     std::optional<std::filesystem::path> pending_screenshot;
     std::function<void(const Capture&)> pending_capture; // request_capture (host portrait pass)
     bool capture_without_ui = false;                      // request_capture(..., true): that frame has no UI layer
+    bool capture_cube = false;                            // ==== baked reflections ==== request_capture(..., ..., true): with the live cube
     // ==== demo render ==== set_offline_render: the frame length, where each presented image goes, and the texture cell a wait gave up on
     double offline_frame_seconds = 0.0;
     std::function<void(const Capture&)> frame_sink;
@@ -4591,6 +4592,7 @@ struct DebugViewer::Impl {
         Capture local_capture;
         Capture& capture = frame_sink ? offline_capture : local_capture;
         capture.window = options.screenshot_window && pending_screenshot && !pending_capture && !frame_sink; // the portrait pass (and a video) needs the internal image
+        capture.reflect_cube = pending_capture && capture_cube; // ==== baked reflections ====
         // test aid (==== TAS tools ====): SKATE3_CAPTURE_WINDOW=1 films the presented window instead (a layout that shrinks the picture)
         static const bool capture_window_env = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_CAPTURE_WINDOW") == 0 && v && *v == '1'; std::free(v); return on; }();
         if (frame_sink && capture_window_env && !pending_capture) capture.window = true;
@@ -4893,7 +4895,7 @@ struct DebugViewer::Impl {
                 std::cout << "SCREENSHOT " << pending_screenshot->string() << ' ' << capture.width << 'x' << capture.height << '\n';
                 pending_screenshot.reset();
             }
-            if (pending_capture) { capture_without_ui = false; std::exchange(pending_capture, {})(capture); }
+            if (pending_capture) { capture_without_ui = false; capture_cube = false; std::exchange(pending_capture, {})(capture); }
             if (frame_sink) frame_sink(capture); // ==== demo render ==== this frame of the video
             if (last_frame) window->close();
         }
@@ -5625,10 +5627,20 @@ void DebugViewer::set_offline_render(double frame_seconds, std::function<void(co
     impl_->sink_without_ui = without_ui;
     impl_->offline_stream_gave_up.reset();
 }
-void DebugViewer::request_capture(std::function<void(const render::Capture&)> done, bool without_ui) {
+void DebugViewer::request_capture(std::function<void(const render::Capture&)> done, bool without_ui, bool reflect_cube) {
     impl_->pending_capture = std::move(done);
     impl_->capture_without_ui = without_ui;
+    impl_->capture_cube = reflect_cube;
 }
+// ==== baked reflections ====
+void DebugViewer::set_map_view(render::MapView view) { impl_->params.map_view = view; }
+bool DebugViewer::world_stream_settled() const {
+    if (!impl_->world_textures) return true;
+    const auto owed = impl_->world_textures->stats();
+    return owed.pending_loads == 0 && owed.loaded_cells >= owed.wanted_cells && impl_->renderer->streamed_texture_stats().queued == 0;
+}
+void DebugViewer::set_reflection_probes(const std::string& file) { if (impl_->renderer) impl_->renderer->set_reflection_probes(file); }
+bool DebugViewer::world_shaders_final() const { return !impl_->renderer || impl_->renderer->map_shaders_final(); }
 void DebugViewer::set_photo_frame(std::optional<PhotoFrame> photo) { impl_->photo_frame = std::move(photo); } // ==== skater photo ====
 void DebugViewer::keep_scene_for_export(bool on) { impl_->keep_export = on; } // ==== Cosmetic Builder ====
 bool DebugViewer::export_posed_obj(const std::filesystem::path& dir, bool board, bool character) const {

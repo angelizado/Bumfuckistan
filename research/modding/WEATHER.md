@@ -384,6 +384,68 @@ Run script and logs: the session notes folder `ce-weather-tools\wx_run.ps1`.
   `--fixed-camera 300,92,-445 286,74,-412`: no covered stripes under the rails, benches or lamp arms (only the tree's canopy and the
   building's overhang cover); the canopy's edge ragged, no 16 cm steps. ctest weather_system (the track map, the spray).
 
+## Baked reflections (trial: branch `baked-rain-reflections`, 2026-12-17; University only)
+
+User, 2026-12-17: "scope time needed for you to generated nice high quality baked reflections for the rain, it would get packed into
+the games file, you could make it work with the dynamic lighting by sampling the word brightness hdri average color and sun color
+multipied by the reflections", then "Build the trial" and "we also wanna add these reflections to the shiny items when graphics
+overhaul is on".
+
+**What it is.** Probes: the world as seen from points over the ground, baked once by the game itself, read where a reflection has
+no on-screen picture to take. Code: renderer/include/skate3/render/reflection_probes.hpp (the file's layout and the bake's picture
+work, no Vulkan; ctest `reflection_probes`), vk_renderer.cpp (`==== baked reflections ====`), map.frag (host_probe_hit,
+host_probe_lit, s3_host_live), tools/deck_viewer/main.cpp (the bake), tools/bake_reflections.py (runs it).
+
+**The pack** (`local/cache/reflections/<Map>.s3probes`; a test or playtest folder: `gamedata\cache\files\local\cache\reflections`):
+a 48-byte header, a grid of nodes (its probe or none, the probe's eye height), then the probes. A probe is three 512 x 512 BC1
+pictures with mips, 511 KB: 0 the lit world (display values: the game's own lighting, clear weather, no HOST lighting, 0 EV), 1 the
+`--map-view lightmap` picture of the same (sun / shade), 2 the distance as 8 / (8 + metres), the sky 0. All three in one mapping: a
+hemi-octahedron of the direction shifted up by 0.3, so the picture also holds what lies up to 17 degrees below the probe's horizon
+(the foot of a wall seen from 1.5 m up). BC1 by a range fit (the box of each block's colours).
+
+**The bake** (`SKATE3_BAKE_REFLECTIONS=<file>`, with `SKATE3_BAKE_SPACING` (24 m) and `SKATE3_BAKE_AREA=x0,z0,x1,z1`):
+- Nodes on a 24 m grid, spread over the ground from the spawn and this world's Challenge Map places: a node joins its neighbour's
+  ground (a collision ray down) when that lies within 6 m of its height and 150 m of a place; a probe where 1.9 m over it is free.
+  `<file>.nodes.png` is a picture of them. University: 759 probes from 11 places (50 x 62 nodes from -696, -960), 380 MB.
+- At each probe the camera stands 1.5 m up and is the stream focus; once the world's textures round it have streamed in
+  (DebugViewer::world_stream_settled, 10 s at most) the renderer's Live Reflections cube (512 a face while baking, drawn whatever
+  the setting) is read back three times, nine frames after each change of view: lit, lightmap, and the new distance view
+  (MapView::distance, map.frag VIEW_DISTANCE). Capture::reflect_cube is the read-back.
+- It waits for the world's own shader programs (VulkanRenderer::map_shaders_final): a first boot after a new build draws the
+  start-up set for a minute or more, and a bake on it would hold the old look. The bake's own scene never reads the cube it bakes
+  from, so the frame mask stays one for the whole run.
+- 759 probes took 244 s in all (41 s of it the shader compile), about 46 frames a probe, hidden, uncapped, 640 x 360.
+
+**At run time** (vk_renderer.cpp update_probes / record_probe_upload / write_probe_uniform; map binding 26):
+- The 7 x 7 nodes round the camera are kept in a BC1 array of 49 slots x 3 layers (26 MB; one 4 x 4 layer without a pack). A
+  node's slot is its x and z modulo 7, so a node entering the block takes the slot of one that left and the shader finds the slot
+  itself; the frame block (host_probe_grid / _window / _slots) says which node each slot holds and its eye height. One probe a
+  frame, nearest first, read on another thread and copied into the array before the scene pass. Nothing is read while nothing
+  shows them (no Live Reflections and no wet ground).
+- **host_probe_hit**: the nearest loaded node of the four round the pixel; the reflected point by the probe's own distances, three
+  rounds of `t = t x seen distance / distance reached`. Its say fades from 45 to 70 m from the camera (host_probe_reach: the block
+  ends at 72 m).
+- **With Live Reflections** (on by default with the Graphics Overhaul): the live cube is read toward that point from the camera,
+  not along the reflection as if the surface stood at the camera. So the cube's own picture (this frame's light, lamps at night
+  included) is put where the reflection belongs. This is the wet ground's source where its on-screen march finds nothing, and
+  every shiny material's lookup: the world programs' s3_world_cube_grad / _lod and the stand-in's cube all go through s3_host_live
+  (once a pixel: the point is kept between a program's lookups).
+- **Without Live Reflections**: the wet ground takes the probe's own picture (host_probe_lit) where it used to take the clouds
+  alone: relit by what lights the point now over its baked light (Dynamic Lighting: host_dynamic_light with the sun's and the
+  sky's colour, a custom sky's too, facing the probe; else the overcast's ratio as the world's own pixels take it), by the HOST
+  user exposure, then veiled by the fog and the weather's haze. The shiny materials keep the game's own cubes there (the setting's
+  meaning).
+- Where a probe saw the sky, or without a probe: as before (the cube along the reflection, or the clouds).
+- `SKATE3_WEATHER_PARTS` 16384: no probes; 32768: the probes' own pictures where the live cube would be read (A / B aids, in any
+  weather).
+
+**Seen** (University spawn, rain 8, the dev exe with the test folder's config; stills in the session notes folder `probes`):
+- With the on-screen reflection switched off (`SKATE3_WEATHER_PARTS=1`) the puddles still mirror the bridge, the trees and the
+  buildings, in the right places.
+- Looking down at the ground ahead: before, the film showed trees about twice the size of the real ones above them (the cube read
+  along the reflection); now they are the real ones' size, under them, and the join with the on-screen reflection does not show.
+- The probes' own pictures came out darker than the scene in rain until they took the haze.
+
 ## Not done / limits
 
 - The skater's clothes do not get wet or snowy (optional in the brief; left out).

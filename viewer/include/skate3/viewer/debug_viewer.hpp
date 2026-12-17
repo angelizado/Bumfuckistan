@@ -297,6 +297,13 @@ public:
     std::optional<float> character_bind_height() const;
     // HOST (map packs' picture camera, --picture-camera): the player's skater and board not drawn (the map alone in the picture).
     void set_player_hidden(bool hidden);
+    // ==== baked reflections ==== (tools/deck_viewer/main.cpp SKATE3_BAKE_REFLECTIONS) the bake's hooks: the map view drawn from the
+    // next frame on; whether the world's textures round the stream focus have all streamed in; and, for play, the loaded world's
+    // probe pack ("" none: render::VulkanRenderer::set_reflection_probes).
+    void set_map_view(render::MapView);
+    bool world_stream_settled() const;
+    bool world_shaders_final() const; // render::VulkanRenderer::map_shaders_final
+    void set_reflection_probes(const std::string& file);
     // ==== colour grade toggle ==== the map's colour cube on / off at once (Video Settings > Colour Grade; the LUT stays loaded)
     void set_colour_grade(bool enabled);
 
@@ -576,7 +583,8 @@ public:
     // Capture the next frame's internal render image into memory; the callback runs once that frame is drawn.
     // `without_ui`: that one frame is drawn (and presented) with no UI layer and no screen blur: the scene alone (the
     // career photo of a magazine cover challenge; HOST, TU3 renders the photo into its own target).
-    void request_capture(std::function<void(const render::Capture&)>, bool without_ui = false);
+    // `reflect_cube` (==== baked reflections ====): the capture also holds the renderer's live reflection cube (Capture::cube).
+    void request_capture(std::function<void(const render::Capture&)>, bool without_ui = false, bool reflect_cube = false);
     // ==== demo render ==== offline rendering (a demo played into a video, replay/demo video_writer.hpp): every frame is
     // `frame_seconds` long whatever the clock says (no frame cap, no hidden-run cap: a slow PC just takes longer), the world's
     // textures are waited for instead of arriving over the next frames, and each presented frame's internal image goes to `sink`

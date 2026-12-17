@@ -6,6 +6,7 @@
 #include "skate3/render/game_closing.hpp" // ==== closing ====
 #include "skate3/render/host_glow_paint.hpp"
 #include "skate3/render/weather.hpp" // ==== weather ====
+#include "skate3/render/reflection_probes.hpp" // ==== baked reflections ====
 #include "skate3/render/shader_cache_files.hpp" // ==== shader caches ====
 #if SKATE3_SEALED_SHADERS
 #include "sealed_shaders.hpp" // ==== sealed shaders ====
@@ -284,7 +285,7 @@ constexpr std::size_t host_max_neon = 6, host_neon_points_per = 5; // map.frag h
 constexpr float neon_light_range = 8.f, neon_light_soft = 0.6f, neon_light_strength = 7.5f; // x 2.5 after the user's first look
 // The neon paths' tubes (append_neon_path): quads round a tube, rings in each end cap.
 constexpr int neon_path_sides = 10, neon_path_cap_rings = 3;
-constexpr std::size_t map_extra_sampled_images = 15; // bindings 4..24, excluding samplers and buffers
+constexpr std::size_t map_extra_sampled_images = 16; // bindings 4..26, excluding samplers and buffers
 
 struct LampShadowFrame {
     std::array<Mat4, host_lamp_shadow_tiles> transforms{};
@@ -401,6 +402,13 @@ struct ShadowUniform {
     // defaults (0: map.frag runs the fog exactly as before); tint: rgb a hue (display values), w 1 = tinted
     float host_fog_look[4];
     float host_fog_tint[4];
+    // ==== baked reflections ==== (render/reflection_probes.hpp; map.frag host_probe_reflection) grid: the nodes' origin X / Z, 1 /
+    // their spacing (m), 1 = a pack is loaded; window: the first node (x, z) of the block kept loaded round the camera, z 1 = the
+    // probes' own pictures in place of the live cube (diagnostic); slots: per
+    // slot (a node's x and z modulo the block's side) the node it holds (x, z), its probe's eye height (world y) and 1 = loaded
+    float host_probe_grid[4];
+    float host_probe_window[4];
+    float host_probe_slots[49][4];
 };
 static_assert(sizeof(ShadowUniform) <= shadow_uniform_stride);
 // ==== weather ==== weather_fall.vert / weather_bolt.vert's block (renderer/shaders/weather.glsl, std140)
@@ -1226,7 +1234,10 @@ struct VulkanRenderer::Impl {
     Texture host_sky_texture;
     // HOST mod Live Reflections (render/host_sky.hpp HostLighting::live_reflections, map.frag s3_world_cube_grad): a cube
     // rendered around the camera, one face a frame, with the world opaque pass (map binding 15); 256 x 256.
-    static constexpr std::uint32_t reflect_size = 256;
+    // ==== baked reflections ==== SKATE3_BAKE_REFLECTIONS (tools/deck_viewer/main.cpp bakes the probes from this cube): 512 a face,
+    // drawn whatever the Live Reflections setting; Capture::reflect_cube reads it back.
+    bool reflect_bake = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_BAKE_REFLECTIONS") == 0 && v && *v; std::free(v); return on; }();
+    std::uint32_t reflect_size = reflect_bake ? 512u : 256u;
     VkImage reflect_image = VK_NULL_HANDLE;
     VkDeviceMemory reflect_memory = VK_NULL_HANDLE;
     VkImageView reflect_cube_view = VK_NULL_HANDLE;
@@ -1246,6 +1257,32 @@ struct VulkanRenderer::Impl {
     std::uint32_t reflect_face = 0, reflect_faces_done = 0; // the face drawn this frame; faces drawn since live reflections came on
     bool reflect_capture = false;                          // this frame records a face
     Mat4 reflect_view_projection{};
+    // ==== baked reflections ==== the probes round the camera (render/reflection_probes.hpp): a BC1 array of probe_window x
+    // probe_window slots x 3 layers (map binding 26; one 4 x 4 layer until a pack is set), filled a probe a frame from the pack's
+    // file. A node's slot is its x and z modulo probe_window, so a node that enters the block takes the slot of one that left.
+    static constexpr int probe_window = 7;
+    struct ProbePack {
+        std::ifstream file;
+        probes::Header header;
+        std::vector<probes::Node> nodes;
+        std::uint64_t first = 0; // the first probe's place in the file
+        std::size_t bytes = 0;   // a probe's
+        std::string path;
+    } probe_pack;
+    std::future<std::vector<std::uint8_t>> probe_read; // the one probe being read off this thread (update_probes)
+    std::array<int, 2> probe_read_node{};              // its node
+    VkImage probe_image = VK_NULL_HANDLE;
+    VkDeviceMemory probe_memory = VK_NULL_HANDLE;
+    VkImageView probe_view = VK_NULL_HANDLE;
+    std::array<std::array<int, 2>, probe_window * probe_window> probe_slot_node{};
+    std::array<bool, probe_window * probe_window> probe_slot_loaded{};
+    std::array<int, 2> probe_window_first{};
+    std::array<Buffer, frames_in_flight> probe_staging{};
+    std::array<void*, frames_in_flight> probe_staging_mapped{};
+    int probe_upload_slot = -1; // the slot this frame fills (update_probes -> record_probe_upload)
+    std::mutex probe_lock;      // probe_pack_wanted / probe_pack_dirty (set_probe_pack is the host's thread)
+    std::string probe_pack_wanted;
+    bool probe_pack_dirty = false;
     // Render each waterline to a reusable attachment, then copy it to a tile
     // in the sampled atlas. All water outside these two planes uses the live cube.
     // ==== the ocean ==== the images are made once at the largest Reflection Detail; each frame draws and copies the setting's size
@@ -3295,6 +3332,7 @@ struct VulkanRenderer::Impl {
         weather_occl = {};
         create_weather_history(Extent{16, 16});
         create_weather_track_image(4);
+        create_probe_image(4, 1, 1); // ==== baked reflections ==== (one empty layer until a pack is set: apply_probe_pack)
         upload_textures({}, false, false, &weather_print_textures); // (white until the Weather pack's print is loaded: ensure_weather_print)
         weather_print_loaded = false;
         one_time_submit([&](VkCommandBuffer cb) {
@@ -3462,6 +3500,7 @@ struct VulkanRenderer::Impl {
         for (Texture& t : weather_print_textures) destroy_image(t.image, t.memory, t.view);
         weather_print_textures.clear();
         weather_print_loaded = false;
+        destroy_probe_resources(); // ==== baked reflections ====
         if (weather_layout) { vkDestroyPipelineLayout(device, weather_layout, nullptr); weather_layout = VK_NULL_HANDLE; }
         if (weather_pool) { vkDestroyDescriptorPool(device, weather_pool, nullptr); weather_pool = VK_NULL_HANDLE; weather_set = VK_NULL_HANDLE; }
         if (weather_set_layout) { vkDestroyDescriptorSetLayout(device, weather_set_layout, nullptr); weather_set_layout = VK_NULL_HANDLE; }
@@ -4107,7 +4146,8 @@ struct VulkanRenderer::Impl {
         d.arrayLayers = 6;
         d.samples = VK_SAMPLE_COUNT_1_BIT;
         d.tiling = VK_IMAGE_TILING_OPTIMAL;
-        d.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        d.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                  VK_IMAGE_USAGE_TRANSFER_SRC_BIT; // (source: read_reflect_cube, the bake)
         check(vkCreateImage(device, &d, nullptr, &reflect_image), "vkCreateImage(reflection cube)");
         VkMemoryRequirements req;
         vkGetImageMemoryRequirements(device, reflect_image, &req);
@@ -4166,6 +4206,240 @@ struct VulkanRenderer::Impl {
         for (Buffer& b : reflect_indirect) destroy(b);
         reflect_indirect_mapped = {};
     }
+    // ==== baked reflections ==== every mip and layer of `image` from one layout to another
+    static void whole_image_barrier(VkCommandBuffer cb, VkImage image, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkImageLayout old_layout,
+                                    VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, VkImageLayout new_layout) {
+        VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        b.srcStageMask = src_stage, b.srcAccessMask = src_access, b.dstStageMask = dst_stage, b.dstAccessMask = dst_access;
+        b.oldLayout = old_layout, b.newLayout = new_layout;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = image;
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+        VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dep.imageMemoryBarrierCount = 1;
+        dep.pImageMemoryBarriers = &b;
+        vkCmdPipelineBarrier2(cb, &dep);
+    }
+    // The live cube's six faces as they are now, for the bake (Capture::reflect_cube; the caller has waited for the frame).
+    void read_reflect_cube(Capture& out) {
+        const VkDeviceSize bytes = VkDeviceSize{reflect_size} * reflect_size * 4 * 6;
+        Buffer staging = make_buffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        const auto shader = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, copy = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        one_time_submit([&](VkCommandBuffer cb) {
+            whole_image_barrier(cb, reflect_image, shader, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                copy, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            VkBufferImageCopy region{};
+            region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 6};
+            region.imageExtent = {reflect_size, reflect_size, 1};
+            vkCmdCopyImageToBuffer(cb, reflect_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, staging.buffer, 1, &region);
+            whole_image_barrier(cb, reflect_image, copy, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                shader, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        });
+        void* mapped = nullptr;
+        check(vkMapMemory(device, staging.memory, 0, bytes, 0, &mapped), "vkMapMemory(reflection cube)");
+        out.cube.resize(static_cast<std::size_t>(bytes));
+        std::memcpy(out.cube.data(), mapped, out.cube.size());
+        vkUnmapMemory(device, staging.memory);
+        destroy(staging);
+        out.cube_size = reflect_size;
+    }
+    // The probes' array (map binding 26): `size` across with `mips` levels, `layer_count` layers; BC1 where the device has it (a
+    // pack is only read there), never cleared (a slot is read only once it is loaded: host_probe_slots' w).
+    void create_probe_image(std::uint32_t size, std::uint32_t mips, std::uint32_t layer_count) {
+        destroy_image(probe_image, probe_memory, probe_view);
+        VkImageCreateInfo d{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        d.imageType = VK_IMAGE_TYPE_2D;
+        d.format = bc_supported ? VK_FORMAT_BC1_RGB_UNORM_BLOCK : VK_FORMAT_R8G8B8A8_UNORM;
+        d.extent = {size, size, 1};
+        d.mipLevels = mips;
+        d.arrayLayers = layer_count;
+        d.samples = VK_SAMPLE_COUNT_1_BIT;
+        d.tiling = VK_IMAGE_TILING_OPTIMAL;
+        d.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        check(vkCreateImage(device, &d, nullptr, &probe_image), "vkCreateImage(reflection probes)");
+        VkMemoryRequirements req;
+        vkGetImageMemoryRequirements(device, probe_image, &req);
+        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        alloc.allocationSize = req.size;
+        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        check(vkAllocateMemory(device, &alloc, nullptr, &probe_memory), "vkAllocateMemory(reflection probes)");
+        check(vkBindImageMemory(device, probe_image, probe_memory, 0), "vkBindImageMemory(reflection probes)");
+        VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        v.image = probe_image;
+        v.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+        v.format = d.format;
+        v.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mips, 0, layer_count};
+        check(vkCreateImageView(device, &v, nullptr, &probe_view), "vkCreateImageView(reflection probes)");
+        one_time_submit([&](VkCommandBuffer cb) {
+            whole_image_barrier(cb, probe_image, VK_PIPELINE_STAGE_2_NONE, 0, VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        });
+    }
+    void destroy_probe_staging() {
+        for (std::size_t f = 0; f < frames_in_flight; ++f) {
+            if (probe_staging_mapped[f]) { vkUnmapMemory(device, probe_staging[f].memory); probe_staging_mapped[f] = nullptr; }
+            destroy(probe_staging[f]);
+        }
+    }
+    void destroy_probe_resources() {
+        if (probe_read.valid()) probe_read.wait();
+        probe_read = {};
+        destroy_probe_staging();
+        destroy_image(probe_image, probe_memory, probe_view);
+        probe_pack = {};
+        probe_slot_loaded = {};
+        probe_upload_slot = -1;
+    }
+    void set_probe_pack(const std::string& file) {
+        std::scoped_lock lock(probe_lock);
+        probe_pack_wanted = file;
+        probe_pack_dirty = true;
+    }
+    // A new pack (or none): its header and nodes read and checked, the array and the staging buffers made for it.
+    void apply_probe_pack() {
+        std::string wanted;
+        {
+            std::scoped_lock lock(probe_lock);
+            if (!probe_pack_dirty) return;
+            probe_pack_dirty = false;
+            wanted = probe_pack_wanted;
+        }
+        const bool had = probe_pack.file.is_open();
+        if (probe_read.valid()) probe_read.wait(); // (a read in flight is the old pack's)
+        probe_read = {};
+        probe_pack = {};
+        probe_slot_loaded = {};
+        probe_upload_slot = -1;
+        if (!wanted.empty() && bc_supported) {
+            ProbePack pack;
+            pack.file.open(std::filesystem::path(wanted), std::ios::binary);
+            auto& h = pack.header;
+            bool ok = pack.file.read(reinterpret_cast<char*>(&h), sizeof h) && h.magic == probes::file_magic && h.version == probes::file_version &&
+                      h.size >= 4 && h.size <= 2048 && (h.size & (h.size - 1)) == 0 && h.mips == probes::mip_count(h.size) && h.spacing > 0.f &&
+                      h.grid_w && h.grid_h && std::uint64_t{h.grid_w} * h.grid_h <= (1u << 22);
+            if (ok) {
+                pack.nodes.resize(std::size_t{h.grid_w} * h.grid_h);
+                ok = static_cast<bool>(pack.file.read(reinterpret_cast<char*>(pack.nodes.data()), static_cast<std::streamsize>(pack.nodes.size() * sizeof(probes::Node))));
+                pack.first = sizeof h + pack.nodes.size() * sizeof(probes::Node);
+                pack.bytes = probes::probe_bytes(h.size, h.mips);
+                std::error_code ec;
+                const auto length = std::filesystem::file_size(std::filesystem::path(wanted), ec);
+                ok = ok && !ec && length >= pack.first + std::uint64_t{h.count} * pack.bytes;
+                for (const auto& n : pack.nodes) ok = ok && n.probe < static_cast<std::int32_t>(h.count);
+            }
+            pack.path = wanted;
+            if (ok) {
+                std::cout << "REFLECTION_PROBES " << wanted << ": " << h.count << " probes, " << h.size << " texels across, a node every " << h.spacing
+                          << " m (" << h.grid_w << " x " << h.grid_h << " nodes from " << h.origin_x << ',' << h.origin_z << ")\n";
+                probe_pack = std::move(pack);
+            } else std::cout << "REFLECTION_PROBES " << wanted << " is not a probe pack this build reads: none\n";
+        }
+        const bool have = probe_pack.file.is_open();
+        if (!have && !had) return; // (still the one empty layer)
+        vkDeviceWaitIdle(device);
+        destroy_probe_staging();
+        if (have) {
+            create_probe_image(probe_pack.header.size, probe_pack.header.mips, probe_window * probe_window * probes::layers);
+            for (std::size_t f = 0; f < frames_in_flight; ++f) {
+                probe_staging[f] = make_buffer(probe_pack.bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                check(vkMapMemory(device, probe_staging[f].memory, 0, VK_WHOLE_SIZE, 0, &probe_staging_mapped[f]), "vkMapMemory(reflection probes)");
+            }
+        } else create_probe_image(4, 1, 1);
+        write_map_shadow_descriptors();
+    }
+    // Once a frame: the block of nodes round the camera, and its probes that are not loaded yet read one at a time, nearest first,
+    // on another thread (a probe is some hundred KB of file: never a wait in a frame); the one that has arrived goes into this
+    // frame's staging buffer (record_probe_upload copies it before the scene pass). Nothing is read while nothing shows them: no
+    // Live Reflections and no wet ground (Performance Mode has neither).
+    void update_probes(Vec3 camera) {
+        apply_probe_pack();
+        probe_upload_slot = -1;
+        if (!probe_pack.file.is_open() || !(host_lighting().live_reflections || host_weather().watery())) return;
+        const auto& h = probe_pack.header;
+        const auto wrap = [](int v) { return ((v % probe_window) + probe_window) % probe_window; };
+        const auto slot_of = [&](const std::array<int, 2>& node) { return wrap(node[0]) + probe_window * wrap(node[1]); };
+        const int half = probe_window / 2;
+        probe_window_first = {static_cast<int>(std::lround((camera.x - h.origin_x) / h.spacing)) - half,
+                              static_cast<int>(std::lround((camera.z - h.origin_z) / h.spacing)) - half};
+        const auto in_block = [&](const std::array<int, 2>& node) {
+            return node[0] >= probe_window_first[0] && node[1] >= probe_window_first[1] && node[0] < probe_window_first[0] + probe_window &&
+                   node[1] < probe_window_first[1] + probe_window; };
+        int best_distance = 1 << 30, best_probe = -1;
+        std::array<int, 2> best_node{};
+        for (int j = 0; j < probe_window; ++j)
+            for (int i = 0; i < probe_window; ++i) {
+                const std::array<int, 2> node{probe_window_first[0] + i, probe_window_first[1] + j};
+                const int slot = slot_of(node);
+                if (probe_slot_loaded[slot] && probe_slot_node[slot] == node) continue;
+                probe_slot_loaded[slot] = false; // (it held a node that has left the block)
+                if (node[0] < 0 || node[1] < 0 || node[0] >= static_cast<int>(h.grid_w) || node[1] >= static_cast<int>(h.grid_h)) continue;
+                const int probe = probe_pack.nodes[std::size_t{static_cast<std::uint32_t>(node[1])} * h.grid_w + static_cast<std::uint32_t>(node[0])].probe;
+                const int distance = (i - half) * (i - half) + (j - half) * (j - half);
+                if (probe >= 0 && distance < best_distance) best_distance = distance, best_probe = probe, best_node = node;
+            }
+        if (probe_read.valid()) {
+            if (probe_read.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            const std::vector<std::uint8_t> bytes = probe_read.get();
+            if (bytes.size() != probe_pack.bytes) {
+                std::cout << "REFLECTION_PROBES a probe could not be read: the pack is dropped\n";
+                set_probe_pack({});
+            } else if (in_block(probe_read_node) && probe_staging_mapped[frame]) { // (else the camera has left it behind)
+                std::memcpy(probe_staging_mapped[frame], bytes.data(), bytes.size());
+                probe_upload_slot = slot_of(probe_read_node);
+                probe_slot_node[probe_upload_slot] = probe_read_node;
+            }
+            return; // (the next read starts with the next frame, which sees this one loaded)
+        }
+        if (best_probe < 0) return;
+        probe_read_node = best_node;
+        probe_read = std::async(std::launch::async, [path = probe_pack.path, bytes = probe_pack.bytes,
+                                                     at = probe_pack.first + std::uint64_t{static_cast<std::uint32_t>(best_probe)} * probe_pack.bytes] {
+            std::vector<std::uint8_t> out(bytes);
+            std::ifstream file(std::filesystem::path(path), std::ios::binary);
+            if (!file.seekg(static_cast<std::streamoff>(at)) || !file.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(bytes))) out.clear();
+            return out; });
+    }
+    void record_probe_upload(VkCommandBuffer cb) {
+        if (probe_upload_slot < 0) return;
+        const auto shader = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, copy = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        whole_image_barrier(cb, probe_image, shader, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                            copy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        std::vector<VkBufferImageCopy> regions;
+        VkDeviceSize at = 0;
+        for (std::uint32_t layer = 0; layer < probes::layers; ++layer)
+            for (std::uint32_t m = 0; m < probe_pack.header.mips; ++m) {
+                const std::uint32_t size = probe_pack.header.size >> m;
+                VkBufferImageCopy r{};
+                r.bufferOffset = at;
+                r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, static_cast<std::uint32_t>(probe_upload_slot) * probes::layers + layer, 1};
+                r.imageExtent = {size, size, 1};
+                regions.push_back(r);
+                at += probes::level_bytes(size);
+            }
+        vkCmdCopyBufferToImage(cb, probe_staging[frame].buffer, probe_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<std::uint32_t>(regions.size()), regions.data());
+        whole_image_barrier(cb, probe_image, copy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                            shader, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        probe_slot_loaded[probe_upload_slot] = true;
+        probe_upload_slot = -1;
+    }
+    // (write_shadow_uniform) the frame block's part: the slot being filled this frame counts as loaded (its copy is recorded first)
+    // SKATE3_WEATHER_PARTS (the weather's diagnostic, an A / B aid here in any weather): 16384 no probes, 32768 the probes' own
+    // pictures where the live cube would be read.
+    void write_probe_uniform(ShadowUniform& u) const {
+        if (!probe_pack.file.is_open() || (weather_parts_off() & 16384u)) return;
+        const auto& h = probe_pack.header;
+        u.host_probe_window[2] = weather_parts_off() & 32768u ? 1.f : 0.f;
+        u.host_probe_grid[0] = h.origin_x, u.host_probe_grid[1] = h.origin_z, u.host_probe_grid[2] = 1.f / h.spacing, u.host_probe_grid[3] = 1.f;
+        u.host_probe_window[0] = static_cast<float>(probe_window_first[0]), u.host_probe_window[1] = static_cast<float>(probe_window_first[1]);
+        for (int slot = 0; slot < probe_window * probe_window; ++slot) {
+            if (!probe_slot_loaded[slot] && slot != probe_upload_slot) continue;
+            const auto& node = probe_slot_node[slot];
+            u.host_probe_slots[slot][0] = static_cast<float>(node[0]), u.host_probe_slots[slot][1] = static_cast<float>(node[1]);
+            u.host_probe_slots[slot][2] = probe_pack.nodes[std::size_t{static_cast<std::uint32_t>(node[1])} * h.grid_w + static_cast<std::uint32_t>(node[0])].y;
+            u.host_probe_slots[slot][3] = 1.f;
+        }
+    }
+
     // The view-projection of cube face f around `eye`: 90 degrees, mirrored in x so the image's columns run as the cube layout's
     // (Vulkan cube faces are left-handed; the pipeline's front faces are clockwise to match). Faces +X, -X, +Y, -Y, +Z, -Z.
     static Mat4 reflect_face_view_projection(std::uint32_t f, Vec3 eye) {
@@ -4680,6 +4954,7 @@ struct VulkanRenderer::Impl {
         const VkDescriptorImageInfo weather_tracks_info{VK_NULL_HANDLE, weather_track_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const VkDescriptorImageInfo weather_print_info{VK_NULL_HANDLE, weather_print_textures.empty() ? VK_NULL_HANDLE : weather_print_textures.back().view,
                                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo probe_info{VK_NULL_HANDLE, probe_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}; // ==== baked reflections ====
         ensure_map_frame_set(); // ==== texture limits ==== the frame block is map_layout's set 1
         const VkWriteDescriptorSet frame_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, map_frame_set, 0, 0, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC,
                                                nullptr, &frame_block, nullptr};
@@ -4704,7 +4979,7 @@ struct VulkanRenderer::Impl {
             image(18, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &water), image(19, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &shore),
             image(20, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &weather_occlusion), image(21, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &weather_colour),
             image(22, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &weather_depth), image(23, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &weather_tracks_info),
-            image(24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &weather_print_info)};
+            image(24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &weather_print_info), image(26, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &probe_info)};
         vkUpdateDescriptorSets(device, static_cast<std::uint32_t>(std::size(writes)), writes, 0, nullptr);
         }
     }
@@ -5307,11 +5582,12 @@ struct VulkanRenderer::Impl {
                 u.host_neon_params[1] = neon_light_range;
                 u.host_neon_params[2] = neon_light_soft;
             }
-            if (reflect_capture && reflect_faces_done >= 6) u.host_reflect[0] = 1.f; // every face drawn at least once
+            if (reflect_capture && reflect_faces_done >= 6 && !reflect_bake) u.host_reflect[0] = 1.f; // every face drawn at least once (==== baked reflections ==== the bake's own scene keeps the game's cubes: one feature mask for the whole run)
             u.host_water_planes[0] = static_cast<float>(water_reflection_count);
             for (std::uint32_t i = 0; i < water_reflection_count; ++i)
                 u.host_water_planes[i + 1] = water_reflections[i].height;
             u.host_reflect[3] = l.live_reflections && l.water.shader ? 1.f : 0.f; // the planar water block (Water Shader off: retail water)
+            write_probe_uniform(u); // ==== baked reflections ====
             u.host_atmos[0] = static_cast<float>(l.fog);
             if (l.fog_look.custom()) {
                 u.host_fog_look[0] = l.fog_look.density; u.host_fog_look[1] = l.fog_look.start; u.host_fog_look[2] = l.fog_look.brightness;
@@ -5514,6 +5790,7 @@ struct VulkanRenderer::Impl {
         colour.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         colour.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         colour.clearValue.color = {{p.clear_colour[0], p.clear_colour[1], p.clear_colour[2], 1.f}};
+        if (p.map_view == MapView::distance) colour.clearValue.color = {{0.f, 0.f, 0.f, 1.f}}; // ==== baked reflections ==== nothing there: the sky
         VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         depth.imageView = planar ? water_reflection_depth_view : reflect_depth_view;
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
@@ -8965,7 +9242,8 @@ struct VulkanRenderer::Impl {
             {22, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the previous depth
             {23, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the wheels' tracks
             {24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the shoe print
-            {25, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // ==== world bank ==== map_world_bank
+            {25, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== world bank ==== map_world_bank
+            {26, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // ==== baked reflections ==== the probes
         VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         sl.bindingCount = static_cast<std::uint32_t>(std::size(bindings));
         sl.pBindings = bindings;
@@ -10192,7 +10470,7 @@ struct VulkanRenderer::Impl {
         // ==== proxy world ==== this frame's resident Pres cells around the stream focus, and which sets draw (research/RENDER_CULL_LOD.md
         // 1.6); the clusters, curtains and world-shadow blocks of the other sets are left out.
         map_residency_on = map_residency.active();
-        const bool live_reflections = host_lighting().live_reflections;
+        const bool live_reflections = host_lighting().live_reflections || reflect_bake; // (==== baked reflections ==== the bake reads the cube)
         if (host_performance_mode()) { // ==== performance mode ==== the render distance (the sky is never cut)
             // HOST diagnostic: SKATE3_PERFORMANCE_DISTANCE=<metres> tries another distance (0: none)
             static const float distance = [] { char* v = nullptr; std::size_t n = 0; float d = performance_draw_distance;
@@ -10488,6 +10766,7 @@ struct VulkanRenderer::Impl {
         const bool casters = p.shadows.enabled && dynamic_board && map_set;
         const bool lamp_casters = casters && p.host_skater_bounds[3] > 0.f && !player_shadow_runs.empty();
         fit_weather_frame(p, offscreen != nullptr); // ==== weather ====
+        if (!offscreen) update_probes(p.camera_position); // ==== baked reflections ==== (a picture's own camera moves no probes)
         fit_god_ray_frame(p, offscreen != nullptr || offscreen_swapped); // ==== god rays ====
         const auto lamp_shadows = write_shadow_uniform(p, lamp_casters);
         select_map_variant(); // ==== frame feature variants ==== this frame's map pipelines
@@ -10643,6 +10922,7 @@ struct VulkanRenderer::Impl {
         record_weather_occlusion(cb); // ==== weather ==== (only when its square or casters changed)
         record_god_ray_shadow(cb); // ==== god rays ==== (likewise)
         record_weather_tracks(cb); // ==== weather ==== the wheels' tracks in snow (the rectangles that changed)
+        record_probe_upload(cb);   // ==== baked reflections ==== this frame's probe
         checkpoint(3);
 
         // ---- skate.Park location ribbons: vertices, and the stencil-128 mark their `*_maskstencil` techniques test ----
@@ -12111,6 +12391,7 @@ struct VulkanRenderer::Impl {
             const std::size_t pixel_bytes = capture->rgba.size();
             if (bgra) for (std::size_t i = 0; i < pixel_bytes; i += 4) std::swap(pixels[i], pixels[i + 2]);
             for (std::size_t i = 3; i < pixel_bytes; i += 4) pixels[i] = 255;
+            if (capture->reflect_cube && reflect_image) read_reflect_cube(*capture); // ==== baked reflections ====
         }
         return presented == VK_SUCCESS || presented == VK_SUBOPTIMAL_KHR;
     }
@@ -12417,6 +12698,8 @@ void VulkanRenderer::stream_map_texture(std::uint32_t id, std::shared_ptr<const 
     if (!s.queued) { s.queued = true; m.stream_queue.push_back(id); }
 }
 void VulkanRenderer::flush_streamed_textures() { impl_->flush_stream(); }
+void VulkanRenderer::set_reflection_probes(const std::string& file) { impl_->set_probe_pack(file); } // ==== baked reflections ====
+bool VulkanRenderer::map_shaders_final() const { return !impl_->map_base_stand_in || (impl_->map_variant_in_use != 0u && impl_->map_variant_in_use_exact); }
 VulkanRenderer::StreamedTextureStats VulkanRenderer::streamed_texture_stats() const {
     const auto& m = *impl_;
     StreamedTextureStats s;

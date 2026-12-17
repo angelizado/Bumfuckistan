@@ -160,6 +160,13 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     // (0: the fog exactly as before); host_fog_tint rgb a hue (display values), w 1 = tinted
     vec4 host_fog_look;
     vec4 host_fog_tint;
+    // ==== baked reflections ==== (render/reflection_probes.hpp, vk_renderer.cpp write_probe_uniform) grid: the nodes' origin X / Z,
+    // 1 / their spacing (m), 1 = a pack is loaded; window: the first node (x, z) of the 7 x 7 block kept loaded round the camera,
+    // z 1 = the probes' own pictures where the live cube would be read (SKATE3_WEATHER_PARTS 32768);
+    // slots: per slot (a node's x and z modulo 7) the node it holds (x, z), its probe's eye height (world y) and 1 = loaded
+    vec4 host_probe_grid;
+    vec4 host_probe_window;
+    vec4 host_probe_slots[49];
 } s3_frame;
 // ==== skate 1 exposure ==== what Skate 1's programs and sky multiply their colour by besides the material's exposure.x: the
 // frame's exposure (`pushed` = pc.extra.z x pc.extra.y, the caller's push block). Their colours are display values, so the HOST
@@ -243,6 +250,8 @@ layout(set = 0, binding = 22) uniform texture2D host_prev_depth;
 layout(set = 0, binding = 23) uniform texture2D host_weather_tracks_map;
 // the shoe print (the Weather pack's footprint.png: R the left sole pressed into snow, heel at the top, its inside on the right)
 layout(set = 0, binding = 24) uniform texture2D host_weather_print_map;
+// ==== baked reflections ==== the probes round the camera: three layers a slot (the lit world, its lightmap, its distance)
+layout(set = 0, binding = 26) uniform texture2DArray host_probe_map;
 #ifdef SKATE3_NATIVE_WORLD
 layout(set = 0, binding = 18) uniform texture2D host_water_reflection;
 layout(set = 0, binding = 19) uniform texture2D host_ocean_shore; // ==== the ocean ==== R: the distance to the shore (m / 16)
@@ -314,7 +323,8 @@ layout(location = 12) in vec2 tree_noise_uv; // treeanimate_defaultVS o2 (map.ve
 layout(location = 13) in vec2 decal2_uv; // decal2environment_defaultVS o5.zw's coordinate (map.vert; visual_material_flags::decal2_uv)
 layout(location = 0) out vec4 out_colour;
 
-const uint VIEW_LIT = 0u, VIEW_ALBEDO = 1u, VIEW_LIGHTMAP = 2u, VIEW_MATERIAL = 3u, VIEW_DECAL = 4u;
+const uint VIEW_LIT = 0u, VIEW_ALBEDO = 1u, VIEW_LIGHTMAP = 2u, VIEW_MATERIAL = 3u, VIEW_DECAL = 4u,
+           VIEW_DISTANCE = 5u; // ==== baked reflections ==== the bake's own view (render/reflection_probes.hpp)
 // ==== performance ==== (research/PERFORMANCE.md section 17) the alpha pre-pass decided this draw's coverage (vk_renderer.cpp
 // draw_world_opaque: depth EQUAL, push mode.y bit 31; the map shaders read nothing else of mode.y)
 #define s3_alpha_by_prepass ((pc.mode.y & 0x80000000u) != 0u)
@@ -428,8 +438,13 @@ float s3_live_cube_weight = 1.0;
 #define s3_world_lod(image,p,lod) textureLod(image,vec2((p).x,1.0-(p).y),lod)
 #define s3_world_atlas_grad(image,p,dx,dy) textureGrad(image,(p).xy,dx,dy)
 #define s3_world_atlas_lod(image,p,lod) textureLod(image,(p).xy,lod)
-#define s3_world_cube_grad(image,p,dx,dy) (s3_host_live_reflect ? textureGrad(samplerCube(host_reflect_map,samplers[2]),s3_host_reflect_dir(p),s3_host_reflect_dir(dx),s3_host_reflect_dir(dy)) * s3_live_cube_weight : textureGrad(image,p,dx,dy))
-#define s3_world_cube_lod(image,p,lod) (s3_host_live_reflect ? textureLod(samplerCube(host_reflect_map,samplers[2]),s3_host_reflect_dir(p),lod) * s3_live_cube_weight : textureLod(image,p,lod))
+// ==== baked reflections ==== (user 2026-12-17: "we also wanna add these reflections to the shiny items when graphics overhaul is
+// on") the live cube through s3_host_live (below host_probe_lit): read toward the point the world's probes place the reflection
+// at, not along the reflection as if the surface stood at the camera. (The cube has one level, so the gradients and the lod of
+// the lookups before chose nothing: without probes the same texel as before.)
+vec4 s3_host_live(vec3 r);
+#define s3_world_cube_grad(image,p,dx,dy) (s3_host_live_reflect ? s3_host_live(s3_host_reflect_dir(p)) * s3_live_cube_weight : textureGrad(image,p,dx,dy))
+#define s3_world_cube_lod(image,p,lod) (s3_host_live_reflect ? s3_host_live(s3_host_reflect_dir(p)) * s3_live_cube_weight : textureLod(image,p,lod))
 // Dynamic Lighting supplies the lightmap and the near cascade's attenuation through exposure.
 // The translated program reads a white lightmap (bank word 33) and zero coverage in the blurred cascade.
 bool s3_host_dynamic_lighting = false;
@@ -1553,6 +1568,109 @@ vec3 host_dynamic_light(vec3 n, vec3 p, float baked) {
     return direct + indirect;
 }
 
+// ==== baked reflections ==== (render/reflection_probes.hpp; research/modding/WEATHER.md "Baked reflections") what a wet surface at
+// p reflects along r where the previous frame's picture has none of it, from the nearest loaded probe (a picture of the world
+// from a point over the ground, with its distances). The probe stands a few metres from p, so the reflected point is found by
+// the probe's own distances (three rounds: along r as far as the probe sees toward the point reached).
+// host_probe_hit: that point (`hit`, world), where the probe sees it (`from_probe`, `layer`: its slot's first layer) and `cover`,
+// 0 where the probe saw the sky (the caller's own sky there). false: no loaded probe by p.
+// host_probe_lit: the probe's own picture of it (the game's lighting in clear weather), relit by what lights the point now over
+// what lit it in the bake (its baked light, the probe's second layer): with Dynamic Lighting the live light (host_dynamic_light:
+// the sun's and the sky's colour and level, a custom sky's too, the weather's cover), facing the probe since a probe keeps no
+// normals; else the overcast's ratio as the world's own pixels take it (the overcast block in main(), N.L and the shadow as one
+// number); by the HOST user exposure (the bake is at 0 EV); then veiled by the fog and the weather's haze. Display space.
+vec2 host_probe_uv(vec3 d) { // (probes::direction_uv)
+    d.y = max(d.y + 0.3, 0.0);
+    d /= abs(d.x) + d.y + abs(d.z);
+    return vec2(d.x + d.z, d.x - d.z) * 0.5 + 0.5;
+}
+float host_probe_distance(float layer, vec3 d) { // metres from the probe along d (the sky: far)
+    const float code = textureLod(sampler2DArray(host_probe_map, samplers[2]), vec3(host_probe_uv(d), layer + 2.0), 0.0).g;
+    return 8.0 / max(code, 0.004) - 8.0;
+}
+bool host_probe_hit(vec3 p, vec3 r, float lod, out vec3 hit, out vec3 from_probe, out float layer, out float cover) {
+    hit = p, from_probe = r, layer = 0.0, cover = 0.0;
+    if (s3_frame.host_probe_grid.w == 0.0) return false;
+    const vec2 g = (p.xz - s3_frame.host_probe_grid.xy) * s3_frame.host_probe_grid.z;
+    const ivec2 corner = ivec2(floor(g)), first = ivec2(s3_frame.host_probe_window.xy);
+    float nearest = 1e9;
+    vec3 origin = vec3(0.0);
+    for (int k = 0; k < 4; ++k) { // the nearest loaded node of the four round p (far ground: of the block's edge)
+        const ivec2 n = clamp(corner + ivec2(k & 1, k >> 1), first, first + 6);
+        const ivec2 s = n - 7 * ivec2(floor(vec2(n) / 7.0));
+        const vec4 slot = s3_frame.host_probe_slots[s.x + 7 * s.y];
+        if (slot.w == 0.0 || ivec2(slot.xy) != n) continue;
+        const vec2 off = g - vec2(n);
+        if (dot(off, off) < nearest) {
+            nearest = dot(off, off);
+            layer = float((s.x + 7 * s.y) * 3);
+            origin = vec3(s3_frame.host_probe_grid.x + float(n.x) / s3_frame.host_probe_grid.z, slot.z, s3_frame.host_probe_grid.y + float(n.y) / s3_frame.host_probe_grid.z);
+        }
+    }
+    if (nearest > 1e8) return false;
+    float t = host_probe_distance(layer, r);
+    from_probe = p + r * t - origin;
+    for (int k = 0; k < 3; ++k) {
+        t = clamp(t * host_probe_distance(layer, normalize(from_probe)) / max(length(from_probe), 1e-3), 0.3, 3000.0);
+        from_probe = p + r * t - origin;
+    }
+    hit = p + r * t;
+    cover = smoothstep(0.004, 0.02, textureLod(sampler2DArray(host_probe_map, samplers[2]), vec3(host_probe_uv(normalize(from_probe)), layer + 2.0), lod).g);
+    return true;
+}
+vec3 host_probe_lit(vec3 hit, vec3 from_probe, float layer, float lod) {
+    const vec3 facing = -normalize(from_probe);
+    const vec3 at = vec3(host_probe_uv(-facing), layer);
+    vec3 lit = host_tone_in(textureLod(sampler2DArray(host_probe_map, samplers[2]), at, lod).rgb);
+    const vec3 lm = textureLod(sampler2DArray(host_probe_map, samplers[2]), at + vec3(0.0, 0.0, 1.0), lod).rgb;
+    const float baked = dot(lm * lm, vec3(0.2126, 0.7152, 0.0722));
+    vec3 light;
+    if (s3_on(OFF_DYNAMIC) && s3_frame.host_light.x != 0.0) {
+        const float keep = host_sun_share; // (host_dynamic_light sets it for the pixel being drawn)
+        light = host_dynamic_light(facing, hit, baked) / max(baked, 0.02);
+        host_sun_share = keep;
+    } else {
+        const float occlusion = clamp(baked / 0.12, 0.15, 1.0);
+        const float sun = clamp((baked - 0.12) / 0.33, 0.0, 1.0);
+        const float sunny = 0.45 * sun + 0.16 * occlusion;
+        const float cloudy = 0.45 * sun * s3_frame.host_weather_light.x + 0.16 * occlusion * s3_frame.host_weather_light.y;
+        light = vec3(mix(1.0, cloudy / max(sunny, 0.02), s3_frame.host_weather.y));
+        lit = mix(lit, vec3(dot(lit, vec3(0.2126, 0.7152, 0.0722))), 0.3 * s3_frame.host_weather_light.w);
+    }
+    vec3 shown = tone_out(lit * light * s3_frame.host_exposure.x);
+    // the air between the camera and the point, as the scene's own pixels take it (the Fog setting's and the weather's haze)
+    if (s3_on(OFF_ATMOSPHERE) && (s3_frame.host_atmos.x != 0.0 || host_weather_hazy())) {
+        const vec3 view = hit - pc.camera_position.xyz;
+        shown = mix(shown, host_fog_colour(view), host_fog_amount(view));
+    }
+    return shown;
+}
+// The probes' say fades out from 45 to 70 m from the camera (the block of loaded probes ends at about 72 m; past it only its edge
+// probes are left, which see little of what stands there).
+float host_probe_reach(vec3 p) { return 1.0 - smoothstep(45.0, 70.0, distance(p, pc.camera_position.xyz)); }
+// The live cube for this pixel's reflection r (world; the shiny materials' lookups: s3_world_cube_grad / _lod, the stand-in's cube):
+// toward the reflected point by the probes, or their own picture of it (host_probe_window.z); along r without probes or where
+// they saw the sky. The programs read their cube more than once along one reflection: the point is kept.
+vec3 s3_probe_kept_r = vec3(0.0), s3_probe_kept_hit, s3_probe_kept_from;
+float s3_probe_kept_layer, s3_probe_kept_cover = -1.0;
+vec4 s3_host_live(vec3 r) {
+    r = normalize(r);
+    if (s3_frame.host_probe_grid.w != 0.0) {
+        if (s3_probe_kept_cover < 0.0 || dot(r, s3_probe_kept_r) < 0.9999) {
+            s3_probe_kept_r = r;
+            float cover;
+            s3_probe_kept_cover = host_probe_hit(world_position, r, 0.0, s3_probe_kept_hit, s3_probe_kept_from, s3_probe_kept_layer, cover)
+                                      ? cover * host_probe_reach(world_position) : 0.0;
+        }
+        if (s3_probe_kept_cover > 0.0) {
+            if (s3_frame.host_probe_window.z != 0.0)
+                return mix(textureLod(samplerCube(host_reflect_map, samplers[2]), r, 0.0),
+                           vec4(host_probe_lit(s3_probe_kept_hit, s3_probe_kept_from, s3_probe_kept_layer, 0.0), 1.0), s3_probe_kept_cover);
+            r = mix(r, normalize(s3_probe_kept_hit - pc.camera_position.xyz), s3_probe_kept_cover);
+        }
+    }
+    return textureLod(samplerCube(host_reflect_map, samplers[2]), r, 0.0);
+}
 #ifdef SKATE3_NATIVE_WORLD
 // HOST water appearance, deliberately layered over the retail material. Use
 // gradients of travelling waves so the reflection bends with the surface.
@@ -2141,7 +2259,7 @@ void main() {
     // Reference cube lookup negates x and y of the reflection (retail_world.wgsl);
     // mip bias follows the reference's resolution-dependent log2(width / 640).
     vec3 reflected = reflect(to_camera, n);
-    cube = s3_host_live_reflect ? texture(samplerCube(host_reflect_map, samplers[2]), -reflected, log2(float(pc.extra.x) / 640.0)).rgb
+    cube = s3_host_live_reflect ? s3_host_live(-reflected).rgb // ==== baked reflections ==== (one level: the bias chose nothing)
                                 : texture(samplerCube(environment_maps[nonuniformEXT(m3.y)], samplers[2]),
                                           vec3(-reflected.x, -reflected.y, reflected.z), log2(float(pc.extra.x) / 640.0)).rgb;
     }
@@ -3259,9 +3377,32 @@ void main() {
                         // where the ray leaves the picture: the live cube (Live Reflections), else the clouds (not looked up where the
                         // picture has the whole of it)
                         vec3 away = vec3(0.0);
-                        if (found < 1.0 && (s3_frame.host_weather_parts.x & 1024u) == 0u)
-                            away = s3_host_live_reflect ? textureLod(samplerCube(host_reflect_map, samplers[2]), r, 1.0 + 3.0 * (1.0 - puddle)).rgb
-                                                        : host_weather_clouds(s3_frame.host_weather_fog.rgb, r);
+                        if (found < 1.0 && (s3_frame.host_weather_parts.x & 1024u) == 0u) {
+                            // ==== baked reflections ==== the world there by the nearest probe (sharp in standing water, softer on the
+                            // rest): with Live Reflections the live cube's picture of the point the probe's distances give (this frame's
+                            // light, lamps and all, seen from the camera; before, the cube was read along r as if the ground were at the
+                            // camera), else the probe's own picture relit. Where the probe saw the sky, or without a probe, as before.
+                            // (vk_renderer.cpp write_probe_uniform: SKATE3_WEATHER_PARTS 16384 no probes, 32768 the probe's own picture
+                            // with Live Reflections too)
+                            bool baked = false;
+                            vec4 probe = vec4(0.0);
+                            if (pc.camera_position.w == 0.0) {
+                                vec3 hit, from_probe;
+                                float layer;
+                                const float lod = 1.5 * (1.0 - puddle);
+                                float cover;
+                                baked = host_probe_hit(world_position + wn * 0.02, r, lod, hit, from_probe, layer, cover);
+                                probe.a = cover * host_probe_reach(world_position);
+                                if (baked && probe.a > 0.0)
+                                    probe.rgb = s3_host_live_reflect && s3_frame.host_probe_window.z == 0.0
+                                                    ? textureLod(samplerCube(host_reflect_map, samplers[2]), hit - pc.camera_position.xyz, 0.0).rgb
+                                                    : host_probe_lit(hit, from_probe, layer, lod);
+                            }
+                            if (!baked || probe.a < 1.0)
+                                away = s3_host_live_reflect ? textureLod(samplerCube(host_reflect_map, samplers[2]), r, 1.0 + 3.0 * (1.0 - puddle)).rgb
+                                                            : host_weather_clouds(s3_frame.host_weather_fog.rgb, r);
+                            if (baked) away = mix(away, probe.rgb, probe.a);
+                        }
                         lin = mix(lin, host_tone_in(mix(away, seen, found)), clamp(strength, 0.0, 1.0));
                     }
                 }
@@ -3412,5 +3553,7 @@ void main() {
     // own programs whose word 30 is 2: the glare card)
     if (native_world && alpha < 1.0 / 255.0 && s3_world_word(m3.w, material, 31) == 0x53325047u && s3_world_word(m3.w, material, 30) == 2u) discard;
 #endif
+    // ==== baked reflections ==== the bake's distance view (render/reflection_probes.hpp): knee / (knee + metres), the sky 0
+    if (pc.mode.x == VIEW_DISTANCE) colour = vec3(sky_pixel ? 0.0 : 8.0 / (8.0 + length(world_position - pc.camera_position.xyz)));
     out_colour = vec4(min(colour, vec3(1.0)), alpha);
 }

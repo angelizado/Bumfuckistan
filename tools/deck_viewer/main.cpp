@@ -141,6 +141,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/assets/skater_photo.hpp" // ==== skater photo ====
 #include "skate3/assets/skater_setups.hpp" // ==== skater setups ==== Edit Skaters > Swap Skater
 #include "skate3/render/png_writer.hpp" // ==== skater photo ==== SKATE3_PHOTO_DUMP
+#include "skate3/render/reflection_probes.hpp" // ==== baked reflections ==== SKATE3_BAKE_REFLECTIONS
 #include "skate3/render/game_closing.hpp" // ==== closing ==== the window's close ends the game without hanging
 #include "skate3/anim/animation_banks.hpp"
 #include "skate3/anim/animation_frames.hpp"
@@ -2932,6 +2933,85 @@ void location_photo_take(viewer::DebugViewer& viewer){
         if(image.width&&image.height)render::write_png_rgba(png,image.rgba,image.width,image.height);
         if(g_location_photos)g_location_photos->captured=true;},true);
     std::cout<<"LOCATION_PHOTOS "<<g_location_photos->current<<" -> "<<png.string()<<std::endl;
+}
+// ==== baked reflections ==== HOST tool hook SKATE3_BAKE_REFLECTIONS=<file> (render/reflection_probes.hpp; research/modding/WEATHER.md
+// "Baked reflections"; tools/bake_reflections.py runs it): the loaded world's probe pack is baked into <file> and the run closes.
+// Nodes every SKATE3_BAKE_SPACING metres (24) are spread over the ground from the spawn and this world's Challenge Map places: a
+// node joins its neighbour's ground when that lies within 6 m of its height and 150 m of a place (SKATE3_BAKE_AREA=x0,z0,x1,z1
+// keeps a box only), and holds a probe when 1.9 m over it is free. At each probe the camera stands 1.5 m up, the world streams in
+// round it, and the renderer's live cube is read back three times: the lit world, its lightmap view, its distance view.
+// Run with the game's own look (--mods off, weather off, 0 EV): the probes are relit from that at run time (map.frag).
+struct ReflectionBake{
+    static constexpr std::uint32_t size=512; // a probe's picture across (the cube is 512 a face: vk_renderer.cpp reflect_bake)
+    static constexpr float eye_height=1.5f;
+    std::filesystem::path file;float spacing=24.f;std::optional<std::array<float,4>> area;
+    bool placed=false,waiting=false,captured=false;std::vector<Vec3> eyes;std::size_t next=0;
+    int stage=0;std::uint64_t due=0,began=0;
+    std::array<std::vector<std::uint8_t>,3> cubes;std::uint32_t cube=0;
+    std::ofstream out;
+    std::optional<Vec3> eye()const{return placed&&next<eyes.size()?std::optional<Vec3>(eyes[next]):std::nullopt;}
+};
+std::optional<ReflectionBake> g_reflection_bake=[]()->std::optional<ReflectionBake>{
+    char* v=nullptr;std::size_t n=0;std::optional<ReflectionBake> out;
+    if(_dupenv_s(&v,&n,"SKATE3_BAKE_REFLECTIONS")==0&&v&&*v){out.emplace();out->file=v;}
+    std::free(v);v=nullptr;
+    if(out&&_dupenv_s(&v,&n,"SKATE3_BAKE_SPACING")==0&&v&&*v)out->spacing=std::clamp(static_cast<float>(std::atof(v)),4.f,200.f);
+    std::free(v);v=nullptr;
+    if(out&&_dupenv_s(&v,&n,"SKATE3_BAKE_AREA")==0&&v&&*v){std::array<float,4> box{};
+        if(sscanf_s(v,"%f,%f,%f,%f",&box[0],&box[1],&box[2],&box[3])==4)out->area=box;}
+    std::free(v);return out;}();
+// The nodes (see above), the pack's header and node table written, a picture of the nodes beside it (<file>.nodes.png: a node 4 x 4
+// pixels, green with a probe, +x right, +z down); the probes in rows that turn at each end, so the next one is always near.
+template<class World> void reflection_bake_place(ReflectionBake& b,const World& world,const std::vector<Vec3>& seeds){
+    namespace probes=render::probes;
+    const float step=b.spacing;
+    const auto ground_at=[&](float x,float z,float from)->std::optional<float>{
+        auto hit=world.debug_raycast({x,from+2.5f,z},{0.f,-1.f,0.f},8.5f,false);
+        if(!hit)hit=world.debug_raycast({x,from+6.f,z},{0.f,-1.f,0.f},3.5f,false); // (a steep way up)
+        if(!hit||std::abs(hit->normal.y)<0.5f)return std::nullopt;
+        return hit->point.y;};
+    const auto wanted=[&](float x,float z){
+        if(b.area&&(x<(*b.area)[0]||z<(*b.area)[1]||x>(*b.area)[2]||z>(*b.area)[3]))return false;
+        for(const auto& s:seeds)if((s.x-x)*(s.x-x)+(s.z-z)*(s.z-z)<150.f*150.f)return true;
+        return false;};
+    std::map<std::pair<int,int>,float> ground; // a node (x, z in steps) -> its ground's height
+    std::deque<std::pair<int,int>> open;
+    const auto join=[&](int i,int j,float from){
+        if(ground.count({i,j})||!wanted(static_cast<float>(i)*step,static_cast<float>(j)*step))return;
+        const auto y=ground_at(static_cast<float>(i)*step,static_cast<float>(j)*step,from);
+        if(!y||std::abs(*y-from)>6.f)return;
+        ground[{i,j}]=*y;open.push_back({i,j});};
+    for(const auto& s:seeds)join(static_cast<int>(std::lround(s.x/step)),static_cast<int>(std::lround(s.z/step)),s.y);
+    while(!open.empty()){const auto at=open.front();open.pop_front();const float y=ground[at];
+        join(at.first+1,at.second,y);join(at.first-1,at.second,y);join(at.first,at.second+1,y);join(at.first,at.second-1,y);}
+    probes::Header h;h.size=ReflectionBake::size;h.mips=probes::mip_count(h.size);h.spacing=step;h.height=ReflectionBake::eye_height;
+    std::vector<probes::Node> nodes;
+    if(!ground.empty()){
+        int i0=ground.begin()->first.first,i1=i0,j0=ground.begin()->first.second,j1=j0;
+        for(const auto& [node,y]:ground){i0=std::min(i0,node.first);i1=std::max(i1,node.first);j0=std::min(j0,node.second);j1=std::max(j1,node.second);}
+        h.grid_w=static_cast<std::uint32_t>(i1-i0+1);h.grid_h=static_cast<std::uint32_t>(j1-j0+1);
+        h.origin_x=static_cast<float>(i0)*step;h.origin_z=static_cast<float>(j0)*step;
+        nodes.resize(std::size_t{h.grid_w}*h.grid_h);
+        for(int j=j0;j<=j1;++j)for(int k=0;k<=i1-i0;++k){const int i=(j-j0)%2?i1-k:i0+k;
+            const auto it=ground.find({i,j});if(it==ground.end())continue;
+            const float x=static_cast<float>(i)*step,z=static_cast<float>(j)*step;
+            if(world.debug_raycast({x,it->second+0.3f,z},{0.f,1.f,0.f},1.6f,false))continue; // under something low: no room for the eye
+            auto& node=nodes[static_cast<std::size_t>(j-j0)*h.grid_w+static_cast<std::size_t>(i-i0)];
+            node.probe=static_cast<std::int32_t>(b.eyes.size());node.y=it->second+ReflectionBake::eye_height;
+            b.eyes.push_back({x,node.y,z});}
+        h.count=static_cast<std::uint32_t>(b.eyes.size());
+        std::vector<std::uint8_t> picture(std::size_t{h.grid_w}*4*h.grid_h*4*4,255);
+        for(std::uint32_t y=0;y<h.grid_h*4;++y)for(std::uint32_t x=0;x<h.grid_w*4;++x){
+            std::uint8_t* t=picture.data()+(std::size_t{y}*h.grid_w*4+x)*4;const bool probe=nodes[std::size_t{y/4}*h.grid_w+x/4].probe>=0;
+            t[0]=probe?40:20;t[1]=probe?220:20;t[2]=probe?80:28;}
+        render::write_png_rgba(b.file.string()+".nodes.png",picture,h.grid_w*4,h.grid_h*4);
+    }
+    std::error_code ec;if(b.file.has_parent_path())skate3::io::create_directories(b.file.parent_path(),ec);
+    b.out.open(b.file,std::ios::binary|std::ios::trunc);
+    b.out.write(reinterpret_cast<const char*>(&h),sizeof h);
+    b.out.write(reinterpret_cast<const char*>(nodes.data()),static_cast<std::streamsize>(nodes.size()*sizeof(probes::Node)));
+    std::cout<<"REFLECTION_BAKE "<<ground.size()<<" ground nodes every "<<step<<" m from "<<seeds.size()<<" places, "<<b.eyes.size()<<" probes ("
+             <<h.grid_w<<" x "<<h.grid_h<<" nodes from "<<h.origin_x<<','<<h.origin_z<<"), "<<probes::probe_bytes(h.size,h.mips)/1024<<" KB each -> "<<b.file.string()<<std::endl;
 }
 // ==== startup sequence ==== the boot (ESRB, EA / Black Box, Press Start) has been offered in this process (it runs before the first
 // scene's play only, never again after a map travel)
@@ -6560,6 +6640,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         for (const auto& line : mod_manager.take_log()) std::cout << line << '\n';
         loading_gap_probe("phase viewer");std::cout<<"LOAD_TIMING run="<<load_run<<" viewer t_ms="<<load_timing_now()<<" viewer_ms="<<load_timing_now()-viewer_began<<'\n';
         if(fixed_camera_at||!stream_path.empty())viewer.set_stream_focus(options.stream_focus); // from the first frame (the camera rig starts later)
+        { // ==== baked reflections ==== this world's probe pack when one has been baked (SKATE3_BAKE_REFLECTIONS; none while baking)
+            const auto pack=std::filesystem::path("local/cache/reflections")/(options.map.stem().string()+".s3probes");std::error_code pack_error;
+            viewer.set_reflection_probes(!g_reflection_bake&&std::filesystem::exists(pack,pack_error)?pack.string():std::string());}
         { // RenderMan+0x34786 = this world's IsSkatePark (828A2D28 -> message 0x4B6965CE -> 8279EBA0 on the world load): the DMOs'
           // `skatepark` / `default` technique (0x827C1188), riding or editing; the same IsSkatePark test as the crossbar's park modes
             static const std::array<std::string_view,4> parks{"StartPark","IndustrialSkatePark","DownTownSkatePark","MegaPark"};
@@ -21145,6 +21228,42 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             std::cout<<"LOCATION_PHOTOS teleport "<<lp.current<<std::endl;}
                         else{std::cout<<"LOCATION_PHOTOS done"<<std::endl;viewer.request_close();g_location_photos.reset();}}
                 }
+                // ==== baked reflections ==== SKATE3_BAKE_REFLECTIONS (g_reflection_bake): the nodes placed once the world is up; then a
+                // probe at a time: its world streamed in (10 s at most), nine frames for the cube's six faces after each change of view,
+                // the cube read back in the lit, lightmap and distance views, and the probe written.
+                if(g_reflection_bake&&!boot_seq&&viewer.presented_frames()>=180&&!viewer.world_shaders_final()){ // (a first boot after a new build: minutes)
+                    static bool rb_told=false;if(!std::exchange(rb_told,true))std::cout<<"REFLECTION_BAKE waiting for the world's own shader programs (the start-up set draws the old look)"<<std::endl;}
+                else if(g_reflection_bake&&!boot_seq&&viewer.presented_frames()>=180){
+                    auto& rb=*g_reflection_bake;const auto frame=viewer.presented_frames();
+                    static constexpr render::MapView rb_views[3]{render::MapView::lit,render::MapView::lightmap,render::MapView::distance};
+                    if(menu->active())menu->toggle();
+                    if(!rb.placed){
+                        std::vector<Vec3> seeds{world.asset().spawn};
+                        if(mission_host)for(const auto& entry:mission_host->location_ids()){
+                            const auto eq=entry.rfind('=');
+                            if(!viewer::host::MissionHost::iequals(entry.substr(eq+1),mission_host->active_district()))continue;
+                            if(const auto at=mission_host->location_position(entry.substr(0,eq)))seeds.push_back({(*at)[0],(*at)[1],(*at)[2]});}
+                        reflection_bake_place(rb,viewer.collision(),seeds);
+                        rb.placed=true;rb.began=frame;}
+                    if(rb.captured){rb.captured=false;
+                        if(rb.cubes[rb.stage].empty()){std::cout<<"REFLECTION_BAKE the renderer gave no cube: stopped"<<std::endl;rb.next=rb.eyes.size();}
+                        else if(++rb.stage==3){
+                            const auto blob=render::probes::bake_probe(rb.cubes[0].data(),rb.cubes[1].data(),rb.cubes[2].data(),rb.cube,ReflectionBake::size,render::probes::mip_count(ReflectionBake::size));
+                            rb.out.write(reinterpret_cast<const char*>(blob.data()),static_cast<std::streamsize>(blob.size()));
+                            ++rb.next;rb.stage=0;rb.began=frame;rb.due=0;
+                            if(rb.next%25==0||rb.next==rb.eyes.size())std::cout<<"REFLECTION_BAKE "<<rb.next<<" of "<<rb.eyes.size()<<" probes, frame "<<frame<<std::endl;}
+                        else rb.due=frame+9;
+                        viewer.set_map_view(rb_views[rb.stage]);}
+                    if(rb.next>=rb.eyes.size()){
+                        if(!rb.waiting){rb.out.close();std::cout<<"REFLECTION_BAKE done: "<<rb.eyes.size()<<" probes in "<<rb.file.string()<<std::endl;
+                            viewer.set_map_view(render::MapView::lit);viewer.request_close();g_reflection_bake.reset();}}
+                    else if(!rb.waiting){
+                        if(rb.stage==0&&!rb.due&&frame>=rb.began+4&&(viewer.world_stream_settled()||frame>=rb.began+600))rb.due=frame+9;
+                        if(rb.due&&frame>=rb.due){rb.waiting=true;rb.due=0;
+                            viewer.request_capture([](const render::Capture& image){
+                                if(!g_reflection_bake)return;
+                                auto& b=*g_reflection_bake;b.cubes[b.stage]=image.cube;b.cube=image.cube_size;b.waiting=false;b.captured=true;},true,true);}}
+                }
                 if(mission_host&&anywhere_start_at&&viewer.presented_frames()==*anywhere_start_at&&!mission_host->start_anywhere(anywhere_test))
                     std::cout<<"ANYWHERE_PHOTO test: "<<anywhere_test<<" not startable (locked or not an Anywhere photo)"<<'\n';
                 if(mission_host){const WORD pb=found_slot>=0?pad_state.Gamepad.wButtons:0;mission_host->set_bumpers((pb&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0,(pb&XINPUT_GAMEPAD_RIGHT_SHOULDER)!=0);}
@@ -22195,6 +22314,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     FreeFlyCamera ph_cam=cam;ph_cam.position={ph_eye.x-ph_dir.x*ph_back,ph_eye.y+ph_up,ph_eye.z-ph_dir.z*ph_back};ph_cam.look_at({ph_eye.x+ph_dir.x*10.f,ph_eye.y-.8f,ph_eye.z+ph_dir.z*10.f});ph_cam.roll=0.f;
                     viewer.set_gameplay_camera(ph_cam);viewer.set_gameplay_camera_previous(ph_cam);frame_camera=ph_cam;viewer.set_player_hidden(true);}
 #endif
+                // ==== baked reflections ==== (SKATE3_BAKE_REFLECTIONS) the camera stands at the probe being baked: the live cube is drawn round it
+                if(g_reflection_bake)if(const auto rb_eye=g_reflection_bake->eye()){
+                    FreeFlyCamera rc=cam;rc.position=*rb_eye;rc.look_at(*rb_eye+Vec3{0.f,0.f,10.f});rc.roll=0.f;
+                    viewer.set_gameplay_camera(rc);viewer.set_gameplay_camera_previous(rc);frame_camera=rc;viewer.set_player_hidden(true);}
                 if(mission_leader_cam&&lw_system)if(const auto lp=lw_system->leader_position()?lw_system->leader_position():lw_system->rider_position(1)){ // (no follow leader: challenge rider 1)
                     FreeFlyCamera lc=cam;const Vec3 at{(*lp)[0],(*lp)[1]+.9f,(*lp)[2]};
                     lc.position=at+(inspection_offset?*inspection_offset:Vec3{2.5f,.6f,2.5f});lc.look_at(at+(inspection_look?*inspection_look:Vec3{}));lc.roll=0.f;viewer.set_gameplay_camera(lc);frame_camera=lc;}
@@ -22295,6 +22418,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     viewer.set_gameplay_camera(sc);viewer.set_gameplay_camera_previous(sc);frame_camera=sc;
                     viewer.set_stream_focus(std::array<float,3>{at.x,at.y,at.z});
                 }
+                else if(g_reflection_bake&&g_reflection_bake->eye()){const auto rb_at=*g_reflection_bake->eye();viewer.set_stream_focus(std::array<float,3>{rb_at.x,rb_at.y,rb_at.z});} // ==== baked reflections ====
                 else if(nis_focus)viewer.set_stream_focus(*nis_focus);
                 else if(debug_cam)viewer.set_stream_focus(std::array<float,3>{debug_cam->camera.position.x,debug_cam->camera.position.y,debug_cam->camera.position.z});
                 else if(plugin_focus)viewer.set_stream_focus(*plugin_focus); // ==== plugins ==== the world streams round the player a plugin mod moves
