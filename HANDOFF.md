@@ -39,7 +39,7 @@ CS:GO CHAT BOX (2026-12-17, branch `chat-box` from CE main 3a60ee2d, worktree ..
   both feeds show it wrapped, names yellow / purple.
 - Not checked: by hand with a real keyboard (mouse wheel, Page Up / Down, selection drawing), a 21:9 screen, the Movable HUD editor
   with the box, HUD Style Skate 1 / 2.
-- State: committed on the branch; not merged; not pushed.
+- State: merged into CE main ceb85235 (user: "Merge it"); not pushed.
 
 GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
   "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.
