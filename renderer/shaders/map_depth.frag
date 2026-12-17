@@ -16,6 +16,7 @@
 layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 0, binding = 1, std430) readonly buffer Materials { uvec4 materials[]; };
 layout(set = 0, binding = 2) uniform sampler samplers[4];
+layout(set = 0, binding = 25, std430) readonly buffer WorldBank { uint world_bank[]; }; // map.frag's: the world bank's rows
 // map.frag ShadowFrame (vk_renderer.cpp ShadowUniform): flags at 192 (map.vert reads it there too)
 layout(set = 1, binding = 0, std140) uniform ShadowFrame { layout(offset = 192) uvec4 flags; } s3_frame;
 layout(push_constant) uniform Push {
@@ -33,11 +34,9 @@ layout(location = 11) in vec2 native_uv2;
 const uint FLAG_WATER_SURFACE = 1u << 27;
 const uint FLAG_DYNAMIC_LIT = 8u, FLAG_NATIVE_WORLD = 64u, FLAG_CULL_BACK = 1024u, FLAG_HOST_DETAIL = 2147483648u;
 
-// map.frag's s3_world_word (the world bank: 96 words a material in an RGBA8 texture)
-uint s3_world_word(uint profile, uint material, int word) {
-    const uint index = (material - 1u) * 96u + uint(word);
-    return packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)], samplers[0]), ivec2(index % 256u, index / 256u), 0));
-}
+// map.frag's s3_world_word (the world bank: 96 words a material, the buffer map.frag reads; the bank texture cost every
+// cut-out fragment a dependent fetch: research/PERFORMANCE.md 18)
+uint s3_world_word(uint profile, uint material, int word) { return world_bank[(material - 1u) * 96u + uint(word)]; }
 
 void main() {
     const uvec4 m = materials[3u * material];

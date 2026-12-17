@@ -44,8 +44,8 @@ target_include_directories(skate3_replay_demo PUBLIC demo/include)
 target_link_libraries(skate3_replay_demo PUBLIC skate3_assets)
 target_compile_features(skate3_replay_demo PUBLIC cxx_std_20)
 if(WIN32)
-  # demo_file.cpp: LZMS through Windows' Compression API (Cabinet.dll); video_writer.cpp: Media Foundation's sink writer
-  target_link_libraries(skate3_replay_demo PUBLIC Cabinet mfplat mfreadwrite mfuuid ole32 oleaut32)
+  # demo_file.cpp: LZMS through Windows' Compression API (Cabinet.dll), the seal's HMAC through BCrypt; video_writer.cpp: Media Foundation's sink writer
+  target_link_libraries(skate3_replay_demo PUBLIC Cabinet bcrypt mfplat mfreadwrite mfuuid ole32 oleaut32)
   set_source_files_properties(demo/src/video_writer.cpp PROPERTIES COMPILE_DEFINITIONS "UNICODE;_UNICODE;WIN32_LEAN_AND_MEAN;NOMINMAX")
 endif()
 

@@ -28,7 +28,8 @@ SkateTexture decode_colour_cube(std::span<const std::uint8_t> rgb, std::string n
 inline constexpr std::uint64_t kSkate2DefaultColourCube = 0xD7EDBD362D7D2152ull; // colour_cube/default (the Rust port's DEFAULT_CUBE)
 
 // The WorldPainter layers the port reads (sLayerData 0x83024690: GUID = layer word << 32 | 0x03E387C2; the Rust port's LAYER_GUIDS).
-enum class Skate2Layer : std::uint32_t { colour_cube = 0x13, fog = 0x19, sky = 0x1A }; // eColorCube 11, eFog 15, eSky 16
+// eColorCube 11, eFog 15, eSky 16, eExposure 17 (a `rendering` auto-exposure collection: research/SHADER_LEAN.md 11)
+enum class Skate2Layer : std::uint32_t { colour_cube = 0x13, fog = 0x19, sky = 0x1A, exposure = 0x1B };
 
 // One record of those layers in the world's Sim stream: its tWorldPainterQuadTreeData and tWorldPainterDictionaryData as stored.
 struct Skate2CubeLayerRecord {

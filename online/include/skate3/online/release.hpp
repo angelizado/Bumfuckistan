@@ -16,6 +16,9 @@ std::optional<Build> fallback_build();
 // The key Community Edition map packs are sealed with (viewer/map_pack.hpp): derived from the release key like the build
 // secret, but with no version in it. All zero in the development build (its packs open only in development builds).
 Key32 map_pack_secret();
+// The key official builds seal their demos with (replay/demo demo_file.hpp "seals"): the same kind of derivation with its own
+// label. All zero in the development build, which makes and checks no seals.
+Key32 demo_seal_secret();
 std::string_view default_server();   // "host:port"
 // The build string players are matched on: the Rust game's own, so this game shares its lobbies.
 std::string_view game_version();

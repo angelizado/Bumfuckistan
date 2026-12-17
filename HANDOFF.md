@@ -19,7 +19,7 @@ HOW THIS FILE WORKS
 CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the codebases notes")
 - The full entries below are the current ones: today's merges (not in a playtest yet), held / unmerged branches and the latest
   playtest. Everything else is a footnote at the bottom. The 2026-11-30 LIVE AREAS list is a footnote too.
-- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
+- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
 MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4b8db2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
@@ -31,9 +31,81 @@ MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4
 - Keyboard: over a menu Enter is A (no longer Start) and Esc is B; in play Esc opens the pause menu.
 - Checked: build/game clean; menu_mouse_units (new); ctest 259 / 259; hidden runs: crossbar rows / categories / Profile's B prompt /
   wheel / right button, Mods > Other across both columns, Edit Skater rows, Esc / Enter / Esc / Esc by posted keys.
+- 2026-12-17 (user, on the test build: "i should be able to click here and it select it"): Edit Skater's thumbnail grids (T-Shirts and
+  the rest: mThumbnails.mThumb<n>) take hover and click, moving by rows and columns; the colour swatches (Skin / Hair / Edit Clothing,
+  controls/highlight_color) move one step a frame and never press A there (A is the screen's Accept); those screens' rows light the row
+  itself, not its label. Checked in hidden runs (T-Shirts bottom right tile -> Edit Clothing; Skin: Hue, then a swatch).
+- Main's Custom Selection card keeps its own mouse (random_picker_mouse): the menus' mouse is off while it is open.
 - Not checked: the pad-press screens (a challenge's start card, results, rewards, Party Play) in a run; slider notches have no
   click-to-set; the Replay Editor is left to its own input.
 - State: committed on the branch; not merged; not pushed.
+
+DEMO SEALS MERGED: OFFICIAL BUILDS SEAL LIVE DEMOS (2026-12-17, branch `demo-seal` from CE main a72e2125, worktree
+  .CLAUDE WORKSPACES\skate3-ce-demo-seal, CE main session; the user: "they should be sealed, with checksums so if someone makes a custom
+  build it cant be verified on ours"). Players' text: docs/DEMOS.md "Seals"; format: replay/demo demo_file.hpp "seals".
+- Save: a clip ends with `seal <hex>` = HMAC-SHA256 (BCrypt) of every byte before that line, keyed with online::demo_seal_secret()
+  (release_gen: SHA-256 of "skate3 community edition demo seal\0" + the release key, as the map pack key; all zero without the key).
+  Only the clips of a run begun sealable (main.cpp history_seal): not --hidden / --frames / --screenshot / --menu-input /
+  --script-input / --record / --virtual-pad-input / --tas, nor with any SKATE3_TEST_ variable set. TAS exports are never sealed.
+- Play / verify: check_seal at load (DEMO SEALED / DEMO NOT SEALED). A seal that does not match (an edited file, another build's
+  key) makes the demo "not verifiable" everywhere the re-run's verdict shows (demo_report, the end notice, --demo-verify's exit
+  code 2 and closing message, the Replay Editor's Validate). NO seal still verifies, with a warning ("verified, but not sealed",
+  could be suspicious; exit code 0): the user, 2026-12-17: "allow old demos to still be verified atm just warn the user that it
+  was before seals and so could be suspicous" (a `shortcut:` in main.cpp demo_seal_warning: make no seal block once old demos
+  are gone). A build without the key gives the same warning. Old builds skip the seal line (a newer build's line).
+- Checked: demo_file_tests (a seal holds; one byte changed, another key, the line removed and a non-sealable history fail),
+  ctest 258/258, 0 warnings. End-to-end, hidden: a scripted 12 s recording is saved unsealed ("clips not sealed (a scripted /
+  test / TAS run)"); --demo-verify of it: VERIFIED + the NOT SEALED warning, exit 0; the same file sealed by Python's own hmac
+  (key from the build's generated online_release.inc, never printed): DEMO SEALED + VERIFIED, exit 0 (the BCrypt seal matches an
+  independent HMAC); that copy with one header byte changed: NOT VERIFIABLE ("the seal does not match"), exit 2.
+- NOT checked: a live pad recording in a visible game (hidden runs never seal, by design); the playtest exe.
+- Limits (told to the user): the key is inside the official exe; an input tool outside the game feeding a virtual pad is sealed;
+  plugin mods (signed) can place the skater (recorded as teleports).
+- MERGED into CE main 835b1e63 on the user's "Merge it" (main had not moved: the merged tree is the tested branch tree,
+  ctest 258/258 there). Not pushed; not in a playtest yet. Worktree .CLAUDE WORKSPACES\skate3-ce-demo-seal can go.
+SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
+  from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the
+  user: "start a permanent separate branch with it marked as do not merg until explicitly said"; merged on the user's word of
+  2026-12-17: "after youve fixed that looks good to me merge it into main"). Details: research/SHADER_LEAN.md (1 to 28),
+  research/PERFORMANCE.md (17 to 22). The branch's own full entry: `git show 2087d671:HANDOFF.md | sed -n '1,148p'`.
+- What it is: the translated Xenos pixel programs of all three games (61 Skate 3 + 28 Skate 2 + 42 Skate 1) draw every world
+  material (each load prints `WORLD_PROGRAMS <n> materials run a game's own program; without one: none`); the translator's dead
+  fetch cases folded (tools/shader_fold.py); the world material bank as a storage buffer; the five shader modules with translated
+  programs sealed in the exe, opened with the player's own big/shaders_final.big (renderer/src/sealed_shaders.*); first boot on a
+  stand-in set and per-game shader sets; Skate 2's and Skate 1's auto exposure, sky and water; the arena video screens; tree /
+  alpha performance (the leaves' depth pre-pass, the frame cull halved).
+- Build inputs: CMake SKATE2_RENDER_BIG / SKATE1_RENDER_BIG (defaults `Native build\skate 2 data\data\big\render.big` and `Native
+  build\skate 1 data\data\big\render.big`, found from SKATE3_FILES); without one, that game's world keeps map.frag's stand-in paths.
+- Last fixes before the merge (2087d671; user 2026-12-17): University's entrance sign (the one mesh there without a TEXCOORD1 drew
+  a strip of its lightmap page in the letters, the same on main before; it takes no lightmap now: white letters where the console
+  draws them black, the user's choice, "keep it white like you have") and Skate 1's glare cards
+  and light cones, blended as their effect's blend state says (the X Games lights were cut out at half alpha).
+- Checked at the merge: the merged tree (main 35e2a1d1 + the branch) builds whole, ctest 258 / 258; University, San Vanelona and Skate 1's
+  world load with `WORLD_PROGRAMS ... without one: none`; `--validation` 0 messages with a warm cache (1 on the first start of a
+  new build: the stand-in set's depth pre-pass, known, "not invalid"); stills of the sign and of the X Games lights on the real
+  set (notes folder of local_21432801: sign-and-xgames-lights-before-after.jpg).
+- Open: nothing compared with real-game pictures; AMD / Intel untested; the first start after a new build compiles the real shader
+  set for 1 to 5 minutes (the start-up set draws meanwhile); the HOST simplifications of SHADER_LEAN.md 25 / 26; not in a playtest
+  build yet (test folder "Skate 2 Shaders" = build 495809); not pushed. Decided by the user 2026-12-17, not open: Skate 1's glass
+  and fence families (blend state ..._NoBloom) stay cut out at half alpha ("fine cutouts ... the glasses look cool blacked out").
+SELECT RANDOM: SMOKEY'S CHALLENGES BACK IN A SESSION; CUSTOM SELECTION OF THE MAPS (2026-12-16, branch `random-custom-select` from CE
+  main 3a60ee2d, worktree .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add smokeys challenges back to the random map selection,
+  also allow the user to pick out a "custom selection" where your able to disable specific maps"). Details: research/ONLINE.md
+  "Select Random: Smokey's Challenges back in a session; Custom Selection".
+- The host's Select Random keeps the challenge packs' games (Smokey's Challenges) with others in the session again; only custom maps
+  stay out (241fde4d had dropped both).
+- Both Select Random popups (Online Challenge Map, Party Play map) have a Custom Selection row: A opens a card of its own (the
+  house settings card, the game's list look; user: "make a custom UI element try and follow the skate 3 style"): a game's
+  challenges two to a line, enabled ones glowing, disabled ones plain (no On / Off words), the cursor the game's chevrons; A one,
+  X all of the game, LB / RB the game, B back. Off maps are kept in local/select-random.txt.
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (this fresh build tree); two hidden games on a local
+  server: the host's popup with a second player lists Challenge Packs (193 games); the card toggled 2 maps + a game of 24 -> 167;
+  shots: enabled ones glow, disabled ones plain, the chevron cursor, the LB / RB hint pictures.
+- 2026-12-17: the cursor's chevrons point in; 15 tight lines (32 units); a search bar at the top (click / Y / Tab -> the house
+  "Search" entry; results across every game); the mouse on the card; a Presets row: the current choices saved under a typed name
+  (A load, X delete, Y save; local/select-random-presets.txt). Checked in the hidden duo (search, save / load / delete a preset).
+- NOT checked: the Party Play popup's Custom Selection in a run; a real pad; a real mouse (scripted pointer only).
+- State: merged into CE main 4ad45579 (user: "Yes, merge it"); main builds clean, ctest 259/259; not pushed; playtest not rebuilt.
 
 CS:GO CHAT BOX (2026-12-17, branch `chat-box` from CE main 3a60ee2d, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user:
   "change chats, so its a proper chat with chat history, and a chat box the gold standard looks wise in my opinion is csgo", then

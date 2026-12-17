@@ -882,3 +882,207 @@ now draws after it, so it wins the tie). The base set (the start-up shaders): Un
   DMO kind) to decide it could take it; the renderer now marks those runs (push mode.y bit 31), so it reads only the texture id.
   A quieter GPU, paired: DownTown spawn 0.994 (q1 0.972, q3 1.011; 321 -> 323 fps, was 1.016), Skate 1 park 0.833 (278 -> 333 fps).
   Stills on the variant set, on vs off: DownTown, University trees 0 px; Skate 1 park 0 px outside a TRAX track notice one run showed.
+
+## 18. Foliage after the shader rewrite: Skate 1's cut-outs back on the alpha pre-pass (2026-12-15, branch `shader-rewrite`)
+
+User: "get on the tree optimzation asap, cause i think alphas effect frame time alot". Measured while the user's own game shared
+the GPU, so the pass times below are back-to-back runs (each twice) and the fragment counts are the load-independent number
+(`SKATE3_MAP_FRAGMENTS=1` the opaque map draws' fragment shader runs, `=2` the world pass alone; per screen pixel, 2560x1440).
+
+**Found.** Section 17's alpha-tested depth pre-pass takes a translated material only when `SkateMaterial::native_diffuse_alpha`
+says its output alpha is its i_diffuse texel's. Skate 1's materials moved to their own programs (SHADER_LEAN.md 19..25) without
+that mark, so every Skate 1 leaf went back to the late alpha test: each layer of each card ran its whole program first.
+
+**Fix** (viewer/src/retail_world.cpp apply_skate1_programs). tree.psh: `outcol.a = (tex2D(diffuse) x palette).a`;
+transparentlightmap.psh: `outcol.a = tex2D(transparent).a`; PS_Fog_Tone keeps it (their sources). So a `tree` material with
+palette.a = 1 and a `transparentlightmap` material with the one picture in both slots are marked: all 2,026 and all 775 of
+Skate 1's world. The load prints `SKATE1_PROGRAMS alpha-tested materials on the alpha pre-pass: ...; on the late test: ...`
+(left: environmenttransmap 270, specnormaltransmap 141, spectransmap 77, glare 101).
+
+**Result** (Skate 1's park, spawn 500,-27,200, the user's settings, the map's own variant set):
+
+| view | before (pre-pass without the leaves) | after | no cut-outs at all (`SKATE3_HIDE=alpha1`) |
+|---|---|---|---|
+| game camera at the spawn: world pass | 2.24 / 2.28 ms | 1.55 / 1.57 ms | |
+| under the trees (`--fixed-camera 500,-24.8,200 470,-18,172`): world pass | 3.50 / 3.18 ms | 2.02 / 2.27 ms | 1.13 / 1.11 ms |
+| the same view: fragment shader runs per pixel, all opaque draws | 9.43 | 5.31 (pre-pass 4.01 + world 1.30) | 2.29 (1.21 + 1.08) |
+
+Picture: tick-paced stills of the tree view, on against on 0 px, on against `SKATE3_ALPHA_PREPASS=0` 1 px of 3.7 M (6 levels:
+section 17's depth tie).
+
+**Where the rest goes.** The leaves still cost about as much again as everything else in that view (2.1 against 1.1 ms). The
+world pass shades each pixel 1.3 times, so it is the pre-pass: 2.8 alpha-tested fragments per screen pixel, each an 8x
+anisotropic fetch of the leaf picture (Skate 2's tree effects ask for MAXANISOTROPY 4). Skate 2's densest foliage cell
+(925,-925): 3.44 runs a pixel, 1.33 of them the cut-outs' pre-pass. Ideas, not built: a finer front-to-back order of the
+cut-out clusters (the depth test drops what is behind a leaf already written), the game's own anisotropy for the alpha fetch,
+the blended fences of Skate 2 (568 k triangles, sorted and shaded layer by layer) through the same pre-pass.
+
+Diagnostic added: `SKATE3_HIDE=alpha1` / `alpha2` collapses every alpha-tested / blended world material (what do they cost).
+
+**The pre-pass reads the bank from its buffer** (map_depth.frag). It still took the diffuse picture's id from the bank TEXTURE
+(a texelFetch a cut-out fragment, with a dependent fetch after it); map.frag has read the storage buffer since SHADER_LEAN.md 6.
+Same value: the tree view's tick-paced still against the exe before, 0 px. Not timed (the user's game on the GPU moved the
+same view between 2.2 and 6.2 ms that hour); strictly less work a fragment.
+
+**Tried and dropped: an early drop of Skate 2's fence holes.** The blended, alpha-tested effects (transparentenvironment:
+oC0.w = its i_diffuse texel's alpha squared; decalzbias: the alpha) run their whole program before the alpha test, layer by
+layer; the early alpha test with their formulas was exact (Pinky's fence, on against off: 0 px) and saved nothing: paired
+in-process windows (`SKATE3_EARLY_ALPHA=ab`, scratch tree\ab.ps1) gave the blend pass x1.01 at Pinky's fence (0.74 ms of a
+2.25 ms frame) and x0.90 at Slappy's (0.04 ms of 6.7). A chain-link fence a few metres away is minified into a sheet of
+alpha ~0.3: nothing is under the cutoff, and the quad rule keeps the rest. So the blended fences' cost is their shading
+itself (a third of the GPU frame at Pinky's), not their holes. Drawing them front to back would let the depth test drop the
+layers behind, but then what is behind a fence's half-clear pixels disappears: not done.
+
+**Tried and dropped: a finer front-to-back order of the cut-outs** (user: "Leaf pre-pass order"). `sort_world_nearest_first`
+orders the visible ranges by model (a HOST map: a material run), nearest box first; inside one run the clusters keep their
+stored order. Two variants, counted with `SKATE3_MAP_FRAGMENTS=1` (fragment shader runs a screen pixel, all opaque map draws):
+
+| view | model order (kept) | a piece a cut-out cluster, by its centre | the same, cut-outs after all solid ranges |
+|---|---|---|---|
+| Skate 1 park under the trees | 5.31 | 5.11 (draw calls 665 -> 1,665) | 5.40 (720 -> 469) |
+| Skate 1 park, game camera | 3.41 | | 3.52 |
+| Skate 2 foliage cell (925,-925) | 3.44 | | 4.04 |
+| Skate 2 spawn | 2.31 | | 2.34 |
+
+Why it does not pay: the order is already tree by tree (Skate 1's world is 252,144 clusters in 33,154 runs, ~20 triangles a
+cluster, a run about one tree's leaves), and smaller blocks change nothing for the same reason (`256 triangles / 32 m` is
+never reached). Interleaved, the 4 % is solid fragments hidden behind leaves drawn earlier, paid for with 1,000 more draw
+calls; with the cut-outs last every solid fragment behind a leaf runs again. So the pre-pass's 2.8 leaf fragments a pixel
+are the cards' own layers in front of the first solid texel, not an ordering loss. What could still cut them is not exact:
+a lighter alpha fetch (implicit gradients: section 17's "102 px"), fewer cards at a distance, or a foliage quality setting.
+
+## 19. The frame's cull on the CPU: the order's cluster walk, the blended triangles' sort (2026-12-16, branch `shader-rewrite`)
+
+User (through the CE main session): "performance to keep going". RENDER_STATS had shown cull_ms 1.0-1.3 of a cpu_record_ms of
+1.5-1.9 in the Skate 1 / Skate 2 worlds. `SKATE3_CULL_PROFILE=1` (new: a `CULL_PROFILE` line every 120 frames) splits that
+time by stage. Measured with nothing else running, the user's settings, 2560x1440 hidden, uncapped (scratch tree\perf.ps1):
+
+| view | stage | before | after |
+|---|---|---|---|
+| Skate 1 park (252,144 clusters in 32,771 groups) | world cull | 0.180 | 0.153 |
+| | order + draw commands | **0.589** | 0.151 |
+| | blended cull + sort (360 triangles) | 0.028 | 0.010 |
+| | all stages | 0.84 | 0.35 |
+| San Vanelona spawn (71,628 clusters) | order + draw commands | 0.069 | 0.030 |
+| | blended cull + sort (10,642 triangles) | **0.890** | 0.202 |
+| | all stages | 1.12 | 0.37 |
+| San Vanelona, Pinky's fence | blended cull + sort (7,400 triangles) | **0.593** | 0.146 |
+| | all stages | 0.97 | 0.42 |
+| University (16,677 clusters) | all stages | 0.21 | 0.16 |
+
+Two causes, both fixed with the same output:
+
+1. **The nearest-first order walked every cluster.** `sort_world_nearest_first` found each visible range's first cluster by
+   stepping from the last range's end, so it read every cluster between two visible ranges: the whole list a frame, 252,144
+   in Skate 1's world. A binary search from the same place (the clusters are in index order) finds the same cluster.
+2. **The blended triangles' sort.** `sort_blend_triangles` ran a comparison sort of the visible blended triangles every
+   frame and worked the clip-space w out twice a comparison. Now one key a triangle (its class, then w as a sortable
+   integer) and a stable radix sort (11 + 11 + 10 bits, then the four classes): the same list, since equal depths keep the
+   list's order in both. tests/rendering `test_blend_sort_matches_comparison` holds the two against each other on 4,000
+   triangles with equal depths, both signs and exact zeros.
+
+Picture: tick-paced stills against the exe before, Skate 1's park under the trees 0 px, Pinky's fence (the blended view)
+0 px; `SKATE3_VERIFY_CULL=1` reports no mismatch. Full build, ctest 258 / 258.
+
+The whole of the frame's CPU work up to the submit (RENDER_STATS cpu_record_ms, the same runs): Skate 1 park 1.45 -> 0.77 ms,
+San Vanelona spawn 1.65 -> 0.77, Pinky's fence 1.49 -> 0.89, University 0.68 -> 0.56.
+
+Left in the cull: the world cull itself (0.09-0.18 ms: 8 parallel chunks over the groups), the blended list's copy and
+upload (0.15-0.2 ms in San Vanelona), and whatever cpu_record_ms holds outside the cull (not split yet).
+
+## 20. A foliage quality option: two ways tried, neither worth its picture change (2026-12-16, branch `shader-rewrite`)
+
+The user allowed an option that changes the leaves' edges ("Yes, try it"). Measured with nothing else running (the user's
+settings, 2560x1440 hidden, uncapped); both experiments are out of the code again.
+
+**A lighter alpha fetch in the cut-outs' pre-pass** (map_depth.frag: a plain trilinear fetch without anisotropy, and that one
+mip coarser), by turns a RENDER_STATS window against the exact fetch (scratch tree\ab.ps1), Skate 1's park under the trees:
+world pass x0.988 without anisotropy, x0.968 one mip coarser as well. The filter is not what a leaf fragment costs.
+
+**Fewer leaves far away.** As an upper bound, every cut-out cluster past a distance left out altogether (bare trees):
+
+| view | all leaves | within 200 m | within 100 m | within 50 m |
+|---|---|---|---|---|
+| Skate 1 park under the trees: world pass ms (runs a pixel) | 1.605 (5.31) | 1.600 (5.28) | 1.587 (5.25) | 1.561 (5.06) |
+| Skate 1 park, game camera | 1.183 (3.40) | 1.158 | 1.156 | 1.138 (3.26) |
+| San Vanelona, over the forest (eye 1000,230,-700 -> 1000,150,-1300) | 1.480 (5.02) | 1.349 (3.87) | 1.245 (2.60) | 1.166 (2.54) |
+| San Vanelona spawn | 1.209 (2.31) | 1.163 | 1.094 (2.27) | 1.088 (2.21) |
+| University under the trees | 0.818 (4.36) | 0.832 | 0.820 | 0.813 (4.27) |
+
+Half the forest view's fragment shader runs are leaves past 100 m, and they are 16 % of its world pass; near a tree the far
+leaves are 1-3 %. A setting that thinned the far trees instead of removing them would give a fraction of that. Not built.
+
+Where that leaves the trees: with section 17's pre-pass, section 18's fix and section 19's cull, these views take 1.0-1.75 ms
+of GPU passes and 0.6-0.9 ms of CPU record a frame here. What a leaf still costs is its own card layers in front of the
+first solid texel at full resolution; the remaining knob that scales it is the game's Resolution Scale (section 14).
+
+## 21. Skate 1's Mega Park: looking forward against looking at the ground (2026-12-16, branch `shader-rewrite`)
+
+The user's test ("megapark skate 1 look forward then look at the ground compare the difference"), run for them on a quiet PC:
+the dev exe at 450cd164's renderer, their settings, 2560x1440 hidden, uncapped, 2,400 frames a view, the median of the last
+1,500 frame times (`SKATE3_FRAME_TIMES`) and of the GPU pass times. The Mega Park's place (`fe:skate1_z_megapark`) is
+-139.546,142.667,-972.481, the top of the ramp; the eye stands 3 m ahead of the skater (-136.5,144.3,-972.481) so he is
+behind the camera in every view (an eye in his head fills the screen with him and adds 0.3-0.9 ms of character pass).
+
+| view | draw calls | opaque triangles | pre-pass + world ms | all GPU passes ms | frame ms (fps) | the same with the pre-pass off |
+|---|---|---|---|---|---|---|
+| forward, level (+x: palms, trees, the forest) | 861 | 170,724 | 1.333 | 1.499 | 1.435 (697) | 1.857 (539) |
+| 45 degrees down | 444 | 61,083 | 1.249 | 1.427 | 1.387 (721) | |
+| straight down at the ramp | 46 | 4,817 | 1.064 | 1.344 | 1.288 (776) | 1.326 (754) |
+| the other seven level directions (45 degree steps) | 290-601 | | 1.09-1.37 | 1.43-1.58 | 1.38-1.51 (661-726) | 135 degrees: 1.920 (521) |
+
+Forward costs 0.15 ms a frame more than the ground (0.22 ms in the worst direction): 10-15 % at these rates. With
+`SKATE3_ALPHA_PREPASS=0`, which is how the first test build (951008) drew Skate 1's leaves, the same pair is 539 against
+754 fps (0.53 ms, 29 %): section 18's fix took away about three quarters of what the trees cost here.
+
+What is left is not the trees: a screen of bare ramp with 46 draw calls still takes 1.06 ms of the world pass, so some four
+fifths of the forward view's world pass is the world shader's cost a pixel at this resolution.
+
+**The ramp's millisecond** (user: "wtf it shouldnt Ben doing that", to a wrong reading of mine: `SKATE3_MAP_FRAGMENTS=1` gave
+2.23 fragment shader runs a pixel straight down and I took them all for the world shader). They are not:
+
+- `SKATE3_MAP_FRAGMENTS=2`, the world pass alone: **1.02** runs a pixel straight down, 1.18 forward. The other 1.2 (2.3
+  forward) are the depth pre-pass's (map_depth.frag: a buffer read, no colour). Nothing is shaded twice.
+- The pre-pass earns its place: `SKATE3_DEPTH_PREPASS=0` makes the pass 1.26 ms straight down (1.20 with it, the same batch)
+  and 1.79 ms forward (1.36 with it).
+- The ramp's material (`megapark_wood_ramp_01`) runs Skate 1's `environmentmap` (program 1917687072): diffuse, normal,
+  specular, four lightmap taps, the ramp, the port's cascade, a cube; 2,466 translated lines. The set compiled with that
+  program alone (`SKATE3_ONLY_PROGRAM=1917687072`): 1.21 ms, the same. So it is the program's own work, not the size of the
+  every-program shader.
+- CE main's exe (ec4a3870: Skate 1's world on the stand-in shading) from the same eye:
+
+| | world pass down / forward | all GPU passes | CPU record | frame ms |
+|---|---|---|---|---|
+| CE main | 0.275 / 0.499 | 0.459 / 0.637 | 0.88 | 1.618 / 1.724 |
+| this branch | 1.017 / 1.299 | 1.334 / 1.460 | 0.41 | 1.280 / 1.446 |
+
+  The game's own program costs a Skate 1 screen 3.7 times the stand-in, about what Skate 3's maps have always paid for
+  theirs (DownTown's world pass 1.1-1.25 ms, SHADER_LEAN.md 3 and 5). On this PC the branch's frame is still the shorter one
+  (section 19's cull: main's frame waits on the CPU); a GPU several times slower pays the difference in full, and has
+  Performance Mode (the stand-in shading) for it. SHADER_LEAN.md 3 already costed what freer arithmetic and sampling could
+  give the programs (2.3 % and 3.5 %, 102 px changed): no exact saving found here either.
+- Not a measurement: `--window-size 1280,720` did not change the hidden run's 2560x1440 (the still's size), so the
+  per-pixel scaling was not shown directly.
+
+## 22. A Skater XL map on this branch against CE main (2026-12-16, branch `shader-rewrite`)
+
+User: "you need to check a skater XL map too if your code has touched those shaders". It has: a Skater XL map draws with
+map.frag / map.vert / map_depth.frag and the frame's variant like every map (794 materials of Applewood Park run Skate 3's
+programs); the loader itself (assets/src/skaterxl_map.cpp, custom_map.cpp, unity_bundle.cpp) is unchanged on the branch.
+
+Applewood Park by Roartex (M:\games\SkaterXL\Maps, 1.8 M triangles), reached as the Challenge Map does
+(`SKATE3_TEST_TELEPORT=300:fe:cm_applewood_park_by_roartex_` from University.skate), fixed eye -59.49,19.0,34.06, tick-paced
+(`--script-input still2400.txt --script-live --frames 2000`), 2560x1440 hidden uncapped, each exe twice, both pipeline
+caches warmed first (the map's variant is a new mask, 0x63806fd here / 0x3806fd on main: OFF_DYNAMIC clear; its cold compile
+outlasts a 40 s run, so a first run measures the base set: 4.3 ms of world pass).
+
+| view | exe | world pass ms | all GPU passes ms | frame ms (fps) | still |
+|---|---|---|---|---|---|
+| forward (trees, buildings; 822,408 triangles in 32 draw calls) | this branch | 2.056, 2.077 | 2.259, 2.266 | 2.426, 2.439 (412, 410) | 0 px between its two runs |
+| | CE main | 2.135, 2.100 | 2.343, 2.284 | 2.397, 2.455 (417, 407) | 0 px between its two runs; **0 px against the branch** |
+| down at the paving (9,156 triangles) | this branch | 0.590, 0.591 | 0.839, 0.839 | 1.969, 1.979 | 0 px |
+| | CE main | 0.601, 0.606 | 0.853, 0.857 | 1.969, 1.980 | 0 px; **0 px against the branch** |
+
+Same picture to the pixel (3,686,400 px), same cost. One map, two views; scratch `tree\xl.ps1` / `xl_all.ps1` (perf.ps1
+`-Main` runs CE main's dev exe from its own scratch working folder). Seen in passing, the same on both: a Skater XL map
+draws whole meshes (822 k triangles in that view, 2.06 ms of world pass): its cull is the Skater XL work's, not this branch's.

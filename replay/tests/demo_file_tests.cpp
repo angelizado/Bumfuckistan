@@ -6,6 +6,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -176,6 +177,43 @@ int main() {
         check(clip.teleports.size() == 2 && clip.teleports[0] == first && clip.teleports[1] == second, "the events come back");
         check(clip.notes.size() == notes.size() - 1 && std::equal(clip.notes.begin(), clip.notes.end(), notes.begin()),
               "the round events come back in order, values with their spaces; one past the last row is not written");
+        { // ==== demo seals ==== a build without the key makes and checks none; with it a live run's clips are sealed, and a changed
+          // byte, another build's key or a missing seal line fail
+            check(!demo::can_seal() && demo::check_seal(v2) == demo::Seal::no_key, "a build without the seal key checks no seal");
+            demo::SealKey key{};
+            for (std::size_t i = 0; i < key.size(); ++i) key[i] = static_cast<std::uint8_t>(i * 13 + 1);
+            demo::set_seal_key(key);
+            check(demo::check_seal(v2) == demo::Seal::none, "a file saved without a seal is not sealed");
+            const fs::path sealed = dir / "sealed.s3demo";
+            check(demo::save(sealed, clip_header, rows, events, notes, track, &error, true), "a sealed clip is written (" + error + ")");
+            check(demo::check_seal(sealed) == demo::Seal::valid, "its seal holds");
+            const auto reread = demo::read(sealed);
+            check(reread.header == clip_header && reread.rows.size() == rows.size() && reread.complete, "a sealed file reads as before (the seal line is skipped)");
+            std::string bytes;
+            { std::ifstream in(sealed, std::ios::binary); bytes.assign(std::istreambuf_iterator<char>(in), {}); }
+            const auto write = [](const fs::path& p, const std::string& b) { std::ofstream out(p, std::ios::binary | std::ios::trunc); out << b; };
+            auto changed = bytes;
+            changed[changed.find("hardcore") + 7] = 'f';
+            write(dir / "changed.s3demo", changed);
+            check(demo::check_seal(dir / "changed.s3demo") == demo::Seal::broken, "one byte changed breaks the seal");
+            write(dir / "stripped.s3demo", bytes.substr(0, bytes.size() - 70)); // "seal " + 64 hex digits + newline
+            check(demo::check_seal(dir / "stripped.s3demo") == demo::Seal::none, "the seal line taken off: not sealed");
+            auto other = key;
+            other[0] ^= 1;
+            demo::set_seal_key(other);
+            check(demo::check_seal(sealed) == demo::Seal::broken, "another build's key does not hold it");
+            demo::set_seal_key(key);
+            demo::History h;
+            h.begin(header, true);
+            for (int i = 0; i < 10; ++i) h.record(rows[static_cast<std::size_t>(i)]);
+            const auto live = demo::History::write_clip(*h.copy_clip(0, 10), dir / "live.s3demo");
+            check(live.ok && live.sealed && demo::check_seal(dir / "live.s3demo") == demo::Seal::valid, "a live run's clip is sealed");
+            h.begin(header);
+            for (int i = 0; i < 10; ++i) h.record(rows[static_cast<std::size_t>(i)]);
+            const auto scripted = demo::History::write_clip(*h.copy_clip(0, 10), dir / "scripted.s3demo");
+            check(scripted.ok && !scripted.sealed && demo::check_seal(dir / "scripted.s3demo") == demo::Seal::none, "a run not begun sealable writes no seal");
+            demo::set_seal_key({});
+        }
         { // a history keeps its round events and gives them to every clip; a new run starts without them
             demo::History h;
             h.begin(header);
