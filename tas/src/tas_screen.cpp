@@ -434,6 +434,7 @@ std::string TasScreen::trace_line() const {
         for (const auto& m : markers_) o << m.tick << ":" << m.name << ";";
     }
     if (links.controller_cam) o << " pad=" << links.controller_cam();
+    if (links.readout) o << " info=" << links.readout();
     return o.str();
 }
 
@@ -620,6 +621,7 @@ void TasScreen::draw_bar() {
     // over the game: its top left; beside / popped out: just above the editor
     const bool docked = open_ && layout_ != Layout::over_game;
     const ui::Rect r{docked ? 8.f : 12.f, docked ? panel_.y - 26.f : 10.f, w, open_ ? 22.f : 38.f};
+    bar_bottom_ = docked ? 0.f : r.bottom();
     canvas_.rect(r, kPanelDark);
     if (seeking) canvas_.rect({r.x, r.bottom() - 3.f, r.w * static_cast<float>(progress), 3.f}, kAccent); // the progress strip
     canvas_.rect({r.x, r.y, 3.f, r.h}, rec ? kRecord : kAccent);
@@ -1219,7 +1221,8 @@ void TasScreen::handle_keys(double seconds) {
                                        {'B', Cmd::beside, Cmd::beside}, {'P', Cmd::popout, Cmd::popout}, {'E', Cmd::export_demo, Cmd::export_demo},
                                        {'T', Cmd::trim, Cmd::trim}, {'C', Cmd::copy, Cmd::copy}, {'X', Cmd::cut, Cmd::cut_close},
                                        {'V', Cmd::paste, Cmd::paste_insert}, {'I', Cmd::insert_ticks, Cmd::insert_ticks}, {'K', Cmd::clip_save, Cmd::clip_save},
-                                       {'L', Cmd::clip_library, Cmd::clip_library}, {'G', Cmd::controller_cam, Cmd::controller_cam}};
+                                       {'L', Cmd::clip_library, Cmd::clip_library}, {'G', Cmd::controller_cam, Cmd::controller_cam},
+                                       {'D', Cmd::readout, Cmd::readout}};
         for (const auto& k : keys)
             if (in_.hit(k.vk)) { run(shift ? k.with_shift : k.cmd); return; }
     }
@@ -1268,6 +1271,7 @@ bool TasScreen::enabled(Cmd c) const {
     case Cmd::marker_prev: return marker_where(true);
     case Cmd::marker_next: return marker_where(false);
     case Cmd::controller_cam: return links.controller_cam && links.set_controller_cam;
+    case Cmd::readout: return links.readout && links.set_readout;
     case Cmd::fit: return !table_;
     case Cmd::stitch: return info_.takes >= 2;
     case Cmd::export_demo: return static_cast<bool>(links.export_demo);
@@ -1320,6 +1324,12 @@ void TasScreen::run(Cmd c) {
         const int next = (links.controller_cam() + 1) % 3;
         const auto why = links.set_controller_cam(next);
         message(!why.empty() ? why : next == 1 ? "Controller cam: Xbox" : next == 2 ? "Controller cam: PlayStation" : "Controller cam off", 1.5);
+        break;
+    }
+    case Cmd::readout: { // ==== TAS HUD ==== the debug readout where the FPS counter goes
+        const bool on = !links.readout();
+        links.set_readout(on);
+        message(on ? "Debug info on (top left)" : "Debug info off", 1.5);
         break;
     }
     case Cmd::fit: fit_view(); follow_ = false; break;
@@ -1697,6 +1707,7 @@ void TasScreen::draw_context_menu() {
         {"Saved inputs", Cmd::clip_save, "Save the selection's inputs", "Ctrl+K"},
         {"Saved inputs", Cmd::clip_library, "Put in saved inputs", "Ctrl+L"},
         {"View", Cmd::controller_cam, "Controller cam", "Ctrl+G"},
+        {"View", Cmd::readout, "Debug info", "Ctrl+D"},
         {"View", Cmd::fit, "Fit the take", "F"},
         {"View", Cmd::table, "Table / Graph", "Tab"},
         {"View", Cmd::beside, "Beside the game", "Ctrl+B"},
@@ -1725,6 +1736,7 @@ void TasScreen::draw_context_menu() {
             const int cam = links.controller_cam ? links.controller_cam() : 0;
             return std::string("Controller cam: ") + (cam == 1 ? "Xbox" : cam == 2 ? "PlayStation" : "off");
         }
+        case Cmd::readout: return std::string("Debug info: ") + (links.readout && links.readout() ? "on" : "off");
         case Cmd::table: return table_ ? "Graph view" : "Table view";
         case Cmd::beside: return layout_ == Layout::beside ? "Over the game" : "Beside the game";
         case Cmd::popout: return layout_ == Layout::window ? "Back into the game's window" : "Pop out into its own window";

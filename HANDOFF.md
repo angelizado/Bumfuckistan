@@ -22,6 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+TAS HUD: A VIEWED TICK KEEPS ITS PARTY PLAY UI, THE LOWER HUD ABOVE THE EDITOR, A DEBUG READOUT (2026-12-17, branch `tas-hud` from CE
+  main a72e2125, worktree .CLAUDE WORKSPACES\skate3-ce-tas, TAS session; the user: "i still dont got the skate 3 party play UI when i
+  change inputs, or rerunning also i want some debug info, like have i landed the speed im going ... where the FPS counter normally goes").
+  docs/TAS.md (Going back, Debug info).
+- Why the UI went: a kept picture on screen (scrubbing, editing, after Re-run) cleared the whole HUD (PauseMenuHost host_overlay_only),
+  and over the game the editor (y 328..720) covers the Party Play HUD's lower half (timer, score bar, leaderboard, trick display).
+- Each tick's picture (tas_host.hpp ViewFrame) keeps the trick display's record, the party's ChallengeHud (shared while equal: the struct
+  has a defaulted ==) and timer, and a Readout. A viewed tick puts them on the HUD movies (main.cpp party block, demo_hud::trick_feed);
+  PauseMenuHost keeps the HUD layer (host_overlay_hud) and drops the live menus / end cards; seeks still show no HUD.
+- assets::set_hud_lift(editor top): with the editor over the game, every HUD element whose centre is below it is drawn the same height
+  higher. Readout: PauseMenuHost::set_tas_readout at the FPS counter's place under the TAS bar; Ctrl+D / right-click View > Debug info.
+- Checked (hidden, the user's Industrial 1-Up file, filmed): the HUD lifted over the editor live; tick 1143 viewed: its timer 17, 680 pts,
+  the trick display's "Dark Late Heelflip 180 935"; tick 874 after Re-run: its own HUD; Ctrl+D off / on; TAS tests pass.
+- Found, NOT this branch: the user's Industrial file (build 675736) desyncs at tick 111 on current main too (it then bails at 1537, 0 pts).
+- Not merged, not pushed. Not checked: real mouse / keyboard, Beside / Pop out with the new HUD.
+
 SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
   from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the
   user: "start a permanent separate branch with it marked as do not merg until explicitly said"; merged on the user's word of
