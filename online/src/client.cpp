@@ -435,18 +435,17 @@ Socket open_socket(const std::string& server, std::string& error) {
 }
 
 void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string& server, const std::string& nickname, const std::string& game_version, const Build& build,
-                bool ask_items, std::optional<Build> fallback);
+                bool ask_items);
 
 } // namespace
 
-Client::Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items, std::optional<Build> fallback)
+Client::Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items)
     : shared_(std::make_shared<Shared>()) {
 #ifdef _WIN32
     shared_->wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 #endif
-    shared_->thread = std::thread([shared = shared_, server = std::move(server), nickname = std::move(nickname), game_version = std::move(game_version), build, ask_items,
-                                  fallback] {
-        run_client(shared, server, nickname, game_version, build, ask_items, fallback);
+    shared_->thread = std::thread([shared = shared_, server = std::move(server), nickname = std::move(nickname), game_version = std::move(game_version), build, ask_items] {
+        run_client(shared, server, nickname, game_version, build, ask_items);
     });
 }
 
@@ -514,8 +513,7 @@ TransportStats Client::stats() const {
 namespace {
 
 void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string& server, const std::string& nickname, const std::string& game_version, const Build& build,
-                bool ask_items, std::optional<Build> fallback) {
-    set_wire_version(PROTOCOL_VERSION);
+                bool ask_items) {
     using Command = Client::Shared::Command;
 #ifdef _WIN32
     WSADATA wsa{};
@@ -628,16 +626,6 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
         core->update(Clock::now());
         for (const Bytes& datagram : core->take_outgoing()) ::send(socket, reinterpret_cast<const char*>(datagram.data()), static_cast<int>(datagram.size()), 0);
         auto events = core->take_events();
-        // A 0.3.7 server refuses protocol 20 (refuse::VERSION) before anything is signed in: connect again once as that release.
-        // shortcut: the 0.3.7 -> 0.3.8 switch-over build only (user 2026-12-16); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
-        if (fallback && core->closed() && std::any_of(events.begin(), events.end(), [](const ClientEvent& e) {
-                return e.kind == ClientEvent::Kind::Disconnected && e.disconnect.kind == Disconnect::Kind::Refused && e.disconnect.code == refuse::VERSION;
-            })) {
-            set_wire_version(19);
-            core.emplace(nonce + 2, nickname, game_version, std::span<const hardware::HardwareId>{}, *fallback, Clock::now(), ask_items);
-            fallback.reset();
-            continue;
-        }
         {
             const std::lock_guard lock(shared->mutex);
             for (ClientEvent& event : events) shared->events.push_back(std::move(event));
