@@ -2656,20 +2656,34 @@ to disable specific maps". HOST (retail has no Select Random).
   others are in the session (a player without them is put out). The packs' games are in again (main.cpp, the "online:random:"
   request): Smokey's Challenges ships with every Community Edition build. Custom maps stay out while others are in the session.
   A player who switched the Custom Challenges mod off (or who lacks another pack) is put out as before 241fde4d.
-- **Custom Selection** (pause_menu_host.hpp `register_random_screen`, `RandomMap`): both popups (Online Challenge Map and Party
-  Play map) get a "Custom Selection" row before the count. Its first page is a row a game, split by kind where a game has both
-  ("Skate 3 Spot Battles", "Skate 3 Session Spots", "Skate 2", "Challenge Packs"; one game / kind: its list at once). A game's page
-  is an On / Off row for each of its challenges, sorted by title (case ignored). The popup draws every row of its page and shrinks
-  to fit them (no scrolling: one page of ~200 rows was a thin bar), so a page holds at most 10 rows: a longer list is pages by
-  letter ("A - M", "M - T", "T - T"), deeper when 10 such pages are not enough. B goes back a page; the popup's count follows.
+- **Custom Selection** (pause_menu_host.hpp `register_random_screen`, `RandomPicker`; user, after a first version of nested
+  Game Settings pages: "dont do it in the list make a custom UI element try and follow the skate 3 style", then "dont have on or
+  off have it glow if its enabled and not if its not"): both popups (Online Challenge Map and Party Play map) get a "Custom
+  Selection" row before the count. A opens a card of its own over the popup: the house settings card (`render_settings_grid`,
+  the Party Play setup page's and Mods > Other's: the user's card art, the Futura menu font, the game's list colours, the game's
+  button pictures), titled with a game and how many of its challenges are enabled ("Skate 3 Session Spots: 24 of 24 Enabled").
+  The game's challenges two to a line, sorted by title (case ignored), eight lines shown, scrolling a line at a time. An enabled
+  challenge is drawn lit and glowing (the game's cursor look); a disabled one plain, with no On / Off words. The cursor is the
+  game's chevrons round its title (SettingsGridCell::marked, new: the retail arrow bitmaps the setup page draws round a value).
+- The card's pad (random_picker_input; the pad and --menu-input both reach it before the front end): up / down a line, left /
+  right a side, A enable / disable, X the whole game (Enable All while any is disabled, else Disable All), LB / RB the
+  previous / next game (button_L_Bumper / button_R_Bumper in the hints), B back to the popup, whose count follows. Games: a
+  game, and a kind in a game that has both ("Skate 3 Spot Battles", "Skate 3 Session Spots", "Skate 2", "Challenge Packs").
+  (The first version, nested Game Settings pages, showed why a card: the popup draws every row of its page and shrinks to fit
+  them, it does not scroll; a page of ~200 rows was a thin bar.)
 - A challenge switched off is "map:<key>" in the popup's Off set, kept in local/select-random.txt with the kinds / games
   ("online<TAB>map:ots_dwtn_05_ol"); `online_random_matches` / `party_random_matches` skip it. The last challenge left on stays on
-  (a switch that would leave 0 is refused). Keys: online, the place's row name (MissionHost::OnlineRandomPlace now carries its row
-  `title`: the catalogue's, " (Manual)" / " (Revert)" for Rock Blocks' two rows); Party Play, the location's challenge id (a
-  challenge listed twice is one row).
+  (a switch, or Disable All, that would leave 0 is refused). Keys: online, the place's row name (MissionHost::OnlineRandomPlace now
+  carries its row `title`: the catalogue's, " (Manual)" / " (Revert)" for Rock Blocks' two rows); Party Play, the location's
+  challenge id (a challenge listed twice is one row).
 - Checked (two hidden games on a local server built from the Rust port's 0.3.8 source, made-up names, both in the district free
   skate, A its host; menu-input online_map, tab_next, Spot Battle, Select Random): with B in the session A's popup lists Challenge
-  Packs and offers 193 games; an earlier blind run's Move to Challenge picked cc_s3c_ale_outskirts (Challenge Packs) and moved the
-  session. Custom Selection -> its four game rows -> Skate 3 Session Spots' letter pages -> a full page of 10 -> Aletown Alley
-  Off -> back: "192 challenges to pick from", select-random.txt held "online<TAB>map:ots_dwtn_05_ol" (the real file put back).
-- NOT checked: the Party Play map's Custom Selection in a run (same builder, its keys are the list's challenge ids); a real pad.
+  Packs and offers 193 games; a blind run's Move to Challenge picked cc_s3c_ale_outskirts (Challenge Packs) and moved the session.
+  The card: RANDOM_PICKER open (193 challenges, 4 games); A on two Skate 3 Spot Battles, RB to Skate 3 Session Spots, X ("0 of 24"),
+  down past the eighth line (the card scrolled to The Ditch), B: the popup read "167 challenges to pick from" (193 - 2 - 24);
+  select-random.txt held the 26 "map:" lines (the real file put back). The glow
+  look in a later run: enabled challenges lit and glowing, disabled ones plain, the chevrons on the cursor's (a disabled one too);
+  X Disable All / Enable All on Skate 3 Session Spots (0, then 24 of 24); the bumpers' hint pictures spaced by their own width
+  (render_settings_grid's game_button returns it: they are wider than a button and ran into "Game").
+- NOT checked: the Party Play map's Custom Selection in a run (same builder, its keys are the list's challenge ids); a real pad;
+  the mouse (the Mods list's mouse support is not on the card).

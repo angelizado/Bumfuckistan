@@ -16,6 +16,7 @@ namespace skate3::assets {
 struct SettingsGridCell {
     std::string title, value;
     bool selected = false, plain = false, arrows = false, disabled = false;
+    bool marked = false; // the game's chevrons round the title, whatever its look (Select Random's Custom Selection: its cursor, as its lit cells are the ones on)
     int column = -1, line = -1;
 };
 struct SettingsGrid {

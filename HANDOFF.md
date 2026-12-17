@@ -28,11 +28,14 @@ SELECT RANDOM: SMOKEY'S CHALLENGES BACK IN A SESSION; CUSTOM SELECTION OF THE MA
   "Select Random: Smokey's Challenges back in a session; Custom Selection".
 - The host's Select Random keeps the challenge packs' games (Smokey's Challenges) with others in the session again; only custom maps
   stay out (241fde4d had dropped both).
-- Both Select Random popups (Online Challenge Map, Party Play map) have a Custom Selection row: pages of On / Off rows, one a game
-  (and kind), by letter past 10 rows (the popup does not scroll, it shrinks). Off maps are kept in local/select-random.txt.
-- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (this fresh build tree); two hidden games on a local server: the host's popup
-  with a second player lists Challenge Packs (193 games); Custom Selection's pages drawn at full size, a map switched off -> 192, saved.
-- NOT checked: the Party Play popup's Custom Selection in a run; a real pad.
+- Both Select Random popups (Online Challenge Map, Party Play map) have a Custom Selection row: A opens a card of its own (the
+  house settings card, the game's list look; user: "make a custom UI element try and follow the skate 3 style"): a game's
+  challenges two to a line, enabled ones glowing, disabled ones plain (no On / Off words), the cursor the game's chevrons; A one,
+  X all of the game, LB / RB the game, B back. Off maps are kept in local/select-random.txt.
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (this fresh build tree); two hidden games on a local
+  server: the host's popup with a second player lists Challenge Packs (193 games); the card toggled 2 maps + a game of 24 -> 167;
+  shots: enabled ones glow, disabled ones plain, the chevron cursor, the LB / RB hint pictures.
+- NOT checked: the Party Play popup's Custom Selection in a run; a real pad; the mouse on the card.
 - State: committed on the branch; NOT merged (waiting for the user's word); not pushed.
 
 GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:

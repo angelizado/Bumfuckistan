@@ -1745,15 +1745,27 @@ public:
         for(const auto& n:party_random_off_)f<<"party\t"<<n<<'\n';
         for(const auto& n:online_random_off_)f<<"online\t"<<n<<'\n';}
     // ==== Custom Selection ==== (user 2026-12-16: "allow the user to pick out a "custom selection" where your able to disable specific
-    // maps") the popup's "Custom Selection" row opens "<owner>/random-maps": a page a game (and kind), each an On / Off row for each of
-    // its challenges (by letter when they are many). Off ones are "map:<key>" in the same `off` set (kept with the kinds / games); the
-    // last one left on stays on.
+    // maps"; then "dont do it in the list make a custom UI element try and follow the skate 3 style") the popup's "Custom Selection" row
+    // opens the picker: a card of its own over the popup (render_settings_grid, the Party Play setup page's card: the game's list look)
+    // with the type's challenges two to a line, the ones on lit and glowing (user: "dont have on or off have it glow if its enabled and
+    // not if its not"), the cursor the game's chevrons round its title, a game (and kind) at a time (RandomPicker). Off ones
+    // are "map:<key>" in the popup's `off` set (kept with the kinds / games); the last one left on stays on.
     struct RandomMap{std::string key,game,kind,title;};
-    static void register_random_screen(const std::string& owner,std::vector<std::pair<std::string,std::function<void()>>> actions,
-                                       const std::vector<std::vector<std::string>>& groups,std::set<std::string>& off,std::function<std::size_t()> count,
-                                       std::function<void()> changed={},std::vector<RandomMap> maps={}){
+    struct RandomPicker{
+        bool open=false;
+        std::vector<RandomMap> maps; // sorted: by game (the popup's order), kind (Spot Battles first), title
+        std::vector<std::pair<std::string,std::pair<std::size_t,std::size_t>>> groups; // a game / kind's title and its [from, to) in maps
+        std::set<std::string>* off=nullptr;
+        std::function<std::size_t()> count;
+        std::function<void()> changed;
+        std::size_t group=0,cursor=0,scroll=0; // cursor: in the group; scroll: its first line shown
+    };
+    static constexpr std::size_t kPickerLines=8; // lines of two challenges on the card (it scrolls a line at a time)
+    void register_random_screen(const std::string& owner,std::vector<std::pair<std::string,std::function<void()>>> actions,
+                                const std::vector<std::vector<std::string>>& groups,std::set<std::string>& off,std::function<std::size_t()> count,
+                                std::function<void()> changed={},std::vector<RandomMap> maps={}){
         auto& registry=assets::host_settings();
-        std::erase_if(registry.screens,[&](const assets::HostSettingsScreen& s){return s.owner==owner&&s.id.starts_with("random");}); // its pages too
+        std::erase_if(registry.screens,[&](const assets::HostSettingsScreen& s){return s.key()==owner+"/random";});
         assets::HostSettingsScreen screen;
         screen.owner=owner;screen.id="random";screen.listed=false;
         screen.title="Select Random"; // (the type's name in it ran past the popup's edge: "Random Hall Of Meat Battle")
@@ -1768,53 +1780,88 @@ public:
                     const auto on=std::count_if(group.begin(),group.end(),[&](const std::string& g){return !off.contains(g);});
                     if(on>1){off.insert(name);if(changed)changed();}}; // the last one on stays on
                 screen.rows.push_back(std::move(row));}}
-        if(maps.size()>1){ // ==== Custom Selection ==== pages of the type's challenges (`maps`), each On / Off ("map:<key>" in `off`)
+        random_picker_={};
+        if(maps.size()>1){ // ==== Custom Selection ====
             constexpr std::array<std::string_view,5> order{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"};
             const auto rank=[&](const RandomMap& m){return std::find(order.begin(),order.end(),m.game)-order.begin();};
             const auto lower=[](std::string s){for(char& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;};
             std::stable_sort(maps.begin(),maps.end(),[&](const RandomMap& a,const RandomMap& b){
-                return std::make_tuple(rank(a),a.kind=="Session Spots",lower(a.title))<std::make_tuple(rank(b),b.kind=="Session Spots",lower(b.title));}); // (the popup's order: Spot Battles first)
-            // the popup draws every row of its page and shrinks to fit them (no scrolling; ~200 rows were a thin bar): a page holds at
-            // most kPageRows rows, a longer list is pages by letter ("A - D", up to kPageRows of them, deeper when that is not enough)
-            constexpr std::size_t kPageRows=10;
-            const auto letter=[](const RandomMap& m){const unsigned char c=m.title.empty()?'?':static_cast<unsigned char>(m.title[0]);
-                return std::string(1,c<0x80?static_cast<char>(std::toupper(c)):'?');}; // (a UTF-8 lead byte alone is no letter)
-            std::function<void(const std::string&,std::span<const RandomMap>)> page_of=[&](const std::string& id,std::span<const RandomMap> list){
-                assets::HostSettingsScreen page;page.owner=owner;page.id=id;page.listed=false;page.title="Custom Selection";
-                if(list.size()<=kPageRows)for(const auto& m:list){
-                    assets::HostSettingRow row;row.title=m.title;row.select_toggles=true;
-                    row.text=[&off,key="map:"+m.key]{return std::string(off.contains(key)?"Off":"On");};
-                    row.change=[&off,key="map:"+m.key,count,changed](int){
-                        if(!off.erase(key)){off.insert(key);if(count()==0){off.erase(key);return;}} // the last challenge left on stays on
-                        if(changed)changed();};
-                    page.rows.push_back(std::move(row));}
-                else for(std::size_t per=std::max(kPageRows,(list.size()+kPageRows-1)/kPageRows),from=0;from<list.size();from+=per){
-                    const auto part=list.subspan(from,std::min(per,list.size()-from));
-                    const auto sub=id+"/"+std::to_string(from/per);
-                    page_of(sub,part);
-                    assets::HostSettingRow row;row.title=letter(part.front())+" - "+letter(part.back());row.opens=owner+"/"+sub;page.rows.push_back(std::move(row));}
-                registry.screens.push_back(std::move(page));};
-            // the first page: a row a game (and kind, in a game that has both: "Skate 3 Session Spots"), or that one list itself
-            std::vector<std::pair<std::string,std::span<const RandomMap>>> parts;
-            for(std::size_t i=0,j=0;i<maps.size();i=j){
+                return std::make_tuple(rank(a),a.kind=="Session Spots",lower(a.title))<std::make_tuple(rank(b),b.kind=="Session Spots",lower(b.title));});
+            auto& p=random_picker_;
+            for(std::size_t i=0,j=0;i<maps.size();i=j){ // a group a game, and a kind in a game that has both ("Skate 3 Session Spots")
                 while(j<maps.size()&&maps[j].game==maps[i].game&&maps[j].kind==maps[i].kind)++j;
                 const bool mixed=std::any_of(maps.begin(),maps.end(),[&](const RandomMap& m){return m.game==maps[i].game&&m.kind!=maps[i].kind;});
-                parts.push_back({mixed?maps[i].game+" "+maps[i].kind:maps[i].game,std::span<const RandomMap>(maps).subspan(i,j-i)});}
-            assets::HostSettingRow open;open.title="Custom Selection";open.opens=owner+"/random-maps";screen.rows.push_back(std::move(open));
-            if(parts.size()==1)page_of("random-maps",parts.front().second);
-            else{
-                assets::HostSettingsScreen first;first.owner=owner;first.id="random-maps";first.listed=false;first.title="Custom Selection";
-                for(std::size_t k=0;k<parts.size();++k){
-                    const auto id="random-maps/"+std::to_string(k);
-                    page_of(id,parts[k].second);
-                    assets::HostSettingRow row;row.title=parts[k].first;row.opens=owner+"/"+id;first.rows.push_back(std::move(row));}
-                registry.screens.push_back(std::move(first));}}
+                p.groups.push_back({mixed?maps[i].game+" "+maps[i].kind:maps[i].game,{i,j}});}
+            p.maps=std::move(maps);p.off=&off;p.count=count;p.changed=changed;
+            assets::HostSettingRow open;open.title="Custom Selection";
+            open.activate=[this]{auto& q=random_picker_;q.open=true;q.group=q.cursor=q.scroll=0;
+                std::cout<<"RANDOM_PICKER open ("<<q.maps.size()<<" challenges, "<<q.groups.size()<<" games)\n";};
+            screen.rows.push_back(std::move(open));}
         assets::HostSettingRow left;left.label=true;
         left.title_now=[count=std::move(count)]{const auto n=count();return n==1?std::string("1 challenge to pick from"):std::to_string(n)+" challenges to pick from";};
         left.title=left.title_now();
         screen.rows.push_back(std::move(left));
         registry.screens.push_back(std::move(screen));
         ++registry.revision;}
+    // the picker's pad: up / down a line, left / right a side, LB / RB the previous / next game, A a challenge On / Off, X the whole
+    // game's (all On while any is off, else all Off), B back to the popup (whose count follows)
+    void random_picker_input(assets::FeInput in){
+        using assets::FeInput;
+        auto& p=random_picker_;
+        if(p.groups.empty()||!p.off){p.open=false;return;}
+        const auto [from,to]=p.groups[p.group].second;
+        const std::size_t n=to-from;
+        const auto cue=[this](const char* c){native_sounds_.emplace_back(c);};
+        const auto key=[&](std::size_t i){return "map:"+p.maps[i].key;};
+        switch(in){
+        case FeInput::up: if(p.cursor>=2){p.cursor-=2;cue("FE_SOUND_CORE_NAV_UP");} break;
+        case FeInput::down: // a short last line: down from above lands on its last challenge
+            if(p.cursor+2<n){p.cursor+=2;cue("FE_SOUND_CORE_NAV_DOWN");}else if(p.cursor/2<(n-1)/2){p.cursor=n-1;cue("FE_SOUND_CORE_NAV_DOWN");} break;
+        case FeInput::left: if(p.cursor%2==1){--p.cursor;cue("FE sound 0xB4997B49");} break;              // core_nav_left
+        case FeInput::right: if(p.cursor%2==0&&p.cursor+1<n){++p.cursor;cue("FE sound 0x1C45EA28");} break; // core_nav_right
+        case FeInput::tab_next: case FeInput::tab_previous: case FeInput::rb: case FeInput::lb:
+            if(p.groups.size()<2)break;
+            p.group=(p.group+(in==FeInput::tab_next||in==FeInput::rb?1:p.groups.size()-1))%p.groups.size();p.cursor=p.scroll=0;
+            cue("FE sound 0x38C118E1"); break; // core_tab
+        case FeInput::select:{
+            const auto k=key(from+p.cursor);
+            if(!p.off->erase(k)){p.off->insert(k);if(p.count()==0){p.off->erase(k);break;}} // the last challenge left on stays on
+            cue("FE_SOUND_CORE_A_BUTTON");if(p.changed)p.changed();
+            std::cout<<"RANDOM_PICKER "<<p.maps[from+p.cursor].key<<(p.off->contains(k)?" Off":" On")<<'\n';break;}
+        case FeInput::option:{
+            bool any_off=false;for(std::size_t i=from;i<to;++i)any_off|=p.off->contains(key(i));
+            const auto before=*p.off;
+            for(std::size_t i=from;i<to;++i){if(any_off)p.off->erase(key(i));else p.off->insert(key(i));}
+            if(p.count()==0){*p.off=before;break;} // all of them off would leave nothing to pick
+            cue("FE_SOUND_CORE_A_BUTTON");if(p.changed)p.changed();
+            std::cout<<"RANDOM_PICKER "<<p.groups[p.group].first<<(any_off?" all On":" all Off")<<'\n';break;}
+        case FeInput::back: p.open=false;cue("FE_SOUND_CORE_B_BUTTON");++assets::host_settings().values_revision;break; // the popup's count again
+        default: break;
+        }}
+    // the picker's card: the group's title and how many are on, its challenges two to a line from the scroll line (always kPickerLines
+    // lines, so the card covers the popup under it), the ones on glowing, the cursor's chevrons round its title
+    assets::SettingsGrid random_picker_grid(){
+        auto& p=random_picker_;
+        assets::SettingsGrid g;
+        if(p.groups.empty()||!p.off)return g;
+        const auto& [title,range]=p.groups[p.group];
+        const auto [from,to]=range;
+        const std::size_t n=to-from,line=p.cursor/2;
+        if(line<p.scroll)p.scroll=line;
+        if(line>=p.scroll+kPickerLines)p.scroll=line-kPickerLines+1;
+        std::size_t on=0;bool any_off=false;
+        for(std::size_t i=from;i<to;++i){if(p.off->contains("map:"+p.maps[i].key))any_off=true;else ++on;}
+        g.title=title+": "+std::to_string(on)+" of "+std::to_string(n)+" Enabled";
+        g.columns=2;
+        for(std::size_t i=p.scroll*2;i<n&&i<(p.scroll+kPickerLines)*2;++i){
+            const bool is_off=p.off->contains("map:"+p.maps[from+i].key);
+            assets::SettingsGridCell c;c.title=p.maps[from+i].title;c.selected=!is_off;c.marked=i==p.cursor;
+            c.column=static_cast<int>(i%2);c.line=static_cast<int>(i/2-p.scroll);g.cells.push_back(std::move(c));}
+        if(g.cells.back().line<static_cast<int>(kPickerLines)-1){assets::SettingsGridCell blank;blank.plain=true;blank.column=0;blank.line=static_cast<int>(kPickerLines)-1;g.cells.push_back(blank);}
+        g.hints={{"A","Enable / Disable"},{"X",any_off?"Enable All":"Disable All"}};
+        if(p.groups.size()>1){g.hints.push_back({"L_Bumper",""});g.hints.push_back({"R_Bumper","Game"});} // (the game's LB / RB pictures: button_L_Bumper ...)
+        g.hints.push_back({"B","Back"});
+        return g;}
     void register_party_random_screen(){
         random_choices();
         const auto [kinds,games]=party_random_choices();
@@ -2465,6 +2512,7 @@ public:
     void pb_mouse(std::optional<std::array<float,2>> at,bool down,float wheel){pb_.mouse(at,down,wheel);}
     void input(assets::FeInput key){
         if(searching()){search_input(key);return;} // ==== menu search ====
+        if(random_picker_.open){random_picker_input(key);return;} // ==== Custom Selection ====
         pause_fe->input(key);}
     assets::MissionEntryModel& mission_entry_model(){return entry_model;}
     // An Apt key table code (CrossbarTables::apt_keys: AptUp, AptDown, AptNext ...); 0 when the table has no such key.
@@ -2556,6 +2604,15 @@ public:
                 std::cout<<"BACK_REPLAY open (Flow message 144, FE state 12 alone; FE sound editor_select; "
                          <<replay_editor_.recorder.size()<<" recorded frames)\n";}
         }
+        if(random_picker_.open&&!pause_fe->active())random_picker_.open=false; // (Start closed the menu under it)
+        if(random_picker_.open){ // ==== Custom Selection ==== the picker card has the pad
+            if(pressed(XINPUT_GAMEPAD_A))random_picker_input(FeInput::select);
+            if(pressed(XINPUT_GAMEPAD_B))random_picker_input(FeInput::back);
+            if(pressed(XINPUT_GAMEPAD_X))random_picker_input(FeInput::option);
+            if(pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER))random_picker_input(FeInput::tab_next);
+            if(pressed(XINPUT_GAMEPAD_LEFT_SHOULDER))random_picker_input(FeInput::tab_previous);
+            for(const auto d:directions)random_picker_input(d);
+        } else
         if(searching()){ // ==== menu search ==== the entry over the list: A (Enter) filters, B (Esc) leaves the list as it was
             if(!pause_fe->active()){search_entry_->cancel();search_entry_->close();search_target_=nullptr;}
             else if(pressed(XINPUT_GAMEPAD_A))search_input(FeInput::select);
@@ -2751,7 +2808,8 @@ public:
         if(!loading_outro&&!host_only)render_pb_overlay();
         if(pause_fe->active()&&!loading_outro){
             render_options_grid(); // ==== Game Settings > Mods > Other ==== a two-column host screen
-            render_mod_list();}    // ==== mods list ==== Game Settings > Mods
+            render_mod_list();     // ==== mods list ==== Game Settings > Mods
+            if(random_picker_.open)render_settings_grid(random_picker_grid());} // ==== Custom Selection ==== over the Select Random popup
         else mods_layout_={};
         update_name_box_preview(dt); // ==== online name colour boxes ==== the leaderboard beside HUD Colours' page
         if(!loading_outro)render_name_box_preview();
@@ -4512,9 +4570,10 @@ private:
             }
             text(title,tx,ty,title_size,cell.selected?lit:cell.disabled?dim:ink,false);
             if(!value.empty())text(value,tx,vy,value_size,cell.selected?lit_value:cell.disabled?dim_value:ink_value,false);
-            if(cell.selected&&cell.arrows&&!value.empty()){
-                const float value_w=advance(value,value_size/std::max(1.f,metrics.line_height));
-                const float cy=vy+value_size*.5f+1.f;
+            if((cell.selected&&cell.arrows&&!value.empty())||cell.marked){ // (marked: round the title, the Custom Selection's cursor)
+                const auto& around=cell.marked?title:value;const float around_size=cell.marked?title_size:value_size;
+                const float value_w=advance(around,around_size/std::max(1.f,metrics.line_height));
+                const float cy=(cell.marked?ty:vy)+around_size*.5f+1.f;
                 if(retail_arrow_left_){ // ==== retail arrows ==== the retail rows' own bitmaps (authored colour; HUD Colours: the glow swatch)
                     const auto bitmap=[&](const assets::AptTextureBinding& b,float x0,float y0,float w,float h,bool mirror,float alpha){
                         const auto first=static_cast<std::uint32_t>(pause_vertices.size());
@@ -4558,9 +4617,9 @@ private:
         // (user, 2026-12-11: "shrink em on most of the mod shi it looks oversized alot of the time") the game's own hint size: its pause
         // and map hints draw the button about 21 units high beside about 21-unit words (the Party Play map at 720p); was 30 / 22
         constexpr float disc=22.f,hint_gap=18.f,hint_text=19.f;
-        const auto game_button=[&](std::string_view letter,float bx,float by)->bool{
+        const auto game_button=[&](std::string_view letter,float bx,float by,bool draw=true)->float{ // its drawn width (0: no picture)
             const auto it=fe_images.find("button_"+std::string(letter)+".Texture");
-            if(it==fe_images.end()||it->second.height==0)return false;
+            if(it==fe_images.end()||it->second.height==0)return 0.f;
             const auto& asset=it->second;
             auto [cached,inserted]=lamp_glyph_bounds_.try_emplace(asset.slot,std::array<float,4>{0,0,1,1});
             if(inserted){
@@ -4574,21 +4633,24 @@ private:
             const auto uv=cached->second;
             const float aspect=(uv[2]-uv[0])*static_cast<float>(asset.width)/((uv[3]-uv[1])*static_cast<float>(asset.height));
             const float gw=disc*aspect;
+            if(!draw)return gw;
             const auto first=static_cast<std::uint32_t>(pause_vertices.size());
             constexpr int corners[6][2]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
             for(const auto& k:corners){render::UiVertex v;to_clip(bx+(k[0]?gw:0.f),by+(k[1]?disc:0.f),v);
                 v.uv[0]=k[0]?uv[2]:uv[0];v.uv[1]=k[1]?uv[3]:uv[1];v.colour[0]=v.colour[1]=v.colour[2]=v.colour[3]=1.f;v.texture=asset.slot;pause_vertices.push_back(v);}
             pause_batches.push_back({first,6,false});
-            return true;};
+            return gw;};
         float total=0.f;
-        for(const auto& h:hints)total+=disc+7.f+advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
+        for(const auto& h:hints)total+=std::max(disc,game_button(h.letter,0.f,0.f,false))+7.f+advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         float x=left+panel_w-pad-(total-hint_gap);
         const float y=top+panel_h-foot_h*.5f-disc*.5f+2.f;
         for(const auto& h:hints){
-            if(!game_button(h.letter,x,y)){
+            float button_w=game_button(h.letter,x,y);
+            if(button_w==0.f){
+                button_w=disc;
                 round_box(x,y,x+disc,y+disc,disc*.5f,h.colour);
                 text(h.letter,x+disc*.5f-.5f*advance(h.letter,14.f/std::max(1.f,metrics.line_height)),y+4.f,14.f,{1.f,1.f,1.f,1.f},false);}
-            x+=disc+7.f;
+            x+=std::max(disc,button_w)+7.f; // (the bumpers' pictures are wider than a button's)
             text(h.label,x,y+1.f,hint_text,{.12f,.12f,.14f,1.f},false);
             x+=advance(h.label,hint_text/std::max(1.f,metrics.line_height))+hint_gap;
         }
@@ -5416,6 +5478,7 @@ private:
     std::string party_map_row_;                                 // ==== Party Play setup ==== the last pick's row
     int party_game_filter_=0;std::vector<int> party_filter_games_{0}; // ==== game filter ==== the Party Play map's Game row (fill_party_map)
     int party_random_event_=-1;std::set<std::string> party_random_off_; // ==== Party Play random ==== the popup's type and the kinds / games switched off
+    RandomPicker random_picker_; // ==== Custom Selection ====
     std::vector<RandomPlace> online_random_places_;std::set<std::string> online_random_off_; // ==== Select Random ==== the Online Challenge Map's popup
     bool random_choices_read_=false; // ==== Select Random ==== the saved choices read into the two sets (random_choices)
     std::unique_ptr<assets::CommonBrowserScreen> my_parks_;
