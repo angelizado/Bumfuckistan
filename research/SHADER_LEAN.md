@@ -1029,11 +1029,13 @@ layout, cull state and a small one's triangles; `SKATE3_HIDE=index,...` collapse
   (`..._proc_0044`). world_district.cpp gave such vertices the base uv as their lightmap uv, and the program sampled the page with
   it: a strip of the atlas inside the letters. CE main's exe draws the same from the same eye (not from this branch).
   - Tried first: D3D's default for an absent element, (0, 0). The page's corner texel is empty: letters exactly (0, 0, 0),
-    where the picture's own letters are white (`--map-view albedo`). Dropped.
+    where the picture's own letters are white (`--map-view albedo`). That IS the real game's look: the user's picture of the
+    console game (2026-12-17) shows the same black letters. Not kept, on the user's word: "it does actually show up black in
+    retail but i think its meant to be white cause otherwise its hard to see keep it white like you have".
   - Built: the district reader marks the material of a world-stream mesh that binds a lightmap without a TEXCOORD1
-    (`__no_lightmap_uv`), and retail_world.cpp gives it lightmap word 33 = 0 (white). HOST: the rule the plain path already had
-    (`light = lm && ...`: Performance Mode drew these letters white all along). What the console shows is NOT known (no real-game
-    picture of the door; the game's fetch of an absent element was not recovered).
+    (`__no_lightmap_uv`), and retail_world.cpp gives it lightmap word 33 = 0 (white). HOST, the user's choice, and a known
+    difference from the console: the rule the plain path already had (`light = lm && ...`: Performance Mode drew these letters
+    white all along).
   - Reach: `SKATE3_FIND=__no_lightmap_uv` lists them: University 1 (the sign). The far sea's plane (`oceanliteun`, a model read
     apart, asset 0) has no TEXCOORD1 either and is left as it was. The other worlds were not listed.
 - **Skate 1's glare cards** (user, a picture of the X Games arena: "alpha cutouts for the lights in x games are wrong these need
@@ -1045,7 +1047,8 @@ layout, cull state and a small one's triangles; `SKATE3_HIDE=index,...` collapse
   `--fixed-camera -10,-8,1965 -75,2,1960`.
   - Left: `CSrcSrcAlpha_CDestInvSrcAlpha_Add_NoBloom` (the same factors, alpha not written) is the state of spectransmap 77,
     environmenttransmap 270 and specnormaltransmap 141 (glass, fences): still cut out at 0.5 (the load's "on the late test"
-    list). Blending them changes more of the picture and adds sorted triangles: asked the user.
+    list). They STAY cut out, the user's decision (2026-12-17): "i think the fence materials are fine cutouts cause they are
+    essentially black and white, and the glasses look cool blacked out".
 - **Checks.** Stills on the real set: the sign's letters white and whole; the arena's lights soft, no cut edge. The merged tree
   (main 35e2a1d1 + this branch): full build, ctest 258 / 258; University, San Vanelona and Skate 1's world load with
   `WORLD_PROGRAMS ... without one: none`; `--validation` 0 messages with a warm cache.

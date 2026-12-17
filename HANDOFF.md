@@ -36,16 +36,17 @@ SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN
 - Build inputs: CMake SKATE2_RENDER_BIG / SKATE1_RENDER_BIG (defaults `Native build\skate 2 data\data\big\render.big` and `Native
   build\skate 1 data\data\big\render.big`, found from SKATE3_FILES); without one, that game's world keeps map.frag's stand-in paths.
 - Last fixes before the merge (2087d671; user 2026-12-17): University's entrance sign (the one mesh there without a TEXCOORD1 drew
-  a strip of its lightmap page in the letters, the same on main before; it takes no lightmap now, HOST) and Skate 1's glare cards
+  a strip of its lightmap page in the letters, the same on main before; it takes no lightmap now: white letters where the console
+  draws them black, the user's choice, "keep it white like you have") and Skate 1's glare cards
   and light cones, blended as their effect's blend state says (the X Games lights were cut out at half alpha).
 - Checked at the merge: the merged tree (main 35e2a1d1 + the branch) builds whole, ctest 258 / 258; University, San Vanelona and Skate 1's
   world load with `WORLD_PROGRAMS ... without one: none`; `--validation` 0 messages with a warm cache (1 on the first start of a
   new build: the stand-in set's depth pre-pass, known, "not invalid"); stills of the sign and of the X Games lights on the real
   set (notes folder of local_21432801: sign-and-xgames-lights-before-after.jpg).
 - Open: nothing compared with real-game pictures; AMD / Intel untested; the first start after a new build compiles the real shader
-  set for 1 to 5 minutes (the start-up set draws meanwhile); the HOST simplifications of SHADER_LEAN.md 25 / 26; Skate 1's glass
-  families (environmenttransmap, spectransmap, specnormaltransmap: blend state ..._NoBloom) are still cut out at half alpha where
-  the game blends them (asked the user); not in a playtest build yet; not pushed.
+  set for 1 to 5 minutes (the start-up set draws meanwhile); the HOST simplifications of SHADER_LEAN.md 25 / 26; not in a playtest
+  build yet (test folder "Skate 2 Shaders" = build 495809); not pushed. Decided by the user 2026-12-17, not open: Skate 1's glass
+  and fence families (blend state ..._NoBloom) stay cut out at half alpha ("fine cutouts ... the glasses look cool blacked out").
 SELECT RANDOM: SMOKEY'S CHALLENGES BACK IN A SESSION; CUSTOM SELECTION OF THE MAPS (2026-12-16, branch `random-custom-select` from CE
   main 3a60ee2d, worktree .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add smokeys challenges back to the random map selection,
   also allow the user to pick out a "custom selection" where your able to disable specific maps"). Details: research/ONLINE.md

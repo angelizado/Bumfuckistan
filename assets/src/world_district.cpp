@@ -761,10 +761,11 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
             }
             r.parameters = params;
             // A mesh that binds a lightmap page without a TEXCOORD1 (University's entrance sign, POSITION + TEXCOORD0, the one such
-            // mesh there): its base uv drew a strip of the page across the letters. HOST: it takes no lightmap on a program either, as
-            // `light` above has it on the plain path (D3D's default (0, 0) for the absent element is an empty texel of the page: black
-            // letters, tried 2026-12-17; what the console shows is not known). Only a mesh of the world stream: a model read apart
-            // (asset 0: the far sea's plane is one such mesh) keeps what it had.
+            // mesh there): its base uv drew a strip of the page across the letters. The console draws those letters black (the user's
+            // picture of the real game, 2026-12-17), as D3D's default (0, 0) for the absent element does here: an empty texel of the
+            // page. HOST, the user's choice ("i think its meant to be white cause otherwise its hard to see keep it white"): it takes
+            // no lightmap on a program either, as `light` above has it on the plain path. Only a mesh of the world stream: a model
+            // read apart (asset 0: the far sea's plane is one such mesh) keeps what it had.
             if (!lm && asset_id != 0 && roles.contains("lightmap")) r.parameters.push_back({"__no_lightmap_uv", {"1"}});
             char provenance[256];
             std::snprintf(provenance, sizeof provenance,
