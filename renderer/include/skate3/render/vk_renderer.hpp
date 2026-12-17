@@ -446,6 +446,9 @@ public:
     void stream_map_texture(std::uint32_t id, std::shared_ptr<const assets::GpuTexture> texture);
     // Uploads every queued stream texture now (one blocking submit): before the first frame, after a teleport.
     void flush_streamed_textures();
+    // ==== blend export ==== (research/DEMO_BLEND_EXPORT.md) sets to 1 the map triangles the last frame's view cull drew: one byte per
+    // triangle of VisualMapData::opaque_indices / blend_indices (index position / 3); the vectors grow as needed.
+    void mark_drawn_world(std::vector<std::uint8_t>& opaque, std::vector<std::uint8_t>& blend) const;
     struct StreamedTextureStats {
         std::uint64_t map_texture_bytes{};  // upload_visual_map's images (GPU allocation sizes)
         std::uint64_t streamed_bytes{};     // swapped-in stream images now

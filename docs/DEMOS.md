@@ -181,6 +181,28 @@ whatever container the file's name ends in; with neither Windows encoder able to
 The colours are BT.709, limited range, tagged in the file. The sound is AAC, 48 kHz stereo, 192 kbit/s (with
 `--encoder ffmpeg`, ffmpeg's AAC is added when the picture is finished).
 
+## Export a demo to Blender
+
+```
+skate 3.exe -demo-play clip.s3demo --export-blend "D:\Blender\my clip"
+```
+
+The demo renders as above (the video is written too), then the folder gets a Blender scene, `clip.blend`, made by Blender itself in
+the background (install Blender from blender.org; the game finds it as it does for custom maps, or set `blender = ...` in
+config.ini). `--render`, `-fps` and `--render-take` work as for a video: the scene has one camera key per video frame.
+
+In the scene:
+- **Game camera**: the camera of the video, keyed on every frame (position, rotation, tilt, field of view).
+- **World**: every piece of the map the game drew during the clip, with its textures and lightmaps; **World (far)** the
+  low-detail distant world it drew; **Sky** the sky dome, which follows the camera. Surfaces glow with their own lit colour, as
+  the game's lightmaps light them: Blender lamps don't change them. The node group **S3 World Light** sets their brightness.
+- **Skater**: your skater and board, moving exactly as in the game (clothes and hair included): the shapes of every frame are in
+  `skater.pc2`, played by a Mesh Cache modifier. **S3 Character Light** sets how bright he is besides the **Sun**.
+
+Keep the folder together: the scene reads `skater.pc2` and the `textures` folder from it. A 20 second clip is about 300 MB.
+Not in the scene yet: other skaters and people, dropped props, swaying trees, lens effects (fisheye, depth of field), weather and
+the HUD.
+
 ## What a demo holds
 
 A text file: a header (the game's build, the map, the play mode, the start spot and heading, the skater's look, and his

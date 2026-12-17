@@ -70,6 +70,9 @@ std::string custom_map_identity(const std::filesystem::path& blend);
 // blender.exe: `configured` (config.ini `blender = ...`; the file itself or its folder) when it exists, else the environment
 // variable SKATE3_BLENDER, the newest "Blender x.y" under Program Files\Blender Foundation, blender on PATH, the Steam install.
 std::optional<std::filesystem::path> find_blender(const std::filesystem::path& configured = {});
+// Runs a command line with no window, its output going to `log`: the exit code, or nullopt (and `error`) when it could not start or
+// ran out of time (then it is stopped). ==== blend export ==== Blender for a demo's .blend, as for a custom map's export.
+std::optional<unsigned long> run_hidden_command(std::wstring command, const std::filesystem::path& log, unsigned timeout_seconds, std::string& error);
 
 struct CustomMapSettings {
     std::filesystem::path cache_dir = "local/cache/maps"; // the exported maps and the exporter script

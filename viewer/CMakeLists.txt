@@ -34,8 +34,18 @@ add_custom_command(
   DEPENDS "${SKATE3_MAP_EXPORTER}" "${CMAKE_CURRENT_LIST_DIR}/../cmake/embed_text.cmake"
   COMMENT "export_map.py -> custom_map_exporter.cpp"
   VERBATIM)
+# ==== blend export ==== (research/DEMO_BLEND_EXPORT.md) the script Blender runs on a demo's exported folder, built into the exe too.
+set(SKATE3_DEMO_ASSEMBLER "${CMAKE_CURRENT_LIST_DIR}/../tools/blender/demo_blend/assemble_demo.py")
+set(SKATE3_DEMO_ASSEMBLER_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/demo_blend_assembler.cpp")
+add_custom_command(
+  OUTPUT "${SKATE3_DEMO_ASSEMBLER_SOURCE}"
+  COMMAND "${CMAKE_COMMAND}" "-DINPUT=${SKATE3_DEMO_ASSEMBLER}" "-DOUTPUT=${SKATE3_DEMO_ASSEMBLER_SOURCE}" -DNAMESPACE=skate3::viewer::data
+          -DSYMBOL=demo_blend_assembler -P "${CMAKE_CURRENT_LIST_DIR}/../cmake/embed_text.cmake"
+  DEPENDS "${SKATE3_DEMO_ASSEMBLER}" "${CMAKE_CURRENT_LIST_DIR}/../cmake/embed_text.cmake"
+  COMMENT "assemble_demo.py -> demo_blend_assembler.cpp"
+  VERBATIM)
 add_library(skate3_debug_viewer STATIC src/debug_viewer.cpp src/retail_shadows.cpp src/retail_world.cpp src/character_scene_lighting.cpp src/win32_window.cpp
-            src/custom_map_world.cpp src/map_pack.cpp "${SKATE3_MAP_EXPORTER_SOURCE}")
+            src/custom_map_world.cpp src/map_pack.cpp "${SKATE3_MAP_EXPORTER_SOURCE}" src/blend_export.cpp "${SKATE3_DEMO_ASSEMBLER_SOURCE}")
 # ==== map packs ==== (src/map_pack.cpp) sealed with Windows' own crypto and compressed with its own compression
 if(WIN32)
   target_link_libraries(skate3_debug_viewer PUBLIC bcrypt Cabinet)
@@ -44,6 +54,10 @@ endif()
 add_executable(skate3_map_pack_tests tests/map_pack_tests.cpp)
 target_link_libraries(skate3_map_pack_tests PRIVATE skate3_debug_viewer)
 add_test(NAME map_pack_tests COMMAND skate3_map_pack_tests)
+# ==== blend export ==== the PC2 and mesh files round trip, the camera's axes in Blender's
+add_executable(skate3_blend_export_tests tests/blend_export_tests.cpp)
+target_link_libraries(skate3_blend_export_tests PRIVATE skate3_debug_viewer)
+add_test(NAME blend_export_tests COMMAND skate3_blend_export_tests)
 add_executable(skate3_character_scene_lighting_tests tests/character_scene_lighting_tests.cpp)
 target_link_libraries(skate3_character_scene_lighting_tests PRIVATE skate3_debug_viewer)
 if(SKATE3_GAME_DATA_DIR AND EXISTS "${SKATE3_GAME_DATA_DIR}/big/db.big")

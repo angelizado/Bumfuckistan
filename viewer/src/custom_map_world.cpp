@@ -114,6 +114,10 @@ std::wstring quoted(const fs::path& p) { return L"\"" + p.wstring() + L"\""; }
 
 } // namespace
 
+std::optional<unsigned long> run_hidden_command(std::wstring command, const fs::path& log, unsigned timeout_seconds, std::string& error) {
+    return run_hidden(std::move(command), log, timeout_seconds, error);
+}
+
 std::string custom_map_exporter_script() {
     std::string text;
     for (unsigned i = 0; i < data::custom_map_exporter_line_count; ++i) { text += data::custom_map_exporter_lines[i]; text += '\n'; }

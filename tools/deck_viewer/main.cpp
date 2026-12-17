@@ -3382,6 +3382,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         double render_megabits=0.;int render_quality=0;std::string render_encoder="auto";bool render_no_hud=false,render_no_sound=false,no_living_world=false;
         bool render_in_game=false;std::optional<std::pair<std::uint64_t,std::uint64_t>> render_trim; // ==== demo render ==== started in the Replay Editor; its trim (ticks)
         std::optional<int> render_result; // the run's exit code once a render ended
+        std::optional<std::filesystem::path> export_blend_dir; // ==== blend export ==== --export-blend DIR: the render's .blend (research/DEMO_BLEND_EXPORT.md)
         bool replay_test_quit=false; // ==== replay editor ==== the menu-input action `quit` (hidden automated runs)
         bool graph_enabled=true, anim_trace=false, skater_on_deck=false, host_steering=false, host_deck_force_offset=false,host_reckoning_order=false, host_air_owner=false, host_skinning=false, host_hands=false, hands_trace=false, host_helpers=false;
         bool host_foot_ik=false,foot_ik_trace=false; // --host-foot-ik: mapped parts straight to the drives, no post-physics IK
@@ -3630,6 +3631,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--encoder"&&i+1<argc){render_encoder=argv[++i];continue;}
             if(arg=="--no-hud"){render_no_hud=true;continue;}
             if(arg=="--no-sound"){render_no_sound=true;continue;}
+            if(arg=="--export-blend"&&i+1<argc){export_blend_dir=argv[++i];continue;} // ==== blend export ====
             if(arg=="--render-edit"&&i+1<argc){const std::filesystem::path edit_file=argv[++i]; // ==== replay studio ==== the Advanced Editor's edit (a headless render)
                 skate3::io::ifstream in(edit_file,std::ios::binary);std::ostringstream text;text<<in.rdbuf();
                 if(in&&!text.str().empty())g_render_edit=text.str();
@@ -4872,7 +4874,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== demo render ==== the video's size is the size every pass renders at (render_resolution.hpp Mode::fixed), whatever the
         // window and the monitor are; no vsync, no frame cap, no live pad. The sound is mixed by the video's clock (paced mixing:
         // each video frame's samples after its picture) and nothing reaches the speakers.
-        const bool demo_render=demo_play_path&&!demo_verify&&(render_size||render_fps||render_out);
+        const bool demo_render=demo_play_path&&!demo_verify&&(render_size||render_fps||render_out||export_blend_dir);
         const auto render_refused=[](const std::string& why){g_exit_problem="The video cannot be rendered.\n\n"+why;return std::invalid_argument(why);};
         if(!demo_render&&(render_size||render_fps||render_out))throw render_refused("--render, --fps and -o render a demo: they go with -demo-play FILE.s3demo");
         if(demo_render){
@@ -4885,6 +4887,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!render_out){render_out=*demo_play_path;render_out->replace_extension(".mp4");}
             if(!render_out->has_extension())*render_out+=".mp4";
             options.resolution.mode=render::RenderResolution::Mode::fixed;options.resolution.fixed_extent=*render_size;
+            if(export_blend_dir)options.blend_export=*export_blend_dir; // ==== blend export ====
             if(g_render_supersample>1){ // ==== replay studio ==== the frame at N x the video's size, averaged down (render_plan keeps it on the card)
                 replay::studio::RenderQuality q;q.supersample=g_render_supersample;
                 g_render_supersample=replay::studio::render_plan(q,render_size->width,render_size->height,static_cast<int>(options.msaa_samples)).supersample;
@@ -16820,6 +16823,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                  <<(render_video->sound_note().empty()?std::string():", no sound: "+render_video->sound_note())<<'\n'<<std::flush;
                     }
                     render_video->frame(c.rgba.data(),c.width,c.height);++render_frames;
+                    if(export_blend_dir)viewer.blend_export_frame(); // ==== blend export ==== this video frame's camera, drawn world and skater
                     // this frame's sound: its samples by the frame count (no drift). They are mixed later in this pass
                     // (render_sound_take): what the ticks before this frame queued starts at the audio engine's frame update
                     // (menu->frame: engine.frame() -> SpliceManager::Update), so mixing here would put every sound a frame late
@@ -17422,8 +17426,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     char line[512];std::snprintf(line,sizeof line,"%llu frames (%.1f s of video, %ux%u at %u frames a second, %.1f MB) in %.0f s",
                         static_cast<unsigned long long>(render_frames),length,render_video->width(),render_video->height(),render_fps,size_error?0.0:static_cast<double>(bytes)/1048576.0,took);
                     std::cout<<"DEMO render done: "<<render_out->string()<<": "<<line<<" ("<<render_video->encoder()<<")\n";
-                    g_exit_note="Video written:\n"+render_out->string()+"\n\n"+line+(demo_first_difference?"\n\nNote: this demo did not play back exactly as it was recorded (it differs from "+replay::demo::length_text(*demo_first_difference)+" in).":std::string());
-                    render_result=0;
+                    std::string blend_note; // ==== blend export ==== the files, then Blender assembles the .blend (a failure keeps the video)
+                    if(export_blend_dir)try{
+                        std::cout<<"BLEND_EXPORT writing "<<export_blend_dir->string()<<'\n'<<std::flush;
+                        const auto lines=viewer.finish_blend_export(render_fps,render_video->width(),render_video->height(),demo_play_path->stem().string(),blender_path);
+                        for(const auto& l:lines)std::cout<<"BLEND_EXPORT "<<l<<'\n';
+                        std::cout<<"BLEND_EXPORT done: "<<lines.back()<<'\n';
+                        blend_note="\n\nBlender scene:\n"+lines.back();
+                    }catch(const std::exception& e){std::cout<<"BLEND_EXPORT failed: "<<e.what()<<'\n';blend_note=std::string("\n\nThe Blender scene could not be made: ")+e.what();}
+                    g_exit_note="Video written:\n"+render_out->string()+"\n\n"+line+(demo_first_difference?"\n\nNote: this demo did not play back exactly as it was recorded (it differs from "+replay::demo::length_text(*demo_first_difference)+" in).":std::string())+blend_note;
+                    render_result=blend_note.rfind("\n\nThe Blender",0)==0?1:0;
                     if(render_in_game){g_exit_note.clear();g_demo_notice_next="Video saved: "+render_out->filename().string();}
                 }catch(const std::exception& e){render_failed=true;render_problem=e.what();}
                 if(render_failed){render_sound_end(false);if(render_video)render_video->abandon(); // a cancelled or failed render leaves no file
@@ -26178,7 +26190,7 @@ static bool open_controller_settings(const std::filesystem::path& input_configs,
 static std::vector<std::string> demo_friendly_arguments(int argc,char** argv){
     std::vector<std::string> out;if(argc>0)out.emplace_back(argv[0]);
     static constexpr std::pair<std::string_view,std::string_view> names[]{{"-demo-play","--demo-play"},{"-demo-record","--demo-record"},{"-demo-verify","--demo-verify"},
-        {"-render","--render"},{"-fps","--fps"},{"-o","--output"},{"-output","--output"},{"--out","--output"},{"-bitrate","--bitrate"},{"-quality","--quality"},{"-encoder","--encoder"},{"-no-hud","--no-hud"},{"-no-sound","--no-sound"}};
+        {"-render","--render"},{"-export-blend","--export-blend"},{"-fps","--fps"},{"-o","--output"},{"-output","--output"},{"--out","--output"},{"-bitrate","--bitrate"},{"-quality","--quality"},{"-encoder","--encoder"},{"-no-hud","--no-hud"},{"-no-sound","--no-sound"}};
     const auto absolute=[](const std::string& p){std::error_code ec;const auto a=std::filesystem::absolute(std::filesystem::path(p),ec);return ec?p:a.string();};
     const auto demo_name=[](std::string_view a){static constexpr std::string_view ext=".s3demo";
         return a.size()>ext.size()&&std::equal(ext.begin(),ext.end(),a.end()-static_cast<std::ptrdiff_t>(ext.size()),[](char x,char y){return x==static_cast<char>(std::tolower(static_cast<unsigned char>(y)));});};
@@ -26187,7 +26199,7 @@ static std::vector<std::string> demo_friendly_arguments(int argc,char** argv){
         std::string a=argv[i];
         for(const auto& [from,to]:names)if(a==from){a=std::string(to);break;}
         if(a=="--demo-play"||a=="--demo-record"||a=="--demo-verify"){mode=a;if(i+1<argc&&argv[i+1][0]!='-')file=absolute(argv[++i]);continue;}
-        if(a=="--output"&&i+1<argc){out.push_back(a);out.push_back(absolute(argv[++i]));continue;}
+        if((a=="--output"||a=="--export-blend")&&i+1<argc){out.push_back(a);out.push_back(absolute(argv[++i]));continue;}
         if(!a.empty()&&a[0]!='-'&&demo_name(a)){if(!loose)loose=absolute(a);continue;}
         out.push_back(std::move(a));
     }

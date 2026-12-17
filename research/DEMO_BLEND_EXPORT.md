@@ -1,13 +1,69 @@
-# Demo to .blend export: research (2026-12-17, branch demo-blend-export)
+# Demo to .blend export (2026-12-17, branch demo-blend-export)
 
 The user (2026-12-17): "start research for making it demos can be exported to .blend file where all the camera settings
 transfer and the rendered mesh, use the frustum culling to know what meshes to transfer into the blend file, copy the hdri
 and lighting setup too and all the player animations including what the shader deforms the the mesh with, as blender doesnt
 support vertex shader so you gotta like bake the position data of the vertex shader into the actual vertexts".
 
-Research only: nothing is built. Code read on CE main a72e2125. The four reading notes, with more line references, are in the
+Researched, then the first version built the same day on the user's "Start building" (section 0). Code read on CE main a72e2125. The four reading notes, with more line references, are in the
 shared notes folder (`side-session-notes/local_21432801-.../demo-blend-{camera,meshes,lighting,animation}.md`). Paths below are
 relative to the repository; `main.cpp` is `tools/deck_viewer/main.cpp`.
+
+## 0. Built: `--export-blend` (first version, 2026-12-17)
+
+```
+skate 3.exe -demo-play clip.s3demo --export-blend "D:\some\folder" [--render 1920x1080] [-fps 30] [--render-take take.txt]
+```
+
+The demo renders as Render Video does (the video goes beside the demo, or to `-o`), and at its end the folder gets the export and
+`<demo name>.blend`, assembled by Blender in the background. Keep the folder together: the .blend reads the skater's cache and the
+textures from it (relative paths). Blender is found as for custom maps (config.ini `blender`, `--blender`, Program Files, PATH, Steam).
+The user's five questions were answered with the recommended choices (game look, a baked vertex cache, the far world in its own
+collection, the best textures the clip loaded, the command line first).
+
+**In the .blend:**
+- `Game camera`: a key on every video frame (location, rotation with roll, vertical field of view as lens, near plane), the scene's
+  fps, frame range and size the video's.
+- `World`: every map triangle the renderer's own view cull drew in any frame of the clip (`VulkanRenderer::mark_drawn_world` after
+  `cull_clusters`), one object per retail model (HOST blocks: per 100 m cell). `World (far)`: the proxy (low-detail) clusters that
+  were drawn. `Sky`: the dome, with a Copy Location to the camera (map.vert centres it on the eye).
+- Materials: emission = albedo x lightmap (second UV set "Lightmap") x the `S3 World Light` node group (2.2); alpha test and blend;
+  back faces culled where TU3 culls them; Skate 2 / 1 lightmaps take their channel. Textures: the highest-resolution copy the clip
+  streamed in, else the copy the load kept (decoded from the game's BC data to PNG).
+- `Skater`: the board and the character as the game skinned them every frame (CPU skinning, cloth / hair / ropes included): the
+  first frame's mesh plus a Mesh Cache modifier on `skater.pc2`. Principled materials with the clothes' textures, glowing with their
+  own colour x `S3 Character Light` (4.0) besides the sun, because the game lights characters far brighter than a lamp does.
+- `Sun` along the game's sun (`world_sun()`), colour (1, 0.95, 0.86); colour management Standard.
+
+**Not yet** (first version): other skaters, pedestrians and traffic (follow-up: their joints are recorded, an armature keeps the
+files small; a vertex cache per actor would be ~60 MB each for 20 s), dropped props, tree sway, UV scroll, glare cards (still in the
+.blend), lens effects (fisheye, Cameraman, depth of field), weather, fog, bloom, the skater's shadow on the ground, the clothes' CAS
+colour tints, the Replay Editor's "Export to Blender" row.
+
+**Code:** `viewer/src/blend_export.cpp` + `viewer/include/skate3/viewer/blend_export.hpp` (the recorder and the file writers),
+`DebugViewer::blend_export_frame` / `finish_blend_export` and the keep points in `viewer/src/debug_viewer.cpp` (world and player at
+load and at a whole re-upload; the drawn camera in `frame()`; the streamed high textures), `VulkanRenderer::mark_drawn_world`,
+main.cpp `--export-blend` (the video sink calls `blend_export_frame` after each video frame; the render's end calls
+`finish_blend_export`; an export failure keeps the video), `tools/blender/demo_blend/assemble_demo.py` (built into the exe by
+viewer/CMakeLists.txt like the custom-map exporter; it also runs alone: `blender -b --factory-startup --python assemble_demo.py --
+DIR NAME`). Test: ctest `blend_export_tests` (PC2 and mesh files, the axes, the camera basis, the embedded script).
+
+**Checked:**
+- `skate3_blend_export_tests`: 9 checks pass. The assembler on a hand-made folder: Blender 5.2.0 and 4.2.23.
+- A hidden render of `University-20261124-184905.s3demo` (a 21.8 s clip, recorded on an older build: it plays, not verified) at
+  640x360, 30 fps: 655 frames, 43-64 s for the whole run (load, 6 s of render, the export and Blender). Blender: 219 objects, 259,814 triangles, 1,415 materials, 618 images, 655 camera
+  keys; its self-check: the skater's frame 1 equals its cache (largest difference 0).
+- Frames 100, 300 and 500 rendered from the .blend (EEVEE) beside the same frames of the game's video: the same framing, buildings,
+  bushes and ground; the world's average brightness (top 200 rows) 180 / 85 / 139 against the game's 185 / 91 / 148 with
+  `S3 World Light` 2.2 (175 / 84 / 137 at 2.0). The skater moves and poses as in the game, textured, a little darker and without the
+  CAS colour tints; the deck's graphic can differ (the board's banks pick it in the game). Missing beside him: the other people, his
+  shadow, the HUD (never exported). Picture: shared notes `demo-blend-game-vs-blender.png`.
+- NOT checked: Skate 1 / 2 worlds, DLC maps, a keyed Replay Editor camera (`--render-take`), Cycles, a clip past the CPU memory of
+  a long Skate 1 map, other PCs.
+
+**Measured size** (that clip): 260 k of University's 1.80 M map triangles drawn (14 %), 353 k vertices in 14 MB of mesh files;
+618 textures in 207 MB of PNG (uncompressed: the game's own PNG writer); the skater 9,334 vertices = 70 MB of cache for 655 frames
+(~110 KB a frame); a 12 MB .blend. About 300 MB in all for 22 s at 30 fps.
 
 ## The answer in short
 
@@ -233,7 +289,7 @@ About 6 days for a first version. Steps 1-3 and 6 alone give a working .blend (c
 - **Mods not in the demo**: weather, the custom sky, Graphics Overhaul fog / DOF come from the exporting PC's settings.
 - Extra actors have no cloth in the game either; cars and pedestrians come from the living world's own skinning (same hook).
 
-## 9. Questions for the user
+## 9. Questions for the user (asked with the research; the first version took the recommended answers)
 
 1. **World look**: (a) game look: world surfaces glow with their own lightmapped colour, Blender lights don't touch them
    (recommended, closest to the game); or (b) relightable: normal Blender materials, Blender's sun and sky light the world,

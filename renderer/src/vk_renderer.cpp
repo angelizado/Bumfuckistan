@@ -1324,6 +1324,7 @@ struct VulkanRenderer::Impl {
     std::uint32_t actor_drawn_scene = 0, actor_hidden = 0, actor_culled_scene = 0, actor_culled_tiles = 0;
     std::vector<AntiFrustum> anti_frustums;  // this frame's selection
     CulledRanges map_opaque_visible, map_blend_visible;
+    bool map_drawn_last = false, blend_unculled_last = false; // ==== blend export ==== the last frame drew the map / its blend list unculled
     std::array<Buffer, frames_in_flight> map_indirect{};
     std::array<VkDrawIndexedIndirectCommand*, frames_in_flight> map_indirect_mapped{};
     std::vector<BlendTriangle> visible_blend_scratch;
@@ -10334,6 +10335,7 @@ struct VulkanRenderer::Impl {
             }
         }
         lap(1);
+        map_drawn_last = p.show_map && map_opaque_indices; // ==== blend export ====
         if (p.show_map && map_opaque_indices) {
             // HOST performance: a map of HOST blocks (a custom map: no TU3 islands) is drawn nearest first (ClusterCullOptions::
             // front_to_back): its export order put walls in front of ground drawn later, three fragments shaded per pixel
@@ -10413,6 +10415,7 @@ struct VulkanRenderer::Impl {
             // This frame's fence has completed: its host-visible index buffer may be
             // rewritten without touching the other frame in flight.
             std::span<const BlendTriangle> candidates(blend_triangles);
+            blend_unculled_last = !(frame_cull || map_residency_on); // ==== blend export ====
             if (frame_cull || map_residency_on) {
                 cull_clusters(map_blend_clusters, map_blend_groups, view, cull_options, map_blend_visible);
                 visible_blend_scratch.clear();
@@ -12417,6 +12420,18 @@ void VulkanRenderer::stream_map_texture(std::uint32_t id, std::shared_ptr<const 
     if (!s.queued) { s.queued = true; m.stream_queue.push_back(id); }
 }
 void VulkanRenderer::flush_streamed_textures() { impl_->flush_stream(); }
+void VulkanRenderer::mark_drawn_world(std::vector<std::uint8_t>& opaque, std::vector<std::uint8_t>& blend) const { // ==== blend export ====
+    const auto& I = *impl_;
+    if (!I.map_drawn_last) return;
+    const auto mark = [](std::vector<std::uint8_t>& drawn, std::uint32_t first, std::uint32_t count) { // index positions
+        const std::size_t end = (std::size_t{first} + count) / 3;
+        if (drawn.size() < end) drawn.resize(end);
+        std::fill(drawn.begin() + first / 3, drawn.begin() + static_cast<std::ptrdiff_t>(end), std::uint8_t{1});
+    };
+    for (const auto& r : I.map_opaque_visible.ranges) mark(opaque, r.first, r.count);
+    if (I.blend_unculled_last) mark(blend, 0, static_cast<std::uint32_t>(I.blend_triangles.size() * 3));
+    else for (const auto& r : I.map_blend_visible.ranges) mark(blend, r.first, r.count);
+}
 VulkanRenderer::StreamedTextureStats VulkanRenderer::streamed_texture_stats() const {
     const auto& m = *impl_;
     StreamedTextureStats s;
