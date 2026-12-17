@@ -4160,6 +4160,9 @@ private:
             card->name="ce_other_panel";const auto card_w=card->width,card_h=card->height;
             other_panel_=assets::AptTextureBinding{add_texture(std::move(*card)),card_w,card_h};}
         else std::cout<<"OTHER_PANEL art did not load: the page is drawn in flat shapes\n";
+        if(team_)if(auto card=assets::decode_image_memory(assets::other_panel_file("edit_skaters_card.png"))){ // ==== Edit Skaters ==== the narrow card
+            card->name="ce_edit_skaters_card";const auto card_w=card->width,card_h=card->height;
+            team_->card_art=assets::AptTextureBinding{add_texture(std::move(*card)),card_w,card_h};}
         pause_fe->player_list_ready=[this]{return player_list_&&player_list_->players&&!player_list_->players().empty();}; // ==== online ====
         // Crossbar sub-options (StartHub OnMenuSelect 0x8261E4A0). Learn > On Screen Help (kind 4): sub 0 toggles the Trick
         // Analyzer (+0x9F) and turns the Manual Meter (+0xA1) off, sub 1 the reverse; then PopToState(0) closes the pause menu.

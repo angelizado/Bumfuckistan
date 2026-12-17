@@ -1693,6 +1693,23 @@ void TeamManagementScreen::fit_edit_menu() {
                     body.set_yscale(body.yscale() * (bottom - body.y()) / body.height());
             });
         }
+    // (user 2026-12-17, a photo: "squish the ui too so its only like this") the card only as wide as the player's card and the menu:
+    // card_art over panelParts' place (the card's 727 x 502), squeezed to kCardWidth around the stage's middle where the card and the
+    // menu are centred; the panel's own shadow, torn edges and pattern (in the art) and the body colour behind go; the bar into its footer
+    if (card_art)
+        if (auto* panel = root.find("mTeamManagement.panel"))
+            if (auto* parts = panel->child("panelParts")) {
+                constexpr float kCardWidth = 240.f; // UI units (the art is 720 px wide)
+                parts->image_override = *card_art;
+                if (parts->width() > kCardWidth + .5f) { // once: the movie does not place it again
+                    parts->set_xscale(parts->xscale() * kCardWidth / parts->width());
+                    parts->set_x(static_cast<float>(player()->movie().asset->width) / 2.f - panel->x() - kCardWidth / 2.f);
+                }
+                for (const char* part : {"panelShadow", "panelGakBlue", "panelGakYellow", "panelPatternFill"})
+                    if (auto* p = panel->child(part)) p->set_visible(false);
+                if (auto* bar = panel->child("buttonHelp")) bar->set_x(parts->x() + kCardWidth - 12.f); // right-aligned, as at 715 of 727
+                if (auto* colour = root.find("mTeamManagement.mColor")) colour->set_visible(false);
+            }
 }
 // The Edit Skater menu's rows (GetEditSkaterOptions, and OnMenuSelect's option index): Edit Skater, Change Name and, with the
 // host's skater setups, Swap Skater. UpdateMenu places the menu by its row count (mMenuPicker._y = 20 for two rows, 5 for any

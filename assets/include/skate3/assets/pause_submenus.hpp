@@ -430,6 +430,9 @@ public:
     // server takes (letters, digits, spaces, - _ ') and hands it to `rename_online` (false: refused, the old name stays).
     std::function<std::string()> online_name;
     std::function<bool(const std::string&)> rename_online;
+    // HOST (user 2026-12-17, a photo: "squish the ui too so its only like this"): the narrow card's art (assets/art/other_panel/
+    // edit_skaters_card.png, 3 px a UI unit), drawn in the panel's place; unset: the panel's own art, full width
+    std::optional<AptTextureBinding> card_art;
     void fit_edit_menu(); // no team header / team cards / stars, the player's card in the middle (pause_submenus.cpp)
     void close() override;
     bool is_open() const override;
