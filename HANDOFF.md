@@ -36,7 +36,10 @@ DEMO TO .BLEND EXPORT: --export-blend BUILT, FIRST VERSION (2026-12-17, branch `
   game's tone curve); each game's world light (Skate 2 chromaticity x 4.5 + its per-area fog, Skate 1 colour ramp + distance haze, no
   tone), the world exposure keyed per frame (`S3 Exposure`: Skate 1 / 2 meter theirs). Skate 1 + Skate 2 demos exported and compared
   with the game's video: within ~3-8 % brightness (research/DEMO_BLEND_EXPORT.md 0 "Checked"; shared notes demo-blend-skate1-skate2.png).
-- NOT done: other skaters / peds / traffic (user: not needed), props, tree sway, UV scroll, lens FX, weather, bloom, the Replay Editor row;
+- Then (user: "Add the button"): the Replay Editor's Export to Blender row (after Render Video in a demo's editor menu): Render Video's
+  job with --export-blend into blender\<name>\ beside videos\, cover "Exporting to Blender", its own message. Checked in a hidden run
+  (SKATE3_TEST_DEMO_RENDER + SKATE3_TEST_DEMO_RENDER_BLEND=1): the copy rendered 116 frames, Blender built the scene, the editor left.
+- NOT done: other skaters / peds / traffic (user: not needed), props, tree sway, UV scroll, lens FX, weather, bloom;
   --render-take and DLC maps not tried. main.cpp touched in 6 places (flag, sink, render end): merge after `demo-seal`. Not merged, not pushed.
 SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
   from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the

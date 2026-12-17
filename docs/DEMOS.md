@@ -183,6 +183,11 @@ The colours are BT.709, limited range, tagged in the file. The sound is AAC, 48 
 
 ## Export a demo to Blender
 
+In the Replay Editor of a demo (Load Demo, or a played demo's editor), its menu's **Export to Blender** renders the clip as Render
+Video would (the same trim, cameras and export settings: Resolution, Frame Rate, ...), with the same black screen, bar and cancel
+("Blender is building the scene" at the end), then says where the scene went: `blender\<name>\<name>.blend` beside `videos\`,
+next to the video in `videos\`. From the command line:
+
 ```
 skate 3.exe -demo-play clip.s3demo --export-blend "D:\Blender\my clip"
 ```

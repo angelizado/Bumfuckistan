@@ -44,6 +44,9 @@ struct EditorModel {
     // HOST (Community Edition): set while the editor shows a played demo: the editor menu offers "Render Video" (the export
     // settings, then the clip rendered into a video with the take's trim and cameras).
     std::function<void()> render_video;
+    // HOST (Community Edition): "Export to Blender" (set with render_video): the clip rendered as Render Video's settings say, with its
+    // Blender scene (research/DEMO_BLEND_EXPORT.md: the camera, the drawn world, the skater) beside the video.
+    std::function<void()> export_blend;
     // HOST (Community Edition): "Load Demo" in the editor menu: the demo files to offer (their labels, newest first) and the one
     // picked (its index in that list): the game plays it, and its editor opens at its end.
     std::function<std::vector<std::string>()> demo_list;
