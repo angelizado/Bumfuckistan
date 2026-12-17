@@ -21180,10 +21180,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else if(online_rs.is_host())online_ractions={{"ID_ONLINE_MOVE_TO_CHALLENGE",0}};
                     std::vector<viewer::host::PauseMenuHost::RandomPlace> online_rplaces;
                     // (user 2026-12-14: random moved a session where a player "dont have it") the host moving a session with others in it leaves
-                    // out the packs' and custom maps' games: a player without that pack or map is put out of the session
+                    // out the custom maps' games: a player without that map is put out of the session. (user 2026-12-16: "add smokeys challenges
+                    // back to the random map selection") the challenge packs' stay in: Smokey's Challenges ships with every Community Edition build
                     const bool online_others=online_rs.in_game()&&online_rs.players()>1;
                     for(const auto& online_rp:mission_host->online_random_places(online_rtype))
-                        if(!online_others||(online_rp.game!="Custom Maps"&&online_rp.game!="Challenge Packs"))online_rplaces.push_back({online_rp.name,online_rp.kind,online_rp.game});
+                        if(!online_others||online_rp.game!="Custom Maps")online_rplaces.push_back({online_rp.name,online_rp.kind,online_rp.game,online_rp.title});
                     if(!menu->open_online_random(online_rtype,std::move(online_rplaces),online_ractions))std::cout<<"ONLINE_RANDOM no popup for "<<online_rtype<<'\n';
                 }
                 else if(menu->mission_map_model().teleport_request.starts_with("online:")){ // ==== online ==== a row of the Online Challenge Map: the session plays it

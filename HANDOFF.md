@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). Unmerged branches: `shader-rewrite` (HELD).
 
 ENTRIES, NEWEST FIRST
+SELECT RANDOM: SMOKEY'S CHALLENGES BACK IN A SESSION; CUSTOM SELECTION OF THE MAPS (2026-12-16, branch `random-custom-select` from CE
+  main 3a60ee2d, worktree .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add smokeys challenges back to the random map selection,
+  also allow the user to pick out a "custom selection" where your able to disable specific maps"). Details: research/ONLINE.md
+  "Select Random: Smokey's Challenges back in a session; Custom Selection".
+- The host's Select Random keeps the challenge packs' games (Smokey's Challenges) with others in the session again; only custom maps
+  stay out (241fde4d had dropped both).
+- Both Select Random popups (Online Challenge Map, Party Play map) have a Custom Selection row: A opens a card of its own (the
+  house settings card, the game's list look; user: "make a custom UI element try and follow the skate 3 style"): a game's
+  challenges two to a line, enabled ones glowing, disabled ones plain (no On / Off words), the cursor the game's chevrons; A one,
+  X all of the game, LB / RB the game, B back. Off maps are kept in local/select-random.txt.
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (this fresh build tree); two hidden games on a local
+  server: the host's popup with a second player lists Challenge Packs (193 games); the card toggled 2 maps + a game of 24 -> 167;
+  shots: enabled ones glow, disabled ones plain, the chevron cursor, the LB / RB hint pictures.
+- 2026-12-17: the cursor's chevrons point in; 15 tight lines (32 units); a search bar at the top (click / Y / Tab -> the house
+  "Search" entry; results across every game); the mouse on the card; a Presets row: the current choices saved under a typed name
+  (A load, X delete, Y save; local/select-random-presets.txt). Checked in the hidden duo (search, save / load / delete a preset).
+- NOT checked: the Party Play popup's Custom Selection in a run; a real pad; a real mouse (scripted pointer only).
+- State: merged into CE main 2026-12-17 (user: "Yes, merge it"); not pushed.
+
 CS:GO CHAT BOX (2026-12-17, branch `chat-box` from CE main 3a60ee2d, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods; user:
   "change chats, so its a proper chat with chat history, and a chat box the gold standard looks wise in my opinion is csgo", then
   "still do top left btw").
