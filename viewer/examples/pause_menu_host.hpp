@@ -3095,6 +3095,18 @@ public:
             for (const auto& line : tas_readout_) { draw_hud_label(line, 22.f, y, 20.f, true); y += 22.f; }
             assets::place_hud_vertices(assets::HudElement::fps_counter, pause_vertices, first);
         }
+        // ==== shader notice ==== (user 2026-12-17: "if it was just shader compilation thats fine but you need to report that to the
+        // user maybe add a loading bar when shaders are compiling") while a simpler picture is up because a shader set is still
+        // compiling (a first boot after an update, a first visit to a place or a setting: flat hair and skin, plain decals), the
+        // words and a bar under the FPS counter's place, moved with it; gone when the set is in. Not in a rendered video.
+        if (const float compiling = viewer.shader_compile_progress(); compiling >= 0.f && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video) {
+            const auto first = pause_vertices.size();
+            float y = options_ && options_->fps_counter() ? 54.f : 18.f;
+            if (!tas_readout_.empty()) y = std::max(y, tas_readout_top_) + 22.f * static_cast<float>(tas_readout_.size());
+            draw_hud_label("Compiling shaders", 22.f, y, 20.f, true);
+            draw_hud_bar(22.f, y + 27.f, 178.f, 5.f, compiling);
+            assets::place_hud_vertices(assets::HudElement::fps_counter, pause_vertices, first);
+        }
         if (!pause_fe->active() && !loading_outro && !boot_black_ && !movie_overlay_) {
             render_lamp_editor(assets::lamp_editor_panel());
             render_hud_layout_editor(assets::hud_editor_view()); // ==== Movable HUD ==== Edit Layout
@@ -5344,6 +5356,29 @@ private:
     std::vector<std::string> tas_readout_; // ==== TAS HUD ==== set_tas_readout
     float tas_readout_top_ = 0.f;
 public:
+    // ==== shader notice ==== a flat bar on the HUD (720-line units): a dark track and the filled part of it
+    void draw_hud_bar(float left, float top, float length, float height, float fill) {
+        const auto screen = assets::apt_screen();
+        if (!screen.width || !screen.height) return;
+        const float width = 720.f * screen.width / screen.height;
+        const auto first = static_cast<std::uint32_t>(pause_vertices.size());
+        const auto quad = [&](float x0, float y0, float x1, float y1, float shade, float opacity) {
+            constexpr int corners[6][2] = {{0,0}, {1,0}, {1,1}, {0,0}, {1,1}, {0,1}};
+            for (const auto& corner : corners) {
+                render::UiVertex v;
+                v.position[0] = 2.f * (corner[0] ? x1 : x0) / width - 1.f;
+                v.position[1] = 2.f * (corner[1] ? y1 : y0) / 720.f - 1.f;
+                v.uv[0] = v.uv[1] = 0.f;
+                v.colour[0] = v.colour[1] = v.colour[2] = shade;
+                v.colour[3] = opacity;
+                v.texture = std::numeric_limits<std::uint32_t>::max(); // (the white texel)
+                pause_vertices.push_back(v);
+            }
+        };
+        quad(left - 1.f, top - 1.f, left + length + 1.f, top + height + 1.f, 0.f, 0.55f);
+        quad(left, top, left + length * std::clamp(fill, 0.f, 1.f), top + height, 1.f, 0.95f);
+        pause_batches.push_back({first, static_cast<std::uint32_t>(pause_vertices.size()) - first, false});
+    }
     void render_fps_counter(double fps) {
         if (fps <= 0.0) return;
         char label[32];

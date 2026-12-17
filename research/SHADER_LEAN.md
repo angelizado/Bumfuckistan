@@ -1058,3 +1058,48 @@ layout, cull state and a small one's triangles; `SKATE3_HIDE=index,...` collapse
   stand-in set's depth pre-pass: map.vert's `material` output with no fragment input, "not invalid"). (2) The scratch run scripts
   copy the test folder's live config.ini: when the user changes settings while playing, the frame mask and the picture change
   between two runs (0x63807fd -> 0x6380139 here), and a before / after pixel count across that is void.
+
+## 30. A simpler picture after a load until its shader set is in: the nearest kept set, and a notice (built 2026-12-17)
+
+User, 2026-12-17, on the test folder of the merged rewrite: "the hair and skin on shader rewrite works fine on first boot but when
+loading in after its like it defaults to performance mode looking hair almost", then "after playing for a bit it fixed itself, im
+not sure why it also fixed weird decal rendering and everything", then "if it was just shader compilation thats fine but you need to
+report that to the user maybe add a loading bar when shaders are compiling".
+
+- **What it was** (the test folder's own last_run.log, build 495809): the stand-in set (section 9) drawing after loads. That run
+  started on it (`LOADING map pipelines from the start-up compile (the stand-in set)`), then met five frame masks in turn
+  (University after Edit Skater 0x6380579, 0x6380539; Skate 2's San Vanelona 0x2380579, 0x2380539, 0x2380139). Each new mask had
+  no kept set that covers it, so `MAP_VARIANT using off=0x0 (the base set)` = the stand-in drew until the mask's own set was
+  compiled: 40 s, 80 s, 125 s and 269 s there. The whole base set, which ends it for good, came after 370 s (two games' programs,
+  and it waits behind every variant compile). Each set is cached once made, so the same place and settings are right at once the
+  next time; a new build, place or setting starts it again.
+- **The nearest kept set** (vk_renderer.cpp select_map_variant). Where no kept set covers the mask and the base is still the
+  stand-in, the kept set with the fewest blocks the frame wants and it leaves out draws meanwhile (`MAP_VARIANT using off=...
+  (the nearest kept set: the base is the stand-in)`): those blocks are simply not drawn until the mask's own set is in. A kept
+  set without this map's game programs (kept from another game's map) gives its character pipelines alone, the world stays the
+  stand-in's (the character shader holds no world program: section 28's rule for ensure_base_games). Not for a Performance Mode
+  frame (the stand-in is its look) nor with a Performance Mode set. Nothing changes once the whole base set is in, nor on the
+  very first set of a cold start (nothing is kept yet).
+- **The notice** (VulkanRenderer::shader_compile_progress -> DebugViewer -> PauseMenuHost): while a frame draws with less than
+  its own shaders (the stand-in, or the nearest kept set), "Compiling shaders" and a bar show under the FPS counter's place (moved
+  with it by Movable HUD; not in a rendered video, a loading screen or the boot). The bar is an estimate: the driver's compile
+  reports no progress, so it fills by the time the last compile of its kind took in this run (60 s for a frame's set, 180 s for
+  the whole base set until one has been timed), stops at 95 % and is empty while the compile waits for its turn.
+- **Diagnostics**: `SKATE3_HOLD_BASE_SET=1` never compiles the whole base set (the stand-in stays the base, as on a PC where
+  that compile takes minutes); `SKATE3_NEAREST_SET=0` draws the stand-in where the nearest kept set would (the picture before).
+  With `SKATE3_SHADER_SALT` (section 9) and a fresh `local/cache` they give this case on any PC.
+- **Checked** (this branch's dev exe; a fresh `local/cache`, the user's config with the Graphics Overhaul on; a warm-up run under
+  a new salt compiles the first place's set alone, then each run starts with that set from the cache, travels at frame 600 and
+  takes its still 900 frames into the next place, inside the 80 s its own set compiles for. `--frames` counts each scene from 0,
+  so a still after a travel comes that many frames after the arrival):
+  - MegaPark -> University (0x6380179 kept, the frame wants 0x6380539), `SKATE3_NEAREST_SET=0`: `MAP_VARIANT using off=0x0 (the
+    base set) frame mask 0x6380539`, the skater with the thin flat hair and unlit skin of the user's picture. Without the switch:
+    `MAP_VARIANT using off=0x6380179 (the nearest kept set: the base is the stand-in) frame mask 0x6380539`, his own hair and
+    skin, the world on its programs. "Compiling shaders" and its bar in both; in the warm-up's still, taken after the park's own
+    set was in (the whole base set still held back), no notice.
+  - University -> Skate 2's San Vanelona (0x6380139 kept, the frame wants 0x2380579): before, the stand-in for skater and world;
+    now the kept Skate 3 set's skater on the stand-in's world, as that line says.
+  - Pictures: the session notes folder, `shader-set-after-load-before-after.jpg` and `shader-set-after-load-skate2-before-after.jpg`.
+- **Not checked**: the bar's pace against a real compile's (it is an estimate by design); AMD / Intel; a kept set of another
+  game drawing more than its skater (not allowed: its world pipelines hold none of the map's programs).
+

@@ -22,6 +22,23 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SHADER SETS AFTER A LOAD: THE NEAREST KEPT SET DRAWS, AND "COMPILING SHADERS" WITH A BAR (2026-12-17, branch `standin-nearest-set`
+  from CE main 532e50b8, worktree .CLAUDE WORKSPACES\skate3-ce-standin-fix, session "performance bugs"; user, on the merged shader
+  rewrite: "the hair and skin on shader rewrite works fine on first boot but when loading in after its like it defaults to
+  performance mode looking hair almost", "after playing for a bit it fixed itself", "if it was just shader compilation thats fine
+  but you need to report that to the user maybe add a loading bar when shaders are compiling"). In CE main (fast-forward) on the
+  user's word of the same day, on the before / after picture: "cool put ts in main". Not pushed; not in a playtest yet. Details:
+  research/SHADER_LEAN.md 30.
+- What it was: the stand-in shader set (the simple start-up shaders) drawing after loads, for as long as the new place's or
+  setting's own set compiled: 40 s to 4.5 minutes each time in the user's run (their test folder's last_run.log), because no kept
+  set covered the new frame mask and the whole base set (370 s there) was not in yet.
+- Now: (1) where nothing covers the mask and the base is still the stand-in, the kept set nearest the mask draws meanwhile (the
+  blocks it lacks are not drawn until the mask's own set is in; another game's kept set lends its skater alone); (2) while a frame
+  draws with less than its own shaders, "Compiling shaders" and a bar show under the FPS counter's place (an estimate by the last
+  compile's time; not in rendered videos). Diagnostics SKATE3_HOLD_BASE_SET=1, SKATE3_NEAREST_SET=0.
+- Checked: this branch's own dev build; before / after stills inside the compile window after a load (MegaPark -> University,
+  University -> Skate 2's San Vanelona), the log lines of each, no notice at a normal start nor once the set is in; full build,
+  ctest 258 / 258 (-E world_query_candidate). Not checked: AMD / Intel; the bar is an estimate, not a measured progress.
 EDIT SKATERS: ONE CARD, ONLINE NAME (2026-12-17, branch `edit-skaters-card` from CE main 2515b1ea, worktree
   ..\.CLAUDE WORKSPACES\skate3-ce-edit-skaters; user, on a photo: "remove the stars in yellow and the brighter bit outlined in red", "also
   remove team skaters we dont need em and remove team name", "name of the skater should be your online name too, pull it from the online

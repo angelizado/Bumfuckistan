@@ -297,6 +297,7 @@ public:
     std::optional<float> character_bind_height() const;
     // HOST (map packs' picture camera, --picture-camera): the player's skater and board not drawn (the map alone in the picture).
     void set_player_hidden(bool hidden);
+    float shader_compile_progress() const; // ==== shader notice ==== render::VulkanRenderer::shader_compile_progress (-1: none)
     // ==== colour grade toggle ==== the map's colour cube on / off at once (Video Settings > Colour Grade; the LUT stays loaded)
     void set_colour_grade(bool enabled);
 
