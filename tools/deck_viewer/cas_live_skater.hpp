@@ -402,7 +402,7 @@ private:
         const auto source = assets::foreign_model_source(p.asset);
         const std::string key = std::to_string(own ? p.material : p.asset) + ' ' + p.slot +
                                 (p.body != assets::CosmeticSource::skate3 ? " body" + std::to_string(static_cast<int>(p.body)) : std::string()) +
-                                ((source == assets::CosmeticSource::skate1 || source == assets::CosmeticSource::marquee) && p.female ? " female" : "");
+                                ((source == assets::CosmeticSource::skate1 || source == assets::CosmeticSource::marquee || p.slot == "OuterTorso") && p.female ? " female" : ""); // (both genders: a top is fitted to the skater's gender)
         {
             std::lock_guard lock(cache_mutex_);
             if (const auto it = geometry_.find(key); it != geometry_.end()) return it->second;
@@ -609,15 +609,20 @@ private:
         if (source == assets::CosmeticSource::marquee && p.slot == "OuterTorso")
             if (const auto n = assets::drop_hidden_layers(*g))
                 std::cout << "CAS marquee OuterTorso " << model->second.name << ": " << n << " triangles of a hidden inner layer dropped\n";
-        if (source != assets::CosmeticSource::skate3 && p.slot == "OuterTorso" && !skate1_skin && !skate1_body) {
+        // ==== both genders ==== (HOST, user 2026-12-16) a Skate 3 top of the other gender (Edit Skater's Both Genders filter) is fitted the same
+        // way over the skater's own undershirt: the head's neck flap of the skater's gender came through a woman's top on a man
+        const auto top_gender = model->second.attribute("Gender");
+        const bool cross_gender = source == assets::CosmeticSource::skate3 && (top_gender == "male" || top_gender == "female") && female_part != p.female &&
+                                  !model->second.attribute("TopType").empty(); // a garment (a bare torso has none; its callers may not name the gender)
+        if ((source != assets::CosmeticSource::skate3 || cross_gender) && p.slot == "OuterTorso" && !skate1_skin && !skate1_body) {
             std::vector<const assets::CasPartGeometry*> body;
             std::string arms;
-            const auto* shirt = undershirt_body(female_part);
-            const auto* arm = arm_body(female_part, model->second.attribute("ArmModelRequired"), &arms);
+            const auto* shirt = undershirt_body(cross_gender ? p.female : female_part);
+            const auto* arm = arm_body(cross_gender ? p.female : female_part, model->second.attribute("ArmModelRequired"), &arms); // (both genders: the skater's own arms)
             if (shirt) body.push_back(shirt);
             if (arm) body.push_back(arm);
             std::string pants;
-            if (const auto* legs = pants_body(female_part, &pants)) body.push_back(legs);
+            if (const auto* legs = pants_body(cross_gender ? p.female : female_part, &pants)) body.push_back(legs);
             // HOST diagnostics (A/B captures): SKATE3_NO_FIT=1 without fit_garment, SKATE3_NO_REWEIGHT=1 without transfer_skin_weights
             static const bool no_fit = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_NO_FIT") == 0 && e && *e == '1'; std::free(e); return on; }();
             static const bool no_reweight = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_NO_REWEIGHT") == 0 && e && *e == '1'; std::free(e); return on; }();
@@ -629,7 +634,7 @@ private:
                 if (shirt) skin.push_back(shirt);
                 if (arm) skin.push_back(arm);
                 const auto reweighted = no_reweight ? std::size_t{0} : assets::transfer_skin_weights(*g, skin);
-                std::cout << "CAS foreign top " << model->second.name << ": fitted over Skate 3's undershirt, " << (arms.empty() ? "no arms" : arms)
+                std::cout << (cross_gender ? "CAS both genders top " : "CAS foreign top ") << model->second.name << ": fitted over Skate 3's undershirt, " << (arms.empty() ? "no arms" : arms)
                           << ", " << (pants.empty() ? "no pants" : pants) << " (points moved: base " << fit.base << ", fat end " << fit.fat
                           << ", thin end " << fit.thin << " of " << g->model.vertices.size() << (fit.transferred ? "; body-shape targets from them" : "")
                           << "; " << reweighted << " points take the body's skin weights)\n";

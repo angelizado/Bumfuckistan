@@ -1,3 +1,15 @@
+EDIT SKATER: BOTH GENDERS FILTER (2026-12-17, branch `cas-both-genders` from main 3e469af2, worktree .claude/worktrees/cas-both-genders;
+  user: "add an option in the clothing filters to show the opposite gender's items too"). Details: research/CREATE_A_SKATER.md "Both Genders filter".
+- The Y Filter popup (core:cas/filter) gains a last row, Both Genders (Off; off again at every Edit Skater start). On: Merchandise lists
+  also list the other gender's items; Body Mods never. Y now opens the Filter on every Merchandise list. Off = retail's lists.
+- Retail's own Filters menu (31) is unreachable in TU3's option table, so the row is on the host popup.
+- A Skate 3 top of the other gender takes the skater's own arms of its cut (CorrectTorso) and is fitted like a Skate 2 top (fit_garment
+  over the skater's gender's undershirt / arms / jeans). Pants bring their own gender's legs (retail GetLegForPants), unchanged.
+- Checked: build/game Release (clean); ctest -E world_query_candidate 257/257; hidden runs: male T-Shirts 274 -> 322, female 237 -> 322,
+  women's long-sleeve tee worn on the man (no skin through the collar after the fit), men's White Tank on the woman with her own arms.
+- Not checked: hats / glasses / pants / shoes of the other gender, by hand with a pad, online, in game after Finish.
+- State: committed on the branch, merged into main, pushed.
+
 GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
   "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.
 - Foliage Season (Graphics Overhaul > Enhancements, and Replay Studio) gains Cherry Blossom (`foliage_season` cherry_blossom = 5):

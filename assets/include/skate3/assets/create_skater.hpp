@@ -406,6 +406,7 @@ struct CasSession {
         std::array<Menu, menu_count> menus{};    // gCACMenu records plus the host's Custom Logos menu (and the host's others after it)
         int banner = 0;                          // +6012: 0 Merchandise, 1 Body Mods, 2 Edit Skater
         int part_filter = 0, extra_filter = 0;   // +6028 option filter, +6036 the Filters menu choice
+        bool both_genders = false;               // ==== both genders ==== (HOST) the Y filter's Both Genders row (off at every start)
         std::uint16_t brand = 0xFFFF;            // the brand filter's sponsor name (+5260+16, a part string id)
         const char* thumbs_title = "";           // +6024
         std::vector<int> parts;                  // +6040 (-2 = the remove entry, +6788)

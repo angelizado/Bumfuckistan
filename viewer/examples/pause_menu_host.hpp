@@ -1981,6 +1981,14 @@ public:
             row.change=[source](int){auto& s=cas_session();if(s.has.has(source))s.set_source(source,!s.shown.has(source));};
             screen.rows.push_back(std::move(row));
         }
+        { // ==== both genders ==== (HOST, user 2026-12-16) Merchandise lists the other gender's items too; off at every Edit Skater start
+            assets::HostSettingRow row;
+            row.title="Both Genders";
+            row.select_toggles=true;
+            row.text=[]{return std::string(cas_session().fe.both_genders?"On":"Off");};
+            row.change=[](int){auto& s=cas_session();s.fe.both_genders=!s.fe.both_genders;++s.filter_revision;};
+            screen.rows.push_back(std::move(row));
+        }
         registry.screens.push_back(std::move(screen));
         ++registry.revision;
     }

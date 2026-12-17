@@ -1210,6 +1210,16 @@ struct Assembler {
             const Part* in = inner_required(o, part(pl[inner_torso]));
             int a = arm_for_torso(in, tone, normal);
             if (a < 0) a = arm_for_torso(o, tone, normal);
+            // ==== both genders ==== (HOST, user 2026-12-16) a Skate 3 top of the other gender (the Y filter's Both Genders): the skater's own
+            // arms of the cut it asks for, where that gender has them (the host fits the top over them), not the top's gender's
+            if (const auto own = id(rec.male ? "male" : "female"); o && o->source == CosmeticSource::skate3 && !o->flag(is_skinned) &&
+                o->fields[gender] != own && o->fields[gender] != id("unisex"))
+                for (const Part* t : {in, o}) {
+                    if (!t) continue;
+                    Part as_own = *t;
+                    as_own.fields[gender] = own;
+                    if (const int b = arm_for_torso(&as_own, tone, normal); b >= 0) { a = b; break; }
+                }
             pl[outer_torso] = pl[inner_torso] = pl[arm] = -1;
             if (o) { if (o->flag(is_skinned)) if (const int alt = alternate_skin(o->index, tone, normal); alt >= 0) o = part(alt); pl[outer_torso] = o->index; }
             if (in) { if (in->flag(is_skinned)) if (const int alt = alternate_skin(in->index, tone, normal); alt >= 0) in = part(alt); pl[inner_torso] = in->index; }
@@ -2692,6 +2702,7 @@ void CreateSkaterScreen::on_open() { // OnEnter 0x825FB0F8, then SetScreenState(
         for (std::size_t m = 0; m < menus_.size(); ++m) menus_[m] = {0, 0, kMenus[m].options};
         if (!local_cas_graphics_enabled()) std::erase(menus_[m_graphic_categories].options, 115); // HOST: Custom Logos only with its mod on
         extra_filter_ = f_all;
+        s_.fe.both_genders = false; // ==== both genders ==== (HOST) off at every start: retail's lists
         preset_ = 0; // the preset instance starts on custom
         stack_.assign(1, m_main), s_.camera_pan = 0.f;
         s_.undo = s_.record;
@@ -2770,7 +2781,7 @@ void CreateSkaterScreen::update_logo_footer() {
     if (auto* old = root.child("customLogoControls")) movie->remove(*old); // the earlier free-standing hint line
     const bool multi = multi_list(); // ==== multi-select ==== (HOST) the ring / necklace lists show an X hint too
     // ==== foreign cosmetics ==== (HOST) a part list shows Y Filter when it holds items of more than one source
-    const bool filter = top() == m_part_thumbs && !picking_undershirt() && open_filter && list_sources_.count() > 1;
+    const bool filter = top() == m_part_thumbs && !picking_undershirt() && open_filter && (list_sources_.count() > 1 || banner_ == 0); // ==== both genders ==== Merchandise always
     const bool tattoo = top() == m_tattoo_thumbs; // ==== tattoos ==== (HOST) A Toggle, X Adjust
     if (top() != m_custom_logos && !multi && !filter && !tattoo) {
         logo_buttons_shown_ = false; logo_buttons_stale_ = false; logo_buttons_multi_ = false; logo_buttons_filter_ = false; logo_buttons_tattoo_ = false;
@@ -2933,7 +2944,10 @@ void CreateSkaterScreen::update_parts_list(bool by_source) { // UpdatePartsList 
             if (p.flag(is_used_in_game) || !accept(part_filter_, p)) continue;
             if (picking_undershirt() && !db.undershirt(p)) continue; // ==== undershirt ==== (HOST) only the T-shirts one can be worn under
             const auto g = db.gender(p);
-            if (s_.record.male ? g == PartDb::female : g == PartDb::male) continue;
+            // ==== both genders ==== (HOST, user 2026-12-16) the Y filter's Both Genders row: Merchandise lists the other gender's items
+            // too (not Body Mods). Both skeletons bind alike; a worn part brings its own gender's arms / legs (GetArmPartForTorso)
+            const bool both = s_.fe.both_genders && banner_ == 0;
+            if (!both && (s_.record.male ? g == PartDb::female : g == PartDb::male)) continue;
             if (is_hidden(p.fields[unlock]) || is_hidden(p.fields[sponsor_unlock])) continue;
             if (extra_filter_ != f_all && !accept(extra_filter_, p)) continue;
             parts_.push_back(i);
@@ -5044,7 +5058,7 @@ bool CreateSkaterScreen::on_input(FeInput in) { // ReceiveInput 0x825FC7E8
         if (in == FeInput::legend) { default_placement(zone); return false; } // key 4 (Y, "Reset"): the table default
         if (in == FeInput::option) { if (zone == 1) toggle_shirt(); else if (zone == 2) toggle_pants(); return false; } // key 5 (X)
     }
-    if (in == FeInput::legend && menu == m_part_thumbs && !picking_undershirt() && open_filter && list_sources_.count() > 1) { // ==== foreign cosmetics ==== (HOST) Y: the Filter popup
+    if (in == FeInput::legend && menu == m_part_thumbs && !picking_undershirt() && open_filter && (list_sources_.count() > 1 || banner_ == 0)) { // ==== foreign cosmetics ==== (HOST) Y: the Filter popup
         open_filter();
         return false;
     }
@@ -5138,7 +5152,7 @@ void CreateSkaterScreen::update(double seconds) {
             list.current = list.window = 0;
             set_screen_state(m_part_thumbs);
             flush_states();
-            events.push_back("cas filter: " + s_.shown.text());
+            events.push_back("cas filter: " + s_.shown.text() + (s_.fe.both_genders ? ", both genders" : ""));
         }
     }
     update_logo_footer();

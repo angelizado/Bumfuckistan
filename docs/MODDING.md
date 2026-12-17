@@ -957,6 +957,11 @@ Cosmetics**. Left / Right or A turns a source On or Off and the list behind it c
 last source that has items stays on. B closes it. Show only Skate 2's shoes, only Skate 1's tops, or only your own cosmetics. The choice is kept in
 `config.ini` (`cosmetics_sources = skate3,skate2,skate1,custom,marquee`, the sources that are on).
 
+**Both Genders** (the Filter's last row, Off by default and Off again each time Edit Skater opens): the clothes, accessories and board lists
+also show the other gender's items, so a man can wear women's clothes and the other way round. Y opens the Filter on every Merchandise list
+for this. A top of the other gender is fitted over your skater's own body (it no longer shows skin at the collar) and keeps your skater's own
+arms where your gender has that cut. Body Mods (hair, face, tattoos) stay your gender's.
+
 **Marquee items.** Edit Skater also lists everything Skate 3's own marquee characters wear: the pros' shirts, pants, shoes, hats, hair, rings,
 watches and boards, and Cuz's, Seb's, Mike's, Sammy's, Coach Frank's and the challenge skaters'. They come from your Skate 3 itself (nothing to set
 up), carry an **MQ** badge and the Filter's **Marquee** row. **Accessories > Props** has their props: Andrew Reynolds' cell phone, Attiba's DSLR
