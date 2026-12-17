@@ -423,7 +423,12 @@ public:
     // ==== quick change ==== HOST (user 2026-12-15): the last option, "Quick Change", shown when set: the host opens the skater's
     // riding set-up (gestures, stance, style, posture, trucks, wheels; no clothing) as settings rows over this screen.
     std::function<void()> quick_change;
-    void fit_edit_menu(); // no team header, the cards up in its place (pause_submenus.cpp)
+    // HOST (user 2026-12-17: "name of the skater should be your online name too, pull it from the online name and then changing name
+    // changes that"): when set, a non-empty `online_name()` is the player's name on open, and Change Name takes only what the online
+    // server takes (letters, digits, spaces, - _ ') and hands it to `rename_online` (false: refused, the old name stays).
+    std::function<std::string()> online_name;
+    std::function<bool(const std::string&)> rename_online;
+    void fit_edit_menu(); // no team header / team cards / stars, the player's card in the middle (pause_submenus.cpp)
     void close() override;
     bool is_open() const override;
     bool input(FeInput) override;

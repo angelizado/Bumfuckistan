@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+EDIT SKATERS: ONE CARD, ONLINE NAME (2026-12-17, branch `edit-skaters-card` from CE main 2515b1ea, worktree
+  ..\.CLAUDE WORKSPACES\skate3-ce-edit-skaters; user, on a photo: "remove the stars in yellow and the brighter bit outlined in red", "also
+  remove team skaters we dont need em and remove team name", "name of the skater should be your online name too, pull it from the online
+  name and then changing name changes that").
+- TeamManagementScreen::fit_edit_menu (assets/src/pause_submenus.cpp): mPlayerCards' player_1..4 hidden and player_0 moved to player_2's x;
+  the six faint stars (mPlayerCards' unnamed children, one symbol) hidden; the lighter bar under the menu is mColor.mBacker: hidden, and
+  mColor's other shape stretched down to the bar's bottom so the card is one colour to the footer; the bar's X New Team Name hidden. X does
+  nothing now, left / right too (they moved onto the teammate cards).
+- Online name: TeamManagementScreen::online_name / rename_online (PauseMenuHost members, set in main.cpp at each load). The player's name
+  shows config.ini online_name when set; Change Name takes only the server's characters, and an accepted name goes to online_settings,
+  Session::rename (the next sign-in uses it; a session signed in now keeps the old name) and config.ini online_name (save_setting).
+- Checked: hidden runs (--menu-screen MyCareerTeam, scratch config.ini online_name = ClientTest): one card in the middle named ClientTest,
+  no stars / bar / team cards / X; right, right, left change nothing, down goes to Change Name. NOT checked: typing a new name (no
+  typing test aid); the player's real portrait in the card.
 MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4b8db2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
   user: "make every UI mouse and keyboard navigatable", then "naw let the mouse actually select items too"). Details: research/MENU_MOUSE.md.
 - Mouse on the game's own menus: the APT player records where each named part drew (apt_record_drawn); viewer/examples/menu_mouse.hpp

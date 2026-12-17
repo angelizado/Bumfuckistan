@@ -1149,6 +1149,8 @@ public:
             location_names_.emplace_back(name);
         });
     }
+    // Edit Skaters' Change Name (main.cpp): the name the next sign-in uses; a session signed in now keeps the old one until then
+    void rename(std::string name) { settings_.name = std::move(name); }
     void configure(const Settings& config, std::string_view map_stem, Hash64 hash, bool scene = false) {
         // ==== EA Nation sign-in ==== an online row the player picked in a --no-online run went online for this run (sign_in):
         // it stays on across map loads.

@@ -5505,6 +5505,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== Better Party Play ==== before Change Settings' setup page opens below (player report 2026-12-16: it opened with the mod
             // still off, so The Legend and 1 player were dropped, and those picks were kept for the rest of the launch)
             if(menu)menu->set_party_play_plus(party_play_plus_on(mod_launcher));
+            if(menu){ // ==== online name ==== Edit Skaters' player name is it, Change Name sets it (user 2026-12-17)
+                menu->online_name=[&]{return online_settings.name;};
+                menu->rename_online=[&](const std::string& name){
+                    if(!online_play::net::valid_nickname(name))return false;
+                    online_settings.name=name;online_play::Session::instance().rename(name); // equal, so the next load does not sign in again
+                    if(!exposure_config.empty())playtest_config::save_setting(exposure_config,"online_name",name,"Your name online: 1 to 16 letters, digits, spaces, - _ or '.");
+                    return true;};}
             if(menu&&arrival&&!arrival->open_screen.empty()&&!menu->open_screen(arrival->open_screen))std::cout<<"MENU no screen for row "<<arrival->open_screen<<'\n'; // ==== Create-A-Skater ==== back to Edit Skaters
             if(menu&&!open_menu_screen.empty()&&!menu->open_screen(open_menu_screen))std::cout<<"MENU no screen for row "<<open_menu_screen<<'\n';
             if(open_freeskate_options&&menu&&menu->freeskate_options_screen())menu->freeskate_options_screen()->open();

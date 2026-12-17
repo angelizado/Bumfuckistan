@@ -2505,6 +2505,9 @@ public:
     }
     // ==== Better Party Play ==== the built-in mod's switch for the Party Play setup screen (1 player, The Legend)
     void set_party_play_plus(bool on){if(party_setup_)party_setup_->party_plus=on;party_better_=on;set_party_edit_skater(on);}
+    // Edit Skaters' player name is the online name (TeamManagementScreen::online_name / rename_online; main.cpp sets these)
+    std::function<std::string()> online_name;
+    std::function<bool(const std::string&)> rename_online;
     // ==== Better Party Play ==== the "#Party Play" pause menu's Create tab (the one with the Replay Editor) gets Edit Skaters (MyCareerTeam,
     // the career pause menu's row) at its top; Finish in Edit Skater returns to the same event (main.cpp keeps the party arguments). HOST.
     bool party_edit_skater_=false;
@@ -4149,6 +4152,8 @@ private:
         if(team_){
             team_->save_path=resolve_demo_asset("private/cas")/"team.txt";
             team_->profile=&profile_save(); // ==== saves ==== team name / logo / player name in SKATER.P (TeamData, ProfileData)
+            team_->online_name=[this]{return online_name?online_name():std::string();};
+            team_->rename_online=[this](const std::string& name){return !rename_online||rename_online(name);};
             // ==== skater photo ==== the player card's portrait (FrontEndState_TeamManagement_Profile_0.Texture, 82640EB0 from TeamData
             // slot 1): a reserved slot the host fills with the saved photo, and with a new one when Edit Skater ends (main.cpp
             // "skater photo"); blank (transparent) without a photo, as TU3 registers no texture then. A second reserved slot holds the
