@@ -157,8 +157,11 @@ void Recorder::saw_texture(std::uint32_t id, std::shared_ptr<const assets::GpuTe
     if (!kept || high->width > kept->width) kept = std::move(high);
 }
 
-void Recorder::commit(std::span<const assets::SkateVertex> player) {
+void Recorder::commit(std::span<const assets::SkateVertex> player, float exposure, const std::array<float, 7>* skate2_fog) {
     cameras_.push_back(pending_ ? *pending_ : cameras_.empty() ? CameraKey{} : cameras_.back());
+    exposures_.push_back(exposure);
+    fogs_.push_back(skate2_fog ? *skate2_fog : std::array<float, 7>{}); // (all 0: no fog)
+    any_fog_ = any_fog_ || skate2_fog;
     if (player.empty() || !player_) return;
     if (!player_cache_) {
         std::error_code ec;
@@ -230,7 +233,9 @@ std::vector<std::string> Recorder::finish(const Scene& scene, std::span<const st
     take(blend_clusters, drawn_blend, w.blend_indices, w.map_blend_count / 3);
 
     // materials: the world's by GPU id, then the player's (by the model's own ids)
-    struct MaterialOut { std::string name; std::uint32_t albedo{}, lightmap{}; std::string albedo_file, lightmap_file; const render::VisualMaterial* v{}; std::uint32_t alpha_mode{}; float cutoff{}; bool player{}; };
+    // foreign: a Skate 1 / Skate 2 lightmap's second texture (visual_map.hpp skate2_lightmap: reserved[0] = id | ramp bit 29 | channel << 30):
+    // Skate 2's chromaticity, or Skate 1's 32-texel colour ramp (map.frag host_foreign_lightmap)
+    struct MaterialOut { std::string name; std::uint32_t albedo{}, lightmap{}, decal{}, foreign{}; std::string albedo_file, lightmap_file; const render::VisualMaterial* v{}; std::uint32_t alpha_mode{}; float cutoff{}; bool player{}; };
     std::vector<MaterialOut> materials;
     std::unordered_map<std::uint32_t, std::uint32_t> world_material_index;
     std::set<std::uint32_t> world_textures_used;
@@ -243,9 +248,11 @@ std::vector<std::string> Recorder::finish(const Scene& scene, std::span<const st
             o.name = gpu >= 1 && gpu <= map_materials_.size() ? map_materials_[gpu - 1].name : "material " + std::to_string(gpu);
             o.albedo = v.albedo ? v.albedo : gpu >= 1 && gpu <= map_materials_.size() ? map_materials_[gpu - 1].diffuse : 0u;
             o.lightmap = v.lightmap;
+            o.decal = v.decal;
+            if (v.flags & render::visual_material_flags::skate2_lightmap) o.foreign = v.reserved[0] & 0x1FFFFFFFu;
             o.alpha_mode = v.alpha_mode;
             o.cutoff = v.alpha_cutoff;
-            for (const auto id : {o.albedo, o.lightmap}) if (id) world_textures_used.insert(id);
+            for (const auto id : {o.albedo, o.lightmap, o.decal, o.foreign}) if (id) world_textures_used.insert(id);
             materials.push_back(std::move(o));
         }
         return it->second;
@@ -366,7 +373,14 @@ std::vector<std::string> Recorder::finish(const Scene& scene, std::span<const st
         const float k[14]{c.position[0], c.position[1], c.position[2], c.right[0], c.right[1], c.right[2], c.up[0], c.up[1], c.up[2], c.back[0], c.back[1], c.back[2], c.fov_y, c.near_plane};
         json_floats(json, k);
     }
-    json << "],\n  \"materials\": [";
+    json << "],\n  \"exposure\": ";
+    json_floats(json, exposures_);
+    if (any_fog_) {
+        json << ",\n  \"skate2_fog\": [";
+        for (std::size_t f = 0; f < fogs_.size(); ++f) { json << (f ? "," : ""); json_floats(json, fogs_[f]); }
+        json << ']';
+    }
+    json << ",\n  \"materials\": [";
     for (std::size_t i = 0; i < materials.size(); ++i) {
         auto& m = materials[i];
         if (!m.player) {
@@ -374,11 +388,17 @@ std::vector<std::string> Recorder::finish(const Scene& scene, std::span<const st
             if (const auto it = texture_file.find(m.lightmap); it != texture_file.end()) m.lightmap_file = it->second;
         }
         const auto flags = m.v ? m.v->flags : 0u;
+        const auto file = [&](std::uint32_t id) { const auto it = texture_file.find(id); return it == texture_file.end() ? std::string("null") : json_string(it->second); };
+        const bool sky2 = (flags & render::visual_material_flags::skate2_sky) != 0;
+        const char* sky = sky2 ? (m.v->reserved[0] == 1u ? "\"skate1\"" : "\"skate2\"") : m.v && m.v->family == 40u ? "\"skate3\"" : "null";
         json << (i ? ",\n    " : "\n    ") << "{\"name\": " << json_string(m.name) << ", \"albedo\": " << (m.albedo_file.empty() ? "null" : json_string(m.albedo_file))
              << ", \"lightmap\": " << (m.lightmap_file.empty() ? "null" : json_string(m.lightmap_file)) << ", \"alpha_mode\": " << m.alpha_mode << ", \"alpha_cutoff\": " << m.cutoff
              << ", \"culls_back\": " << ((flags & render::visual_material_flags::culls_back) ? "true" : "false") << ", \"player\": " << (m.player ? "true" : "false")
              << ", \"family\": " << (m.v ? m.v->family : 0u) << ", \"flags\": " << flags
-             << ", \"lightmap_channel\": " << ((flags & render::visual_material_flags::skate2_lightmap) ? static_cast<int>(m.v->reserved[0] >> 30) : -1) << "}";
+             << ", \"decal\": " << (m.player ? std::string("null") : file(m.decal)) << ", \"sky\": " << sky << ", \"foreign\": ";
+        if (m.foreign) json << "{\"kind\": " << ((m.v->reserved[0] & (1u << 29)) ? "\"skate1\"" : "\"skate2\"") << ", \"channel\": " << (m.v->reserved[0] >> 30)
+                            << ", \"texture\": " << file(m.foreign) << "}}";
+        else json << "null}";
     }
     json << "],\n  \"objects\": [\n    " << objects_json.str() << "]";
     if (!player_json.empty()) json << ",\n  \"skater\": " << player_json;

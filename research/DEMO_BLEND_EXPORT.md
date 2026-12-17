@@ -27,18 +27,32 @@ collection, the best textures the clip loaded, the command line first).
 - `World`: every map triangle the renderer's own view cull drew in any frame of the clip (`VulkanRenderer::mark_drawn_world` after
   `cull_clusters`), one object per retail model (HOST blocks: per 100 m cell). `World (far)`: the proxy (low-detail) clusters that
   were drawn. `Sky`: the dome, with a Copy Location to the camera (map.vert centres it on the eye).
-- Materials: emission = albedo x lightmap (second UV set "Lightmap") x the `S3 World Light` node group (2.2); alpha test and blend;
-  back faces culled where TU3 culls them; Skate 2 / 1 lightmaps take their channel. Textures: the highest-resolution copy the clip
-  streamed in, else the copy the load kept (decoded from the game's BC data to PNG).
+- Materials: each game's own light, as emission (the world is lit by its lightmaps, not by lamps; map.frag's formulas), alpha test
+  and blend, back faces culled where TU3 culls them. Textures: the highest-resolution copy the clip streamed in, else the copy the
+  load kept (decoded from the game's BC data to PNG); a texture's alpha is a separate channel (it is often a gloss mask).
+  - Skate 3: colour x lightmap (second UV set "Lightmap") x `S3 World Light` (0.70) x `S3 Exposure`, through `S3 Tone`.
+  - Skate 2: colour x the lightmap channel^2 x the chromaticity texture x 4.5 x `S3 World Light` (1.25) x `S3 Exposure`, then
+    `S3 Skate 2 Fog` (the fog at the camera, keyed every frame), through `S3 Tone`. Its sky: (gradient + clouds - 0.5)^2 x 1.6 x
+    the exposure, toned (the sun's glow table left out).
+  - Skate 1 (no tone curve: its programs write screen values): the colour x the 32-texel ramp at the lightmap channel x the ramp's
+    alpha x 4, mixed toward its fog (0.713, 0.767, 0.897) by min(((d - 70) x 0.001)^0.7, 0.45), x the exposure. Its sky: the
+    picture x the exposure.
+  - `S3 Tone` = the game's curve: the screen shows sqrt(2t - t^2), t = min(light, 1) (map.frag tone_out x the post pass's 1.41).
+    `S3 Exposure` = the world's exposure of every video frame (FrameParams::world_exposure x user_exposure, keyed): University a
+    fixed 2.5, Skate 2 and Skate 1 meter theirs (seen: 1.0 .. 1.98 and 1.0 .. 1.31).
 - `Skater`: the board and the character as the game skinned them every frame (CPU skinning, cloth / hair / ropes included): the
-  first frame's mesh plus a Mesh Cache modifier on `skater.pc2`. Principled materials with the clothes' textures, glowing with their
-  own colour x `S3 Character Light` (4.0) besides the sun, because the game lights characters far brighter than a lamp does.
-- `Sun` along the game's sun (`world_sun()`), colour (1, 0.95, 0.86); colour management Standard.
+  first frame's mesh (smooth shaded) plus a Mesh Cache modifier on `skater.pc2`. Shaded by `S3 Character Shading`, the game's
+  character lighting (map.frag's native character programs: Lambert from the sun (1, 0.95, 0.9) + the sky's SH ambient 0.3 + 0.2
+  up + 0.3 along the game's +z, x the clothes' colour x 3 (the scene exposure 2.5 x the cloth's 1.2), through `S3 Tone`). Matte (the
+  game's cloth sheen is faint; the user: "it looks shiny try and make bsdf setup look like skate 3s"). The sun's direction is a
+  vector in the group; Blender's lamps do not change it.
+- `Sun` along the game's sun (`world_sun()`), colour (1, 0.95, 0.86), for anything added in Blender; colour management Standard.
 
 **Not yet** (first version): other skaters, pedestrians and traffic (follow-up: their joints are recorded, an armature keeps the
 files small; a vertex cache per actor would be ~60 MB each for 20 s), dropped props, tree sway, UV scroll, glare cards (still in the
-.blend), lens effects (fisheye, Cameraman, depth of field), weather, fog, bloom, the skater's shadow on the ground, the clothes' CAS
-colour tints, the Replay Editor's "Export to Blender" row.
+.blend), lens effects (fisheye, Cameraman, depth of field), weather, bloom / glare, Skate 3's fog (its world programs run none),
+Skate 2's sun glow in the sky and its ground detail maps, the skater's shadow on the ground, the clothes' CAS colour tints and
+normal maps, the Replay Editor's "Export to Blender" row. (The user, 2026-12-17: "dont worry about other skaters".)
 
 **Code:** `viewer/src/blend_export.cpp` + `viewer/include/skate3/viewer/blend_export.hpp` (the recorder and the file writers),
 `DebugViewer::blend_export_frame` / `finish_blend_export` and the keep points in `viewer/src/debug_viewer.cpp` (world and player at
@@ -54,12 +68,21 @@ DIR NAME`). Test: ctest `blend_export_tests` (PC2 and mesh files, the axes, the 
   640x360, 30 fps: 655 frames, 43-64 s for the whole run (load, 6 s of render, the export and Blender). Blender: 219 objects, 259,814 triangles, 1,415 materials, 618 images, 655 camera
   keys; its self-check: the skater's frame 1 equals its cache (largest difference 0).
 - Frames 100, 300 and 500 rendered from the .blend (EEVEE) beside the same frames of the game's video: the same framing, buildings,
-  bushes and ground; the world's average brightness (top 200 rows) 180 / 85 / 139 against the game's 185 / 91 / 148 with
-  `S3 World Light` 2.2 (175 / 84 / 137 at 2.0). The skater moves and poses as in the game, textured, a little darker and without the
+  bushes and ground; the world's average brightness (top 200 rows) 190 / 91 / 146 against the game's 185 / 91 / 148 (with the
+  tone curve and exposure 0.70 x 2.5). The skater moves and poses as in the game, textured, a little darker and without the
   CAS colour tints; the deck's graphic can differ (the board's banks pick it in the game). Missing beside him: the other people, his
   shadow, the HUD (never exported). Picture: shared notes `demo-blend-game-vs-blender.png`.
-- NOT checked: Skate 1 / 2 worlds, DLC maps, a keyed Replay Editor camera (`--render-take`), Cycles, a clip past the CPU memory of
-  a long Skate 1 map, other PCs.
+- Skate 1 and Skate 2 (the user: "also test skate 1 and 2 very important"): a 15 s scripted demo recorded on each
+  (`SanVanelonaSkate1.skate` from the user's Skate 1 disc image, `SanVanelona.skate`), exported at 640x360, 30 fps. Skate 2: 425 k of
+  8.33 M triangles in 176 objects, 589 textures; Skate 1: 392 k of 5.09 M in 2,954 objects (Skate 1's models are small), 451
+  textures. Frames 60 / 230 / 400 beside the game's (top 200 rows): Skate 2 98 / 101 / 112 against 106 / 108 / 119 at a world
+  light of 1.1 (now 1.25); Skate 1 148 / 104 / 122 against 157 / 114 / 122; the skater as in game in both. The first pass had
+  Skate 2 at 70 / 75 / 80 (only the lightmap channel, no chromaticity) with a sunset sky, Skate 1 brown and without its haze.
+  Picture: shared notes `demo-blend-skate1-skate2.png`.
+- The skater after the character shading: University frames show the plaid shirt, grey jeans, white shoes and red cap at the
+  game's brightness (they were dark green-grey with a plastic sheen under Principled + emission).
+- NOT checked: DLC maps, a keyed Replay Editor camera (`--render-take`), Cycles, other PCs. The game's own video differs a little
+  between two renders of one Skate 1 / 2 demo (Skate 1 frame 60: 126 and 157), so the brightness numbers are a guide, not a target.
 
 **Measured size** (that clip): 260 k of University's 1.80 M map triangles drawn (14 %), 353 k vertices in 14 MB of mesh files;
 618 textures in 207 MB of PNG (uncompressed: the game's own PNG writer); the skater 9,334 vertices = 70 MB of cache for 655 frames

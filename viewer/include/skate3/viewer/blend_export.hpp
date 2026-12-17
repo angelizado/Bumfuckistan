@@ -81,8 +81,10 @@ public:
     void keep_player(const assets::SkaterModel&, std::uint32_t material_offset);
     void saw_texture(std::uint32_t id, std::shared_ptr<const assets::GpuTexture> high); // a higher-resolution copy streamed in
     void drawn(const render::FreeFlyCamera& camera) { pending_ = camera_key(camera); }
-    // The frame drawn last is a video frame: its camera and the player's posed vertices.
-    void commit(std::span<const assets::SkateVertex> player);
+    // The frame drawn last is a video frame: its camera, the player's posed vertices and the world's exposure (FrameParams::world_exposure x
+    // user_exposure: Skate 1 / 2 meter theirs every frame) and, in Skate 2's city, its fog at the camera (FrameParams::skate2_fog_k1 xyz,
+    // skate2_fog_colour rgba: map.frag s2_fog).
+    void commit(std::span<const assets::SkateVertex> player, float exposure = 1.f, const std::array<float, 7>* skate2_fog = nullptr);
     struct Scene { unsigned fps = 60, width = 0, height = 0; std::string name, map; std::optional<std::array<float, 3>> sun; };
     // Writes the files (the drawn world: one byte per map triangle of the opaque / blended lists). The lines of a summary.
     std::vector<std::string> finish(const Scene&, std::span<const std::uint8_t> drawn_opaque, std::span<const std::uint8_t> drawn_blend);
@@ -100,6 +102,9 @@ private:
     std::uint32_t player_offset_ = 0;
     std::optional<CameraKey> pending_;
     std::vector<CameraKey> cameras_;
+    std::vector<float> exposures_;
+    std::vector<std::array<float, 7>> fogs_;
+    bool any_fog_ = false;
     std::unique_ptr<Pc2Writer> player_cache_;
     std::vector<std::array<float, 3>> player_first_;
     std::vector<std::uint32_t> player_first_materials_;

@@ -5713,7 +5713,10 @@ void DebugViewer::blend_export_frame() { // ==== blend export ====
     try {
         I.renderer->mark_drawn_world(I.blend_drawn_opaque, I.blend_drawn_blend);
         const std::size_t player_end = std::min(I.player_vertex_end, I.posed_board.size()); // the board, then the character
-        I.blend_recorder->commit(std::span<const assets::SkateVertex>(I.posed_board.data(), player_end));
+        const auto& k1 = I.params.skate2_fog_k1; const auto& fc = I.params.skate2_fog_colour; // Skate 2's fog at the camera (its city only)
+        const std::array<float, 7> fog{k1[0], k1[1], k1[2], fc[0], fc[1], fc[2], fc[3]};
+        I.blend_recorder->commit(std::span<const assets::SkateVertex>(I.posed_board.data(), player_end), I.params.world_exposure * I.params.user_exposure,
+                                 I.params.skate2_environment ? &fog : nullptr);
     } catch (const std::exception& e) { // the export stops here; the video goes on
         I.blend_failed = "frame " + std::to_string(I.blend_recorder->frames()) + ": " + e.what();
         std::cout << "BLEND_EXPORT stopped at " << I.blend_failed << '\n';
