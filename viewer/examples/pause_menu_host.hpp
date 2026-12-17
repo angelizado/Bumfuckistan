@@ -1792,9 +1792,10 @@ public:
         GridLayout layout;  // last frame's card
     };
     // lines of two challenges on the card (it scrolls a line at a time), each a title alone: (user: "make the space between rows alot
-    // tighter you could probably have a good 3rd or half off") 40 UI units a line, not the settings card's 62 (a title and a value)
-    static constexpr std::size_t kPickerLines=12;
-    static constexpr float kPickerLineHeight=40.f;
+    // tighter you could probably have a good 3rd or half off", then "they still could be packed tighter on the listing") 32 UI units a
+    // line, about half the settings card's 62 (a title and a value): fifteen lines in the card's old height
+    static constexpr std::size_t kPickerLines=15;
+    static constexpr float kPickerLineHeight=32.f;
     void register_random_screen(const std::string& owner,std::vector<std::pair<std::string,std::function<void()>>> actions,
                                 const std::vector<std::vector<std::string>>& groups,std::set<std::string>& off,RandomPresets& presets,std::function<std::size_t()> count,
                                 std::function<void()> changed={},std::vector<RandomMap> maps={}){
@@ -4700,7 +4701,7 @@ private:
             const auto& cell=grid->cells[static_cast<std::size_t>(i)];
             const int column=placed?std::max(0,cell.column):i/per_column,line=placed?std::max(0,cell.line):i%per_column;
             const float x=body_left+static_cast<float>(column)*cell_w,y=body_top+static_cast<float>(line)*cell_h+6.f;
-            if(layout)layout->cells.push_back({x,y-6.f,x+cell_w,y-6.f+cell_h});
+            if(layout){const float hit=y+3.f+.5f*title_size-.5f*cell_h;layout->cells.push_back({x,hit,x+cell_w,hit+cell_h});} // a line round its title
             const float tx=x+text_inset,ty=y+3.f,vy=y+31.f;
             const float room=cell_w-2.f*text_inset-12.f;
             const std::string title=fitted(cell.title,title_size,room),value=fitted(cell.value,value_size,room);

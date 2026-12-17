@@ -35,7 +35,7 @@ SELECT RANDOM: SMOKEY'S CHALLENGES BACK IN A SESSION; CUSTOM SELECTION OF THE MA
 - Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (this fresh build tree); two hidden games on a local
   server: the host's popup with a second player lists Challenge Packs (193 games); the card toggled 2 maps + a game of 24 -> 167;
   shots: enabled ones glow, disabled ones plain, the chevron cursor, the LB / RB hint pictures.
-- 2026-12-17: the cursor's chevrons point in; 12 tighter lines (40 units); a search bar at the top (click / Y / Tab -> the house
+- 2026-12-17: the cursor's chevrons point in; 15 tight lines (32 units); a search bar at the top (click / Y / Tab -> the house
   "Search" entry; results across every game); the mouse on the card; a Presets row: the current choices saved under a typed name
   (A load, X delete, Y save; local/select-random-presets.txt). Checked in the hidden duo (search, save / load / delete a preset).
 - NOT checked: the Party Play popup's Custom Selection in a run; a real pad; a real mouse (scripted pointer only).

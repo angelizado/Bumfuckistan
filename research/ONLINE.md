@@ -2662,8 +2662,8 @@ to disable specific maps". HOST (retail has no Select Random).
   Selection" row before the count. A opens a card of its own over the popup: the house settings card (`render_settings_grid`,
   the Party Play setup page's and Mods > Other's: the user's card art, the Futura menu font, the game's list colours, the game's
   button pictures), titled with a game and how many of its challenges are enabled ("Skate 3 Session Spots: 24 of 24 Enabled").
-  The game's challenges two to a line, sorted by title (case ignored), twelve tight lines shown (40 UI units a line, the card's own 62 holds a value too; user: "make the space
-  between rows alot tighter"), scrolling a line at a time. An enabled
+  The game's challenges two to a line, sorted by title (case ignored), fifteen tight lines shown (32 UI units a line, half the card's own 62 that holds a value too; user: "make the
+  space between rows alot tighter", "they still could be packed tighter on the listing"), scrolling a line at a time. An enabled
   challenge is drawn lit and glowing (the game's cursor look); a disabled one plain, with no On / Off words. The cursor is the
   game's chevrons round its title (SettingsGridCell::marked, new: the retail arrow bitmaps the setup page draws round a value).
 - The card's pad (random_picker_input; the pad and --menu-input both reach it before the front end): up / down a line, left /
