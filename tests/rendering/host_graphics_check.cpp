@@ -376,9 +376,11 @@ int main() {
             const std::string src((std::istreambuf_iterator<char>(frag)), std::istreambuf_iterator<char>());
             const std::string key = "float host_foreign_baked_scale(bool skate1) { return skate1 ? ";
             const auto at = src.find(key);
-            check(at != std::string::npos && src.find("const vec3 host_baked_lightmap = foreign_lightmap ? lightmap") != std::string::npos &&
+            check(at != std::string::npos && src.find("const vec3 host_baked_lightmap = foreign_lightmap ? (native_world ? host_foreign_lightmap(m.y, m3.z, lightmap_uv) : lightmap)") !=
+                          std::string::npos &&
                       src.find("1e-4) / baked_scale_live;") != std::string::npos,
-                  "map.frag gives Dynamic Lighting a Skate 1 / Skate 2 material's decoded lightmap, scaled, and scales the live light back");
+                  "map.frag gives Dynamic Lighting a Skate 1 / Skate 2 material's decoded lightmap (its own program's pixel too), scaled, and scales the "
+                  "live light back");
             const float skate2_scale = std::stof(src.substr(src.find(':', at + key.size()) + 1));
             const auto luminance2 = [](float r, float g, float b) { return 0.2126f * r * r + 0.7152f * g * g + 0.0722f * b * b; };
             const auto shadow = [](float baked, float ndl) { return std::clamp((baked - 0.12f) / std::max(0.33f * ndl, 0.02f), 0.f, 1.f); };
