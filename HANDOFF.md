@@ -22,6 +22,9 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Playtest 372339 (2026-12-17). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+REPO CLEANUP: OLD ONE-OFF SCRIPTS REMOVED (2026-12-18, branch `cleanup-unused`, worktree .claude/worktrees/cleanup-unused; user: "can u go through and clean up all the old unused stuff in the project")
+- Removed 49 one-off research/ scripts that patched HANDOFF.md / MISSION_SYSTEM_AUDIT.md once during the 2026-11-08/09 mission audit (append_*, finalize_*, repair_*, refine_*, fix_*, restore_append_handoff, final_audit_checkpoint); nothing referenced them. The build_*.py index builders and the CSVs stay (cited by research/MISSION_SYSTEM_AUDIT.md). Removed docs/rendering/ROOT_INTEGRATION.patch (already applied to the root CMakeLists.txt). Old text: git history.
+- Kept on purpose: compare_*_reference tools (made the research/*-native.json parity evidence), tools/private_build_bundle.py (docs keep it for old checkouts), SETUP_NATIVE_SHADERS.cmd (still the character-shader path), snapshot_audit / verify_audit_preservation (PROJECT_MEMORY rule), tools/test_*.py not wired into ctest.
 PLAYTEST 372339 (2026-12-17, CE main 516572e1; user: "once the edit skater thing looks good merge and rebuild playtest", then on
   GitHub's commits: "Merge, then build"). Rebuilt in place from 516572e1: Edit Skaters card (ad95c2fd, narrow card merge 516572e1), the
   0.3.7 fallback removed (532e50b8: builds join the 0.3.8 server only), flat hair / skin after a load (fd0a1a4e), Drifty's 8 GitHub
