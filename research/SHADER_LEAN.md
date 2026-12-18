@@ -1173,3 +1173,65 @@ sometimes and it should not take as long as it does, make it use like as much cp
     path is the queue before).
 - **Switches** (HOST measurement): SKATE3_PROGRAM_CENSUS=0 (every set with every program), SKATE3_COMPILE_SLOTS=N (1: one
   compile at a time).
+
+## 32. The compile split, part A: the characters' half, the park census, the quick set (built 2026-12-18)
+
+User, 2026-12-18: "start on splitting the pipelines so we can compile really fast". Branch `shader-groups`. This part splits
+what a set compiles by what a frame can run, without touching a draw loop; the per-group pipelines are not built (last point).
+
+- **Where section 31 left a set**: three libraries side by side, so the slowest decides: at University character 19 s, world
+  41 s, lean 36 s.
+- **Character variants.** A park world's frames (FrameParams::park_items.skatepark, the uniform park_flags.x) run a character
+  material's `skatepark` program, every other frame its `default` one. A frame's set now holds one of the two: mask bit 30
+  (S3_NO_PLAIN_CHARACTERS, a park frame) or 31 (S3_NO_PARK_CHARACTERS), set by map_frame_off; the generated switch
+  (tools/generate_character_shader.py) guards the 12 `skatepark` programs and their 12 `default` twins with them. The four hair
+  programs have no twin and stay in both. `s3_native_character_on`: map.frag takes the plain path for a program the bound set
+  lacks (a set of the other kind of world drawing as the nearest one), never the switch's missing case. The whole base set has
+  neither bit: both halves, as before. (SKATE3_SHADER_SALT gives up bit 30: salts 1..7.)
+- **The park census.** The world follows the same flag (map.frag: a DMO, bank word 26 = 1, runs word 27 in a park frame and
+  word 24 outside; a static material, word 26 = 2, word 27 in a park frame where its effect has one). Section 31's census held
+  both words for every frame. Now `map_programs[2]`: [0] what a frame outside a park can run, [1] a park frame's;
+  `programs_for(mask)` picks by bit 30. University: 36 census bits became 24 (25 programs).
+- **The quick set.** At upload each program's share of the static world's triangles is counted; the heaviest programs, up to
+  eight or nine tenths of the triangles, are the map's quick programs (`map_quick_programs`). Behind the stand-in, beside the
+  frame's whole set, a set of the same mask with those programs alone is compiled (select_map_variant). It is the nearest kept
+  set (section 30) until the whole one is ready and replaces it: the materials of the other programs stay on the plain path
+  meanwhile (section 31's fallback), and the "Compiling shaders" notice stays up. A quick set that finishes after the whole one
+  is dropped. VulkanRenderer::map_shaders_final is false on it (the reflection bake waits for the whole set).
+  The programs of the sky and the water materials are in every quick set, whatever their share: the plain path has neither
+  (map.frag s3_performance_keeps), and the first build's quick set drew University's sky white. A material that falls back
+  (here and in section 31) is shaded as Performance Mode shades it: `performance_world` is set for that pixel, so the plain
+  path takes its Performance Mode tone and a character its dyed plain look. Without that the trees stood out too bright.
+  SKATE3_QUICK_SET=0: none. HOST diagnostic SKATE3_HOLD_WHOLE_SET=1: the whole set is never compiled (pictures of the quick set).
+- **Measured** (this PC, cold as in section 31: an empty local\cache and a fresh salt each run, hidden 1440p, BelowNormal
+  process, the pinned config; libraries character / world / lean in seconds):
+
+  | cold compile | section 31 | now |
+  |---|---|---|
+  | University, the frame's whole set | 40.6 s (19.2 / 40.6 / 35.6) | 21.0 s (19.8 / 20.8 / 19.5) |
+  | University, its quick set (7 programs, 90 % of 1.8 M triangles) | none | 20.0 s (19.8 / 11.8 / 10.5) |
+  | University, the whole base set beside them | 117 s | 85.5 s |
+  | San Vanelona (Skate 2), the frame's whole set | 34.6 s (19.1 / 34.5 / 29.5) | 31.8 s (15.9 / 31.7 / 27.3) |
+  | San Vanelona, its quick set (6 programs, 93 % of 8.3 M triangles) | none | 16.0 s (15.9 / 14.8 / 13.1) |
+  | MegaPark (a park frame: 14 programs) | not measured | 12.8 s (12.7 / 11.7 / 10.6) |
+
+  - Times between sessions on this PC differ by a third or more (the same base set: 69 s, 117 s, 85 s on one day), so only the
+    lines of one run compare exactly. In one run the base set's character library (both halves) took 38.2 s beside a frame
+    set's 19.8 s (one half).
+  - What a library costs, from these runs: the world shader about 8 s of host code and 0.5 s a program; the character shader 2.6 s
+    (the stand-in's, no program) and about 1 s a program.
+- **Picture**: tick-paced stills with the frame's whole set in use, this build against CE main a067f4de's, at University, MegaPark (a park frame) and San Vanelona, the skater in view: the PNG files are byte-identical in all three. The stand-in, the quick set and the whole set side by side: the session notes folder, shader-quick-set-stages.jpg.
+- **What bounds a set now, and the per-group pipelines (not built).** The three libraries are level: at University 20 / 21 /
+  20 s. Going lower needs all three smaller at once:
+  - World: the lean opaque clusters drawn by program group (DrawCluster / CulledRanges::Range carry a group, the ranges sorted
+    by it so each group's draws stay one run; draw_world_opaque binds a pipeline a group), each group its own lean library. The
+    whole world library then needs only the programs of what it still draws: the sorted blend list (one draw of mixed
+    materials, so it cannot be split), the glow cards, the props and park pieces (mixed materials a draw), the water / sky /
+    glass clusters. Which materials props can use is not a material flag, so that library needs a guard that widens it when a
+    prop names a program it lacks.
+  - Characters: drawn by pass (opaque runs, cac_alpha, blend, hair), each one draw of mixed materials. A hair library is the
+    easy cut (4 of 16 programs); the 12 body programs need the actor / board index lists sorted by program group.
+  - Estimate: about 12 to 15 s a set at University from 21 s, about 15 s at San Vanelona from 32 s (where the quick set already
+    shows 93 % of the world at 16 s). The cost is the world and character draw loops, the hair passes included.
+- **Not checked**: AMD / Intel; Skate 1's maps; a world whose park flag changes while it is played (the mask changes: a new set
+  compiles, the nearest one draws meanwhile); the quick set's look in motion.

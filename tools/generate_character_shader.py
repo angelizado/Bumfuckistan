@@ -274,10 +274,21 @@ def program_include(bundle, programs):
         meta=json.loads((bundle/(park_name+'.bindings.json')).read_text())
         declaration,body,record=adapt(park_name,meta,(bundle/(park_name+'.glsl')).read_text(),bank_meta=metas[name])
         intrinsics.update(declaration.splitlines());code.append(body);proof.append(record);park[name]=park_name
+    # ==== character variants ==== (research/SHADER_LEAN.md 32) a park world's frames run a material's `skatepark` program, every
+    # other frame its `default` one (map.frag: park_flags.x), so a frame's shader set holds one of the two (map.frag
+    # S3_NO_PARK_CHARACTERS / S3_NO_PLAIN_CHARACTERS, bits of s3_frame_off): the driver compiles half the programs. A program
+    # without a `skatepark` twin (hair) runs in both and stays in every set. s3_native_character_on: is this program in the set
+    # (map.frag takes the plain path for one that is not, never the switch's missing case).
+    def plain_guard(name): return 'if(s3_class_has(S3_NO_PLAIN_CHARACTERS))' if name in park else ''
     dispatch=['vec4 s3_native_character_program(uint program, uint profile, vec4 inputs[16]) {', '    switch(program) {']
-    for name in programs:dispatch.append(f'    case {program_id(name)}u:return s3_ps_{name}(profile,inputs);')
-    for name in park.values():dispatch.append(f'    case {program_id(name)}u:return s3_ps_{name}(profile,inputs);')
-    dispatch+=['    default:return vec4(1,0,1,1); // invalid private profile, visibly rejected', '    }','}']
+    for name in programs:dispatch.append(f'    case {program_id(name)}u:{plain_guard(name)}return s3_ps_{name}(profile,inputs);'+('break;' if name in park else ''))
+    for name in park.values():dispatch.append(f'    case {program_id(name)}u:if(s3_class_has(S3_NO_PARK_CHARACTERS))return s3_ps_{name}(profile,inputs);break;')
+    dispatch+=['    default:return vec4(1,0,1,1); // invalid private profile, visibly rejected', '    }','    return vec4(1,0,1,1);','}']
+    dispatch+=['bool s3_native_character_on(uint program) {', '    switch(program) {']
+    for name in programs:
+        if name in park:dispatch.append(f'    case {program_id(name)}u:return s3_class_has(S3_NO_PLAIN_CHARACTERS);')
+    for name in park.values():dispatch.append(f'    case {program_id(name)}u:return s3_class_has(S3_NO_PARK_CHARACTERS);')
+    dispatch+=['    default:return true;', '    }','}']
     dispatch+=['vec4 s3_native_character(uint profile, vec4 inputs[16]) { return s3_native_character_program(s3_native_word(profile,7),profile,inputs); }']
     # A material's `skatepark` program (word 7 = its `default` program); the program itself without one (hair, defaulthom).
     dispatch+=['uint s3_native_character_skatepark(uint program) {', '    switch(program) {']

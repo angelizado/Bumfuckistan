@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Playtest 372339 (2026-12-17). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SHADER COMPILE SPLIT, PART A: THE CHARACTERS' HALF, THE PARK CENSUS, THE QUICK SET (2026-12-18, branch shader-groups, worktree
+  .CLAUDE WORKSPACES\skate3-ce-shader-census, side session "performance bugs"; user: "start on splitting the pipelines so we can
+  compile really fast").
+- Done (research/SHADER_LEAN.md 32): a frame's set holds the characters' `skatepark` programs or their `default` twins, not both
+  (mask bits 30 / 31 from park_flags.x); the world census follows the same flag; behind the stand-in a quick set (the few
+  programs that shade nine tenths of the world's triangles) compiles beside the whole one and draws until it is ready.
+- Checked (cold, this PC, hidden runs): University's whole set 41 s -> 21 s; San Vanelona's 35 s -> 32 s with 93 % of the world
+  right after 16 s; MegaPark 13 s. tick-paced stills with the frame's whole set in use, this build against CE main a067f4de's, at University, MegaPark (a park frame) and San Vanelona, the skater in view: the PNG files are byte-identical in all three. The stand-in, the quick set and the whole set side by side: the session notes folder, shader-quick-set-stages.jpg. Full build, ctest -E world_query_candidate 260 / 260.
+- Not built: per-group pipelines (the world's opaque clusters and the characters drawn by program group). A set's three
+  libraries are level now (20 / 21 / 20 s at University), so that is what going lower takes: about 12 to 15 s, for a rework of
+  the world and character draw loops. The user's call.
+- State: committed on shader-groups (from CE main a067f4de), NOT merged, not pushed. Merge on the user's word.
 SHADER COMPILES: SHORTER, SIDE BY SIDE, KEPT ACROSS A QUIT (2026-12-18, branch shader-census, worktree .CLAUDE WORKSPACES\skate3-ce-shader-census,
   side session "performance bugs"; user: "compilation seems to take a while even on my cpu", then "shader compilation doesnt save so
   you have to redo sometimes and it should not take as long as it does, make it use like as much cpu as you got").

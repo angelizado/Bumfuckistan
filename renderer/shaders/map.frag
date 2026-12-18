@@ -326,6 +326,10 @@ bool s3_class_has(uint c) { return (s3_frame_off & c) == 0u; }
 // ==== per-game programs ==== (research/SHADER_LEAN.md 27) a map with no material on Skate 1's / Skate 2's own programs
 // (vk_renderer.cpp map_frame_off, from the map's census): the generated switch leaves those programs out of the frame's variants.
 const uint S3_NO_SKATE1_PROGRAMS = 33554432u, S3_NO_SKATE2_PROGRAMS = 67108864u;
+// ==== character variants ==== (research/SHADER_LEAN.md 32) the characters' programs a frame cannot run: their `skatepark` ones
+// outside a skate park (bit 31), the `default` twins of those inside one (bit 30). vk_renderer.cpp map_frame_off sets one of the
+// two from park_flags.x; the generated switch (character_native.glsl) tests them, so the driver compiles the half that runs.
+const uint S3_NO_PLAIN_CHARACTERS = 1073741824u, S3_NO_PARK_CHARACTERS = 2147483648u;
 bool s3_glass_family(uint family) { return s3_class_has(S3_CLASS_NO_GLASS) && (family == 13u || family == 16u); }
 layout(location = 3) in vec2 decal_uv;
 layout(location = 4) in vec3 world_position;
@@ -2078,7 +2082,8 @@ void main() {
     // ==== performance mode ==== (render/host_sky.hpp): the world is shaded by the plain path below (its colour and baked lightmap
     // under the frame's exposure and the game's tone) instead of its translated TU3 programs, the sky kept on its own program; in
     // the frame's variant the other 46 programs are compiled out.
-    const bool performance_world = !s3_on(OFF_PROGRAMS) || (s3_frame.host_water.w & 1u) != 0u;
+    // (not const: a material whose program the bound set lacks is shaded as Performance Mode shades it, below)
+    bool performance_world = !s3_on(OFF_PROGRAMS) || (s3_frame.host_water.w & 1u) != 0u;
 #ifdef SKATE3_NATIVE_WORLD
     native_world=(m2.w&64u)!=0u&&m3.w!=0u;
     // A DMO (dynamicobject / alphatestdynamicobject, bank word 26 = 1): its state-0 technique by RenderMan+0x34786 (0x827C1188; the
@@ -2099,7 +2104,8 @@ void main() {
     if(performance_world&&(dmo_program!=0u||!s3_performance_keeps(s3_world_word(m3.w,material,24)))){native_world=false;dmo_program=0u;}
     // ==== program census ==== a program this set was compiled without (a kept set of another map's programs drawing meanwhile):
     // the plain path, as Performance Mode shades the world, never the switch's missing case
-    if(native_world&&!s3_program_on(dmo_program!=0u?dmo_program:s3_world_word(m3.w,material,24))){native_world=false;dmo_program=0u;}
+    // (performance_world for this pixel: the plain path's Performance Mode tone, or the material stands out too bright)
+    if(native_world&&!s3_program_on(dmo_program!=0u?dmo_program:s3_world_word(m3.w,material,24))){native_world=false;dmo_program=0u;performance_world=true;}
 #endif
     bool park_highlight_in_program=false; // the DMO `highlight` programs add i_params[1] themselves
 #if defined(SKATE3_NATIVE_CHARACTER) || (defined(SKATE3_MAP_SPLIT) && defined(SKATE3_NATIVE_WORLD))
@@ -2108,6 +2114,13 @@ void main() {
     // the character variant (skater, board, actors) compiles.
     native_character=(m2.w & FLAG_DYNAMIC_LIT)!=0u&&m3.w!=0u;
     if(performance_world)native_character=false; // ==== performance mode ==== the characters on the plain path too (dyed below)
+#ifdef SKATE3_NATIVE_CHARACTER
+    // ==== character variants ==== a program this set was compiled without (a kept set of the other kind of world drawing
+    // meanwhile): the plain path, never the switch's missing case
+    if(native_character&&!s3_native_character_on(s3_frame.park_flags.x!=0u?s3_native_character_skatepark(s3_native_word(m3.w,7)):s3_native_word(m3.w,7))){
+        native_character=false;performance_world=true; // (the plain character, dyed, as Performance Mode draws it)
+    }
+#endif
 #endif
     // HOST performance (research/PERFORMANCE.md): a translated world program (native_world, not glass, the lit view) reads none of the
     // stand-in's inputs below (the six samples, the derivative normal basis, the CSM term of the lightmap): a subgroup none of whose
