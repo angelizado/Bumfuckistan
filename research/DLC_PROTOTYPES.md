@@ -1,4 +1,4 @@
-# Skate 3 DLC prototypes vs retail
+# Skate 3 DLC prototypes (and the Test Pack) vs retail
 
 Claude, 2026-12-18. Read-only work on three prototype STFS packs the user owns (`F:\downloads\Skate 3 (DLC ... prototype)`), compared
 with the retail packs (`D:\New folder (9)\gamedata\DLC`, read only) and their extracted copies (`skate 3 files/prepared/dlc`). No game
@@ -79,5 +79,36 @@ blocks exceed file"); it was read by hand. Retail adds the strings for nine lang
 - The retail `dway_park_00000000.big` read from the raw STFS with the Python `Stfs` reader is byte-identical to the extracted copy
   (`cmp`), so the past-byte-48418816 mismatch noted elsewhere does not come from the Python reader. It may still be in the C++ reader
   or in an old extraction.
-- The retail DLC folder also holds `694A8C54...` "Test Pack" (59 MB, 2010-05-10, licence flags `...00000000`), which is not in
-  `prepared/dlc`. It was not examined here.
+- The retail DLC folder also holds `694A8C54...` "Test Pack". It is not in `prepared/dlc`; section 6 covers it.
+
+## 6. "Test Pack": an early Sanitarium test (`694A8C54...`)
+
+The pack comes from the user's retail DLC folder, but it is not a retail pack (RECOVERED). Its STFS header reads "Test Pack" /
+"Test Pack Description", dated 2010-05-10, licence `ffffffffffffffff` with the last flag 0. It holds one file,
+`sanitarium_test_00000000.big` (58.9 MB, 422 entries), build `sanitest.ver` = 677180, nine builds after the Skate.Create prototype.
+The nested `dlcresident.big` keeps the build path `G:/P4/sk83/main/data/dlc_stage/pack_05_sani_test/...`, which makes it "pack 05".
+Only 27 of its 422 entries are byte-identical to anything in the nine retail packs (shared vault defaults and empty language files).
+
+- **The Sanitarium district before After Dark**: world `DIST_Sanitarium`. Retail After Dark (`B6B90663...`) calls it `DIST_SanitariumDLC`.
+  Both use the same start locator `Z_Sanitarium_Start` (0, 0.8, 7.9). The test district is small: 31 + 31 `cPres`/`cSim` cells and
+  14 `cTex` cells, against 60 / 60 / 74 in After Dark, whose challenges reach about (220, 114). It also has a `DLC_Proxy` stream of 96
+  `*_proxy.xsf` low-detail cells. Retail uses the same proxy scheme in the San Van pack's `DIST_AGParkProxy`. It also carries
+  `DMO_DLC` props and its own night skybox.
+- **Test challenges, none of which shipped**: `_1up_sani_01` ("Set a score"), `ots_sani_01/02` and their online versions `_ol`,
+  `photo_sani_01/02`, `freeskate_sanitarium`, and two "anywhere" photo challenges `dlc_photo_anyw_01/02`. The banks are named
+  `dlc_testpack*`. Retail After Dark has different `*_dark_*` challenges. `ots_sani_01` still points at a base-game Old Town boundary
+  (`DIST_Old_Town|corex_spotfilm01_scoreboundary01`), apparently copied from a career challenge. The progression bank only tracks
+  the photo challenges and a starting action.
+- **Test character "DLC Marquee"** (`characters_marquee.class/dlc_marquee`, string id `ID_COMMON_DLC_MARQUEE`): a full pro skater model
+  (recipe dated 31 Mar 2010) with its own face, eyes, hands, jeans and shoes, an Alien Workshop deck, and a black t-shirt that reads
+  **"DOWNLOAD ME!!"** on the front and **"I ♥ DLC"** on the back.
+- **Test pedestrian** `z_lw_dlc` ("DLC LW", living-world census for `dist_sanitarium`): one bright green body texture labelled
+  "DLC" / "LW".
+- **Placeholder audio**: `99_9000_DLC_Temp_Speech.sns` (297 KB) and the audio bank `aud_bigfiles.class/dlctest`.
+- **Text** (English, all of it): "Sanitarium", "Sanitarium District", "Insane Challenge", "test string", "This location is spooky.
+  This description is placeholder.", and "This is some spoooooky placeholder helper text, to be replaced by something even creeeepier...
+  STAY TUNED".
+
+INFERRED: EA's test pack for the DLC pipeline, with a world, challenges, a pro skater, a pedestrian and speech. The Sanitarium was
+built for it and later grew into After Dark's district. It is probably on the user's drive because it was once downloadable or
+leaked, not because the retail game uses it.
