@@ -19,9 +19,16 @@ HOW THIS FILE WORKS
 CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the codebases notes")
 - The full entries below are the current ones: today's merges (not in a playtest yet), held / unmerged branches and the latest
   playtest. Everything else is a footnote at the bottom. The 2026-11-30 LIVE AREAS list is a footnote too.
-- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 904809 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
+- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 671478 (2026-12-18, CE main 409208d8; user: "rebuild playtest"). Rebuilt in place: 904809 plus Play Mode in place
+  (7cbcf004) and the Skate 1 decals / Dynamic Lighting fix (merge 409208d8). GitHub had nothing new.
+- Checked: build/game Release clean, ctest -E world_query_candidate 262 / 262 (the merged tree's first build); launcher pytest 288
+  passed; .sig valid, both exe hashes match; smoke SHUTDOWN clean presented=600, validation 0.
+- Notes build-dist\discord-671478.md, since V.0.3.4; 904809's notes / .sig moved to the shared notes folder.
+- State: not pushed (GitHub main 78b1239c); not published.
+
 PLAY MODE CHANGES IN PLACE (2026-12-18, CE main session, in CE main; user: "small bug do it here", "changing difficulty reloads the world")
 - Game Settings > Play Mode no longer reloads the district: physics_mode changes once the menu closes and the mode-keyed settings the
   load read are read again (GraphSkater::set_physics_mode: ground / pumping / push limits / height override, the Realistic Mod's
