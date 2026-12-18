@@ -27,7 +27,7 @@ namespace blend_export {
 namespace fs = std::filesystem;
 namespace io = skate3::io;
 
-Pc2Writer::Pc2Writer(const fs::path& file, std::uint32_t points) : out_(io::long_path(file), std::ios::binary | std::ios::trunc), points_(points) {
+Pc2Writer::Pc2Writer(const fs::path& file, std::uint32_t points) : out_(file, std::ios::binary | std::ios::trunc), points_(points) {
     if (!out_) throw std::runtime_error("could not write " + file.string());
     const char signature[12] = "POINTCACHE2";
     const std::int32_t version = 1, count = static_cast<std::int32_t>(points), samples = 0;
@@ -76,7 +76,7 @@ void json_floats(std::ostream& out, std::span<const float> v) {
 void write_mesh(const fs::path& file, const Mesh& m) {
     if (m.uv0.size() != m.positions.size() || m.uv1.size() != m.positions.size() || m.corners.size() != m.material.size() * 3)
         throw std::invalid_argument("mesh arrays do not match");
-    std::ofstream out(io::long_path(file), std::ios::binary | std::ios::trunc);
+    io::ofstream out(file, std::ios::binary | std::ios::trunc);
     if (!out) throw std::runtime_error("could not write " + file.string());
     const std::uint32_t counts[2]{static_cast<std::uint32_t>(m.positions.size()), static_cast<std::uint32_t>(m.material.size())};
     out.write("S3BXMSH1", 8);
@@ -85,7 +85,7 @@ void write_mesh(const fs::path& file, const Mesh& m) {
     if (!out) throw std::runtime_error("could not write " + file.string());
 }
 Mesh read_mesh(const fs::path& file) {
-    std::ifstream in(io::long_path(file), std::ios::binary);
+    io::ifstream in(file, std::ios::binary);
     char magic[8]{};
     std::uint32_t counts[2]{};
     in.read(magic, 8);
@@ -360,7 +360,7 @@ std::vector<std::string> Recorder::finish(const Scene& scene, std::span<const st
     }
 
     // ---- scene.json ----
-    std::ofstream json(io::long_path(dir_ / "scene.json"), std::ios::trunc);
+    io::ofstream json(dir_ / "scene.json", std::ios::trunc);
     json << std::setprecision(7);
     json << "{\n  \"format\": 1,\n  \"made_by\": \"Skate 3 Community Edition --export-blend (research/DEMO_BLEND_EXPORT.md)\",\n  \"name\": " << json_string(scene.name)
          << ",\n  \"map\": " << json_string(scene.map) << ",\n  \"axes\": \"Blender (x, -z, y) of the game's (x, y, z), metres\",\n  \"fps\": " << scene.fps
@@ -425,7 +425,7 @@ fs::path assemble(const fs::path& dir, const std::string& name, const fs::path& 
     if (!blender) throw std::runtime_error("Blender was not found: install it from blender.org, or put the path to blender.exe in config.ini (blender = ...).");
     const fs::path script = dir / "assemble_demo.py";
     {
-        std::ofstream out(io::long_path(script), std::ios::binary | std::ios::trunc);
+        io::ofstream out(script, std::ios::binary | std::ios::trunc);
         const std::string text = assembler_script();
         out.write(text.data(), static_cast<std::streamsize>(text.size()));
         if (!out) throw std::runtime_error("could not write " + script.string());
@@ -437,7 +437,7 @@ fs::path assemble(const fs::path& dir, const std::string& name, const fs::path& 
     const auto code = run_hidden_command(q(*blender) + L" -b --factory-startup --python " + q(script) + L" -- " + q(dir) + L" " + q(fs::path(name)), log, 1800, error);
     std::string reason;
     {
-        std::ifstream in(io::long_path(log));
+        io::ifstream in(log);
         for (std::string line; std::getline(in, line);) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
             if (line.rfind("S3BLEND", 0) == 0) std::cout << "BLEND_EXPORT blender: " << line << '\n';

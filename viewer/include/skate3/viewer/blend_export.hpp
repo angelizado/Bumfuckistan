@@ -17,6 +17,7 @@
 #include "skate3/assets/xenos_texture.hpp"
 #include "skate3/render/camera.hpp"
 #include "skate3/render/visual_map.hpp"
+#include "skate3/io/long_path.hpp"
 
 #include <array>
 #include <cstdint>
@@ -44,7 +45,7 @@ public:
     ~Pc2Writer();
 
 private:
-    std::ofstream out_;
+    skate3::io::ofstream out_;
     std::uint32_t points_ = 0, frames_ = 0;
 };
 
