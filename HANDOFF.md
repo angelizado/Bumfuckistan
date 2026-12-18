@@ -210,7 +210,8 @@ IN-GAME CHALLENGE MAKER: 1 UP, SESSION SPOT, MANY, REVERT (2026-12-17, branch `c
   shows a challenge saved after it was opened (SKATE3_PARTY_TRACE). Delete: unit test only.
 - Not checked: by hand with a pad; online with another player; the Challenge Map listing after a restart; custom (.blend) maps' worlds.
 - Place in World (same day; user: "more like the glow painter tho where i can move the camera arround placing things"): a maker row
-  flies the debug camera with a Lamp Editor panel; A drops Start / Waiting Spot / Spot Box at the crosshair (camera heading), Y next,
+  opens the Place menu (game's own page: Start / Waiting Spot / Spot Box; user asked for it), picking one flies the debug camera with
+  a Lamp Editor panel; A drops it at the crosshair (camera heading), Y the Place menu again,
   X size axis, LB / RB size, B back to the page; markers drawn in the world (ModHost::maker_show, main.cpp DebugDraw). A mod's camera
   request now opens the debug camera even with Control Settings > Debug Camera off. Checked: hidden University runs (camera opens,
   three drops logged, box sized to 28 x 24 x 28 m, markers seen in shots, B reopens the page). Not checked: by hand with a pad.

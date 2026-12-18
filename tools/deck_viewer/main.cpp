@@ -6421,10 +6421,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             mod_host.maker_show = [&](const skate3::modding::ModChallenge* c, int selected, std::optional<std::array<float, 4>> ghost) {
                 if (c) maker_shown = MakerShown{*c, selected, ghost}; else maker_shown.reset();
             };
-            mod_host.maker_menu = [&] {
+            mod_host.maker_menu = [&](const std::string& page) {
                 if (!menu) return;
                 if (!menu->active()) menu->toggle();
-                menu->open_host_screen("core:mods/custom-challenges.maker");
+                menu->open_host_screen("core:mods/custom-challenges." + page);
             };
             mod_host.maker_play = [&, roots](const std::string& id) {
                 if (!menu) return false;

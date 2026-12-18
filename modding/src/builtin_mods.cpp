@@ -3366,8 +3366,9 @@ public:
         rows.push_back(submenu_row("Challenge Maker", "maker"));
         screens.push_back(screen("custom-challenges", "Custom Challenges", std::move(rows)));
         screens.push_back(maker_screen());
+        screens.push_back(place_screen());
     }
-    void stop() override { if (placing_) stop_placing(false); }
+    void stop() override { if (placing_) stop_placing({}); }
     void frame(double dt) override { if (placing_) place_frame(static_cast<float>(dt)); }
 
 private:
@@ -3395,21 +3396,21 @@ private:
     int marker_ = 0, axis_ = 0;
     float size_held_ = 0.f; // seconds LB / RB held (repeats after 0.4 s)
 
-    void start_placing() {
+    void start_placing(int marker) {
         placing_ = true;
         flying_ = placed_ = false;
-        marker_ = draft_.start ? (one_up() ? 1 : 2) : 0;
+        marker_ = marker;
         owns_camera_ = !assets::debug_camera_active();
         assets::request_debug_camera_state(true); // the pause menu closes with it (main.cpp)
         say("place in world");
     }
-    void stop_placing(bool to_menu) {
+    void stop_placing(const std::string& to_menu) { // to_menu: the page to open after ("": none)
         placing_ = flying_ = false;
         assets::set_lamp_editor_panel({});
         if (host().maker_show) host().maker_show(nullptr, -1, std::nullopt);
         if (owns_camera_) assets::request_debug_camera_state(false);
         owns_camera_ = false;
-        if (to_menu && host().maker_menu) host().maker_menu();
+        if (!to_menu.empty() && host().maker_menu) host().maker_menu(to_menu);
         shown();
     }
     // The selected marker where the crosshair hits (x, y, z, heading in degrees); nullopt without a camera.
@@ -3434,11 +3435,11 @@ private:
         draft_.anywhere = false;
     }
     void place_frame(float dt) {
-        if (!assets::debug_camera_active()) { if (flying_) stop_placing(false); return; } // (the camera opens a frame late)
+        if (!assets::debug_camera_active()) { if (flying_) stop_placing({}); return; } // (the camera opens a frame late)
         flying_ = true;
         if (one_up() && marker_ == 2) marker_ = 0;
-        if (game->pressed(kB)) { stop_placing(true); return; }
-        if (game->pressed(kY)) { marker_ = (marker_ + 1) % (one_up() ? 2 : 3); placed_ = false; }
+        if (game->pressed(kB)) { stop_placing("maker"); return; }
+        if (game->pressed(kY)) { stop_placing("maker-place"); return; } // the Place menu: pick what to place next
         if (game->pressed(kX)) axis_ = (axis_ + 1) % static_cast<int>(kAxes.size());
         const auto ghost = aimed();
         if (game->pressed(kA) && ghost) {
@@ -3469,7 +3470,7 @@ private:
                                      label, {}, glyph, {}, 0.f, false, true});
         };
         button(0, "Place", "A");
-        button(1, one_up() ? "Start / Wait" : "Next marker", "Y");
+        button(1, "Place menu", "Y");
         button(2, "Size axis", "X");
         button(3, "Smaller", "L_Bumper");
         button(4, "Bigger", "RB");
@@ -3507,6 +3508,26 @@ private:
         row.title = row.title_now();
         row.activate = [this, act] { act(); shown(); };
         return row;
+    }
+    // The Place menu (the game's own menu page): what Place in World drops; picking one flies the camera with it.
+    assets::HostSettingsScreen place_screen() {
+        std::vector<assets::HostSettingRow> rows;
+        const std::array<const std::optional<std::array<float, 4>>*, 3> at{&draft_.start, &draft_.wait, &draft_.spot};
+        for (int k = 0; k < 3; ++k)
+            rows.push_back(action([this, k, at] {
+                std::string title = kMarkers[static_cast<std::size_t>(k)];
+                if (k == 2 && one_up()) return title + " (a 1 Up has none)";
+                return title + (*at[static_cast<std::size_t>(k)] ? "  (placed: A moves it)" : "");
+            }, [this, k] {
+                if (k == 2 && one_up()) { status_ = "A 1 Up scores anywhere: pick another Type for a box"; return; }
+                start_placing(k);
+            }));
+        assets::HostSettingRow note;
+        note.label = true;
+        note.title_now = [] { return std::string("Fly: sticks, RT faster, D-pad up / down. A drops it, Y this menu, B the Challenge Maker"); };
+        note.title = note.title_now();
+        rows.push_back(std::move(note));
+        return screen("maker-place", "Place", std::move(rows));
     }
     assets::HostSettingsScreen maker_screen() {
         std::vector<assets::HostSettingRow> rows;
@@ -3555,7 +3576,7 @@ private:
             if (one_up()) return;
             if (const auto here = host().maker_here ? host().maker_here() : std::nullopt) { draft_.spot = here; status_ = "Spot centre set"; }
         }));
-        rows.push_back(action([] { return std::string("Place in World (fly the camera, A drops)"); }, [this] { start_placing(); }));
+        rows.push_back(submenu_row("Place in World", "maker-place"));
         rows.push_back(selector_row("Spot Size", [this] {
             std::vector<std::string> v{"Anywhere"};
             for (const auto& z : kSizes) v.push_back(z.name);
