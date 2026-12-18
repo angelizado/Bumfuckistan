@@ -870,11 +870,11 @@ it. They are saved as the pack "My Challenges" (`my-challenges` in the packs' fi
 they are in Party Play under My Challenges right away and on the Challenge Map and online after the next launch; share the folder (or
 zip it as a .sce) to share them.
 
-Place in World opens the Place menu: Start (green), Waiting Spot (blue) or Spot Box (yellow; a 1 Up has none). Picking one flies the
-camera instead (as the Glow Painter): the menu closes, the left / right sticks fly and look (RT faster, D-pad up / down rises and
-sinks), and A drops it where the crosshair is (shown in white there first), facing where the camera faces. Y brings the Place menu
-back, X picks the box side LB / RB shrink and grow (All, Width, Length, Height; the box stands on the ground, its bottom 1 m under
-it), B goes back to the Challenge Maker page to save.
+Place in World flies the camera instead (as the Glow Painter; its controls unchanged: the sticks fly and look, RT faster, D-pad up /
+down rises and sinks). A drops what is picked where the crosshair is (shown in white there first), facing where the camera faces:
+Start (green), Waiting Spot (blue) or Spot Box (yellow; a 1 Up has none). Y opens the Place list on the left (the camera holds
+still): D-pad up / down picks, left / right on Box Width / Length / Height sizes the box (it stands on the ground, its bottom 1 m
+under it), A or Y goes back to flying. B goes back to the Challenge Maker page to save.
 
 The launcher refuses a pack without `mod/challenges.json` or with a file that is not format-1 JSON, and warns about entries the game
 leaves out (the game's log says the same). See `research/modding/CUSTOM_CHALLENGES.md`.

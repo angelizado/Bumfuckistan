@@ -133,14 +133,15 @@ User: "a in game challenge maker that i can make my own session spots 1ups and m
   asks for the debug camera (assets::request_debug_camera_state, honoured now even with Control Settings > Debug Camera off: main.cpp)
   and shows a Lamp Editor panel (assets::set_lamp_editor_panel), so the camera flies and the pad reaches the mod exactly as for the
   Lamp Editor / Glow Painter. A = the selected marker at ModHost::raycast from the camera along its forward (300 m; else 10 m ahead),
-  heading = the camera's; the box's centre is put half its height less 1 m above the hit. The marker is picked on the Place page
-  (screen `maker-place`, the game's own menu; user: "i want like a menu to pick what to place ... made out of the actual skate 3
-  menu stuff"): Place in World opens it, Y in the camera reopens it (maker_menu("maker-place")). X = the size axis, LB / RB
-  = -/+ 1 m half size (repeats after 0.4 s), the bottom kept. ModHost::maker_show hands the draft to main.cpp, which draws it with
+  heading = the camera's; the box's centre is put half its height less 1 m above the hit. What to drop is picked on the Place list (user: "i want like a menu to pick what
+  to place", then "more of a side menu", "on the left side", "i dont want the fly controlls changed"): Y opens it on the left
+  (LampEditorPanel::side_items, drawn by PauseMenuHost::render_lamp_editor in the game's font; the panel is modal, so the camera
+  holds still and its controls are never taken), D-pad up / down picks, left / right on the Box Width / Length / Height rows = -/+ 1 m
+  half size (repeats after 0.4 s, the bottom kept), A / Y back to flying. ModHost::maker_show hands the draft to main.cpp, which draws it with
   DebugDraw (start green, waiting spot blue, box yellow, the selected one on top, the white ghost at the aim). B: maker_menu reopens
   the page. HOST, no TU3 counterpart (the retail game has no challenge editor).
 - Test aid: `--menu-input host=core:mods/custom-challenges.maker` opens the page in a hidden run (then six `down`, `select` = Place
-  in World, `select` = Start on the Place page, `pad=a` / `pad=rb/N` in the camera).
+  in World, `pad=a` drops, `pad=y` the list, `pad=down` / `pad=right/N` in it).
 
 ## Checks
 

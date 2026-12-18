@@ -5670,13 +5670,28 @@ public:
             quad({26.f,575.f,3.f,66.f}, edge);
             draw_hud_label(panel.title, 40.f,583.f,24.f);
             draw_hud_label(panel.detail, 40.f,613.f,17.f);
-        } else {
+        } else if (panel.side_items.empty()) {
             const float height = panel.colour_wheel ? 544.f : 497.f;
             quad({26.f,57.f,370.f,height}, ink);
             quad({26.f,57.f,370.f,3.f}, edge);
             draw_hud_label(panel.title, 42.f,70.f,29.f);
             draw_hud_label(panel.detail, 42.f,105.f,16.f);
         }
+        if (!panel.side_items.empty()) { // ==== challenge maker ==== Place in World's list on the left (the camera holds still)
+            const float top = 120.f, step = 40.f;
+            const float height = 58.f + step * static_cast<float>(panel.side_items.size());
+            quad({26.f,top,300.f,height}, ink);
+            quad({26.f,top,300.f,3.f}, edge);
+            draw_hud_label(panel.side_title, 42.f,top + 12.f,26.f,true);
+            draw_hud_label(panel.detail, 42.f,top + height + 8.f,16.f,true);
+            for (std::size_t i = 0; i < panel.side_items.size(); ++i) {
+                const float y = top + 52.f + step * static_cast<float>(i);
+                const bool lit = static_cast<int>(i) == panel.side_selected;
+                if (lit) { quad({30.f,y - 3.f,292.f,step - 4.f}, focus); quad({30.f,y - 3.f,3.f,step - 4.f}, edge); }
+                draw_hud_label(panel.side_items[i], 44.f,y + 4.f,20.f,lit,lit ? 1.f : .6f);
+            }
+        }
+
         for (const auto& item : panel.widgets) {
             const auto r = item.rect;
             const Colour base = !item.enabled ? ink : item.highlighted ? focus : card;
