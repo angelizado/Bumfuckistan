@@ -456,6 +456,9 @@ public:
     // first boot, or the nearest set kept) while a shader set compiles in the background, and how far along that is (an estimate
     // by the last compile's time). The host shows it ("Compiling shaders" and a bar: PauseMenuHost).
     float shader_compile_progress() const;
+    // ==== blend export ==== (research/DEMO_BLEND_EXPORT.md) sets to 1 the map triangles the last frame's view cull drew: one byte per
+    // triangle of VisualMapData::opaque_indices / blend_indices (index position / 3); the vectors grow as needed.
+    void mark_drawn_world(std::vector<std::uint8_t>& opaque, std::vector<std::uint8_t>& blend) const;
     struct StreamedTextureStats {
         std::uint64_t map_texture_bytes{};  // upload_visual_map's images (GPU allocation sizes)
         std::uint64_t streamed_bytes{};     // swapped-in stream images now

@@ -106,6 +106,9 @@ struct DebugViewerOptions {
         float x = 0.f, z = 0.f, cutoff = .5f;
     };
     std::optional<DecorationTexture> decoration_tree_texture;
+    // ==== blend export ==== (research/DEMO_BLEND_EXPORT.md, --export-blend DIR) keep the loaded world and the player for a demo's
+    // .blend: blend_export_frame records each video frame, finish_blend_export writes DIR and runs Blender.
+    std::optional<std::filesystem::path> blend_export;
     std::optional<std::filesystem::path> skater_model;
     // Board-only S3SKTR03 rig (v2 legacy direct bindings also readable).
     // Cannot be combined with the legacy static CAS model.
@@ -612,6 +615,12 @@ public:
     // in Blender (tools/blender/cosmetic_picture_cameras.py). False when there is nothing to write.
     void keep_scene_for_export(bool);
     bool export_posed_obj(const std::filesystem::path& dir, bool board, bool character) const;
+    // ==== blend export ==== (options.blend_export) the frame just drawn is a video frame: its camera, the world triangles its cull
+    // drew and the posed player are recorded. finish_blend_export writes the folder and runs Blender on it: the summary lines, the
+    // .blend's path last; throws with the reason.
+    void blend_export_frame();
+    std::vector<std::string> finish_blend_export(unsigned fps, unsigned width, unsigned height, const std::string& name,
+                                                 const std::filesystem::path& blender = {});
     // ==== replay-camera-menu ==== the Replay Editor's look for the NEXT frame only (the host sets it every frame the editor shows the
     // take; research/REPLAY_EDITOR_SKATE_CREATE.md 7). TU3 with ICELITE::EditorOn: post-effect set 4414 (FrameParams::ice_postfx);
     // SetParameters 0x827F3D20's ICE branch builds the colour matrix with ApplyFX_NEW from the post-fx block the channels override

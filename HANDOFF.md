@@ -207,6 +207,25 @@ DEMO SEALS MERGED: OFFICIAL BUILDS SEAL LIVE DEMOS (2026-12-17, branch `demo-sea
   plugin mods (signed) can place the skater (recorded as teleports).
 - MERGED into CE main 835b1e63 on the user's "Merge it" (main had not moved: the merged tree is the tested branch tree,
   ctest 258/258 there). Not pushed; not in a playtest yet. Worktree .CLAUDE WORKSPACES\skate3-ce-demo-seal can go.
+DEMO TO .BLEND EXPORT: --export-blend BUILT, FIRST VERSION (2026-12-17, branch `demo-blend-export` from CE main a72e2125, worktree
+  .CLAUDE WORKSPACES\skate3-ce-demo-blend, side session of the CE main session; the user: "start research for making it demos can be
+  exported to .blend file where all the camera settings transfer and the rendered mesh, use the frustum culling ...", then "Start building").
+- What: `skate 3.exe -demo-play clip.s3demo --export-blend DIR` renders the demo (the video too) and writes DIR\clip.blend through Blender
+  in the background: the camera keyed every frame, the world triangles the view cull drew (by retail model; far proxy and sky apart),
+  lightmapped emission materials, the best streamed textures, the player as mesh + PC2 vertex cache (CPU skinning + cloth), the sun.
+  research/DEMO_BLEND_EXPORT.md section 0 (what is in, code map, checks, sizes); docs/DEMOS.md "Export a demo to Blender".
+- Checked: ctest blend_export_tests (9); assembler on Blender 5.2 + 4.2; a hidden University export (22 s clip: 219 objects, 260 k
+  triangles, 618 textures, 655 camera keys, ~300 MB) and frames 100 / 300 / 500 rendered in Blender beside the game's video.
+- Then (user: "dont worry about other skaters however the character rendering it looks shiny try and make bsdf setup look like skate 3s,
+  also test skate 1 and 2 very important"): the skater shaded by the game's own character lighting (`S3 Character Shading`, matte, the
+  game's tone curve); each game's world light (Skate 2 chromaticity x 4.5 + its per-area fog, Skate 1 colour ramp + distance haze, no
+  tone), the world exposure keyed per frame (`S3 Exposure`: Skate 1 / 2 meter theirs). Skate 1 + Skate 2 demos exported and compared
+  with the game's video: within ~3-8 % brightness (research/DEMO_BLEND_EXPORT.md 0 "Checked"; shared notes demo-blend-skate1-skate2.png).
+- Then (user: "Add the button"): the Replay Editor's Export to Blender row (after Render Video in a demo's editor menu): Render Video's
+  job with --export-blend into blender\<name>\ beside videos\, cover "Exporting to Blender", its own message. Checked in a hidden run
+  (SKATE3_TEST_DEMO_RENDER + SKATE3_TEST_DEMO_RENDER_BLEND=1): the copy rendered 116 frames, Blender built the scene, the editor left.
+- NOT done: other skaters / peds / traffic (user: not needed), props, tree sway, UV scroll, lens FX, weather, bloom;
+  --render-take and DLC maps not tried. main.cpp touched in 6 places (flag, sink, render end): merge after `demo-seal`. Not merged, not pushed.
 SHADER REWRITE MERGED: EVERY WORLD MATERIAL OF SKATE 1 / 2 / 3 ON ITS GAME'S OWN SHADER PROGRAM (2026-12-17, branch `shader-rewrite`
   from CE main 0a484e0e, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite, session "performance bugs"; held from 2026-12-14, the
   user: "start a permanent separate branch with it marked as do not merg until explicitly said"; merged on the user's word of

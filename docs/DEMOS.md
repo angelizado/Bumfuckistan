@@ -188,6 +188,36 @@ whatever container the file's name ends in; with neither Windows encoder able to
 The colours are BT.709, limited range, tagged in the file. The sound is AAC, 48 kHz stereo, 192 kbit/s (with
 `--encoder ffmpeg`, ffmpeg's AAC is added when the picture is finished).
 
+## Export a demo to Blender
+
+In the Replay Editor of a demo (Load Demo, or a played demo's editor), its menu's **Export to Blender** renders the clip as Render
+Video would (the same trim, cameras and export settings: Resolution, Frame Rate, ...), with the same black screen, bar and cancel
+("Blender is building the scene" at the end), then says where the scene went: `blender\<name>\<name>.blend` beside `videos\`,
+next to the video in `videos\`. From the command line:
+
+```
+skate 3.exe -demo-play clip.s3demo --export-blend "D:\Blender\my clip"
+```
+
+The demo renders as above (the video is written too), then the folder gets a Blender scene, `clip.blend`, made by Blender itself in
+the background (install Blender from blender.org; the game finds it as it does for custom maps, or set `blender = ...` in
+config.ini). `--render`, `-fps` and `--render-take` work as for a video: the scene has one camera key per video frame.
+
+In the scene:
+- **Game camera**: the camera of the video, keyed on every frame (position, rotation, tilt, field of view).
+- **World**: every piece of the map the game drew during the clip, with its textures and lightmaps; **World (far)** the
+  low-detail distant world it drew; **Sky** the sky dome, which follows the camera. Surfaces glow with their own lit colour, as
+  the game's lightmaps light them: Blender lamps don't change them. Skate 3, Skate 2 and Skate 1 maps each use their own game's
+  lighting, haze and exposure (the exposure changes over the clip in Skate 1 and 2, as in the game). **S3 World Light** sets the
+  brightness, **S3 Tone** is the game's tone curve.
+- **Skater**: your skater and board, moving exactly as in the game (clothes and hair included): the shapes of every frame are in
+  `skater.pc2`, played by a Mesh Cache modifier. He is shaded the way the game shades characters (**S3 Character Shading**: its
+  sun, sky light and exposure, matte).
+
+Keep the folder together: the scene reads `skater.pc2` and the `textures` folder from it. A 20 second clip is about 300 MB.
+Not in the scene yet: other skaters and people, dropped props, swaying trees, lens effects (fisheye, depth of field), weather and
+the HUD.
+
 ## What a demo holds
 
 A text file: a header (the game's build, the map, the play mode, the start spot and heading, the skater's look, and his

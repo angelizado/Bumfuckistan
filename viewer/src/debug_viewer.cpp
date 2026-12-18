@@ -1,5 +1,6 @@
 #include "skate3/viewer/debug_viewer.hpp"
 #include "skate3/viewer/custom_map_world.hpp" // ==== custom maps ====
+#include "skate3/viewer/blend_export.hpp" // ==== blend export ====
 #include "skate3/io/long_path.hpp"
 #include "skate3/game_files.hpp"
 #include "skate3/assets/world_cull.hpp"
@@ -1222,6 +1223,9 @@ struct DebugViewer::Impl {
     std::function<void(const Capture&)> frame_sink;
     bool sink_without_ui = false;
     std::optional<std::string> offline_stream_gave_up;
+    std::unique_ptr<blend_export::Recorder> blend_recorder; // ==== blend export ==== (options.blend_export) and the clip's drawn map triangles
+    std::vector<std::uint8_t> blend_drawn_opaque, blend_drawn_blend;
+    std::string blend_failed; // why the recording stopped (the video goes on)
     Capture offline_capture; // kept between frames: a video frame is 12 MB at 2160x1440, not allocated anew each time
     std::optional<DebugViewer::PhotoFrame> photo_frame; // ==== skater photo ==== set_photo_frame: the next frame draws it off screen
     bool presentation_held = false;                      // ==== skater photo ==== set_presentation_held: no draw, no present
@@ -1367,7 +1371,10 @@ struct DebugViewer::Impl {
         std::size_t in = 0, out = 0;
         for (const auto& c : changes) {
             (c.high ? in : out) += 1;
-            if (const auto it = world_texture_ids.find(c.key); it != world_texture_ids.end()) renderer->stream_map_texture(it->second, c.high);
+            if (const auto it = world_texture_ids.find(c.key); it != world_texture_ids.end()) {
+                if (blend_recorder) blend_recorder->saw_texture(it->second, c.high); // ==== blend export ==== the best copy the clip saw
+                renderer->stream_map_texture(it->second, c.high);
+            }
         }
         if (wait) renderer->flush_streamed_textures();
         const auto st = world_textures->stats();
@@ -2051,6 +2058,7 @@ struct DebugViewer::Impl {
         merge_character(merged, next);
         lap("character");
         if (keep_export) export_model = merged; // ==== Cosmetic Builder ==== (before the textures move to the upload)
+        if (blend_recorder) blend_recorder->keep_player(merged, static_cast<std::uint32_t>(live_map->materials.size())); // ==== blend export ====
         character_maps.clear(); // ==== hex colours ==== what patch_character_maps recolours (the upload puts the map's textures first)
         for (const auto& m : merged.materials) {
             const auto keep = [&](std::uint32_t local, std::uint32_t kind) {
@@ -2188,6 +2196,7 @@ struct DebugViewer::Impl {
         std::vector<assets::SkateTexture> textures = live_map->textures;
         textures.insert(textures.end(), std::make_move_iterator(merged.textures.begin()), std::make_move_iterator(merged.textures.end()));
         lap("textures");
+        if (blend_recorder) blend_recorder->keep_world(data, textures, live_map->materials); // ==== blend export ==== (copies)
         renderer->upload_visual_map(data, textures);
         lap("upload");
         { // the next swap's matches: the player's textures as uploaded (after the map's)
@@ -3410,6 +3419,8 @@ struct DebugViewer::Impl {
                     if (world_textures->known(skate->textures[i].name)) world_texture_ids.emplace(skate->textures[i].name, static_cast<std::uint32_t>(i + 1));
             const std::array<float, 3> map_spawn = skate ? skate->spawn : std::array<float, 3>{};
             const auto paint_texture_count = skate ? skate->textures.size() : 0u;
+            if (options.blend_export && !blend_recorder) blend_recorder = std::make_unique<blend_export::Recorder>(*options.blend_export); // ==== blend export ====
+            if (blend_recorder && skater) blend_recorder->keep_player(*skater, static_cast<std::uint32_t>(visual.materials.size()));
             if(skate)textures=std::move(skate->textures);
             if(skater)textures.insert(textures.end(),std::make_move_iterator(skater->textures.begin()),std::make_move_iterator(skater->textures.end()));
             auto visual_data=std::move(*prepared_visual);
@@ -3465,7 +3476,10 @@ struct DebugViewer::Impl {
                 // A prefetch can leave nearby cells loaded before these GPU slots exist.
                 // Upload the complete resident Tex set, including cells shared with the prefetch.
                 for (const auto& c : world_textures->current())
-                    if (const auto it = world_texture_ids.find(c.key); it != world_texture_ids.end()) renderer->stream_map_texture(it->second, c.high);
+                    if (const auto it = world_texture_ids.find(c.key); it != world_texture_ids.end()) {
+                        if (blend_recorder) blend_recorder->saw_texture(it->second, c.high); // ==== blend export ====
+                        renderer->stream_map_texture(it->second, c.high);
+                    }
                 renderer->flush_streamed_textures();
                 stream_last_focus = std::array<float, 2>{at[0], at[2]};
                 const auto st = world_textures->stats();
@@ -3500,6 +3514,7 @@ struct DebugViewer::Impl {
                 std::cout << "SKATER_MODEL " << options.skater_model->string() << " body_id=" << options.skater_body_id
                           << " scale=" << options.skater_scale << " vertices=" << skater->vertices.size()
                           << " triangles=" << skater->indices.size() / 3 << " static_pose=1\n";
+            if (blend_recorder) blend_recorder->keep_world(std::move(visual_data), std::move(textures), visual.materials); // ==== blend export ====
             offload([&]{
                 // Free large CPU upload buffers away from the presentation thread too.
                 textures.clear();visual_data={};skate.reset();skater.reset();return true;
@@ -4103,6 +4118,7 @@ struct DebugViewer::Impl {
         params.debug_on_top = on_top;
         params.view_projection = camera.view_projection(static_cast<float>(internal.width) / static_cast<float>(internal.height));
         params.camera_position = camera.position;
+        if (blend_recorder) blend_recorder->drawn(camera); // ==== blend export ====
         params.skate2_environment = false;
         if (skate2_grade && skate2_environment_on) { // ==== skate 2 world ==== _PrepareWorldPainterData's eFog / eSky keys, UpdateWorldPainterAttribs
             const auto fog_key = skate2_grade->layer_key(assets::Skate2Layer::fog, camera.position.x, camera.position.z);
@@ -5689,20 +5705,7 @@ bool DebugViewer::export_posed_obj(const std::filesystem::path& dir, bool board,
         if (id == 0 || id > m.materials.size()) continue;
         const auto& mat = m.materials[id - 1];
         mtl << "# " << mat.name << " alpha_mode " << mat.alpha_mode << " alpha_cutoff " << mat.alpha_cutoff << '\n';
-        const auto usable = [&](std::uint32_t id) {
-            if (!id || id > m.textures.size()) return false;
-            const auto& x = m.textures[id - 1];
-            return x.width > 1 && x.height > 1 && x.rgba.size() >= std::size_t(x.width) * x.height * 4;
-        };
-        std::uint32_t albedo = usable(mat.albedo) ? mat.albedo : 0; // else the native path's first input with a picture (its base)
-        if (!albedo && mat.native_params && mat.native_params <= m.textures.size()) {
-            const auto& profile = m.textures[mat.native_params - 1];
-            for (unsigned word = 0; word < 6 && !albedo && profile.rgba.size() >= (word + 1) * 4; ++word) {
-                std::uint32_t input = 0;
-                for (unsigned byte = 0; byte < 4; ++byte) input |= std::uint32_t(profile.rgba[word * 4 + byte]) << (byte * 8);
-                if (usable(input)) albedo = input;
-            }
-        }
+        const std::uint32_t albedo = blend_export::model_albedo(m, mat); // else the native path's first input with a picture (its base)
         if (!albedo) {
             std::cout << "COSMETIC_EXPORT " << mat.name << ": no colour texture (albedo " << mat.albedo << ", native " << mat.native_params
                       << ", params " << mat.params << ", " << m.textures.size() << " textures)\n";
@@ -5716,6 +5719,35 @@ bool DebugViewer::export_posed_obj(const std::filesystem::path& dir, bool board,
         if (written.insert(albedo).second) render::write_png_rgba(dir / file, tex.rgba, tex.width, tex.height);
     }
     return true;
+}
+void DebugViewer::blend_export_frame() { // ==== blend export ====
+    auto& I = *impl_;
+    if (!I.blend_recorder) return;
+    try {
+        I.renderer->mark_drawn_world(I.blend_drawn_opaque, I.blend_drawn_blend);
+        const std::size_t player_end = std::min(I.player_vertex_end, I.posed_board.size()); // the board, then the character
+        const auto& k1 = I.params.skate2_fog_k1; const auto& fc = I.params.skate2_fog_colour; // Skate 2's fog at the camera (its city only)
+        const std::array<float, 7> fog{k1[0], k1[1], k1[2], fc[0], fc[1], fc[2], fc[3]};
+        I.blend_recorder->commit(std::span<const assets::SkateVertex>(I.posed_board.data(), player_end), I.params.world_exposure * I.params.user_exposure,
+                                 I.params.skate2_environment ? &fog : nullptr);
+    } catch (const std::exception& e) { // the export stops here; the video goes on
+        I.blend_failed = "frame " + std::to_string(I.blend_recorder->frames()) + ": " + e.what();
+        std::cout << "BLEND_EXPORT stopped at " << I.blend_failed << '\n';
+        I.blend_recorder.reset();
+    }
+}
+std::vector<std::string> DebugViewer::finish_blend_export(unsigned fps, unsigned width, unsigned height, const std::string& name,
+                                                          const std::filesystem::path& blender) {
+    auto& I = *impl_;
+    if (!I.blend_failed.empty()) throw std::runtime_error("the export stopped at " + I.blend_failed);
+    if (!I.blend_recorder) throw std::runtime_error("nothing was recorded for the export (no map was loaded with --export-blend)");
+    if (!I.blend_recorder->frames()) throw std::runtime_error("no frame was recorded for the export");
+    I.join_render();
+    blend_export::Recorder::Scene scene{fps, width, height, name, I.options.map.stem().string(), std::nullopt};
+    if (I.skate2_sun_now || I.skate1_sun || I.retail_shadows) { const Vec3 s = I.world_sun(); scene.sun = std::array<float, 3>{s.x, s.y, s.z}; }
+    auto lines = I.blend_recorder->finish(scene, I.blend_drawn_opaque, I.blend_drawn_blend);
+    lines.push_back(blend_export::assemble(I.blend_recorder->dir(), name, blender).string());
+    return lines;
 }
 void DebugViewer::set_replay_look(std::optional<ReplayLook> look) { impl_->replay_look = std::move(look); } // ==== replay-camera-menu ====
 void DebugViewer::set_cameraman(bool on) { impl_->cameraman = on; } // ==== cameraman ====
