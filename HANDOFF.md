@@ -35,7 +35,8 @@ SHADER COMPILES: SHORTER, SIDE BY SIDE, KEPT ACROSS A QUIT (2026-12-18, branch s
 - Not checked / open: the priority change in real play; AMD / Intel; Skate 1 maps. One shader is still one driver thread (a set
   uses 3 threads): using more means splitting the world shader into program groups with their own pipelines, a change of the
   world draw loops, not made. After a merge every PC compiles once more (the map shader changed).
-- State: committed on shader-census (from CE main 9e65cb4f), NOT merged, not pushed. Merge on the user's word.
+- State: merged into CE main 2026-12-18 (user: "Merge it"; fast-forward, first commit a25e36d7). Not pushed. No playtest or test
+  folder holds it yet.
 PLAYTEST 372339 (2026-12-17, CE main 516572e1; user: "once the edit skater thing looks good merge and rebuild playtest", then on
   GitHub's commits: "Merge, then build"). Rebuilt in place from 516572e1: Edit Skaters card (ad95c2fd, narrow card merge 516572e1), the
   0.3.7 fallback removed (532e50b8: builds join the 0.3.8 server only), flat hair / skin after a load (fd0a1a4e), Drifty's 8 GitHub
