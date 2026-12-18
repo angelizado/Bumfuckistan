@@ -129,7 +129,16 @@ User: "a in game challenge maker that i can make my own session spots 1ups and m
   a `.new` file, then renamed over the old one). Party Play lists it at once (its lists are read at each opening); the Challenge Map /
   online registration read the packs at launch, so there after a restart. Save and Play: PauseMenuHost::request_party_play, The Legend
   for each player (one with Better Party Play, else two).
-- Test aid: `--menu-input host=core:mods/custom-challenges.maker` opens the page in a hidden run.
+- **Place in World** (user, same day: "more like the glow painter tho where i can move the camera arround placing things"): the row
+  asks for the debug camera (assets::request_debug_camera_state, honoured now even with Control Settings > Debug Camera off: main.cpp)
+  and shows a Lamp Editor panel (assets::set_lamp_editor_panel), so the camera flies and the pad reaches the mod exactly as for the
+  Lamp Editor / Glow Painter. A = the selected marker at ModHost::raycast from the camera along its forward (300 m; else 10 m ahead),
+  heading = the camera's; the box's centre is put half its height less 1 m above the hit. Y = next marker, X = the size axis, LB / RB
+  = -/+ 1 m half size (repeats after 0.4 s), the bottom kept. ModHost::maker_show hands the draft to main.cpp, which draws it with
+  DebugDraw (start green, waiting spot blue, box yellow, the selected one on top, the white ghost at the aim). B: maker_menu reopens
+  the page. HOST, no TU3 counterpart (the retail game has no challenge editor).
+- Test aid: `--menu-input host=core:mods/custom-challenges.maker` opens the page in a hidden run (then six `down`, `select` = Place
+  in World, `pad=a` / `pad=y` / `pad=rb/N` in the camera).
 
 ## Checks
 

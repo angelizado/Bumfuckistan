@@ -6336,6 +6336,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // (==== plugins ==== a plugin mod has no config.ini key: local/mods.txt keeps its switch)
             if(!exposure_config.empty()&&!mod.config_key.empty()){try{playtest_config::save_mod(exposure_config,mod.config_key,mod.enabled);}catch(const std::exception& e){std::cout<<"CONFIG "<<mod.config_key<<" not saved: "<<e.what()<<'\n';}}
         });
+        struct MakerShown{skate3::modding::ModChallenge c;int selected=-1;std::optional<std::array<float,4>> ghost;};
+        std::optional<MakerShown> maker_shown; // ==== challenge maker ==== Place in World's markers (drawn each frame by the world spawner's tick)
         DeckLab* maker_lab=nullptr; // ==== challenge maker ==== the skater the Challenge Maker takes its spots from (set once the lab exists)
         skate3::modding::ModHost mod_host{[&] { return menu && menu->cas_open(); },
                               [&](const std::filesystem::path& file) {
@@ -6416,6 +6418,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 return std::array<float, 4>{f(d[4]), f(d[5]), f(d[6]), std::atan2(f(d[24]), f(d[26])) * 57.29578f};
             };
             mod_host.maker_world = [&] { return worlds.district_of(options.map); };
+            mod_host.maker_show = [&](const skate3::modding::ModChallenge* c, int selected, std::optional<std::array<float, 4>> ghost) {
+                if (c) maker_shown = MakerShown{*c, selected, ghost}; else maker_shown.reset();
+            };
+            mod_host.maker_menu = [&] {
+                if (!menu) return;
+                if (!menu->active()) menu->toggle();
+                menu->open_host_screen("core:mods/custom-challenges.maker");
+            };
             mod_host.maker_play = [&, roots](const std::string& id) {
                 if (!menu) return false;
                 for (auto& [list, row] : viewer::challenge_packs::locations(viewer::challenge_packs::load(roots, false)))
@@ -18286,7 +18296,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if (photo_camera) g_location_photos->enter_camera = false;
                 const bool manual_camera_toggle = !requested_camera &&
                     (viewer.key_pressed(VK_F2) || test_f2 || mod_toggle || photo_camera) && (debug_cam || !menu_up);
-                if ((debug_cam || debug_camera_enabled || assets::host_graphics().debug_camera || photo_camera) &&
+                if ((debug_cam || debug_camera_enabled || assets::host_graphics().debug_camera || photo_camera || requested_camera == true) && // (a mod's editor: the Challenge Maker's Place in World)
                     (apply_camera_request || manual_camera_toggle)) {
                     if(debug_cam){debug_cam_fov=debug_cam->frame.fov_degrees;debug_cam.reset();std::cout<<"DEBUG_CAMERA off (F2), the skater stays\n";}
                     else{
@@ -25245,6 +25255,22 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const skate3::viewer::frame_profile::Scope profile_spawner(skate3::viewer::frame_profile::spawner); // HOST diagnostic
                 world_spawner::tick(viewer,*menu,{{f(d[4]),f(d[5]),f(d[6])},{f(d[24]),f(d[25]),f(d[26])},{f(d[8]),f(d[9]),f(d[10])},spawner_pad,
                                                   options.screenshot?1.0/60.0:frame_seconds,steps/60.0});
+            }
+            if(maker_shown){ // ==== challenge maker ==== Place in World: start (green), waiting spot (blue), spot box (yellow); the selected one on top
+                namespace dc=skate3::render::debug_colour;using skate3::render::DebugDepth;auto& dd=viewer.draw();
+                const auto basis=[](float heading){const float h=heading*0.017453292f,sx=std::sin(h),cz=std::cos(h);
+                    return skate3::render::Basis{Vec3{cz,0.f,-sx},Vec3{0.f,1.f,0.f},Vec3{sx,0.f,cz}};};
+                const auto marker=[&](const std::array<float,4>& at,int kind,std::uint32_t colour,DebugDepth depth){
+                    const Vec3 p{at[0],at[1],at[2]};const auto b=basis(at[3]);
+                    if(kind==2){const auto& h=maker_shown->c.area_half;dd.box(p,{h[0],h[1],h[2]},b,colour,depth);
+                        dd.arrow(p,p+b[2]*std::max(1.5f,h[2]),colour,depth);return;}
+                    dd.line(p,p+Vec3{0.f,2.f,0.f},colour,depth);dd.circle(p,{0.f,1.f,0.f},.6f,colour,depth);
+                    dd.arrow(p+Vec3{0.f,.1f,0.f},p+Vec3{0.f,.1f,0.f}+b[2]*2.f,colour,depth);};
+                const auto& c=maker_shown->c;const int sel=maker_shown->selected;
+                const std::uint32_t colours[3]{dc::green,dc::blue,dc::yellow};
+                const std::optional<std::array<float,4>> placed[3]{c.start,c.wait,c.type=="1up"?std::nullopt:c.spot};
+                for(int k=0;k<3;++k)if(placed[k])marker(*placed[k],k,colours[k],k==sel?DebugDepth::on_top:DebugDepth::tested);
+                if(maker_shown->ghost&&sel>=0&&sel<3)marker(*maker_shown->ghost,sel,dc::white,DebugDepth::on_top);
             }
             if(menu)menu->replay_trace_=replay_trace; // also the BACK_REPLAY refusals while the editor is closed
             { // ==== christmas ==== the bulbs as cards facing the camera (christmas_pack.hpp): added to the picture (ONE / ONE), depth-tested;
