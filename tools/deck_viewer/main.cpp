@@ -608,6 +608,7 @@ static std::optional<std::pair<double,double>> g_render_test_trim; // test hook 
 static std::optional<std::filesystem::path> g_demo_load_request;
 static std::optional<std::vector<std::string>> g_demo_return_arguments;
 static bool g_demo_return_requested=false;
+static std::string g_play_mode_chosen; // ==== play mode ==== a Play Mode changed in place: the next load's --physics-mode (the outer loop)
 // ==== demo player ==== (user 2026-12-13: Load Demo of another map "restarts the whole game ... just teleport the player to the map then
 // load the demo") a demo of another map that has its recorded frames: the game travels there as any map change does, and the map it
 // arrives on shows the demo in the editor (nothing re-run, the player's own game and skater). The demo to show on arrival:
@@ -16069,7 +16070,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for(const wchar_t* v=env;*v;v+=std::wcslen(v)+1)if(_wcsnicmp(v,L"SKATE3_TEST_",12)==0){test_aid=true;break;}
                 FreeEnvironmentStringsW(env);}
             return !test_aid;}();
-        lw::Settings history_lw_start;bool history_v10_start=false;std::uint64_t history_quick_change_start=0;
+        lw::Settings history_lw_start;bool history_v10_start=false;std::uint64_t history_quick_change_start=0;std::size_t history_physics_start=0;
         // ==== demo files v2 ==== THE LAST RUN OF A CHALLENGE (user, 2026-11-30: "if you're in a challenge either online or party play and
         // you click f10 after its your round make it save the full last run instead of saving the flashback length"): F10 saves this
         // player's last run of the challenge, not the last two minutes (replay/challenge_run.hpp: what a run is, how long it is kept).
@@ -16154,7 +16155,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)line+=(r+k?",":"")+hex(l.rows[r][k]);
                     h.world.push_back(line);}
             }
-            history.begin(std::move(h),history_seal);history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;
+            history.begin(std::move(h),history_seal);history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;history_physics_start=physics_mode;
             demo_round_noted=DemoRound{}; // ==== round events ==== a new run notes from a free skater with nothing of a round's
             // a teleport asked before the first tick (a map travel's arrival at a Challenge Map location: the new run puts the skater
             // there before it ticks) belongs to the start: the history's first event, at tick 0 (a playback asks for it there too)
@@ -16179,6 +16180,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(mission_host&&mission_host->active_mission()){taint("a challenge ran");return;}
 #endif
             if(v10_bounce_pop!=history_v10_start){taint("the 1.0 bounce pop was switched (F5)");return;}
+            if(physics_mode!=history_physics_start){taint("the Play Mode changed (the header has the start's)");return;} // ==== play mode ====
             if(quick_change_applied!=history_quick_change_start){taint("the riding set-up changed (Quick Change)");return;} // ==== quick change ==== (the header has the start's)
             if(lw_settings_text(lw_settings_now())!=lw_settings_text(history_lw_start)){taint("the pedestrian / traffic / AI skater settings or a cheat changed");return;}
             if(menu&&menu->object_dropper_open()){taint("the object dropper was open");return;}
@@ -21087,15 +21089,32 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         }
                     }
                 }
-                // ==== pause submenus ==== Game Settings > Play Mode: TU3 re-applies the player's attributes at once (0x8260DE60); the
-                // physics_mode is read when the district loads here, so the change applies by reloading in place once the menu closes.
+                // ==== pause submenus ==== Game Settings > Play Mode: TU3 re-applies the player's attributes at once (0x8260DE60), and so
+                // does the port once the menu closes (user 2026-12-18: "changing difficulty reloads the world"): the mode-keyed settings the
+                // load read are read again for the new mode, the world stays. Party Play keeps the reload: its physics are the party's
+                // (the reload keeps them and takes the new mode for the way back).
                 if(const int play_mode=menu->game_settings().difficulty;!menu->active()&&play_mode>=0&&play_mode<=2&&play_mode!=static_cast<int>(physics_mode)){
                     static constexpr std::array<const char*,3> modes{"easy","normal","hardcore"};
+                    if(party_play_arg.empty()){
+                        physics_mode=static_cast<std::size_t>(play_mode);g_play_mode_chosen=modes[physics_mode];
+                        if(graph){graph->set_physics_mode(physics_mode);graph->set_speed_wobble_tuning(speed_wobble_strength,speed_wobble_start);}
+                        if(game_owner&&graph){const auto& c=graph->collections();const char* key=gs::physics_mode_key(physics_mode);
+                            known_air_mode=ka::ModeSettings::load(c,key);
+                            if(trajectory){grind_lock_distance=tr::grind_lock_distance(c,key);realistic_stock.grind_lock=grind_lock_distance;}
+                            if(ground_settings){const auto smooth=gr::Settings::load(c,key,"smooth");
+                                lab.set_force_point_y_offset(host_deck_force_offset?c.real("physicsdeck","default","DeckForceYOffset"):smooth.force_point_y_offset);
+                                if(surface_profiles)surface_profiles=sfc::Profiles::load(c,key);
+                                ground_settings_stock=surface_profiles?surface_profiles->ground[processed_2540-1u]:smooth;}
+                            if(realistic_stock.taken)realistic_apply();else realistic_ground(); // the tuning (if it ever ran) on the new stock
+                            if(ground_settings)surface_wheel_material={ground_settings->wheel_material[0],ground_settings->wheel_material[1],ground_settings->wheel_material[2]};}
+                        std::cout<<"PLAY_MODE "<<modes[physics_mode]<<" (in place: the mode's settings read again, no reload)\n";
+                    }else{
                     const auto& d=lab.body();std::ostringstream at;at<<f(d[4])<<','<<f(d[5])<<','<<f(d[6]);
                     carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
                     MapTravelRequest request{};request.physics_mode=modes[static_cast<std::size_t>(play_mode)];request.spawn_at=at.str();
                     next_map=request;carried_loader=std::move(menu);
                     std::cout<<"PLAY_MODE "<<request.physics_mode<<" (reloading the district with --physics-mode)\n";break;
+                    }
                 }
                 // ==== Create-A-Skater ==== Edit Skaters > Edit Skater (StateCAC): the window goes to the character-creator set with the player's
                 // skater; there the FE state (assets/create_skater.hpp) edits the record in PauseMenuHost::cas_session and the skater's parts are
@@ -26352,6 +26371,9 @@ static int deck_viewer_main(int argc,char** argv){
         if(music_system)music_system->fe_state(viewer::audio::FeMusicState::loading); // FrontEndTrigger(Loading): ALL_PAUSE until the next scene's first frame
         music_menu=nullptr;
         arrival=std::move(next);if(arguments.size()<3)return 1;
+        if(!g_play_mode_chosen.empty()){ // ==== play mode ==== changed in place: every later load keeps it
+            for(std::size_t i=3;i+1<arguments.size();){if(arguments[i]=="--physics-mode")arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i),arguments.begin()+static_cast<std::ptrdiff_t>(i)+2);else ++i;}
+            arguments.insert(arguments.end(),{"--physics-mode",g_play_mode_chosen});g_play_mode_chosen.clear();}
         arguments.erase(std::remove(arguments.begin()+3,arguments.end(),std::string("--spawn-teleport")),arguments.end()); // ==== teleport-respawn ==== once per walk-in arrival
         // ==== demo files ==== a recording or a playback belongs to the load it was started with: no other load takes its arguments along
         for(std::size_t i=3;i<arguments.size();){const auto& a=arguments[i];

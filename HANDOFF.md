@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 904809 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAY MODE CHANGES IN PLACE (2026-12-18, CE main session, in CE main; user: "small bug do it here", "changing difficulty reloads the world")
+- Game Settings > Play Mode no longer reloads the district: physics_mode changes once the menu closes and the mode-keyed settings the
+  load read are read again (GraphSkater::set_physics_mode: ground / pumping / push limits / height override, the Realistic Mod's
+  mode-keyed stock; main.cpp: KnownAir mode, grind lock, the surface profiles and ground stock, the deck force offset, the speed
+  wobble). Later loads keep it (g_play_mode_chosen -> --physics-mode). The run's history is tainted from that tick (its header has
+  the start's mode). Party Play keeps the reload (its physics are the party's).
+- Checked: build/game Release clean, ctest -E world_query_candidate 262 / 262; hidden University run (--menu-screen GameSettings,
+  select, right): "PLAY_MODE normal (in place ...)", no travel, 900 frames, SHUTDOWN clean. Not checked: by hand; riding feel
+  against a fresh Normal load (the same loaders and keys); a map travel after the change.
+
 PLAYTEST 904809 (2026-12-18, CE main e89892bf; user, through the performance bugs session: "if it's got all branches in and GitHub
   pulled down make playtest", then here: "Merge both"). Rebuilt in place from e89892bf: today's shader compile change, baked
   reflections and compile split part A (dd11a533; no reflection packs shipped: only University / DownTown are baked, dev cache),
