@@ -33,7 +33,7 @@ PLAYTEST 904809 (2026-12-18, CE main e89892bf; user, through the performance bug
 - Notes build-dist\discord-904809.md, since V.0.3.4 (GitHub tag on f27379b2, the 2026-12-17 push). 372339's notes / .sig moved to
   the shared notes folder. First start of this build compiles the map shaders once (the map shader changed).
 - Not checked: Export to Blender, the Weather / Christmas lock and the Place in World by hand; Wispp's official server.
-- State: not pushed (GitHub main f27379b2 + Drifty's 0e1afc21); not published.
+- State: PUSHED to GitHub main 78b1239c (user: "Push it"; GitHub had nothing new). Not published.
 
 SHADER COMPILE SPLIT, PART A: THE CHARACTERS' HALF, THE PARK CENSUS, THE QUICK SET (2026-12-18, branch shader-groups, worktree
   .CLAUDE WORKSPACES\skate3-ce-shader-census, side session "performance bugs"; user: "start on splitting the pipelines so we can
