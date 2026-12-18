@@ -284,6 +284,25 @@ layout(constant_id = 1) const uint s3_frame_off = 0u;
 // ==== per-program pipelines ==== (research/SHADER_LEAN.md 7) a pipeline compiled for ONE translated world program: its id, so the
 // driver drops every other case of s3_native_world_program at the specialisation. 0: every program, as before.
 layout(constant_id = 2) const uint s3_only_program = 0u;
+// ==== program census ==== (research/SHADER_LEAN.md 31; user 2026-12-18: "compilation seems to take a while even on my cpu") the
+// world programs this set is compiled with: bit (program id modulo 256) of these eight words, set for the programs the loaded
+// map's materials name (vk_renderer.cpp map_programs, bank words 24 / 27). The generated switch (s3_native_world_program) tests
+// each case's own id against them, so the driver drops the programs no material of the map runs: a set is ready in the time of
+// those alone. All ones, the default: every program, as before (the base set and the stand-in). Two ids on one bit keep both.
+layout(constant_id = 3) const uint s3_programs_0 = 0xffffffffu;
+layout(constant_id = 4) const uint s3_programs_1 = 0xffffffffu;
+layout(constant_id = 5) const uint s3_programs_2 = 0xffffffffu;
+layout(constant_id = 6) const uint s3_programs_3 = 0xffffffffu;
+layout(constant_id = 7) const uint s3_programs_4 = 0xffffffffu;
+layout(constant_id = 8) const uint s3_programs_5 = 0xffffffffu;
+layout(constant_id = 9) const uint s3_programs_6 = 0xffffffffu;
+layout(constant_id = 10) const uint s3_programs_7 = 0xffffffffu;
+bool s3_program_on(uint program) {
+    const uint w = (program >> 5) & 7u;
+    const uint word = w == 0u ? s3_programs_0 : w == 1u ? s3_programs_1 : w == 2u ? s3_programs_2 : w == 3u ? s3_programs_3
+                    : w == 4u ? s3_programs_4 : w == 5u ? s3_programs_5 : w == 6u ? s3_programs_6 : s3_programs_7;
+    return ((word >> (program & 31u)) & 1u) != 0u;
+}
 const uint OFF_DETAIL = 1u, OFF_REFINEMENTS = 2u, OFF_SKIN = 4u, OFF_LAMPS = 8u, OFF_SKY = 16u, OFF_GLOW = 32u, OFF_PAINT_GLOW = 64u,
            OFF_ATMOSPHERE = 128u, OFF_DYNAMIC = 256u, OFF_WATER_PLANES = 512u, OFF_LIVE_REFLECT = 1024u,
            OFF_OCEAN = 2048u, OFF_OCEAN_FOAM = 4096u, OFF_CAUSTICS = 8192u, OFF_GLITTER = 16384u, OFF_WHITECAPS = 32768u,
@@ -2078,6 +2097,9 @@ void main() {
     // ==== performance mode ==== (render/host_sky.hpp): the world is shaded by the plain path below (its colour, the baked lightmap,
     // the game's tone), not by its translated TU3 programs; in the frame's variant the whole program switch is compiled out.
     if(performance_world&&(dmo_program!=0u||!s3_performance_keeps(s3_world_word(m3.w,material,24)))){native_world=false;dmo_program=0u;}
+    // ==== program census ==== a program this set was compiled without (a kept set of another map's programs drawing meanwhile):
+    // the plain path, as Performance Mode shades the world, never the switch's missing case
+    if(native_world&&!s3_program_on(dmo_program!=0u?dmo_program:s3_world_word(m3.w,material,24))){native_world=false;dmo_program=0u;}
 #endif
     bool park_highlight_in_program=false; // the DMO `highlight` programs add i_params[1] themselves
 #if defined(SKATE3_NATIVE_CHARACTER) || (defined(SKATE3_MAP_SPLIT) && defined(SKATE3_NATIVE_WORLD))

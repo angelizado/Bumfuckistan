@@ -131,8 +131,9 @@ inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(
         std::stable_sort(challenges.begin(), challenges.end(), [](const auto& a, const auto& b) { return a.source != b.source ? a.source < b.source : a.key < b.key; });
         for (const auto& c : challenges) {
             // (1up_bbpk_01, the Black Box 1-Up EB6B03C256ACDD4B, is listed: CE has every story reward, the Black Box unlocked with them
-            // (user 2026-12-05: "in PP there is still no black box 1 up"); TU3 adds it once the Black Box is unlocked)
-            if (c.key == 0xBCD6C7518FC76F57ull || c.key == 0xC9AC65847AD93360ull) continue;
+            // (user 2026-12-05: "in PP there is still no black box 1 up"); TU3 adds it once the Black Box is unlocked). 1up_dwmc_01
+            // (Hawaii Five-Up, C9AC65847AD93360), which TU3's list leaves out, is listed too: CE has no career to play it in (user 2026-12-17)
+            if (c.key == 0xBCD6C7518FC76F57ull) continue;
             const auto event = std::find(types.begin(), types.end(), c.type);
             if (event == types.end()) continue;
             std::string stream;
@@ -895,6 +896,7 @@ public:
     // a Session Spot box (CumulativeScoring) as the retail Session Spots (not set); the other types are not set either.
     static std::optional<bool> custom_manuals_rule(const Custom& c) {
         if (c.type != 53) return std::nullopt;
+        for (const auto& [name, v] : c.fields) if (name == "SetManualAndWalkAsConnector") return v.truthy(); // a pack's manual map
         for (const auto& [name, v] : c.fields) if (name == "CumulativeScoring" && v.truthy()) return std::nullopt;
         return false;
     }

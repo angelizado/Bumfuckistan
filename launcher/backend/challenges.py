@@ -26,7 +26,7 @@ CHALLENGES_TYPE = "challenges"
 CHALLENGES_FOLDER = "challenges"  # in gamedata\ (challenges_folder), beside skate 3.exe in an older folder
 CHALLENGES_FILE = "mod/challenges.json"
 MAX_FILE = 16 << 20  # the game's limit (challenge_packs.hpp read)
-TYPES = {"1up", "one_up", "spot_battle", "own_the_spot", "session_spot", "skate", "hall_of_meat"}  # challenge_packs.hpp type_of
+TYPES = {"1up", "one_up", "spot_battle", "own_the_spot", "session_spot", "manual_spot", "skate", "hall_of_meat"}  # challenge_packs.hpp type_of
 ID = re.compile(r"[a-z0-9_-]{1,64}")
 
 

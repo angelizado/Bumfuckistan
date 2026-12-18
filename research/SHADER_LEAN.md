@@ -1103,3 +1103,73 @@ report that to the user maybe add a loading bar when shaders are compiling".
 - **Not checked**: the bar's pace against a real compile's (it is an estimate by design); AMD / Intel; a kept set of another
   game drawing more than its skater (not allowed: its world pipelines hold none of the map's programs).
 
+## 31. Shorter compiles and a cache that outlives a quit: the program census, sets side by side, a save as each shader ends (built 2026-12-18)
+
+User, 2026-12-18: "compilation seems to take a while even on my cpu", then "shader compilation doesnt save so you have to redo
+sometimes and it should not take as long as it does, make it use like as much cpu as you got". Branch `shader-census`.
+
+- **What it was** (their own last_run.log files of 2026-12-17, and the code):
+  - Not kept: the cache file was written at a set's end alone. Two of their last four runs ended with `SHUTDOWN renderer kept for
+    the process's end: a map pipeline compile is still running` (the playtest at 21:06, the Skate 2 Shaders test folder at 19:32):
+    every shader that set had finished went with the process, and the next start compiled it again. (A new build whose map
+    shader changed starts at `pipeline_cache bytes=0` by design: the cache file is keyed by the shader.)
+  - Long: a set is three driver jobs, the character, world and lean world fragment libraries, each on ONE thread; the pipelines
+    link them in milliseconds. A set's wall time is its world library's, whatever the CPU. That library held every world program
+    of the games the set covers (89 for a Skate 2 map), where University's materials name 36 census bits and San Vanelona's 30.
+  - Queued: one compile at a time. The whole base set waited behind every frame set and a new mask's set behind the whole base
+    set: their sets of 40 to 125 s came in after 40, 80, 125 and 269 s, the whole base set after 370 s (section 30).
+- **The program census.** map.frag: eight words (constant ids 3..10, `s3_programs_0..7`), bit (program id modulo 256) for each
+  world program the set holds, read by `s3_program_on(id)`. tools/generate_world_shader.py: each case of the three generated
+  switches is `case ID:if(s3_program_on(ID))return ...;break;` (121 cases), so the driver compiles a program only into a set that
+  names it. The programs a frame picks by technique (the TECHNIQUES / FOREGROUND targets: a park item's highlight, foreground,
+  ghost) and Skate 2's water dispatch are named by no material and stay in every set. vk_renderer.cpp: `map_programs` = the bits
+  of bank words 24 (`default`) and 27 (`skatepark`) of every material row, taken where the bank is uploaded, once a map
+  (`PROGRAM_CENSUS n materials name world programs on k of 256 census bits`). A frame's set is compiled with them
+  (compile_map_pipelines `programs`); the whole base set and the stand-in hold every program (no words passed: all ones, the
+  shader's default). A kept set carries its programs and serves a frame only if it holds all of the map's (`programs_cover`); a
+  set of the same mask made for another map's programs is replaced when this map's is ready. The character library is compiled
+  without the words, so another map's census never compiles it again. Fallback in map.frag: a material whose program the bound
+  set lacks (a kept set of another map drawing as the nearest one, section 30) takes the plain path, as Performance Mode shades
+  it, never the switch's missing case. Two ids on one bit keep both programs.
+- **Sets side by side** (select_map_variant, `map_pending`): the frame's own set and the whole base set start together, and the
+  set of a mask that turns up meanwhile starts beside them. `map_compile_slots` at once: one for every four hardware threads, four
+  at most, as far as the free memory holds them (3 GB a set, 4 GB kept free), one in shader safe mode. With one slot the order is
+  the one before (the frame's own set, then the base). A full kept list drops its oldest set when a new one is ready (before:
+  when its compile started). ensure_base_games no longer waits for a running compile before a load. The compile threads keep the
+  game's priority on a PC with 16 hardware threads or more (below it on a smaller one, as before).
+- **Saves**: the cache file is written as each library the driver compiled ends (over 5 s: not one the cache gave), and once
+  more when the game closes with a compile still running. One writer at a time (`map_cache_save_lock`).
+- **Measured** (this PC: 28 hardware threads, NVIDIA; hidden 1440p runs, BelowNormal process, a pinned config with the Graphics
+  Overhaul on, an empty local\cache and a fresh SKATE3_SHADER_SALT each run so neither the game's nor the driver's cache has the
+  shaders; "before" is the same exe with SKATE3_PROGRAM_CENSUS=0 SKATE3_COMPILE_SLOTS=1):
+
+  | cold compile | before | after |
+  |---|---|---|
+  | University, the frame's set 0x6380139 (libraries character / world / lean) | 74.2 s (18.0 / 74.1 / 62.8) | 40.6 s (19.2 / 40.6 / 35.6) |
+  | University, everything (the frame's set and the whole base set) | 192 s (74 s, then 117 s) | 117 s (side by side) |
+  | San Vanelona, the frame's set 0x2380139 | over 200 s (lean library 200.4 s, world library still compiling at the run's end; their log: 269 s) | 34.6 s (19.1 / 34.5 / 29.5) |
+
+  - The whole base set's world library took 117 s alone and 117 s beside the frame's set: the two do not slow each other here.
+  - Quit test: closed with the whole base set still compiling (`SHUTDOWN renderer kept ...`, then `pipeline_cache saved
+    bytes=17982705`). The next start read those 18 MB, had the frame's set after 68 ms (41 s when it was new) and the base set's
+    character library from the cache (13 ms); only the world library that was mid-compile at the close compiled again (115 s).
+  - The cache file through one cold start: 7, 10, 13, 16, 18 MB, a save as each library ended.
+  - Picture: tick-paced stills at University with the frame's own set in use, census on and off: the two PNG files are
+    byte-identical (0 of 3,686,400 px).
+- **A bug on the way** (fixed before any number above): the character library's entry was keyed by its own specialisation, so no
+  character pipeline found it and each compiled the character shader whole (five times 18 s; the set took 60 s). The entry is
+  keyed by the thread's specialisation again (make_pipeline's lookup); the library's own compile alone leaves the words out.
+- **What is left**:
+  - One library is still one driver thread: a set uses 3 of the PC's threads, the frame's set and the base together 5. More of
+    them only help if the world shader itself is split: the map's programs in a few groups, each group its own world / lean
+    library and pipelines, every draw range bound to its group's pipeline. The world library's time follows the programs in it
+    (74 s for every Skate 3 program, 41 s for University's 36 bits), so four groups would put a set near its character library's
+    19 s. That changes the world draw loops (ranges sorted front to back would switch pipelines: draw_world_opaque, the blend,
+    reflection and park passes): a change of its own, not made here.
+  - The whole base set's world library is 117 s (every program, every feature). The look no longer waits for it once the frame's
+    own set is in; it ends the wait of later masks.
+  - A shader that is mid-compile at a close is lost: the driver gives nothing until it is done.
+  - **Not checked**: the priority change in real play (hidden runs only); AMD / Intel; Skate 1's maps; a PC with one slot (its
+    path is the queue before).
+- **Switches** (HOST measurement): SKATE3_PROGRAM_CENSUS=0 (every set with every program), SKATE3_COMPILE_SLOTS=N (1: one
+  compile at a time).

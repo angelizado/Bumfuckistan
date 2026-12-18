@@ -19,9 +19,38 @@ HOW THIS FILE WORKS
 CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the codebases notes")
 - The full entries below are the current ones: today's merges (not in a playtest yet), held / unmerged branches and the latest
   playtest. Everything else is a footnote at the bottom. The 2026-11-30 LIVE AREAS list is a footnote too.
-- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
+- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Playtest 372339 (2026-12-17). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SHADER COMPILES: SHORTER, SIDE BY SIDE, KEPT ACROSS A QUIT (2026-12-18, branch shader-census, worktree .CLAUDE WORKSPACES\skate3-ce-shader-census,
+  side session "performance bugs"; user: "compilation seems to take a while even on my cpu", then "shader compilation doesnt save so
+  you have to redo sometimes and it should not take as long as it does, make it use like as much cpu as you got").
+- Done (research/SHADER_LEAN.md 31): a frame's shader set is compiled with the world programs the loaded map's materials name
+  (map.frag s3_programs words, the generator's guarded cases, vk_renderer.cpp map_programs); the frame's set, the whole base set and
+  a new mask's set compile side by side (map_pending, map_compile_slots) instead of one at a time; the cache file is written as
+  each shader ends and when the game closes mid-compile.
+- Checked (cold, this PC, hidden runs): University's frame set 74 s -> 41 s, everything 192 s -> 117 s; San Vanelona's frame set
+  over 200 s (269 s in the user's log) -> 35 s; a restart after a close mid-compile had the frame's set in 68 ms; stills with the
+  census on and off byte-identical; full build exit 0, ctest -E world_query_candidate 258 / 258.
+- Not checked / open: the priority change in real play; AMD / Intel; Skate 1 maps. One shader is still one driver thread (a set
+  uses 3 threads): using more means splitting the world shader into program groups with their own pipelines, a change of the
+  world draw loops, not made. After a merge every PC compiles once more (the map shader changed).
+- State: merged into CE main 2026-12-18 (user: "Merge it"; fast-forward, first commit a25e36d7). Not pushed. No playtest or test
+  folder holds it yet.
+PLAYTEST 372339 (2026-12-17, CE main 516572e1; user: "once the edit skater thing looks good merge and rebuild playtest", then on
+  GitHub's commits: "Merge, then build"). Rebuilt in place from 516572e1: Edit Skaters card (ad95c2fd, narrow card merge 516572e1), the
+  0.3.7 fallback removed (532e50b8: builds join the 0.3.8 server only), flat hair / skin after a load (fd0a1a4e), Drifty's 8 GitHub
+  commits (merge c4e92d79: Challenge Maker, Both Genders filter, lamp colour, God Rays at night, double click fullscreen; only
+  HANDOFF.md conflicted, both sides kept).
+- Checked: build/game Release clean, ctest -E world_query_candidate 260 / 260 (fd0a1a4e and again at 516572e1); probe signed in to a
+  local 0.3.8 server (build 5144b12a); launcher pytest 286 passed; .sig valid, both exe hashes match; smoke SHUTDOWN clean
+  presented=600, validation 0, "online: release 0.3.8".
+- Notes build-dist\discord-372339.md, since V.0.3.2 (GitHub tag on 3a60ee2d, the 2026-12-16 push). 997639's notes / .sig moved to the
+  shared notes folder.
+- Not checked: Wispp's official server on 0.3.8 (local server only); Drifty's features by hand; the user's edited card art (pending).
+- State: PUSHED to GitHub main f27379b2 (user: "Push it"), with Drifty's a5019f48 (Hawaii Five-Up in Party Play, DLC worlds
+  find their challenges) merged first: build clean, ctest 260 / 260. a5019f48 is not in playtest 372339. Not published.
+
 BAKED REFLECTIONS (TRIAL): PROBES OF UNIVERSITY, READ BY THE WET GROUND AND THE SHINY MATERIALS (2026-12-17, branch
   `baked-rain-reflections` from CE main a72e2125 with main fd0a1a4e merged in, worktree .CLAUDE WORKSPACES\skate3-ce-shader-rewrite
   (the folder keeps the shader rewrite's name), session "performance bugs"; user: "scope time needed for you to generated nice
@@ -68,12 +97,19 @@ EDIT SKATERS: ONE CARD, ONLINE NAME (2026-12-17, branch `edit-skaters-card` from
   the six faint stars (mPlayerCards' unnamed children, one symbol) hidden; the lighter bar under the menu is mColor.mBacker: hidden, and
   mColor's other shape stretched down to the bar's bottom so the card is one colour to the footer; the bar's X New Team Name hidden. X does
   nothing now, left / right too (they moved onto the teammate cards).
+- Narrow card (user, a photo of the middle column: "squish the ui too so its only like this send the bg if you need and ill edit it"):
+  assets/art/other_panel/edit_skaters_card.png (720 x 1506 = 240 x 502 UI units at 3 px a unit; cut from the full card's 4K capture,
+  the left 200 px + the right 520 px joined where the torn edges match; the user may send an edited one) is embedded with other_panel.png,
+  loaded by PauseMenuHost into TeamManagementScreen::card_art and drawn as panelParts' image_override, squeezed to 240 units around the
+  stage's middle; panelShadow / panelGakBlue / panelGakYellow / panelPatternFill and mColor hidden; buttonHelp right-aligned in its footer.
+  Without the art the full-width card above is kept.
 - Online name: TeamManagementScreen::online_name / rename_online (PauseMenuHost members, set in main.cpp at each load). The player's name
   shows config.ini online_name when set; Change Name takes only the server's characters, and an accepted name goes to online_settings,
   Session::rename (the next sign-in uses it; a session signed in now keeps the old name) and config.ini online_name (save_setting).
 - Checked: hidden runs (--menu-screen MyCareerTeam, scratch config.ini online_name = ClientTest): one card in the middle named ClientTest,
-  no stars / bar / team cards / X; right, right, left change nothing, down goes to Change Name. NOT checked: typing a new name (no
-  typing test aid); the player's real portrait in the card.
+  no stars / bar / team cards / X; right, right, left change nothing, down goes to Change Name; the narrow card at load, after B (gone,
+  the crossbar back) and reopened from the crossbar (fades in narrow from its first frame). NOT checked: typing a new name (no typing
+  test aid); the player's real portrait in the card.
 MENUS BY MOUSE AND KEYBOARD (2026-12-17, branch `ui-mouse-keys` from CE main 4e4b8db2, worktree ..\.CLAUDE WORKSPACES\skate3-ce-new-mods;
   user: "make every UI mouse and keyboard navigatable", then "naw let the mouse actually select items too"). Details: research/MENU_MOUSE.md.
 - Mouse on the game's own menus: the APT player records where each named part drew (apt_record_drawn); viewer/examples/menu_mouse.hpp
@@ -196,6 +232,37 @@ CS:GO CHAT BOX (2026-12-17, branch `chat-box` from CE main 3a60ee2d, worktree ..
 - Not checked: by hand with a real keyboard (mouse wheel, Page Up / Down, selection drawing), a 21:9 screen, the Movable HUD editor
   with the box, HUD Style Skate 1 / 2.
 - State: merged into CE main ceb85235 (user: "Merge it"); not pushed.
+IN-GAME CHALLENGE MAKER: 1 UP, SESSION SPOT, MANY, REVERT (2026-12-17, branch `challenge-maker`, worktree .claude/worktrees/challenge-maker;
+  user: "a in game challenge maker that i can make my own session spots 1ups and many and revert maps if i want in game").
+  Details: research/modding/CUSTOM_CHALLENGES.md "The in-game Challenge Maker"; docs/MODDING.md "Challenge Maker (in the game)".
+- Game Settings > Mods > Custom Challenges > Challenge Maker: name, type, start / waiting spot / spot centre (where the skater stands on
+  A), spot size, time limit, Save, Save and Play (Party Play at once), Delete (A twice), edit a saved one. Saved as the challenge pack
+  `my-challenges` in the packs' first folder (gamedata\challenges from the launcher), the format every pack has.
+- Format: new type `manual_spot` (Many = manual map, SetManualAndWalkAsConnector true) and optional `spot`; online keys of existing packs
+  unchanged. Party Play's lists are read again after a save / delete; the Challenge Map and online lists at the next launch.
+- Checked: build/game Release clean; ctest -E world_query_candidate 257/257 (a first run had mods_builtin's "Sun Temperature warms
+  sunlight independently of the lamps" fail once; not seen again); challenge_packs (save / read back / edit / delete);
+  launcher test_challenges 8 passed; hidden University runs: made + saved + reloaded + played a 1 Up (20 s runs), a Session Spot
+  (cumulative, three turns, leaderboard), a Many (manuals keep a combo going) and a Revert (manuals do not keep); Party Play's list
+  shows a challenge saved after it was opened (SKATE3_PARTY_TRACE). Delete: unit test only.
+- Not checked: by hand with a pad; online with another player; the Challenge Map listing after a restart; custom (.blend) maps' worlds.
+EDIT SKATER: BOTH GENDERS FILTER (2026-12-17, branch `cas-both-genders` from main 3e469af2, worktree .claude/worktrees/cas-both-genders;
+  user: "add an option in the clothing filters to show the opposite gender's items too"). Details: research/CREATE_A_SKATER.md "Both Genders filter".
+- The Y Filter popup (core:cas/filter) gains a last row, Both Genders (Off; off again at every Edit Skater start). On: Merchandise lists
+  also list the other gender's items; Body Mods never. Y now opens the Filter on every Merchandise list. Off = retail's lists.
+- Retail's own Filters menu (31) is unreachable in TU3's option table, so the row is on the host popup.
+- A Skate 3 top of the other gender takes the skater's own arms of its cut (CorrectTorso) and is fitted like a Skate 2 top (fit_garment
+  over the skater's gender's undershirt / arms / jeans). Pants bring their own gender's legs (retail GetLegForPants), unchanged.
+- Checked: build/game Release (clean); ctest -E world_query_candidate 257/257; hidden runs: male T-Shirts 274 -> 322, female 237 -> 322,
+  women's long-sleeve tee worn on the man (no skin through the collar after the fit), men's White Tank on the woman with her own arms.
+- Not checked: hats / glasses / pants / shoes of the other gender, by hand with a pad, online, in game after Finish.
+- State: committed on the branch, merged into main, pushed.
+
+GOD RAYS AT NIGHT: SHAFTS UNDER THE STREET LAMPS (2026-12-16, branch `claude/god-rays-trees-32e3d2`; asked through the CE main session,
+  user: "i also want the godrays to effect the lamps at night"). Details: research/modding/ATMOSPHERE.md "At night".
+- Under the God Rays toggle: a dark custom sky with Street Lamps on draws lamp_rays.frag shafts instead of the sun's.
+- Checks: build/game Release clean, ctest -E world_query_candidate all passed, hidden night captures at University (LAMP_RAYS, 11 lamps).
+- Not checked: played by hand / in motion (the set of 16 changes as you move), custom maps' lights, a custom lamp colour in game.
 
 GRAPHICS OVERHAUL: CHERRY BLOSSOM FOLIAGE SEASON (2026-12-16, branch `claude/cherry-blossom-57d5f4` from main 426b88fc; user:
   "i want cherry blossom trees like in where the tree season changes are"). Details: research/modding/FOLIAGE_SEASON.md.

@@ -203,6 +203,9 @@ const std::uint32_t sun_rays_frag_spv[] = // HOST: the Graphics Overhaul's sun r
 const std::uint32_t god_rays_frag_spv[] = // HOST: the Graphics Overhaul's god rays
 #include "god_rays.frag.spv.inc"
     ;
+const std::uint32_t lamp_rays_frag_spv[] = // HOST: its shafts under the street lamps at night
+#include "lamp_rays.frag.spv.inc"
+    ;
 const std::uint32_t shadow_caster_vert_spv[] =
 #include "shadow_caster.vert.spv.inc"
     ;
@@ -1524,19 +1527,44 @@ struct VulkanRenderer::Impl {
     // compile of the 1.2 M-word map.frag, and a user's session with weather / time of day met a new mask every few minutes: two
     // threads compiling for most of the session and 8 sets kept took it past 10 GB. Now 4 sets; a compile's workers follow the free
     // memory (map_variant_workers: one thread, the RAM fix's first choice, left a new build on the base set for minutes).
-    struct MapVariant { std::uint32_t off = 0; std::array<VkPipeline, mp_count> pipelines{}; std::uint64_t used = 0; };
+    // ==== program census ==== (research/SHADER_LEAN.md 31) the world programs a set is compiled with: bit (program id modulo 256),
+    // map.frag's s3_programs constants. map_programs: the ones this map's materials name (upload_visual_map: bank words 24 and 27);
+    // a frame's set is compiled for those alone (the driver's compile is as long as the programs in it), and a kept set serves a
+    // frame only if it holds them all. The base set and the stand-in hold every program (all ones: no constants passed, as before).
+    // SKATE3_PROGRAM_CENSUS=0: every set with every program (the compile before).
+    using ProgramBits = std::array<std::uint32_t, 8>;
+    static constexpr ProgramBits all_programs{~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};
+    static bool programs_cover(const ProgramBits& have, const ProgramBits& want) {
+        for (std::size_t i = 0; i < have.size(); ++i) if (want[i] & ~have[i]) return false;
+        return true;
+    }
+    static int programs_missing(const ProgramBits& have, const ProgramBits& want) {
+        int n = 0;
+        for (std::size_t i = 0; i < have.size(); ++i) n += std::popcount(want[i] & ~have[i]);
+        return n;
+    }
+    ProgramBits map_programs = all_programs;
+    bool program_census_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_PROGRAM_CENSUS") == 0 && v && *v == '0'; std::free(v); return !off; }();
+    struct MapVariant { std::uint32_t off = 0; std::array<VkPipeline, mp_count> pipelines{}; std::uint64_t used = 0; ProgramBits programs = all_programs; };
     static constexpr std::size_t map_variants_max = 4;
     std::array<VkPipeline, mp_count> map_base{};
     // ==== first boot ==== (research/SHADER_LEAN.md 9) map_base is the stand-in set (compile_map_pipelines stand_in): the start-up
     // compile found no whole set in the pipeline cache, so the game started on one with no translated program (seconds, not a
-    // minute) and the whole base set compiles behind it (select_map_variant, map_variant_pending off 0), swapped in when ready.
+    // minute) and the whole base set compiles behind it (select_map_variant, map_pending `base`), swapped in when ready.
     bool map_base_stand_in = false;
     std::vector<MapVariant> map_variants;
-    std::future<std::array<VkPipeline, mp_count>> map_variant_pending;
-    std::uint32_t map_variant_pending_off = 0;
-    bool map_variant_pending_ahead = false; // a remembered mask compiled ahead (not this frame's)
+    // ==== compile slots ==== (research/SHADER_LEAN.md 31) the set compiles running: `ahead` a remembered mask's (not this
+    // frame's, from the cache only), `base` the whole base set's behind the stand-in (`off`: its game bits). select_map_variant
+    // starts them (map_compile_slots at once) and takes each one's result.
+    struct MapPending {
+        std::future<std::array<VkPipeline, mp_count>> result;
+        std::uint32_t off = 0;
+        bool ahead = false, base = false;
+        ProgramBits programs = all_programs;
+        std::chrono::steady_clock::time_point started{};
+    };
+    std::vector<MapPending> map_pending;
     std::uint32_t post_effects_logged = ~0u; // the POST_EFFECTS line's last set
-    std::chrono::steady_clock::time_point map_variant_started{};
     bool map_variants_failed = false;
     std::uint32_t frame_off = 0;  // this frame's s3_frame_off (write_shadow_uniform)
     // A mask compiles once it has held for map_variant_settle frames (the mods' settings arrive a few frames after the start: no
@@ -1570,7 +1598,6 @@ struct VulkanRenderer::Impl {
     // stays). Never every game's at once: that set took a quarter of an hour to compile. research/SHADER_LEAN.md 27.
     static constexpr std::uint32_t map_game_bits = 0x6000000u;
     std::uint32_t map_base_off = 0, map_base_want_off = map_game_bits;
-    bool map_variant_pending_base = false; // the pending compile is the whole base set's (map_variant_pending_off: its game bits)
     bool map_census_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_MAP_CENSUS") == 0 && v && *v == '0'; std::free(v); return !off; }();
     // compile_map_pipelines' variant mask for the make_pipeline calls of its worker threads (nullptr: none)
     static inline thread_local const VkSpecializationInfo* map_fragment_specialization = nullptr;
@@ -1861,6 +1888,26 @@ struct VulkanRenderer::Impl {
     } god_ray_map;
     GodRayPush god_ray_push{};
     bool god_rays_now = false;
+    // ==== lamp rays ==== (HOST, lamp_rays.frag) the God Rays at night: shafts under the street lamps nearest the camera. The god ray
+    // image then holds 4 x 4 downward depth tiles, one a lamp (redrawn only when the chosen lamps or the casters change).
+    static constexpr std::size_t lamp_ray_count = 16;
+    static constexpr std::uint32_t lamp_ray_tile = god_ray_size / 4;
+    static constexpr float lamp_ray_tan = 2.747f, lamp_ray_near = 0.5f, lamp_ray_far = 20.f, lamp_ray_reach = 45.f;
+    struct LampRayUniform { float lamp[lamp_ray_count][5][4]; std::uint32_t count[4]; }; // lamp_rays.frag Lamps
+    struct LampRaySource { std::array<float, 4> at, dir; std::uint32_t colour; }; // write_shadow_uniform's lamps, nearest first
+    std::vector<LampRaySource> lamp_ray_sources;
+    struct LampRayMap {
+        bool valid = false, redraw = false;
+        std::uint64_t geometry = 0;
+        std::vector<std::uint8_t> sets;
+        std::vector<std::array<float, 6>> key; // the tiles' lamps: position and axis
+        std::array<std::array<float, 16>, lamp_ray_count> caster{};
+        std::array<std::vector<CullRun>, lamp_ray_count> runs;
+    } lamp_ray_map;
+    LampRayUniform lamp_ray_data{};
+    Buffer lamp_ray_uniform;
+    VkPipeline lamp_ray_pipeline = VK_NULL_HANDLE, lamp_ray_composite_pipeline = VK_NULL_HANDLE;
+    bool lamp_rays_now = false;
     VkPipeline park_char_mark_pipeline = VK_NULL_HANDLE; // with the map pipelines (map_layout)
     // ==== DMO ghost ==== `ghost` 0xEFCD14BE of the dynamicobject effect (DynamicPropRanges::ghost_first): pass 0 depth only, pass 1
     // the alpha blend (with the map pipelines, map_layout)
@@ -5194,6 +5241,7 @@ struct VulkanRenderer::Impl {
     }
 
     LampShadowFrame write_shadow_uniform(const FrameParams& p, bool draw_lamp_casters) {
+        lamp_ray_sources.clear();
         ShadowUniform u{};
         LampShadowFrame lamp_frame;
         std::memcpy(u.csm_row0, p.shadows.csm_row0.data(), sizeof u.csm_row0);
@@ -5467,6 +5515,11 @@ struct VulkanRenderer::Impl {
                                                    u.host_lamp_heads[k][3] = fade * style.intensity;
                                                    u.host_head_colours[k / 4][k % 4] = pack_lamp_colour(style);
                                                });
+                    if (l.god_rays > 0.f) // ==== lamp rays ====
+                        for (std::size_t k = 0; k < n; ++k)
+                            lamp_ray_sources.push_back({{u.host_lamps[k][0], u.host_lamps[k][1], u.host_lamps[k][2], u.host_lamps[k][3]},
+                                                        {u.host_lamp_dirs[k][0], u.host_lamp_dirs[k][1], u.host_lamp_dirs[k][2], u.host_lamp_dirs[k][3]},
+                                                        u.host_lamp_colours[k / 4][k % 4]});
                     std::size_t nl = n, nh = h;
                     if (const auto c = host_lamp_cursor()) { // a lamp editor's cursor (set_host_lamp_cursor): one more, dimmer light
                         const std::size_t kl = std::min(nl, host_max_lamps - 1), kh = std::min(nh, host_max_lamp_heads - 1);
@@ -6649,17 +6702,18 @@ struct VulkanRenderer::Impl {
     // ==== depth of field ==== (HOST; the Graphics Overhaul's Depth of Field page, depth_of_field.frag)
     struct HalfPostPush { float ivp[16]; float a[4]; float b[4]; float c[4]; }; // depth_of_field.frag (without c) / sun_rays.frag
     void create_depth_of_field() {
-        VkDescriptorSetLayoutBinding bindings[3]{};
+        VkDescriptorSetLayoutBinding bindings[4]{};
         for (std::uint32_t b = 0; b < 3; ++b) bindings[b] = {b, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+        bindings[3] = {3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}; // the lamp rays' lamps
         VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-        set_info.bindingCount = 3; // (2: the god rays' shadow map; the other shaders do not use it)
+        set_info.bindingCount = 4; // (2, 3: the god rays' shadow map and lamps; the other shaders do not use them)
         set_info.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &set_info, nullptr, &dof_set_layout), "vkCreateDescriptorSetLayout(depth of field)");
-        const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 9};
+        const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 9}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3}};
         VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pool_info.maxSets = 3;
-        pool_info.poolSizeCount = 1;
-        pool_info.pPoolSizes = &size;
+        pool_info.poolSizeCount = 2;
+        pool_info.pPoolSizes = sizes;
         check(vkCreateDescriptorPool(device, &pool_info, nullptr, &dof_pool), "vkCreateDescriptorPool(depth of field)");
         const std::array<VkDescriptorSetLayout, 3> layouts{dof_set_layout, dof_set_layout, dof_set_layout};
         VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
@@ -6680,11 +6734,31 @@ struct VulkanRenderer::Impl {
         rays_composite_pipeline = make_shadow_fullscreen(sun_rays_frag_spv, dof_layout, render_format, false, false, false, true);
         god_ray_pipeline = make_shadow_fullscreen(god_rays_frag_spv, dof_layout, VK_FORMAT_R16G16B16A16_SFLOAT);
         god_ray_composite_pipeline = make_shadow_fullscreen(god_rays_frag_spv, dof_layout, render_format, false, false, false, true);
+        lamp_ray_pipeline = make_shadow_fullscreen(lamp_rays_frag_spv, dof_layout, VK_FORMAT_R16G16B16A16_SFLOAT);
+        lamp_ray_composite_pipeline = make_shadow_fullscreen(lamp_rays_frag_spv, dof_layout, render_format, false, false, false, true);
+        lamp_ray_uniform = make_buffer(sizeof(LampRayUniform), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        const VkDescriptorBufferInfo lamps_info{lamp_ray_uniform.buffer, 0, sizeof(LampRayUniform)};
+        for (const VkDescriptorSet set : dof_sets) {
+            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.dstSet = set;
+            write.dstBinding = 3;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            write.pBufferInfo = &lamps_info;
+            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        }
     }
     void destroy_depth_of_field() {
         if (god_ray_pipeline) vkDestroyPipeline(device, god_ray_pipeline, nullptr);
         if (god_ray_composite_pipeline) vkDestroyPipeline(device, god_ray_composite_pipeline, nullptr);
         god_ray_pipeline = god_ray_composite_pipeline = VK_NULL_HANDLE;
+        if (lamp_ray_pipeline) vkDestroyPipeline(device, lamp_ray_pipeline, nullptr);
+        if (lamp_ray_composite_pipeline) vkDestroyPipeline(device, lamp_ray_composite_pipeline, nullptr);
+        lamp_ray_pipeline = lamp_ray_composite_pipeline = VK_NULL_HANDLE;
+        destroy(lamp_ray_uniform);
+        lamp_ray_uniform = {};
+        lamp_ray_map = {};
         if (god_ray_depth_view) { vkDestroyImageView(device, god_ray_depth_view, nullptr); god_ray_depth_view = VK_NULL_HANDLE; }
         destroy_image(god_ray_image, god_ray_memory, god_ray_ds_view);
         god_ray_map = {};
@@ -6761,11 +6835,13 @@ struct VulkanRenderer::Impl {
     // Whether this frame has god rays, their numbers, and whether their shadow map is to be drawn again. The sun is the one the world's
     // shadows follow (FrameParams::world_shadow.sun; the custom sky's when its sun lights the map).
     void fit_god_ray_frame(const FrameParams& p, bool offscreen) {
-        god_rays_now = false;
-        god_ray_map.redraw = false;
+        god_rays_now = lamp_rays_now = false;
+        god_ray_map.redraw = lamp_ray_map.redraw = false;
         const HostLighting l = host_lighting();
         if (!(l.god_rays > 0.f) || offscreen || !p.show_map || p.map_view != MapView::lit || !map_set || host_performance_mode() || park_post_on(p) ||
             !god_ray_pipeline || !god_ray_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return;
+        // at night (a dark custom sky, the street lamps lit) the shafts come from the lamps instead
+        if (l.street_lamps != 0 && l.sky && l.sky_median * l.sky_scale / 0.35f < 0.375f) return fit_lamp_rays(p, l);
         Vec3 sun = p.world_shadow.sun;
         const float len = std::sqrt(sun.x * sun.x + sun.y * sun.y + sun.z * sun.z);
         if (!(len > 0.f)) return;
@@ -6815,19 +6891,14 @@ struct VulkanRenderer::Impl {
         const auto moved = [](const Vec3& a, const Vec3& b) { return a.x != b.x || a.y != b.y || a.z != b.z; };
         if (!god_ray_map.valid || moved(god_ray_map.centre, centre) || moved(god_ray_map.sun, sun) || god_ray_map.geometry != map_geometry_generation ||
             god_ray_map.sets != sets) {
-            if (!god_ray_image) {
-                vkDeviceWaitIdle(device);
-                make_image(Extent{god_ray_size, god_ray_size}, shadow_ds_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                           VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, god_ray_image, god_ray_memory, god_ray_ds_view);
-                god_ray_depth_view = make_view(god_ray_image, shadow_ds_format, VK_IMAGE_ASPECT_DEPTH_BIT);
-                write_god_ray_descriptors();
-            }
+            make_god_ray_image();
             // the casters: the occlusion map's blocks (the whole map without its skies), the drawn sets' only
             std::vector<WorldShadowBlock> casters;
             casters.reserve(weather_occl_blocks.size());
             for (const auto& b : weather_occl_blocks)
                 if (!map_residency_on || !b.residency || (b.residency < sets.size() && sets[b.residency])) casters.push_back(b);
             const auto fit = fit_world_shadow(WorldShadowSettings{god_ray_half, {}}, sun, p.world_shadow.camera_row2, centre, casters);
+            lamp_ray_map.valid = false; // the image holds the sun's depths now
             god_ray_map = {true, true, centre, sun, map_geometry_generation, std::move(sets), fit.caster_view_projection, fit.rows, {}};
             for (const std::uint32_t i : fit.visible) {
                 const auto& b = casters[i];
@@ -6855,11 +6926,128 @@ struct VulkanRenderer::Impl {
                       << god_ray_map.runs.size() << " draws, " << triangles << " triangles\n";
         }
     }
+    void make_god_ray_image() {
+        if (god_ray_image) return;
+        vkDeviceWaitIdle(device);
+        make_image(Extent{god_ray_size, god_ray_size}, shadow_ds_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                   VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, god_ray_image, god_ray_memory, god_ray_ds_view);
+        god_ray_depth_view = make_view(god_ray_image, shadow_ds_format, VK_IMAGE_ASPECT_DEPTH_BIT);
+        write_god_ray_descriptors();
+    }
+    // The shafts under the street lamps: the 16 nearest within lamp_ray_reach (fading out before they leave the set), their tiles, and
+    // the lamps' numbers for lamp_rays.frag. A street lamp shines down, a spotlight along its own direction.
+    void fit_lamp_rays(const FrameParams& p, const HostLighting& l) {
+        const Vec3 c = p.camera_position;
+        const auto distance = [&](const LampRaySource& s) { return std::hypot(s.at[0] - c.x, s.at[1] - c.y, s.at[2] - c.z); };
+        std::vector<std::pair<float, const LampRaySource*>> closest;
+        for (const auto& s : lamp_ray_sources)
+            if (const float d = distance(s); s.at[3] > 0.f && d < lamp_ray_reach) closest.push_back({d, &s});
+        std::sort(closest.begin(), closest.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        const float cut = closest.size() > lamp_ray_count ? closest[lamp_ray_count].first : lamp_ray_reach;
+        if (closest.size() > lamp_ray_count) closest.resize(lamp_ray_count);
+        if (closest.empty()) return;
+        // by position, so the tiles stay theirs while only the order of nearness changes
+        std::sort(closest.begin(), closest.end(), [](const auto& a, const auto& b) {
+            return std::tie(a.second->at[0], a.second->at[2], a.second->at[1]) < std::tie(b.second->at[0], b.second->at[2], b.second->at[1]);
+        });
+        lamp_ray_data = {};
+        lamp_ray_data.count[0] = static_cast<std::uint32_t>(closest.size());
+        std::array<float, 3> lamp_base{1.f, 0.78f, 0.52f}; // map.frag host_lamp_light's warm white, linear
+        if (l.lamp_temperature[3] > 0.f) {
+            const float luma = 0.2126f * lamp_base[0] + 0.7152f * lamp_base[1] + 0.0722f * lamp_base[2];
+            for (std::size_t k = 0; k < 3; ++k) lamp_base[k] = l.lamp_temperature[k] * luma;
+        }
+        std::vector<std::array<float, 6>> key;
+        std::array<Vec3, lamp_ray_count> at{}, right{}, down{}, axis{};
+        for (std::size_t i = 0; i < closest.size(); ++i) {
+            const LampRaySource& s = *closest[i].second;
+            const bool spot = s.dir[3] > -0.5f;
+            Vec3 f{0.f, -1.f, 0.f};
+            if (const float n = std::hypot(s.dir[0], s.dir[1], s.dir[2]); spot && n > 0.f) f = {s.dir[0] / n, s.dir[1] / n, s.dir[2] / n};
+            const Vec3 side = std::abs(f.y) > 0.99f ? Vec3{1.f, 0.f, 0.f} : Vec3{0.f, 1.f, 0.f};
+            Vec3 r{side.y * f.z - side.z * f.y, side.z * f.x - side.x * f.z, side.x * f.y - side.y * f.x};
+            const float rn = std::hypot(r.x, r.y, r.z);
+            r = {r.x / rn, r.y / rn, r.z / rn};
+            const Vec3 d{f.y * r.z - f.z * r.y, f.z * r.x - f.x * r.z, f.x * r.y - f.y * r.x};
+            at[i] = {s.at[0], s.at[1], s.at[2]}; axis[i] = f; right[i] = r; down[i] = d;
+            key.push_back({s.at[0], s.at[1], s.at[2], f.x, f.y, f.z});
+            std::array<float, 3> colour = lamp_base;
+            if (s.colour & (1u << 27)) // HostLampStyle::custom_colour (pack_lamp_colour)
+                for (std::size_t k = 0; k < 3; ++k) colour[k] = static_cast<float>((s.colour >> (9 * k)) & 511u) / 511.f;
+            const float top = std::max({colour[0], colour[1], colour[2], 1e-3f});
+            const float fade = std::clamp((cut - closest[i].first) / (0.3f * cut), 0.f, 1.f);
+            auto& out = lamp_ray_data.lamp[i];
+            const float cone = spot ? std::clamp(s.dir[3], 0.4f, 0.97f) : 0.82f;
+            const float values[5][4] = {{s.at[0] - c.x, s.at[1] - c.y, s.at[2] - c.z, std::min(s.at[3], 1.5f) * fade},
+                                        {f.x, f.y, f.z, spot ? cone * 0.9f : 0.55f},
+                                        {r.x, r.y, r.z, cone},
+                                        {d.x, d.y, d.z, 0.f},
+                                        {std::sqrt(colour[0] / top), std::sqrt(colour[1] / top), std::sqrt(colour[2] / top), 0.f}};
+            std::memcpy(out, values, sizeof values);
+        }
+        std::vector<std::uint8_t> sets;
+        if (map_residency_on) sets.assign(residency_frame.set_drawn.begin(), residency_frame.set_drawn.end());
+        if (!lamp_ray_map.valid || lamp_ray_map.geometry != map_geometry_generation || lamp_ray_map.sets != sets || lamp_ray_map.key != key) {
+            make_god_ray_image();
+            god_ray_map.valid = false; // the image holds the lamps' depths now
+            lamp_ray_map = {true, true, map_geometry_generation, sets, key, {}, {}};
+            const float a = lamp_ray_far / (lamp_ray_far - lamp_ray_near), b = -a * lamp_ray_near;
+            for (std::size_t i = 0; i < closest.size(); ++i) {
+                const Vec3 o = at[i];
+                const auto row = [&](const Vec3& v, float scale) {
+                    return std::array<float, 4>{v.x * scale, v.y * scale, v.z * scale, -(v.x * o.x + v.y * o.y + v.z * o.z) * scale};
+                };
+                const auto x = row(right[i], 1.f / lamp_ray_tan), y = row(down[i], 1.f / lamp_ray_tan), w = row(axis[i], 1.f);
+                for (std::size_t col = 0; col < 4; ++col) {
+                    lamp_ray_map.caster[i][col * 4 + 0] = x[col];
+                    lamp_ray_map.caster[i][col * 4 + 1] = y[col];
+                    lamp_ray_map.caster[i][col * 4 + 2] = a * w[col] + (col == 3 ? b : 0.f);
+                    lamp_ray_map.caster[i][col * 4 + 3] = w[col];
+                }
+                auto& runs = lamp_ray_map.runs[i];
+                for (const auto& block : weather_occl_blocks) {
+                    if (map_residency_on && block.residency && !(block.residency < sets.size() && sets[block.residency])) continue;
+                    const auto gap = [](float v, float lo, float hi) { return std::max({lo - v, 0.f, v - hi}); };
+                    const float gx = gap(o.x, block.minimum.x, block.maximum.x), gy = gap(o.y, block.minimum.y, block.maximum.y),
+                                gz = gap(o.z, block.minimum.z, block.maximum.z);
+                    if (gx * gx + gy * gy + gz * gz > 10.f * 10.f) continue; // lamp_rays.frag radius
+                    if (!runs.empty() && runs.back().first + runs.back().count == block.first) runs.back().count += block.count;
+                    else runs.push_back({block.first, block.count, false});
+                }
+            }
+        }
+        const auto byte = [](float v) { return static_cast<std::uint32_t>(std::clamp(v, 0.f, 1.f) * 255.f + 0.5f); };
+        const std::uint32_t tint = byte(l.god_rays * 0.5f) << 24;
+        std::memcpy(&god_ray_push.b[3], &tint, sizeof tint);
+        god_rays_now = lamp_rays_now = true;
+        static bool said = false;
+        if (!said) {
+            said = true;
+            std::size_t triangles = 0;
+            for (const auto& runs : lamp_ray_map.runs)
+                for (const auto& r : runs) triangles += r.count / 3;
+            std::cout << "LAMP_RAYS drawn: " << closest.size() << " lamps, strength " << l.god_rays << ", tiles " << triangles << " triangles\n";
+        }
+    }
     // The god rays' shadow map, after the retail shadow passes: the map's casters with the alpha-tested `shadow` program's cut-outs
     // (shadow_caster_alpha.frag's material coverage, as the lamp shadow pass).
     void record_god_ray_shadow(VkCommandBuffer cb) {
-        if (!god_ray_map.redraw) return;
-        god_ray_map.redraw = false;
+        if (lamp_rays_now) { // the lamps' numbers follow the camera every frame
+            const VkPipelineStageFlags2 fragment = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+            const auto barrier = [&](VkPipelineStageFlags2 from, VkAccessFlags2 from_access, VkPipelineStageFlags2 to, VkAccessFlags2 to_access) {
+                VkMemoryBarrier2 memory{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, from, from_access, to, to_access};
+                VkDependencyInfo dependency{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                dependency.memoryBarrierCount = 1;
+                dependency.pMemoryBarriers = &memory;
+                vkCmdPipelineBarrier2(cb, &dependency);
+            };
+            barrier(fragment, 0, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            vkCmdUpdateBuffer(cb, lamp_ray_uniform.buffer, 0, sizeof lamp_ray_data, &lamp_ray_data);
+            barrier(transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, fragment, VK_ACCESS_2_UNIFORM_READ_BIT);
+        }
+        const bool lamps = lamp_ray_map.redraw;
+        if (!god_ray_map.redraw && !lamps) return;
+        god_ray_map.redraw = lamp_ray_map.redraw = false;
         const VkPipeline pipeline = shadow_alpha_caster_pipeline();
         constexpr VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
         constexpr VkPipelineStageFlags2 tests = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -6879,21 +7067,27 @@ struct VulkanRenderer::Impl {
         rendering.pStencilAttachment = &ds;
         vkCmdBeginRendering(cb, &rendering);
         if (pipeline && map_vertices.count && map_indices.count) {
-            const VkViewport viewport{0.f, 0.f, static_cast<float>(god_ray_size), static_cast<float>(god_ray_size), 0.f, 1.f};
-            const VkRect2D scissor{{0, 0}, {god_ray_size, god_ray_size}};
-            vkCmdSetViewport(cb, 0, 1, &viewport);
-            vkCmdSetScissor(cb, 0, 1, &scissor);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             const std::uint32_t frame_offset = static_cast<std::uint32_t>(frame * shadow_uniform_stride);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, map_layout, 0, 2, map_bind_sets().data(), 1, &frame_offset);
-            PushConstants push{};
-            push.mode[0] = 1;
-            std::memcpy(push.view_projection, god_ray_map.caster.data(), sizeof push.view_projection);
-            vkCmdPushConstants(cb, map_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
             const VkDeviceSize origin = 0;
             vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &origin);
             vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-            for (const CullRun& run : god_ray_map.runs) vkCmdDrawIndexed(cb, run.count, 1, run.first, 0, 0);
+            const auto tile = [&](std::uint32_t x, std::uint32_t y, std::uint32_t size, const float* matrix, const std::vector<CullRun>& runs) {
+                const VkViewport viewport{static_cast<float>(x), static_cast<float>(y), static_cast<float>(size), static_cast<float>(size), 0.f, 1.f};
+                const VkRect2D scissor{{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)}, {size, size}};
+                vkCmdSetViewport(cb, 0, 1, &viewport);
+                vkCmdSetScissor(cb, 0, 1, &scissor);
+                PushConstants push{};
+                push.mode[0] = 1;
+                std::memcpy(push.view_projection, matrix, sizeof push.view_projection);
+                vkCmdPushConstants(cb, map_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
+                for (const CullRun& run : runs) vkCmdDrawIndexed(cb, run.count, 1, run.first, 0, 0);
+            };
+            if (lamps)
+                for (std::uint32_t i = 0; i < lamp_ray_data.count[0]; ++i)
+                    tile((i % 4) * lamp_ray_tile, (i / 4) * lamp_ray_tile, lamp_ray_tile, lamp_ray_map.caster[i].data(), lamp_ray_map.runs[i]);
+            else tile(0, 0, god_ray_size, god_ray_map.caster.data(), god_ray_map.runs);
         }
         vkCmdEndRendering(cb);
         image_barrier(cb, god_ray_image, aspect, tests, write, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, fs,
@@ -7809,8 +8003,12 @@ struct VulkanRenderer::Impl {
         }
         std::cout<<"LOADING pipeline_cache bytes="<<data.size()<<" enabled="<<(map_pipeline_cache!=VK_NULL_HANDLE)<<'\n';
     }
+    // (==== compile slots ==== several compiles end on their own threads: one writer at a time. The driver's cache object is
+    // internally synchronized, so its data is read while other compiles add to it.)
+    std::mutex map_cache_save_lock;
     void save_map_pipeline_cache() {
         if(!map_pipeline_cache)return;
+        const std::lock_guard save_lock(map_cache_save_lock);
         try {
             std::size_t size=0;
             if(vkGetPipelineCacheData(device,map_pipeline_cache,&size,nullptr)!=VK_SUCCESS)return;
@@ -8880,6 +9078,17 @@ struct VulkanRenderer::Impl {
                 std::memcpy(bank.data() + (m - 1) * row, rgba.data() + (m - 1) * row * 4, row * 4);
             }
             upload(map_world_bank, bank.data(), bank.size() * sizeof(std::uint32_t), static_cast<std::uint32_t>(bank.size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, progress);
+            // ==== program census ==== the programs these rows name: word 24 (`default`) and word 27 (`skatepark`)
+            ProgramBits named{};
+            std::size_t rows = 0;
+            for (std::size_t m = 0; (m + 1) * row <= bank.size(); ++m) {
+                rows += bank[m * row + 24] != 0u;
+                for (const std::size_t word : {std::size_t{24}, std::size_t{27}})
+                    if (const std::uint32_t id = bank[m * row + word]) named[(id >> 5) & 7u] |= 1u << (id & 31u);
+            }
+            map_programs = program_census_on ? named : all_programs;
+            std::cout << "PROGRAM_CENSUS " << rows << " materials name world programs on " << programs_missing(ProgramBits{}, named) << " of 256 census bits"
+                      << (program_census_on ? "" : " (off: every set holds every program)") << '\n';
         }
 
         stage("descriptors");
@@ -9280,7 +9489,6 @@ struct VulkanRenderer::Impl {
     // (the whole one follows behind it in select_map_variant, as at a first boot). Before the map's first frame.
     void ensure_base_games() {
         if (map_base_stand_in || !map_base[mp_world_opaque] || !(map_base_off & ~map_base_want_off)) return;
-        if (map_variant_pending.valid()) map_variant_pending.wait(); // one compile at a time (select_map_variant takes its result)
         std::array<VkPipeline,mp_count> wider{};
         if (pipeline_cache_control) wider = compile_map_pipelines(map_layout, map_base_want_off, 0, true, false, true);
         const bool stand_in = !wider[mp_world_opaque];
@@ -9302,7 +9510,7 @@ struct VulkanRenderer::Impl {
                   << (stand_in ? "the stand-in set until the wider base set is compiled" : "the wider base set from the pipeline cache") << '\n';
     }
     void adopt_map_pipelines(const std::array<VkPipeline,mp_count>& ready,bool stand_in=false) {
-        if(map_base!=ready&&(!map_variants.empty()||map_variant_pending.valid())){vkDeviceWaitIdle(device);drop_map_variants();} // variants of another set
+        if(map_base!=ready&&(!map_variants.empty()||!map_pending.empty())){vkDeviceWaitIdle(device);drop_map_variants();} // variants of another set
         map_base=ready;
         map_base_stand_in=stand_in;
         use_map_set(ready);
@@ -9368,7 +9576,7 @@ struct VulkanRenderer::Impl {
     // finished compile joins the list here.
     void select_map_variant() {
         static const bool enabled = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_MAP_VARIANTS") == 0 && v && *v == '0'; std::free(v); return !off; }();
-        if (!map_base[mp_world_opaque] || !map_layout || (!enabled && !map_base_stand_in && !map_variant_pending.valid())) {
+        if (!map_base[mp_world_opaque] || !map_layout || (!enabled && !map_base_stand_in && map_pending.empty())) {
             map_compile_notice.store(-1.f, std::memory_order_relaxed); // ==== shader notice ==== (no map, or nothing to wait for)
             return;
         }
@@ -9378,17 +9586,20 @@ struct VulkanRenderer::Impl {
             for (const std::uint32_t off : read_map_variant_list())
                 if (map_variant_queue.size() < 3) map_variant_queue.push_back(off);
         }
-        if (map_variant_pending.valid() && map_variant_pending.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        for (std::size_t n = 0; n < map_pending.size();) { // ==== compile slots ==== every compile that has finished
+            if (map_pending[n].result.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { ++n; continue; }
+            MapPending done = std::move(map_pending[n]);
+            map_pending.erase(map_pending.begin() + static_cast<std::ptrdiff_t>(n));
             try {
-                const auto pipelines = map_variant_pending.get();
-                const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - map_variant_started).count();
-                if (took > 5000.0) map_compile_estimate_ms[map_variant_pending_base ? 1 : 0] = took; // ==== shader notice ==== (a real compile, not the cache's)
-                if (map_variant_pending_base && (map_variant_pending_off & ~map_base_want_off)) {
+                const auto pipelines = done.result.get();
+                const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - done.started).count();
+                if (took > 5000.0) map_compile_estimate_ms[done.base ? 1 : 0] = took; // ==== shader notice ==== (a real compile, not the cache's)
+                if (done.base && (done.off & ~map_base_want_off)) {
                     // ==== per-game programs ==== a map loaded meanwhile needs a game this set lacks: the stand-in stays, again below
                     for (const auto pipeline : pipelines) destroy_map_pipeline(pipeline);
                     std::cout << "LOADING map pipelines: the base set finished without a game this map needs: compiled again\n";
-                } else if (map_variant_pending_base) { // ==== first boot ==== the whole base set, compiled behind the stand-in
-                    map_base_off = map_variant_pending_off;
+                } else if (done.base) { // ==== first boot ==== the whole base set, compiled behind the stand-in
+                    map_base_off = done.off;
                     vkDeviceWaitIdle(device);
                     const auto stand_in = map_base;
                     map_base = pipelines;
@@ -9397,24 +9608,38 @@ struct VulkanRenderer::Impl {
                     for (const auto pipeline : stand_in) destroy_map_pipeline(pipeline);
                     std::cout << "LOADING map pipelines: the whole set ready after " << took << " ms, the stand-in set dropped\n";
                 } else if (!pipelines[mp_world_opaque]) { // ==== memory ==== compiled ahead cache-only, and the cache did not have it
-                    std::cout << "MAP_VARIANT off=0x" << std::hex << map_variant_pending_off << std::dec << " was not in the pipeline cache: not compiled ahead\n";
-                    forget_map_variant(map_variant_pending_off);
+                    std::cout << "MAP_VARIANT off=0x" << std::hex << done.off << std::dec << " was not in the pipeline cache: not compiled ahead\n";
+                    forget_map_variant(done.off);
                 } else {
-                    map_variants.push_back({map_variant_pending_off, pipelines});
-                    std::cout << "MAP_VARIANT off=0x" << std::hex << map_variant_pending_off << std::dec << " ready after " << took
+                    // ==== program census ==== a kept set of this mask made for an earlier map's programs: this one replaces it
+                    for (auto it = map_variants.begin(); it != map_variants.end();)
+                        if (it->off == done.off) {
+                            vkDeviceWaitIdle(device);
+                            for (const auto pipeline : it->pipelines) destroy_map_pipeline(pipeline);
+                            it = map_variants.erase(it);
+                        } else ++it;
+                    while (map_variants.size() >= map_variants_max) { // the slot of the set used longest ago (the GPU waits once)
+                        const auto oldest = std::min_element(map_variants.begin(), map_variants.end(), [](const MapVariant& a, const MapVariant& b) { return a.used < b.used; });
+                        vkDeviceWaitIdle(device);
+                        for (const auto pipeline : oldest->pipelines) destroy_map_pipeline(pipeline);
+                        std::cout << "MAP_VARIANT off=0x" << std::hex << oldest->off << std::dec << " dropped for 0x" << std::hex << done.off << std::dec << '\n';
+                        map_variants.erase(oldest);
+                    }
+                    map_variants.push_back({done.off, pipelines, 0, done.programs});
+                    std::cout << "MAP_VARIANT off=0x" << std::hex << done.off << std::dec << " ready after " << took
                               << " ms (" << map_variants.size() << " kept)\n";
                 }
                 // A remembered mask compiled ahead should come from the pipeline cache in milliseconds; one that took a full compile
                 // (the driver did not keep it, or the cache was dropped) leaves the list, so the next run does not spend half a
                 // minute of two threads on it again. Used again, it is remembered again.
-                if (pipelines[mp_world_opaque] && map_variant_pending_ahead && took > 5000.0) {
-                    std::cout << "MAP_VARIANT off=0x" << std::hex << map_variant_pending_off << std::dec << " was not in the pipeline cache: not compiled ahead again\n";
-                    forget_map_variant(map_variant_pending_off);
+                if (pipelines[mp_world_opaque] && done.ahead && took > 5000.0) {
+                    std::cout << "MAP_VARIANT off=0x" << std::hex << done.off << std::dec << " was not in the pipeline cache: not compiled ahead again\n";
+                    forget_map_variant(done.off);
                 }
             } catch (const std::exception& e) {
-                std::cout << "MAP_VARIANT off=0x" << std::hex << map_variant_pending_off << std::dec << " failed: " << e.what() << " (the base pipelines stay)\n";
+                std::cout << "MAP_VARIANT off=0x" << std::hex << done.off << std::dec << " failed: " << e.what() << " (the base pipelines stay)\n";
                 map_variants_failed = true;
-                if (map_variant_pending_base) map_base_stand_in = false; // the whole base set's compile: the stand-in stays the base
+                if (done.base) map_base_stand_in = false; // the whole base set's compile: the stand-in stays the base
             }
         }
         // ==== first boot ==== the whole base set behind the stand-in, when nothing else compiles (below: after the frame's own set;
@@ -9424,28 +9649,29 @@ struct VulkanRenderer::Impl {
         // nearest kept set would (the picture before 2026-12-17).
         static const bool hold_base = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_HOLD_BASE_SET") == 0 && v && *v == '1'; std::free(v); return on; }();
         static const bool nearest_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_NEAREST_SET") == 0 && v && *v == '0'; std::free(v); return !off; }();
-        const auto whole_base = [&] {
-            if (hold_base) return;
-            map_variant_pending_ahead = false;
-            map_variant_pending_off = map_base_want_off; // (the games this run's maps have needed)
-            map_variant_pending_base = true;
-            map_variant_started = std::chrono::steady_clock::now();
-            map_variant_pending = std::async(std::launch::async, [this, layout = map_layout, off = map_base_want_off] {
-                return compile_map_pipelines(layout, off, map_variant_workers(), false, false, true); });
+        const auto whole_base = [&] { // (once: not while one compiles)
+            if (hold_base || std::any_of(map_pending.begin(), map_pending.end(), [](const MapPending& p) { return p.base; })) return;
+            map_pending.push_back({std::async(std::launch::async, [this, layout = map_layout, off = map_base_want_off] {
+                                       return compile_map_pipelines(layout, off, map_variant_workers(), false, false, true); }),
+                                   map_base_want_off /* the games this run's maps have needed */, false, true, all_programs, std::chrono::steady_clock::now()});
         };
         // ==== shader notice ==== `simpler`: this frame draws with less than its own shaders until a set has compiled
         const auto publish_notice = [&](bool simpler) {
             float notice = -1.f;
             if (simpler && !map_variants_failed) { // (a failed compile: nothing more is coming, the base pipelines stay)
                 notice = 0.f;
-                if (map_variant_pending.valid())
-                    notice = static_cast<float>(std::min(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - map_variant_started).count() /
-                                                         map_compile_estimate_ms[map_variant_pending_base ? 1 : 0], 0.95));
+                // the compile whose end gives this frame its shaders: its own set's, else the whole base set's
+                const MapPending* waited = nullptr;
+                for (const auto& p : map_pending)
+                    if (!p.ahead && (!waited || (!p.base && p.off == frame_off))) waited = &p;
+                if (waited)
+                    notice = static_cast<float>(std::min(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waited->started).count() /
+                                                         map_compile_estimate_ms[waited->base ? 1 : 0], 0.95));
             }
             map_compile_notice.store(notice, std::memory_order_relaxed);
         };
         if (!enabled) {
-            if (map_base_stand_in && !map_variant_pending.valid()) whole_base();
+            if (map_base_stand_in) whole_base();
             publish_notice(map_base_stand_in);
             return;
         }
@@ -9457,7 +9683,7 @@ struct VulkanRenderer::Impl {
         if (render::host_sky_pending()) frame_off_frames = 0;
         ++map_variant_clock;
         const auto kept = [&](std::uint32_t off) {
-            const auto it = std::find_if(map_variants.begin(), map_variants.end(), [&](const MapVariant& v) { return v.off == off; });
+            const auto it = std::find_if(map_variants.begin(), map_variants.end(), [&](const MapVariant& v) { return v.off == off && programs_cover(v.programs, map_programs); });
             if (it == map_variants.end()) return static_cast<const std::array<VkPipeline, mp_count>*>(nullptr);
             if (off == frame_off) it->used = map_variant_clock;
             return static_cast<const std::array<VkPipeline, mp_count>*>(&it->pipelines);
@@ -9471,7 +9697,7 @@ struct VulkanRenderer::Impl {
         if (!found && frame_off != 0) {
             MapVariant* best = nullptr;
             for (auto& v : map_variants)
-                if ((v.off & ~frame_off) == 0 && (!best || std::popcount(v.off) > std::popcount(best->off))) best = &v;
+                if ((v.off & ~frame_off) == 0 && programs_cover(v.programs, map_programs) && (!best || std::popcount(v.off) > std::popcount(best->off))) best = &v;
             if (best) best->used = map_variant_clock, covering = &best->pipelines, using_off = best->off;
         }
         // ==== first boot ==== nothing covers the mask and the base is still the stand-in: plain shading (flat hair and skin, plain
@@ -9490,7 +9716,8 @@ struct VulkanRenderer::Impl {
             for (auto& v : map_variants) {
                 if (v.off & 262144u) continue;
                 const std::uint32_t missing = v.off & ~frame_off;
-                const int cost = std::popcount(missing & map_game_bits) * 64 + std::popcount(missing & ~map_game_bits);
+                // (==== program census ==== a set without some of this map's programs draws their materials on the plain path)
+                const int cost = std::popcount(missing & map_game_bits) * 4096 + programs_missing(v.programs, map_programs) * 64 + std::popcount(missing & ~map_game_bits);
                 if (!best || cost < best_cost) best = &v, best_cost = cost;
             }
             if (best) {
@@ -9516,44 +9743,58 @@ struct VulkanRenderer::Impl {
         }
         // (never a Performance Mode frame: the stand-in is its look)
         publish_notice((frame_off & 262144u) == 0u && (nearest || (!using_off && map_base_stand_in)));
-        if (map_variant_pending.valid() || map_variants_failed) return;
-        // ==== first boot ==== the frame's own set first (its look, and faster than the base set), then the whole base set
-        if (map_base_stand_in && (frame_off & 262144u) == 0u && (found || frame_off == 0u)) { // (map.frag OFF_PROGRAMS)
-            if (frame_off_frames >= map_variant_settle) whole_base();
-            return;
-        }
-        std::uint32_t next = 0;
-        if (frame_off != 0 && !found && frame_off_frames >= (covering ? map_variant_settle_covered : map_variant_settle)) {
-            next = frame_off; // this frame's, once settled
-            if (map_variants.size() >= map_variants_max) { // the slot of the set used longest ago (a settings change: the GPU waits once)
-                const auto oldest = std::min_element(map_variants.begin(), map_variants.end(), [](const MapVariant& a, const MapVariant& b) { return a.used < b.used; });
-                vkDeviceWaitIdle(device);
-                for (const auto pipeline : oldest->pipelines) destroy_map_pipeline(pipeline);
-                std::cout << "MAP_VARIANT off=0x" << std::hex << oldest->off << std::dec << " dropped for 0x" << std::hex << next << std::dec << '\n';
-                map_variants.erase(oldest);
-            }
-        } else if (map_variants.size() >= map_variants_max) return;
-        // An earlier run's masks only once this frame's own has settled and is in use: one compile runs at a time, so a remembered
-        // mask the cache cannot give back would otherwise hold the slot for half a minute before the frame's own could start.
-        const bool ahead = !next;
-        if (ahead && frame_off_frames < map_variant_settle) return;
-        while (!next && !map_variant_queue.empty()) { // else an earlier run's (from the pipeline cache: milliseconds)
-            next = map_variant_queue.front();
+        if (map_variants_failed) return;
+        // ==== compile slots ==== (research/SHADER_LEAN.md 31; user 2026-12-18: "it should not take as long as it does, make it use
+        // like as much cpu as you got") the sets compile side by side, map_compile_slots of them, not one after another: the whole
+        // base set behind the stand-in beside the frame's own set, and the set of a mask that turns up meanwhile beside both. One
+        // compile at a time (the queue before) made each wait for the ones ahead of it: in their run of 2026-12-17 sets of 40 to
+        // 125 s each came in after 40, 80, 125 and 269 s, the whole base set after 370 s.
+        const auto slot_free = [&] { return map_pending.size() < map_compile_slots(); };
+        const auto start = [&](std::uint32_t next, bool ahead) {
+            map_variant_queue.erase(std::remove(map_variant_queue.begin(), map_variant_queue.end(), next), map_variant_queue.end());
+            // ==== memory ==== a remembered mask ahead of use: from the cache only. ==== performance ==== (user 2026-12-09: "something in
+            // yesterdays playtest EATS performance") one compile thread made the first set of a new build (the pipeline cache missing:
+            // ~33 s for each of its six heavy pipelines) ready after 211 s, the playtest's whole DownTown visit and most of University
+            // drawn with the base set (every block in: the slowest). Now every hardware thread the free memory holds (~1 GB each, 4 GB
+            // left over; map_variant_workers): the whole set at once, ready after its slowest pipeline (44 s cold here, 15 workers).
+            // ==== program census ==== this map's programs alone (all of them: none passed)
+            map_pending.push_back({std::async(std::launch::async, [this, layout = map_layout, next, ahead, programs = map_programs] {
+                                       return compile_map_pipelines(layout, next, map_variant_workers(), ahead, false, false, programs == all_programs ? nullptr : &programs); }),
+                                   next, ahead, false, map_programs, std::chrono::steady_clock::now()});
+        };
+        // this frame's own set, once its mask has settled (a full list drops the set used longest ago when this one is ready)
+        const bool own_wanted = frame_off != 0 && !found && std::none_of(map_pending.begin(), map_pending.end(), [&](const MapPending& p) {
+            return !p.base && p.off == frame_off && programs_cover(p.programs, map_programs); });
+        if (own_wanted && frame_off_frames >= (covering ? map_variant_settle_covered : map_variant_settle) && slot_free()) start(frame_off, false);
+        // ==== first boot ==== the whole base set behind the stand-in, beside it (with one slot: after it, the frame's own set is
+        // the faster one). Never for a Performance Mode frame (map.frag OFF_PROGRAMS), whose look the stand-in already draws.
+        // (a slot is left for the frame's own set while that still waits for its mask to settle)
+        if (map_base_stand_in && (frame_off & 262144u) == 0u && frame_off_frames >= map_variant_settle &&
+            map_pending.size() + (own_wanted ? 1 : 0) < map_compile_slots()) whole_base();
+        // An earlier run's masks (from the pipeline cache: milliseconds) with nothing else compiling and this frame's own in use
+        if (!map_pending.empty() || own_wanted || frame_off_frames < map_variant_settle || map_variants.size() >= map_variants_max) return;
+        while (!map_variant_queue.empty()) {
+            const std::uint32_t next = map_variant_queue.front();
             map_variant_queue.pop_front();
-            if (kept(next)) next = 0;
+            if (!kept(next)) { start(next, true); return; }
         }
-        if (!next) return;
-        map_variant_queue.erase(std::remove(map_variant_queue.begin(), map_variant_queue.end(), next), map_variant_queue.end());
-        map_variant_pending_ahead = ahead;
-        map_variant_pending_base = false;
-        map_variant_pending_off = next;
-        map_variant_started = std::chrono::steady_clock::now();
-        // ==== memory ==== a remembered mask ahead of use: from the cache only. ==== performance ==== (user 2026-12-09: "something in
-        // yesterdays playtest EATS performance") one compile thread made the first set of a new build (the pipeline cache missing:
-        // ~33 s for each of its six heavy pipelines) ready after 211 s, the playtest's whole DownTown visit and most of University
-        // drawn with the base set (every block in: the slowest). Now every hardware thread the free memory holds (~1 GB each, 4 GB
-        // left over; map_variant_workers): the whole set at once, ready after its slowest pipeline (44 s cold here, 15 workers).
-        map_variant_pending = std::async(std::launch::async, [this, layout = map_layout, next, ahead] { return compile_map_pipelines(layout, next, map_variant_workers(), ahead); });
+    }
+    // ==== compile slots ==== the sets that compile at once (select_map_variant): one for every four hardware threads (a set is
+    // three long driver jobs, its fragment libraries, each on one thread: compile_map_pipelines), four at most, as far as the free
+    // memory holds them (~1 GB a job while the cache misses, 4 GB kept free). One in shader safe mode, as before.
+    // SKATE3_COMPILE_SLOTS=N overrides (1: one after another, the queue before).
+    std::size_t map_compile_slots() const {
+        static const std::size_t forced = [] { char* v = nullptr; std::size_t n = 0; std::size_t slots = 0;
+            if (_dupenv_s(&v, &n, "SKATE3_COMPILE_SLOTS") == 0 && v && std::atoi(v) > 0) slots = static_cast<std::size_t>(std::atoi(v)); std::free(v); return slots; }();
+        if (forced) return forced;
+        std::size_t slots = shader_safe_mode ? 1 : std::clamp<std::size_t>(std::thread::hardware_concurrency() / 4, 1, 4);
+        MEMORYSTATUSEX memory{};
+        memory.dwLength = sizeof(memory);
+        if (GlobalMemoryStatusEx(&memory)) {
+            const std::uint64_t free_gb = memory.ullAvailPhys >> 30;
+            slots = std::min<std::size_t>(slots, free_gb > 7 ? static_cast<std::size_t>((free_gb - 4) / 3) : 1);
+        }
+        return std::max<std::size_t>(1, slots);
     }
     // The variant compile's workers (user 2026-12-09: "make shader compilation use as much as the CPU threads as available on the
     // hardware"): every hardware thread, as far as the free memory holds them (~1 GB of driver memory each while the cache misses,
@@ -9612,9 +9853,10 @@ struct VulkanRenderer::Impl {
     }
     // A compile still running is waited for; every variant's pipelines are destroyed (the caller made sure the GPU is done with them).
     void drop_map_variants() {
-        if (map_variant_pending.valid()) {
-            try { for (const auto pipeline : map_variant_pending.get()) destroy_map_pipeline(pipeline); } catch (...) {}
+        for (auto& p : map_pending) {
+            try { for (const auto pipeline : p.result.get()) destroy_map_pipeline(pipeline); } catch (...) {}
         }
+        map_pending.clear();
         for (const auto& v : map_variants)
             for (const auto pipeline : v.pipelines) destroy_map_pipeline(pipeline);
         map_variants.clear();
@@ -9662,7 +9904,8 @@ struct VulkanRenderer::Impl {
     // `stand_in`: ==== first boot ==== the base set with no translated program (map.frag OFF_PROGRAMS: Performance Mode's shading)
     // but its vertex shaders, pre-pass and blocks, a few seconds cold against a minute (research/SHADER_LEAN.md 9).
     std::array<VkPipeline,mp_count> compile_map_pipelines(VkPipelineLayout pipeline_layout, std::uint32_t spec_off = 0, std::size_t workers_wanted = 0,
-                                                         bool cache_only = false, bool stand_in = false, bool base_set = false) {
+                                                         bool cache_only = false, bool stand_in = false, bool base_set = false,
+                                                         const ProgramBits* programs = nullptr) { // (==== program census ==== nullptr: every program)
         // (`base_set`: the base set, whose mask holds only the game bits it leaves out, map_base_want_off. `variant_off` below is 0
         // for it, as before the base set had a mask: what a variant alone has or lacks goes by it.)
         const std::uint32_t variant_off = base_set ? 0u : spec_off;
@@ -9700,16 +9943,35 @@ struct VulkanRenderer::Impl {
         // app's nor the driver's shader cache has them: a cold compile without touching the driver's cache (shared with other games)
         static const std::uint32_t salt = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t s = 0;
             if (_dupenv_s(&v, &n, "SKATE3_SHADER_SALT") == 0 && v) s = (static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10)) & 15u) << 27; std::free(v); return s; }();
-        const std::uint32_t spec_words[2]{spec_off | (stand_in ? performance_variant : 0u) | salt, only_program};
-        const VkSpecializationMapEntry spec_entries[2]{off_entry, {2, sizeof(std::uint32_t), sizeof(std::uint32_t)}}; // constant_id 2: s3_only_program
-        const VkSpecializationInfo off_spec{only_program ? 2u : 1u, spec_entries, sizeof spec_words, spec_words};
-        const VkSpecializationInfo* const fragment_spec = spec_words[0] || only_program ? &off_spec : nullptr;
+        // ==== program census ==== constant ids 3..10 (map.frag s3_programs_0..7) after the two above, for the world shaders. The
+        // character shader holds no world program: its library is compiled without them (character_fragment_spec, in the library
+        // task below), so another map's census never compiles it again. (Its pipelines still find it by fragment_spec, the
+        // thread's specialisation: make_pipeline.)
+        std::array<std::uint32_t, 10> spec_words{spec_off | (stand_in ? performance_variant : 0u) | salt, only_program};
+        std::array<VkSpecializationMapEntry, 10> spec_entries{off_entry};
+        std::uint32_t spec_count = 1;
+        if (only_program) spec_entries[spec_count++] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)}; // constant_id 2: s3_only_program
+        const std::uint32_t character_count = spec_count;
+        if (programs)
+            for (std::uint32_t k = 0; k < 8; ++k) {
+                spec_words[2 + k] = (*programs)[k];
+                spec_entries[spec_count++] = {3 + k, static_cast<std::uint32_t>((2 + k) * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
+            }
+        const VkSpecializationInfo off_spec{spec_count, spec_entries.data(), sizeof spec_words, spec_words.data()};
+        const VkSpecializationInfo character_spec{character_count, spec_entries.data(), sizeof spec_words, spec_words.data()};
+        const VkSpecializationInfo* const fragment_spec = spec_words[0] || only_program || programs ? &off_spec : nullptr;
+        const VkSpecializationInfo* const character_fragment_spec = spec_words[0] || only_program ? &character_spec : nullptr;
         // ==== performance ==== (research/PERFORMANCE.md section 16) a variant's lean world opaque pipeline: map.frag with its mask and
         // S3_CLASS_NO_WATER | _NO_SKY | _NO_GLASS (the water, sky-pixel and glass code compiled out), for the clusters whose material
         // has none of those (DrawCluster::full_class). The base set (the start-up compile) has none: its first-boot compile is as before.
         const bool lean_set = variant_off != 0u && map_lean_on;
         const std::uint32_t lean_off = variant_off | 0x1C00000u | salt; // map.frag S3_CLASS_NO_WATER | S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS
-        const VkSpecializationInfo lean_spec{1, &off_entry, sizeof lean_off, &lean_off};
+        std::array<std::uint32_t, 10> lean_words = spec_words; // (its mask, the same programs)
+        lean_words[0] = lean_off;
+        std::array<VkSpecializationMapEntry, 9> lean_entries{off_entry};
+        std::uint32_t lean_count = 1;
+        if (programs) for (std::uint32_t k = 0; k < 8; ++k) lean_entries[lean_count++] = {3 + k, static_cast<std::uint32_t>((2 + k) * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
+        const VkSpecializationInfo lean_spec{lean_count, lean_entries.data(), sizeof lean_words, lean_words.data()};
         {
             load_map_pipeline_cache();
             const std::array<std::function<VkPipeline()>,mp_count> jobs{
@@ -9806,16 +10068,23 @@ struct VulkanRenderer::Impl {
                 map_cache_only=cache_only;
                 map_fragment_libraries=libraries?&shared_fragments:nullptr;
                 // a variant (or the whole base set behind the stand-in: workers_wanted) compiles while the game runs: below the game's threads
+                // (==== compile slots ==== with 16 hardware threads or more the compile keeps the game's priority: there is room for both)
                 const int priority=GetThreadPriority(GetCurrentThread());
-                if(variant_off||workers_wanted)SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
+                const bool lower=(variant_off||workers_wanted)&&std::thread::hardware_concurrency()<16;
+                if(lower)SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);
                 for(std::size_t t;(t=next.fetch_add(1))<library_tasks+jobs.size();){
                     const auto began=std::chrono::steady_clock::now();
                     if(t<library_tasks){
+                        if(t==0)map_fragment_specialization=character_fragment_spec; // ==== program census ==== (none of the program words)
                         if(t==2)map_fragment_specialization=&lean_spec; // ==== performance ==== the lean world library
                         try{library_made[t].set_value(make_fragment_library(library_words[t],pipeline_layout,map_pipeline_cache));}
                         catch(...){library_made[t].set_exception(std::current_exception());}
                         map_fragment_specialization=fragment_spec;
                         library_took[t]=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count();
+                        // ==== shader cache ==== (user 2026-12-18: "shader compilation doesnt save so you have to redo sometimes")
+                        // a library the driver compiled (not the cache's) is on disk at once: the cache was written at the set's
+                        // end alone, so a game closed while a set compiled kept none of its finished shaders
+                        if(library_took[t]>5000.0)save_map_pipeline_cache();
                         continue;
                     }
                     const std::size_t i=order[t-library_tasks];
@@ -9825,7 +10094,7 @@ struct VulkanRenderer::Impl {
                 map_fragment_specialization=nullptr;
                 map_cache_only=false;
                 map_fragment_libraries=nullptr;
-                if(variant_off||workers_wanted)SetThreadPriority(GetCurrentThread(),priority);
+                if(lower)SetThreadPriority(GetCurrentThread(),priority);
             };
             // SKATE3_MAP_PIPELINE_WORKERS=N (HOST) overrides the worker count (1 = one after another, as before the variants).
             // Every hardware thread (user 2026-12-09: "make shader compilation use as much as the CPU threads as available on the
@@ -10831,8 +11100,8 @@ struct VulkanRenderer::Impl {
         const bool lamp_casters = casters && p.host_skater_bounds[3] > 0.f && !player_shadow_runs.empty();
         fit_weather_frame(p, offscreen != nullptr); // ==== weather ====
         if (!offscreen) update_probes(p.camera_position); // ==== baked reflections ==== (a picture's own camera moves no probes)
-        fit_god_ray_frame(p, offscreen != nullptr || offscreen_swapped); // ==== god rays ====
         const auto lamp_shadows = write_shadow_uniform(p, lamp_casters);
+        fit_god_ray_frame(p, offscreen != nullptr || offscreen_swapped); // ==== god rays ==== (after the frame's lamps are picked)
         select_map_variant(); // ==== frame feature variants ==== this frame's map pipelines
         const bool paint_bloom = !offscreen && p.show_map && p.map_view == MapView::lit && !paint_emission_slots[frame].empty();
         if (paint_bloom) ensure_paint_emission();
@@ -11833,7 +12102,9 @@ struct VulkanRenderer::Impl {
         if (paint_bloom) record_paint_emission(cb,p,internal);
         checkpoint(16);
         if (ambient_occlusion) record_ambient_occlusion(cb, p, internal);
-        if (god_rays_now) record_half_post(cb, p, internal, ambient_occlusion, god_ray_pipeline, god_ray_composite_pipeline, god_ray_push);
+        if (god_rays_now)
+            record_half_post(cb, p, internal, ambient_occlusion, lamp_rays_now ? lamp_ray_pipeline : god_ray_pipeline,
+                             lamp_rays_now ? lamp_ray_composite_pipeline : god_ray_composite_pipeline, god_ray_push);
         if (sun_rays) record_half_post(cb, p, internal, ambient_occlusion, rays_pipeline, rays_composite_pipeline, rays);
         if (depth_of_field) record_depth_of_field(cb, p, internal, ambient_occlusion); // (SKATE3_GPU_PASSES 16-17 with the AO)
         // The stencil-128 silhouettes (HOST: a colour mark in blur_images[1], free until the FE blur; bloom does not touch it) of the
@@ -12466,7 +12737,8 @@ struct VulkanRenderer::Impl {
         const auto running = [](std::future<std::array<VkPipeline, mp_count>>& f) {
             return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
         };
-        return running(prepared_map.pending) || running(map_variant_pending) || running(load_compile_left);
+        return running(prepared_map.pending) || running(load_compile_left) ||
+               std::any_of(map_pending.begin(), map_pending.end(), [&](MapPending& p) { return running(p.result); });
     }
 
     ~Impl() {
@@ -12615,6 +12887,7 @@ VulkanRenderer::~VulkanRenderer() {
     if (impl_ && game_closing()) impl_->shader_guard_drop(); // ==== shader safety ==== a close is no fault in the driver
     if (impl_ && game_closing() && impl_->compiling()) {
         std::cout << "SHUTDOWN renderer kept for the process's end: a map pipeline compile is still running\n";
+        impl_->save_map_pipeline_cache(); // ==== shader cache ==== what has compiled so far stays for the next start
         note_compiles_left_running();
         (void)impl_.release();
     }

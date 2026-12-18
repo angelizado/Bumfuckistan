@@ -338,6 +338,7 @@ static skate3::render::Mat4 career_story_scene_matrix(const std::array<float,3>&
 #include "custom_party_play.hpp" // HOST: a custom map's challenge boxes as Party Play and online games
 #include "challenge_packs_party.hpp" // ==== custom challenges ==== the challenge packs' games (Smokey's Challenges ...)
 #include "challenge_packs_online.hpp" // ==== custom challenges online ==== the same games online
+#include "challenge_maker.hpp" // ==== challenge maker ==== the player's own challenges, made in the game
 #include "online_challenge.hpp" // ==== online ==== an online challenge round: the same graphs on every player's facts
 #include "online_scenes.hpp"    // ==== online ==== the scenes a Skate 2 port game plays at a Skate 3 spot
 #include "nis_show.hpp"         // ==== online ==== such a scene on show (camera, grade, banner): display only
@@ -4820,7 +4821,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::optional<bool> mission_leader_regular;
         std::map<std::string,std::pair<std::filesystem::path,std::optional<bool>>> mission_leader_models; // lower-case follow challenge id -> its leader's model, stance
         std::vector<std::filesystem::path> lw_other_leaders;
-        const std::string npc_district="DIST_"+options.map.stem().string();
+        const std::string npc_district=worlds.district_of(options.map); // (the world's stream: a DLC world's has no DIST_, e.g. DLC_DW_MegaCompund)
         bool lw_signups_here=false; // this district has sign-up characters to stand (the living world then runs for them alone)
         if(npc_tables.retail){
             if(mission_leader_model!=std::filesystem::path("private/npcs/leaders/giovanni_reda.s3skater")){ // --mission-leader-model
@@ -5091,7 +5092,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // mission_npcs.hpp) and each character is his livingworld_models recipe built from content/marquee.big (marquee_skater.hpp: the
                 // `_prop` recipes hold the photographers' camera and Seb's horn); the converted table / models only with --mission-bundle.
                 std::size_t added=0,missing=0;std::set<std::string> absent;
-                std::string district="DIST_"+options.map.stem().string();
+                std::string district=worlds.district_of(options.map);
                 std::map<std::string,std::filesystem::path> signup_models; // recipe (retail) / entity (converted) -> model, "" when there is none
                 const auto signup_model=[&](const viewer::host::MissionNpcTables::Character& c)->std::filesystem::path{
                     const auto key=npc_tables.retail?c.recipe:c.entity+'\n'+c.model;
@@ -6415,6 +6416,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // (==== plugins ==== a plugin mod has no config.ini key: local/mods.txt keeps its switch)
             if(!exposure_config.empty()&&!mod.config_key.empty()){try{playtest_config::save_mod(exposure_config,mod.config_key,mod.enabled);}catch(const std::exception& e){std::cout<<"CONFIG "<<mod.config_key<<" not saved: "<<e.what()<<'\n';}}
         });
+        DeckLab* maker_lab=nullptr; // ==== challenge maker ==== the skater the Challenge Maker takes its spots from (set once the lab exists)
         skate3::modding::ModHost mod_host{[&] { return menu && menu->cas_open(); },
                               [&](const std::filesystem::path& file) {
                                   if (!(menu && menu->cas_open())) return false;
@@ -6471,6 +6473,40 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         mod_host.challenge_packs_folder = [roots = viewer::challenge_packs::roots(challenges_dirs, playtest_layout::executable_path().parent_path())] {
             return roots.empty() ? std::string() : roots.front().string();
         };
+        { // ==== challenge maker ==== (challenge_maker.hpp) the player's own challenges, the "My Challenges" pack in the packs' first folder
+            const auto roots = viewer::challenge_packs::roots(challenges_dirs, playtest_layout::executable_path().parent_path());
+            const auto own = viewer::challenge_maker::folder(roots);
+            mod_host.maker_list = [own] { return viewer::challenge_maker::list(own); };
+            mod_host.maker_save = [&, own](const skate3::modding::ModChallenge& c) {
+                std::string why;
+                const auto id = viewer::challenge_maker::save(own, c, why);
+                if (!id.empty() && menu) menu->reload_party_locations(); // Party Play's lists show it now
+                std::cout << "CHALLENGE_MAKER " << (id.empty() ? "not saved: " + why : "saved " + id + " (" + c.type + ", " + c.world + ") in " + own.string()) << '\n';
+                return id;
+            };
+            mod_host.maker_delete = [&, own](const std::string& id) {
+                const bool done = viewer::challenge_maker::remove(own, id);
+                if (done && menu) menu->reload_party_locations();
+                std::cout << "CHALLENGE_MAKER " << (done ? "deleted " : "could not delete ") << id << '\n';
+                return done;
+            };
+            mod_host.maker_here = [&]() -> std::optional<std::array<float, 4>> {
+                if (!maker_lab) return std::nullopt;
+                const auto& d = maker_lab->body();
+                return std::array<float, 4>{f(d[4]), f(d[5]), f(d[6]), std::atan2(f(d[24]), f(d[26])) * 57.29578f};
+            };
+            mod_host.maker_world = [&] { return worlds.district_of(options.map); };
+            mod_host.maker_play = [&, roots](const std::string& id) {
+                if (!menu) return false;
+                for (auto& [list, row] : viewer::challenge_packs::locations(viewer::challenge_packs::load(roots, false)))
+                    if (row.challenge == std::string(viewer::challenge_packs::kPrefix) + id) {
+                        std::cout << "CHALLENGE_MAKER play " << row.challenge << '\n';
+                        menu->request_party_play(std::move(row));
+                        return true;
+                    }
+                return false;
+            };
+        }
         mod_host.show_decorations = [&](std::shared_ptr<const skate3::modding::christmas::World> world) {
             if (world == christmas_shown) return;
             christmas_shown = world;
@@ -7604,6 +7640,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
 #endif
         DeckLab lab(profile);
+        maker_lab=&lab; // ==== challenge maker ====
         lab.set_body_pool(&dmo_physics::lab_pool); // ==== DMO physics ==== the props' rigid bodies in the skater's simulation (dmo_physics.hpp)
         lab.debug_actor_world_contacts=grind_manager_trace; // ==== skate3-phys ====
         lab.host_volume_box=host_volume_box;
@@ -17587,6 +17624,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu_mouse=menu_mouse||(mission_host&&(mission_host->modal()||mission_host->objectives_view_open()));
 #endif
                 mouse_lock.set_menu(menu_mouse);
+                if(win32)win32->set_double_click_fullscreen(!menu_mouse); // (user, 2026-12-16) a double click in gameplay: fullscreen, as Alt+Enter
                 if(tas_trace){static std::optional<bool> was;if(was!=menu_mouse){was=menu_mouse; // test aid (--tas-trace): the cursor's state as it changes
                     std::cout<<"TAS mouse at frame "<<viewer.presented_frames()<<": "<<(menu_mouse?"free (a menu or host screen is up)":"gameplay (a Mouse Lock may lock it)")<<'\n';}}
             }
@@ -19781,7 +19819,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             try{const assets::BigArchive load(*options.game_big_dir/"miscload.big");
                                 if(const auto* en=load.find("data/content/world/models/visual_indicators_sk82.rx2"))vi_rx2=load.read(*en);}catch(const std::exception&){}
                             std::cout<<"SIGNUP_INDICATORS "<<emblems.size()<<" retail sign-up indicators ("<<emblem_tables.source<<"), visual_indicators_sk82.rx2 "<<(vi_rx2.empty()?"missing":"read")<<'\n';}
-                        const std::string district="DIST_"+options.map.stem().string();
+                        const std::string district=worlds.district_of(options.map);
                         std::vector<std::pair<float,const SignupEmblem*>> visible;
                         for(const auto* list:std::initializer_list<const std::vector<SignupEmblem>*>{&emblems,&custom_emblems})for(const auto& e:*list){ // ==== custom maps ==== and the map's own boxes
                             if(!viewer::host::MissionHost::iequals(e.district,district)||!mission_host->challenge_signup_shown(e.id))continue;
@@ -20113,6 +20151,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                     if(apt_trace_seen.insert(line).second)std::cout<<line<<'\n';});}}
                         else if(action=="replay"){if(!menu->active())menu->toggle();menu->open_screen("ReplayEditor");} // ==== replay editor ==== Create > Replay Editor (StartHub option 0)
                         else if(action.starts_with("screen=")){if(!menu->active())menu->toggle();if(!menu->open_screen(action.substr(7)))std::cout<<"MENU_INPUT no screen "<<action.substr(7)<<'\n';} // a crossbar row's screen (e.g. Extras)
+                        else if(action.starts_with("host=")){if(!menu->active())menu->toggle();std::cout<<"MENU_INPUT host screen "<<action.substr(5)<<(menu->open_host_screen(action.substr(5))?" open":" refused")<<'\n';} // test aid (HOST): a Game Settings > Mods page by its key (core:mods/custom-challenges.maker)
                         else if(action=="challenge_map"){if(!menu->active())menu->toggle();std::cout<<"MENU_INPUT challenge map "<<(menu->pause_frontend().open_challenge_map()?"open":"refused")<<'\n';}
                         else if(action=="online_map"){if(!menu->active())menu->toggle();std::cout<<"MENU_INPUT online challenge map "<<(menu->pause_frontend().open_challenge_map(true)?"open":"refused")<<'\n';} // test aid: as the Multiplayer tab's Online Challenge Map row
                         else if(action=="search")std::cout<<"MENU_INPUT search "<<(menu->open_search()?"open":"refused (no list to search)")<<'\n'; // ==== menu search ==== Tab
@@ -21283,7 +21322,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 if(const auto party_request=menu->take_party_play_request()){ // ==== Party Play ==== A on a location: reload in its district at its start
                     std::filesystem::path map=options.map;
-                    const auto here="DIST_"+options.map.stem().string();
+                    const auto here=worlds.district_of(options.map);
                     if(party_request->world.starts_with("custom:"))map=party_request->world.substr(7); // ==== custom maps ==== a map's S.K.A.T.E. box: its .blend
                     else if(!std::equal(here.begin(),here.end(),party_request->world.begin(),party_request->world.end(),[](char a,char b){return std::tolower(static_cast<unsigned char>(a))==std::tolower(static_cast<unsigned char>(b));})){
                         // the district's converted map next to this one (as skate.Park's travel), else the Challenge Map's district maps

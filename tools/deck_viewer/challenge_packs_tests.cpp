@@ -3,6 +3,7 @@
 // reads packs from, ids two packs share, a spot as a locator, and the Smokey's Challenges pack the build makes (its 97 Session Spots).
 // Usage: skate3_challenge_packs_tests [assets/mods/smokeys-challenges]   (exit 0 when every check holds; prints "ALL PASSED")
 #include "challenge_packs.hpp"
+#include "challenge_maker.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -106,6 +107,44 @@ int main(int argc, char** argv) {
         check(r.size() == 2 && r[0] == exe / "challenges" && r[1] == std::filesystem::path("local") / "challenges" &&
                   cp::roots({root}, exe) == std::vector<std::filesystem::path>{root},
               "the folders: --challenges-dir's, else challenges beside the exe and local\\challenges");
+        std::filesystem::remove_all(root);
+    }
+    { // ---- the Challenge Maker's own pack (challenge_maker.hpp): save, read back, edit, delete ----
+        namespace mk = skate3::viewer::challenge_maker;
+        const auto root = std::filesystem::temp_directory_path() / "skate3_challenge_maker_test";
+        std::filesystem::remove_all(root);
+        const auto dir = mk::folder({root});
+        std::string why;
+        skate3::modding::ModChallenge one;
+        check(mk::save(dir, one, why).empty() && !why.empty() && mk::list(dir).empty(), "no name or start: not saved, and why");
+        one.title = "Rail Spot!";
+        one.world = "DIST_University";
+        one.start = std::array<float, 4>{1.f, 2.f, 3.f, 45.f};
+        one.time_limit = 30.0;
+        const auto id1 = mk::save(dir, one, why);
+        auto many = one;
+        many.title = "Rail Spot";
+        many.type = "manual_spot";
+        many.spot = std::array<float, 4>{5.f, 2.f, 3.f, 0.f};
+        many.area_half = {16.f, 8.f, 16.f};
+        const auto id2 = mk::save(dir, many, why);
+        auto revert = one;
+        revert.title = "Gap";
+        revert.type = "spot_battle";
+        revert.anywhere = true;
+        mk::save(dir, revert, why);
+        auto all = mk::list(dir);
+        check(id1 == "my_rail_spot" && id2 == "my_rail_spot_2" && all.size() == 3 && all[0].type == "1up" && all[0].start && near((*all[0].start)[3], 45.f) &&
+                  all[0].time_limit == 30.0 && all[1].type == "manual_spot" && all[1].spot && near((*all[1].spot)[0], 5.f) &&
+                  all[1].area_half == std::array<float, 3>{16.f, 8.f, 16.f} && all[2].type == "spot_battle" && all[2].anywhere,
+              "saved challenges read back: ids from their names (unique), type, start, spot, size, turn time");
+        const auto packs = cp::load({root}, false);
+        check(packs.size() == 1 && packs[0].name == "My Challenges" && packs[0].challenges.size() == 3 && packs[0].challenges[1].type == 53 &&
+                  packs[0].challenges[1].manual && !packs[0].challenges[1].session && packs[0].challenges[0].type == 32 && cp::type_of("manual_spot") == 53,
+              "the maker's folder is a challenges pack every game reads (manual_spot: a Spot Battle whose manuals keep the line)");
+        all[0].title = "Renamed";
+        check(mk::save(dir, all[0], why) == id1 && mk::list(dir).size() == 3 && mk::list(dir)[0].title == "Renamed", "an edited one keeps its id and place");
+        check(mk::remove(dir, id2) && mk::list(dir).size() == 2 && !mk::remove(dir, id2), "delete removes only that one");
         std::filesystem::remove_all(root);
     }
     if (argc > 1) { // ---- the Smokey's Challenges pack ----

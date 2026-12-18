@@ -1149,3 +1149,23 @@ freeze it for a set amount of time like a cooldown"):**
   centre, so a graphic hangs off the deck's area by up to 3/8 of its size and grows to four times the size that fitted (TU3's rule:
   the whole border box inside the region's StampUVConstraint rectangle). The smallest size is placement[1] 40 (was 15), with a
   floor of 0.05 on the inverse scale. Shirts, hats and tattoos keep TU3's rule.
+
+## Both Genders filter (HOST, 2026-12-16; user: "add an option in the clothing filters to show the opposite gender's items too")
+
+- R: UpdatePartsList / GetParts drops the other gender's parts (`update_parts_list`: male skater -> no `Gender` female part, and the
+  other way round). Retail's own Filters menu (gCACMenu 31, options 105..110) is never opened by any option in TU3's table; the clothing
+  filter players use is the host's Y popup (`core:cas/filter`), so the switch is that popup's last row.
+- R: both skeletons bind every joint at the same place (research/modding/CUSTOM_COSMETICS.md "rig JSON"), so a part of the other gender
+  animates on the skater; only the surfaces differ. Retail picks the arms by the TOP's gender (GetArmPartForTorso) and the legs by the
+  PANTS' gender (GetLegForPants), and the inner torso by the top's gender.
+- H: `CasSession::FeState::both_genders` (off at every Edit Skater start). On, Merchandise lists (banner 0) skip the gender check; Body
+  Mods never. Y opens the Filter on every Merchandise list (it needed two sources before).
+- H: a Skate 3 top of the other gender (a garment: TopType set) takes the skater's own arms of the cut it asks for where that gender has
+  them (`correct`, CorrectTorso), and the host fits it like a Skate 2 / Skate 1 top (`fit_garment` over the skater's gender's undershirt,
+  those arms and jeans; `transfer_skin_weights`). Before the fit a woman's long-sleeve tee on a man showed his chest (the head's neck
+  flap) through the collar; a man's tank on a woman gave her a man's arms.
+- V (hidden runs, build/game Release of branch cas-both-genders): male T-Shirts 274 entries off, 322 on; "tank" 4 / 6. Female 237 / 322.
+  Worn: stampable_longsleeve_tshirt_female on the man (male_arms_wristdown, no skin through), tanktop (White Tank) on the woman
+  (arms_female_shoulderdown_female).
+- Not checked: hats / glasses on the other head shape, the other gender's pants and shorts (they bring that gender's legs, retail's
+  GetLegForPants), shoes, by hand with a pad, online (other players build the same parts from the profile text: unseen).

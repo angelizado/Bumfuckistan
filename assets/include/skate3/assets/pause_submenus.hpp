@@ -305,6 +305,7 @@ public:
     }
     int anti_aliasing_index() const { return aa_index_; }
     bool free_play = false;     // Video Settings picks screen 6 (free skate) instead of 4 (career)
+    bool a_held = false;        // HOST: A is down this frame (the host sets it): a host row's `held` (host_settings.hpp)
     bool input(FeInput) override;
     void update(double seconds) override;
     void render(std::vector<render::UiVertex>&, std::vector<render::UiBatch>&) const override;
@@ -388,6 +389,7 @@ private:
     std::optional<std::pair<int, std::string>> typed_; // HOST: a typed row's accepted text (row, text), applied once the popup is gone
     std::uint64_t host_revision_ = 0; // HOST: host_settings().revision last drawn
     std::uint64_t host_values_revision_ = 0; // HOST: host_settings().values_revision last drawn
+    int hold_row_ = -1; double hold_time_ = 0; // HOST: A went down on this row with a `held` (host_settings.hpp), held so long
 };
 
 // Game Settings > Video Calibration: options/videocal.swf (FE state 51, template 91): three static pages stepped by A / B.
@@ -428,6 +430,9 @@ public:
     // server takes (letters, digits, spaces, - _ ') and hands it to `rename_online` (false: refused, the old name stays).
     std::function<std::string()> online_name;
     std::function<bool(const std::string&)> rename_online;
+    // HOST (user 2026-12-17, a photo: "squish the ui too so its only like this"): the narrow card's art (assets/art/other_panel/
+    // edit_skaters_card.png, 3 px a UI unit), drawn in the panel's place; unset: the panel's own art, full width
+    std::optional<AptTextureBinding> card_art;
     void fit_edit_menu(); // no team header / team cards / stars, the player's card in the middle (pause_submenus.cpp)
     void close() override;
     bool is_open() const override;

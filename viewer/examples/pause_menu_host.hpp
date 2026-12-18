@@ -1022,6 +1022,8 @@ public:
             if(party_setup_->chosen())return pause_fe->open_screen(assets::PauseFrontEnd::kPartySetupRow,true);
             return pause_fe->open_party_map();}
         return pause_fe->open_screen(row);}
+    // test aid (HOST, --menu-input host=KEY): the Mods screen opened on the host page KEY (core:mods/custom-challenges.maker)
+    bool open_host_screen(const std::string& key){if(!mods_)return false;mods_->open_on=key;if(pause_fe->open_screen("Mods"))return true;mods_->open_on.clear();return false;}
     assets::OptionsScreen* options_screen()const{return options_;} // HOST mod: the HUD colour check (verify-hud-colours)
     bool name_box_preview_shown()const{return name_box_preview_&&name_box_preview_->showing();} // ==== online name colour boxes ==== (tests)
     // 825C9F88: FE state 54 pushed OVER the editor (state 53), which stays open under it and is the current screen again when 54
@@ -1486,6 +1488,13 @@ public:
         if(party_play_request_)pause_fe->toggle();
         return std::exchange(party_play_request_,std::nullopt);}
     const std::vector<std::string>& party_play_recipes()const{return party_play_recipes_;} // each player's pro (the request's)
+    // ==== challenge maker ==== Save and Play: a Party Play game of that location now, The Legend for every player (one with Better
+    // Party Play, else Party Play's two), the settings' defaults
+    void reload_party_locations(){if(party_setup_)party_setup_->reload_locations();} // ==== challenge maker ==== a saved / deleted challenge
+    void request_party_play(assets::PartyPlaySetupScreen::Location at){
+        party_play_request_=std::move(at);
+        party_play_recipes_=party_better_?std::vector<std::string>{"player"}:std::vector<std::string>{"player","player"};
+        party_play_physics_=-1;party_play_round_=0;party_play_cutscenes_=-1;}
     // The party's locations per event, from the game data (the deck viewer's challenge database and missions.big locators).
     std::function<std::array<std::vector<assets::PartyPlaySetupScreen::Location>,4>()> party_play_locations;
     // ==== Party Play setup ==== a Party Play row's details on the map (main.cpp, from MissionHost::party_place): the challenge's
@@ -2266,6 +2275,14 @@ public:
             row.change=[source](int){auto& s=cas_session();if(s.has.has(source))s.set_source(source,!s.shown.has(source));};
             screen.rows.push_back(std::move(row));
         }
+        { // ==== both genders ==== (HOST, user 2026-12-16) Merchandise lists the other gender's items too; off at every Edit Skater start
+            assets::HostSettingRow row;
+            row.title="Both Genders";
+            row.select_toggles=true;
+            row.text=[]{return std::string(cas_session().fe.both_genders?"On":"Off");};
+            row.change=[](int){auto& s=cas_session();s.fe.both_genders=!s.fe.both_genders;++s.filter_revision;};
+            screen.rows.push_back(std::move(row));
+        }
         registry.screens.push_back(std::move(screen));
         ++registry.revision;
     }
@@ -2805,6 +2822,7 @@ public:
         crossbar_model->facts.trick_analyzer=settings_.trick_analyzer; // On Screen Help labels (Enable / Disable)
         crossbar_model->facts.manual_meter=settings_.manual_meter;
         if(options_)options_->free_play=crossbar_model->mode().key.starts_with("FreePlay");
+        for(auto* screen:{options_,mods_})if(screen)screen->a_held=(buttons&XINPUT_GAMEPAD_A)!=0; // a host row's hold (HostSettingRow::held)
         pause_fe->update(dt);
         if(fe_engine){ // UpdateFEHudSplices once per frame: vol = level x Master output 0 / 1 (MixMap 0x40000020) x the sliders
             auto& engine=viewer::audio::rwac::AudioEngine::get();auto guard=engine.lock();
@@ -4142,6 +4160,9 @@ private:
             card->name="ce_other_panel";const auto card_w=card->width,card_h=card->height;
             other_panel_=assets::AptTextureBinding{add_texture(std::move(*card)),card_w,card_h};}
         else std::cout<<"OTHER_PANEL art did not load: the page is drawn in flat shapes\n";
+        if(team_)if(auto card=assets::decode_image_memory(assets::other_panel_file("edit_skaters_card.png"))){ // ==== Edit Skaters ==== the narrow card
+            card->name="ce_edit_skaters_card";const auto card_w=card->width,card_h=card->height;
+            team_->card_art=assets::AptTextureBinding{add_texture(std::move(*card)),card_w,card_h};}
         pause_fe->player_list_ready=[this]{return player_list_&&player_list_->players&&!player_list_->players().empty();}; // ==== online ====
         // Crossbar sub-options (StartHub OnMenuSelect 0x8261E4A0). Learn > On Screen Help (kind 4): sub 0 toggles the Trick
         // Analyzer (+0x9F) and turns the Manual Meter (+0xA1) off, sub 1 the reverse; then PopToState(0) closes the pause menu.
@@ -5824,6 +5845,7 @@ private:
     std::array<std::uint64_t,40> cas_thumb_used_{};
     std::uint64_t cas_thumb_clock_=0;
     std::vector<std::pair<std::uint32_t,assets::SkateTexture>> cas_thumb_uploads_;
+    std::unordered_set<std::string> cas_thumb_failed_; // pictures that threw: logged once, not read again
     // the least recently used slot of a pool takes a new image (same size as the pool's probe)
     template<std::size_t N> const assets::AptTextureBinding* cas_pooled_image(const std::filesystem::path& dir,std::array<assets::AptTextureBinding,N>& slots,
                                                                              std::array<std::string,N>& names,std::array<std::uint64_t,N>& used,std::string_view name){
@@ -5835,8 +5857,11 @@ private:
             if(names[k]==key){used[k]=++cas_thumb_clock_;return &slots[k];}
             if(used[k]<used[pick])pick=k;
         }
-        if(slots[pick].width==0)return nullptr;
-        auto decoded=cas_pool_texture(dir,key,slots[pick]);
+        if(slots[pick].width==0||cas_thumb_failed_.contains(key))return nullptr;
+        // (user 2026-12-17: a damaged DLC pack's thumbnail closed the game from the Hoodies list) a bad picture leaves its slot empty
+        std::optional<assets::SkateTexture> decoded;
+        try{decoded=cas_pool_texture(dir,key,slots[pick]);}
+        catch(const std::exception& e){std::cerr<<"CAS thumbnail "<<key<<" unreadable: "<<e.what()<<'\n';cas_thumb_failed_.insert(key);return nullptr;}
         if(!decoded)return nullptr;
         names[pick]=key;used[pick]=++cas_thumb_clock_;
         cas_thumb_uploads_.emplace_back(slots[pick].slot,std::move(*decoded));

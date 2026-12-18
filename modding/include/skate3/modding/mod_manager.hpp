@@ -47,6 +47,18 @@ struct ModPaintPick {
     bool clamp_uv{};
 };
 
+// ==== challenge maker ==== one challenge of the in-game Challenge Maker (Custom Challenges mod; the game's side:
+// tools/deck_viewer/challenge_maker.hpp), as its pack file says it (docs/MODDING.md "Challenge packs").
+struct ModChallenge {
+    std::string id;              // the file's id ("my_rail_spot"); empty: a new one (the save gives it one)
+    std::string title, world;    // world: the district / world stream the start is in
+    std::string type = "1up";    // "1up", "session_spot", "manual_spot" or "spot_battle" (a revert map)
+    std::optional<std::array<float, 4>> start, wait, spot; // x, y, z, heading in degrees (wait / spot nullopt: the start)
+    std::array<float, 3> area_half{8.f, 6.f, 8.f};         // the spot's half sizes in metres
+    bool anywhere = false;       // the spot is everywhere (as Smokey's sessions)
+    double time_limit = 0.0;     // seconds a turn, 0: the retail game's own
+};
+
 struct ModHost {
     std::function<bool()> cas_open;                                    // Edit Skater is open
     std::function<bool(const std::filesystem::path&)> cas_import_logo; // adds a graphic to Custom Logos
@@ -70,6 +82,15 @@ struct ModHost {
     std::function<std::vector<std::string>()> trick_packs;
     std::function<std::string()> trick_packs_how;
     std::function<std::string()> challenge_packs_folder;
+    // ==== challenge maker ==== the player's own challenges (saved as the "My Challenges" pack in the packs' folder); save returns
+    // the saved one's id (empty: not saved); here = the skater's position and heading now; world = the world the skater is in;
+    // play = start a Party Play game of a saved one (it closes the pause menu)
+    std::function<std::vector<ModChallenge>()> maker_list;
+    std::function<std::string(const ModChallenge&)> maker_save;
+    std::function<bool(const std::string&)> maker_delete;
+    std::function<std::optional<std::array<float, 4>>()> maker_here;
+    std::function<std::string()> maker_world;
+    std::function<bool(const std::string&)> maker_play;
 };
 
 // One frame of controller input (XInput layout: wButtons bits, triggers 0..255).
