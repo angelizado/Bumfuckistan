@@ -27,7 +27,7 @@ PLAYTEST 671478 (2026-12-18, CE main 409208d8; user: "rebuild playtest"). Rebuil
 - Checked: build/game Release clean, ctest -E world_query_candidate 262 / 262 (the merged tree's first build); launcher pytest 288
   passed; .sig valid, both exe hashes match; smoke SHUTDOWN clean presented=600, validation 0.
 - Notes build-dist\discord-671478.md, since V.0.3.4; 904809's notes / .sig moved to the shared notes folder.
-- State: not pushed (GitHub main 78b1239c); not published.
+- State: PUSHED to GitHub main 3c524698 (user: "Push it"; GitHub had nothing new). Not published.
 
 PLAY MODE CHANGES IN PLACE (2026-12-18, CE main session, in CE main; user: "small bug do it here", "changing difficulty reloads the world")
 - Game Settings > Play Mode no longer reloads the district: physics_mode changes once the menu closes and the mode-keyed settings the
