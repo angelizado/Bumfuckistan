@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Playtest 372339 (2026-12-17). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SHADER COMPILES: SHORTER, SIDE BY SIDE, KEPT ACROSS A QUIT (2026-12-18, branch shader-census, worktree .CLAUDE WORKSPACES\skate3-ce-shader-census,
+  side session "performance bugs"; user: "compilation seems to take a while even on my cpu", then "shader compilation doesnt save so
+  you have to redo sometimes and it should not take as long as it does, make it use like as much cpu as you got").
+- Done (research/SHADER_LEAN.md 31): a frame's shader set is compiled with the world programs the loaded map's materials name
+  (map.frag s3_programs words, the generator's guarded cases, vk_renderer.cpp map_programs); the frame's set, the whole base set and
+  a new mask's set compile side by side (map_pending, map_compile_slots) instead of one at a time; the cache file is written as
+  each shader ends and when the game closes mid-compile.
+- Checked (cold, this PC, hidden runs): University's frame set 74 s -> 41 s, everything 192 s -> 117 s; San Vanelona's frame set
+  over 200 s (269 s in the user's log) -> 35 s; a restart after a close mid-compile had the frame's set in 68 ms; stills with the
+  census on and off byte-identical; full build exit 0, ctest -E world_query_candidate 258 / 258.
+- Not checked / open: the priority change in real play; AMD / Intel; Skate 1 maps. One shader is still one driver thread (a set
+  uses 3 threads): using more means splitting the world shader into program groups with their own pipelines, a change of the
+  world draw loops, not made. After a merge every PC compiles once more (the map shader changed).
+- State: committed on shader-census (from CE main 9e65cb4f), NOT merged, not pushed. Merge on the user's word.
 PLAYTEST 372339 (2026-12-17, CE main 516572e1; user: "once the edit skater thing looks good merge and rebuild playtest", then on
   GitHub's commits: "Merge, then build"). Rebuilt in place from 516572e1: Edit Skaters card (ad95c2fd, narrow card merge 516572e1), the
   0.3.7 fallback removed (532e50b8: builds join the 0.3.8 server only), flat hair / skin after a load (fd0a1a4e), Drifty's 8 GitHub

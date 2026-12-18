@@ -319,13 +319,19 @@ def main():
         declarations.update(d.splitlines());code.append(c);proof.append(r)
     # Dispatch by program id (bank word 24 = program_id of the material's program); s3_native_world_program takes an explicit id
     # so map.frag can run another technique's program of the same effect (the park `foreground` programs).
+    # ==== program census ==== (research/SHADER_LEAN.md 31) a case is live only where the set was compiled with its program
+    # (map.frag s3_program_on: specialization constants holding the programs the map's materials name, vk_renderer.cpp
+    # map_programs), so the driver compiles those alone. The programs a frame picks by technique (a park item's highlight /
+    # foreground: TECHNIQUES, FOREGROUND) are named by no material and stay in every set.
+    picked={program_id(f) for f in FOREGROUND.values()}|{program_id(p) for table in TECHNIQUES.values() for p in table.values()}
+    def case(pid,call): return f'case {pid}u:return {call};' if pid in picked else f'case {pid}u:if(s3_program_on({pid}u))return {call};break;'
     switch='vec4 s3_native_world_program(uint program,uint profile,uint material,vec4 inputs[16]){switch(program){\n'
-    switch+='\n'.join(f'case {program_id(n)}u:return s3_world_{n}(profile,material,inputs);' for n in PROGRAMS)+'\n}\n'
+    switch+='\n'.join(case(program_id(n),f's3_world_{n}(profile,material,inputs)') for n in PROGRAMS)+'\n}\n'
     # ==== per-game programs ==== (research/SHADER_LEAN.md 27) a map with no material on Skate 2's / Skate 1's own programs leaves
     # them out of its frame variants: map.frag S3_NO_SKATE2_PROGRAMS / S3_NO_SKATE1_PROGRAMS, bits of the specialization constant
     # s3_frame_off that vk_renderer.cpp map_frame_off sets from the map's census, so the driver never compiles them for that map
-    if skate2: switch+='if(s3_class_has(S3_NO_SKATE2_PROGRAMS))switch(program){\n'+''.join(f'case {program_id("skate2/"+n)}u:return s3_world_skate2_{n}(profile,material,inputs);\n' for n in skate2)+'}\n'
-    if skate1: switch+='if(s3_class_has(S3_NO_SKATE1_PROGRAMS))switch(program){\n'+''.join(f'case {program_id("skate1/"+n)}u:return s3_world_skate1_{n}(profile,material,inputs);\n' for n in skate1)+'}\n'
+    if skate2: switch+='if(s3_class_has(S3_NO_SKATE2_PROGRAMS))switch(program){\n'+''.join(case(program_id("skate2/"+n),f's3_world_skate2_{n}(profile,material,inputs)')+'\n' for n in skate2)+'}\n'
+    if skate1: switch+='if(s3_class_has(S3_NO_SKATE1_PROGRAMS))switch(program){\n'+''.join(case(program_id("skate1/"+n),f's3_world_skate1_{n}(profile,material,inputs)')+'\n' for n in skate1)+'}\n'
     switch+='return vec4(1,0,1,1);}\n'
     switch+='vec4 s3_native_world(uint profile,uint material,vec4 inputs[16]){return s3_native_world_program(s3_world_word(profile,material,24),profile,material,inputs);}\n'
     if 'sky_defaultPS' in skate2: switch+='#define S3_SKATE2_SKY\n'
