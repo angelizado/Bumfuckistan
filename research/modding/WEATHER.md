@@ -392,8 +392,9 @@ multipied by the reflections", then "Build the trial" and "we also wanna add the
 overhaul is on".
 
 **2026-12-18, after the trial** (user: "keep going on the baked reflections", then, after a session in the test folder:
-"honestly im not sure if this is even worth it seems to be worse performance"). Work stopped there; the text below is the trial's
-of 2026-12-17 except where this paragraph says otherwise.
+"honestly im not sure if this is even worth it seems to be worse performance", and, told what the session's own bake had cost them
+(last point below): "eh seems good merge it"). Merged into CE main that day. The text below is the trial's of 2026-12-17 except
+where this paragraph says otherwise. A world shows baked reflections only where its pack exists: no pack, no change.
 - Probe size: the same rain stills with the University pack at 512, 256 and 128 a probe (the smaller packs are the 512 pack's own
   lower mips) show no difference, the probes' own pictures and the placed live cube alike (mean difference about 3 of 255, what two
   runs of one size differ by: rain streaks and ripples). The bake's default is now 128 (`SKATE3_BAKE_SIZE`; 31 KB a probe, was
@@ -405,8 +406,10 @@ of 2026-12-17 except where this paragraph says otherwise.
 - The distance view takes Skate 1's and Skate 2's sky domes (FLAG_SKATE2_SKY) as sky. tools/bake_reflections.py: `--size`, `--reach`.
 - In motion: the camera walked the University spawn plaza to and fro across two probe cell borders in rain, 60 stills each with
   the probes' own pictures and with the default look: no seam or pop found. `--validation` with the whole pack: 0 messages.
-- **Not done**: ctest on this change (built only); the other maps; a cost measurement on a quiet GPU with Live Reflections on /
-  off (the one taken on 2026-12-18 ran beside the user's own game: the same setting measured 4.8 ms and 10.2 ms minutes apart,
+- Checked before the merge: full build, ctest -E world_query_candidate 260 / 260.
+- **Not done**: the other maps' packs (only University's and DownTown's exist, in the main checkout's cache folder: no playtest or
+  test folder has them); where the packs ship (with the game, or baked on each PC); a cost measurement on a quiet GPU with Live
+  Reflections on / off (the one taken on 2026-12-18 ran beside the user's own game: the same setting measured 4.8 ms and 10.2 ms minutes apart,
   so it says nothing). The cost known is the trial's quiet pair below (+0.04 ms in rain, +0.11 ms facing glass, 1440p).
 - **Why the user's session felt slower** (their test folder log, 12:00 to 12:13): this session's bake was rendering uncapped on
   the same GPU the whole time; the test folder's build (781519) is from before the shader compile change, so its sets compiled
