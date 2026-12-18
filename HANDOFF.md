@@ -22,6 +22,21 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 904809 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1: DECALS WRAP, DYNAMIC LIGHTING NO LONGER BLACK (2026-12-18, branch `skate1-dark-decals` from CE main fe02d29b, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters, session local_381e03af; user on build 904809: "skate 1 map is extremenly dark", "also skate 1
+  these decals get fucked up royally", "also lamps dont light the ground now").
+- Not today's changes: the old exe (CE main before a25e36d7) and 904809's code draw the same at the same spots; both came with the
+  shader rewrite (Skate 1 on its own programs, in 372339 too).
+- Decals: tools/generate_world_shader.py: a Skate 1 program's `decal` sampler is repeat or clamp by the material's FLAG_DECAL_CLAMP (the
+  effect's wrap, Skate1MaterialRule::decal_wrap), not clamp for all. research/SKATE1_WORLD.md 6.
+- Dark: map.frag Dynamic Lighting decodes a Skate 1 / 2 program pixel's lightmap itself (it read 0 = deep shade), and a Skate 1 program
+  takes the live light as light^0.66 (measured to meet Dynamic Lighting off). research/SKATE1_WORLD.md 6, numbers there.
+- Checked: hidden runs with a snapshot of the user's settings (Aurora night sky -2, exposure -1, fog medium, Dynamic Lighting on):
+  Library night / day and Warehouse, against Dynamic Lighting off; the mural mound by day (notes: skate1-mural-before-after.png,
+  skate1-night-before-after.png). tests/rendering/host_graphics_check.cpp's map.frag text check updated.
+- NOT checked: the user's lamp post (no position; painted lamps light the Warehouse street's ground after the fix); the long graffiti
+  bank in their screenshot (same fix as the mound); Skate 2's programs under Dynamic Lighting (they take the decode fix, not the 0.66).
+
 PLAYTEST 904809 (2026-12-18, CE main e89892bf; user, through the performance bugs session: "if it's got all branches in and GitHub
   pulled down make playtest", then here: "Merge both"). Rebuilt in place from e89892bf: today's shader compile change, baked
   reflections and compile split part A (dd11a533; no reflection packs shipped: only University / DownTown are baked, dev cache),

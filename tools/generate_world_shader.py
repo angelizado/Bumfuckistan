@@ -200,6 +200,11 @@ def adapt(name,meta,source,game=''):
         return f'textures[nonuniformEXT(s3_world_word(profile,material,{32+ROLES.index(role)}))]'
     def sampler(role):
         if game=='skate1_': role=SKATE1_ROLES.get(role,role) # (lightmap and its ramp clamp, as Skate 2's)
+        if game=='skate1_' and role=='i_decal':
+            # Skate 1's effect, not its program, says wrap or clamp (render.big <effect>.fxml SamplerState of `decal`: Skate1MaterialRule::
+            # decal_wrap clears the material's FLAG_DECAL_CLAMP, visual_map.cpp). One clamp for all smeared the wrapped decals' edges into
+            # stripes (user 2026-12-18: "skate 1 these decals get fucked up royally"): repeat (0) or clamp (3) by the material's flag
+            return 'samplers[nonuniformEXT((materials[3u*material+1u].w&FLAG_DECAL_CLAMP)!=0u?3u:0u)]'
         if game:
             # Skate 2's effect files (render.big shaders\final\<effect>.xml): i_lightmap and i_chromaticity CLAMP, the rest wrap
             if role in ('i_lightmap','i_chromaticity'): return 'samplers[1]'
