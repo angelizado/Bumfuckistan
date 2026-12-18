@@ -75,6 +75,10 @@ struct ModHost {
     // The decorations of the world the player is in, drawn until the next call (nullptr: none). Cheap to call again with the same
     // pointer: the game rebuilds its geometry only for a new one.
     std::function<void(std::shared_ptr<const christmas::World>)> show_decorations;
+    // ==== packs ==== true: the mod `id` needs a pack the game has not got (Weather: the Weather pack, Christmas: the Christmas pack); it is
+    // greyed out on Game Settings > Mods and not started until the pack is there (user 2026-12-18: "dont let you use them until youve
+    // downloaded the relevant packs")
+    std::function<bool(const std::string& id)> pack_missing;
     // ==== custom challenges ==== (docs/MODDING.md "Custom Challenges") the installed challenge packs, one line each ("Smokey's Challenges
     // 1.1.0: 97 challenges"), and the folder they are read from
     std::function<std::vector<std::string>()> challenge_packs;

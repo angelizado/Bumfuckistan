@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Playtest 372339 (2026-12-17). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PACKS LOCK THEIR MODS, [maps] KEYS ADDED, STICK IN THE REPLAY X MENU (2026-12-18, branch `ce-bugs-dec18` from CE main 9e65cb4f, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters, session local_381e03af; user: "packs like the xmas pack and weather pack dont let you use then
+  until youve downloaded the relavant packs" / "the launcher still doesnt add the skate2_data/skate1_data things into the config if they are
+  not there" / "replay editor navigation the anagalog stick doesnt work to move only the dpad does specifically the like replay settings where
+  you press X").
+- Packs: ModHost::pack_missing (main.cpp: no Weather pack / no Christmas pack found at launch). Game Settings > Mods greys the entry out
+  ("Weather (Needs Weather Pack)", "Christmas (Needs Christmas Pack)", before the Graphics Overhaul check) and ModManager::Impl::start
+  never starts it, whatever config.ini / mods.txt say. Launcher (gui/main_window.py _builtin_blocked, now a reason string): the same cards
+  greyed, switch disabled, unless the profile has an enabled pack of that type or gamedata\weather|christmas holds a folder of the
+  player's own (no .sce-launcher.json).
+- [maps] keys: bundled_game.restore adds the defaults' missing [maps] lines (skate2_data, skate1_data, ...) as it did [mods];
+  GameSettings.add_missing skips a key any section already has (older files kept skate2_data above [maps]). Runs at launcher start in
+  a bundled game folder only.
+- Replay X menu: EditorScreen::pad gives an open popup / the help FE keys 12..15 from the editor's own records: D-pad OR left stick,
+  repeating while held (was D-pad edges only).
+- Checked: launcher pytest test_bundled_game / test_game_settings / test_game_files / test_mods_ui 40 / 40; mods_check (packless
+  manager) and editor_camera_tests (spy help screen) extended.
+- NOT checked: in game by hand (the greyed cards, the stick in the X menu); a config.ini with no [maps] section at all gets nothing.
+
 PLAYTEST 372339 (2026-12-17, CE main 516572e1; user: "once the edit skater thing looks good merge and rebuild playtest", then on
   GitHub's commits: "Merge, then build"). Rebuilt in place from 516572e1: Edit Skaters card (ad95c2fd, narrow card merge 516572e1), the
   0.3.7 fallback removed (532e50b8: builds join the 0.3.8 server only), flat hair / skin after a load (fd0a1a4e), Drifty's 8 GitHub

@@ -6379,6 +6379,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                               }};
         // ==== christmas ==== (docs/MODDING.md "Christmas")
         mod_host.pack_placements = [] { const auto& pack = viewer::christmas_pack::load({}); return pack ? pack->placements : std::string(); };
+        mod_host.pack_missing = [](const std::string& id) { // ==== packs ==== Weather / Christmas greyed out without their pack (both read above)
+            return (id == "weather" && !viewer::weather_pack::load({})) || (id == "christmas" && !viewer::christmas_pack::load({}));
+        };
         // ==== custom challenges ==== the Custom Challenges mod's page: the packs installed (challenge_packs.hpp)
         mod_host.trick_packs = [] { return g_trick_packs.names; }; // ==== trick packs ====
         mod_host.trick_packs_how = [] {

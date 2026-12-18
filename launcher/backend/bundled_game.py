@@ -43,21 +43,22 @@ def bundled_stamp(resources: Path) -> dict | None:
     return value
 
 
-def add_missing_mods(config: Path, defaults: Path) -> list[str]:
+def add_missing_mods(config: Path, defaults: Path, section: str = "mods") -> list[str]:
     """The game's own mods that `config` has no [mods] line for, added from the bundled default config.ini (`defaults`). The Mods
     page lists the game's mods from those lines, so a config.ini older than a mod gave it no card (user, 2026-12-11: no PB Leaderboard
     in the launcher's mods, the config.ini being from before it). Each line is valued as the game has it: the player's own switch
-    from Game Settings > Mods (its local\\mods.txt) when there is one, else the default. Returns the keys added (saved at once)."""
+    from Game Settings > Mods (its local\\mods.txt) when there is one, else the default. Returns the keys added (saved at once).
+    section="maps": the same for [maps], at their defaults (user 2026-12-18: an older config.ini had no skate2_data / skate1_data)."""
     try:
         settings = GameSettings(config).load()
-        choices = game_mod_choices(config)
-        added = settings.add_missing(GameSettings(defaults).load(), "mods",
+        choices = game_mod_choices(config) if section == "mods" else {}
+        added = settings.add_missing(GameSettings(defaults).load(), section,
                                      lambda key: None if (on := choices.get(key.replace("_", "-"))) is None else ("on" if on else "off"))
         if added:
             settings.save()
         return added
     except OSError as error:
-        log.warning("Could not add the new [mods] lines to %s: %s", config, error)
+        log.warning("Could not add the new [%s] lines to %s: %s", section, config, error)
         return []
 
 
@@ -85,9 +86,9 @@ def restore(root: Path, resources: Path) -> list[str]:
         shutil.copyfile(config, data / CONFIG_NAME)  # the game writes the same file itself when it starts without one
         done.append(f"{GAMEDATA}\\{CONFIG_NAME} (the game's defaults)")
     elif config.is_file() and (data / CONFIG_NAME).is_file():
-        added = add_missing_mods(data / CONFIG_NAME, config)
-        if added:
-            done.append(f"{GAMEDATA}\\{CONFIG_NAME} [mods] {', '.join(added)}")
+        for section in ("mods", "maps"):
+            if added := add_missing_mods(data / CONFIG_NAME, config, section):
+                done.append(f"{GAMEDATA}\\{CONFIG_NAME} [{section}] {', '.join(added)}")
     for line in done:
         log.info("Restored %s from launcher.exe", line)
     return done

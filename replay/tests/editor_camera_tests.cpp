@@ -84,12 +84,42 @@ void check_advanced_free(double duration) {
     answer(0);
     expect(channel.count() == 3, "declining a camera change preserves both keys");
 }
+// (user 2026-12-18: "the anagalog stick doesnt work to move only the dpad does" in the X menu) over the editor, a popup / the help
+// moves with the left stick as with the D-pad (FE keys 12..15), repeating while held
+struct SpyScreen final : assets::RetailScreen {
+    explicit SpyScreen(std::shared_ptr<const assets::AptMovieContext> m) : RetailScreen(std::move(m), "Spy", {}) {
+        waits_for_intro_ = false; // (the test movie never calls IntroComplete)
+    }
+    std::vector<assets::FeInput> got;
+protected:
+    bool on_input(assets::FeInput in) override { got.push_back(in); return false; }
+};
+
+void check_stick_in_popups() {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 5.0;
+    SpyScreen help(movie);
+    replay::EditorScreen editor(movie, model, true);
+    editor.help_screen = &help;
+    editor.open();
+    help.open();
+    help.update(1.0);
+    editor.pad({.ly = -32767}, 0.1);
+    expect(help.got == std::vector{assets::FeInput::down}, "the left stick pushed down moves down once");
+    editor.pad({}, 0.1);
+    editor.pad({.buttons = 0x0001}, 0.1);
+    expect(help.got.size() == 2 && help.got[1] == assets::FeInput::up, "the D-pad still moves");
+    for (int i = 0; i < 4; ++i) editor.pad({.buttons = 0x0001}, 0.1);
+    expect(help.got.size() >= 3 && help.got.back() == assets::FeInput::up, "held, it repeats");
+}
 } // namespace
 
 int main() {
     try {
         check_advanced_free(5.0);
         check_advanced_free(180.0);
+        check_stick_in_popups();
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Replay camera regression: %s\n", e.what());
