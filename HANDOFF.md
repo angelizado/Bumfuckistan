@@ -19,9 +19,22 @@ HOW THIS FILE WORKS
 CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the codebases notes")
 - The full entries below are the current ones: today's merges (not in a playtest yet), held / unmerged branches and the latest
   playtest. Everything else is a footnote at the bottom. The 2026-11-30 LIVE AREAS list is a footnote too.
-- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Playtest 372339 (2026-12-17). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
+- Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 904809 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 904809 (2026-12-18, CE main e89892bf; user, through the performance bugs session: "if it's got all branches in and GitHub
+  pulled down make playtest", then here: "Merge both"). Rebuilt in place from e89892bf: today's shader compile change, baked
+  reflections and compile split part A (dd11a533; no reflection packs shipped: only University / DownTown are baked, dev cache),
+  Drifty's 4 GitHub commits (merge 5ed35b5c: Challenge Maker Place in World + Place list, research script cleanup; HANDOFF.md
+  conflict, both kept), ce-bugs-dec18 (merge 8148a219), demo-blend-export (merge 2dfced34; renderer declarations conflicted, both
+  kept) and e89892bf (blend_export's opens through skate3::io: long_paths_runtime_opens failed after the merge).
+- Checked: build/game Release clean, ctest -E world_query_candidate 262 / 262; probe signed in to a local 0.3.8 server; launcher
+  pytest 288 passed; .sig valid, both exe hashes match; smoke SHUTDOWN clean presented=600, validation 0.
+- Notes build-dist\discord-904809.md, since V.0.3.4 (GitHub tag on f27379b2, the 2026-12-17 push). 372339's notes / .sig moved to
+  the shared notes folder. First start of this build compiles the map shaders once (the map shader changed).
+- Not checked: Export to Blender, the Weather / Christmas lock and the Place in World by hand; Wispp's official server.
+- State: not pushed (GitHub main f27379b2 + Drifty's 0e1afc21); not published.
+
 SHADER COMPILE SPLIT, PART A: THE CHARACTERS' HALF, THE PARK CENSUS, THE QUICK SET (2026-12-18, branch shader-groups, worktree
   .CLAUDE WORKSPACES\skate3-ce-shader-census, side session "performance bugs"; user: "start on splitting the pipelines so we can
   compile really fast").
