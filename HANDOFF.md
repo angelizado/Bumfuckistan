@@ -33,7 +33,8 @@ SHADER COMPILE SPLIT, PART A: THE CHARACTERS' HALF, THE PARK CENSUS, THE QUICK S
 - Not built: per-group pipelines (the world's opaque clusters and the characters drawn by program group). A set's three
   libraries are level now (20 / 21 / 20 s at University), so that is what going lower takes: about 12 to 15 s, for a rework of
   the world and character draw loops. The user's call.
-- State: committed on shader-groups (from CE main a067f4de), NOT merged, not pushed. Merge on the user's word.
+- State: merged into CE main 2026-12-18 (user: "Ye merge that"; fast-forward, first commit aaaa818a). Not pushed. No playtest or
+  test folder holds it yet: the first start of a build with it compiles its shaders once from scratch.
 SHADER COMPILES: SHORTER, SIDE BY SIDE, KEPT ACROSS A QUIT (2026-12-18, branch shader-census, worktree .CLAUDE WORKSPACES\skate3-ce-shader-census,
   side session "performance bugs"; user: "compilation seems to take a while even on my cpu", then "shader compilation doesnt save so
   you have to redo sometimes and it should not take as long as it does, make it use like as much cpu as you got").
