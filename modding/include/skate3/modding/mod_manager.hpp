@@ -91,6 +91,10 @@ struct ModHost {
     std::function<std::optional<std::array<float, 4>>()> maker_here;
     std::function<std::string()> maker_world;
     std::function<bool(const std::string&)> maker_play;
+    // Place in World (the Challenge Maker flies the debug camera): the draft's markers drawn in the world, `selected` (0 start, 1 waiting
+    // spot, 2 spot box) brighter, and `ghost` = the selected marker where it would go (x, y, z, heading); nullptr: draw nothing
+    std::function<void(const ModChallenge*, int selected, std::optional<std::array<float, 4>> ghost)> maker_show;
+    std::function<void(const std::string& page)> maker_menu; // opens the pause menu on the mod's page ("maker", "maker-place")
 };
 
 // One frame of controller input (XInput layout: wButtons bits, triggers 0..255).

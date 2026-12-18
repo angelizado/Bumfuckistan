@@ -50,6 +50,9 @@ SHADER COMPILES: SHORTER, SIDE BY SIDE, KEPT ACROSS A QUIT (2026-12-18, branch s
   world draw loops, not made. After a merge every PC compiles once more (the map shader changed).
 - State: merged into CE main 2026-12-18 (user: "Merge it"; fast-forward, first commit a25e36d7). Not pushed. No playtest or test
   folder holds it yet.
+REPO CLEANUP: OLD ONE-OFF SCRIPTS REMOVED (2026-12-18, branch `cleanup-unused`, worktree .claude/worktrees/cleanup-unused; user: "can u go through and clean up all the old unused stuff in the project")
+- Removed 49 one-off research/ scripts that patched HANDOFF.md / MISSION_SYSTEM_AUDIT.md once during the 2026-11-08/09 mission audit (append_*, finalize_*, repair_*, refine_*, fix_*, restore_append_handoff, final_audit_checkpoint); nothing referenced them. The build_*.py index builders and the CSVs stay (cited by research/MISSION_SYSTEM_AUDIT.md). Removed docs/rendering/ROOT_INTEGRATION.patch (already applied to the root CMakeLists.txt). Old text: git history.
+- Kept on purpose: compare_*_reference tools (made the research/*-native.json parity evidence), tools/private_build_bundle.py (docs keep it for old checkouts), SETUP_NATIVE_SHADERS.cmd (still the character-shader path), snapshot_audit / verify_audit_preservation (PROJECT_MEMORY rule), tools/test_*.py not wired into ctest.
 PLAYTEST 372339 (2026-12-17, CE main 516572e1; user: "once the edit skater thing looks good merge and rebuild playtest", then on
   GitHub's commits: "Merge, then build"). Rebuilt in place from 516572e1: Edit Skaters card (ad95c2fd, narrow card merge 516572e1), the
   0.3.7 fallback removed (532e50b8: builds join the 0.3.8 server only), flat hair / skin after a load (fd0a1a4e), Drifty's 8 GitHub
@@ -261,6 +264,11 @@ IN-GAME CHALLENGE MAKER: 1 UP, SESSION SPOT, MANY, REVERT (2026-12-17, branch `c
   (cumulative, three turns, leaderboard), a Many (manuals keep a combo going) and a Revert (manuals do not keep); Party Play's list
   shows a challenge saved after it was opened (SKATE3_PARTY_TRACE). Delete: unit test only.
 - Not checked: by hand with a pad; online with another player; the Challenge Map listing after a restart; custom (.blend) maps' worlds.
+- Place in World (same day; user: "more like the glow painter tho where i can move the camera arround placing things"): a maker row
+  flies the debug camera (its controls unchanged) with a Lamp Editor panel; A drops the picked Start / Waiting Spot / Spot Box at
+  the crosshair (camera heading); Y opens the Place list on the left (camera still: D-pad picks, left / right sizes the box), B back to the page; markers drawn in the world (ModHost::maker_show, main.cpp DebugDraw). A mod's camera
+  request now opens the debug camera even with Control Settings > Debug Camera off. Checked: hidden University runs (camera opens,
+  three drops logged, box sized to 28 x 24 x 28 m, markers seen in shots, B reopens the page). Not checked: by hand with a pad.
 EDIT SKATER: BOTH GENDERS FILTER (2026-12-17, branch `cas-both-genders` from main 3e469af2, worktree .claude/worktrees/cas-both-genders;
   user: "add an option in the clothing filters to show the opposite gender's items too"). Details: research/CREATE_A_SKATER.md "Both Genders filter".
 - The Y Filter popup (core:cas/filter) gains a last row, Both Genders (Off; off again at every Edit Skater start). On: Merchandise lists

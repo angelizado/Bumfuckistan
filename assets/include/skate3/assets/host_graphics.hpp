@@ -96,6 +96,10 @@ struct LampEditorPanel {
     bool modal = false, grabbing = false, pointer = false, colour_wheel = false, paint_mode = false;
     float brush_radius = 0.f;
     float hue = 0.f, saturation = 0.f, value = 1.f;
+    // a list on the left that stays up while the camera flies (the Challenge Maker's Place in World), `side_selected` lit
+    std::string side_title;
+    std::vector<std::string> side_items;
+    int side_selected = -1;
 };
 std::array<float, 3> lamp_editor_rgb(float hue, float saturation, float value);
 const LampEditorPanel& lamp_editor_panel();
