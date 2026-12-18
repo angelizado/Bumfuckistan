@@ -3912,7 +3912,7 @@ struct ModManager::Impl {
     }
 
     void start(ModInfo& info) {
-        if (mod(info.id)) return;
+        if (mod(info.id) || (game.host.pack_missing && game.host.pack_missing(info.id))) return;
         std::unique_ptr<Mod> m;
         for (const auto& e : entries())
             if (e.info.id == info.id) { m = e.make(); break; }
@@ -3987,14 +3987,16 @@ struct ModManager::Impl {
             entry.card.icon_file = m.icon_file;
             // ==== weather ==== the Weather mod draws only with the Graphics Overhaul on: without it its entry is greyed out (user,
             // 2026-12-05: "if someone doesnt have the graphics overhaul on tho just make the mod greyed out")
-            if (id == "weather") {
+            const auto grey = [&](const std::string& why) {
+                entry.title = m.name + " (" + why + ")";
+                entry.label = true;
+                entry.opens.clear();
+                entry.card.status = why;
+            };
+            if (game.host.pack_missing && game.host.pack_missing(id)) grey(id == "weather" ? "Needs Weather Pack" : "Needs Christmas Pack");
+            else if (id == "weather") {
                 const auto* overhaul = info("graphics-overhaul");
-                if (!overhaul || state(*overhaul) != "On") {
-                    entry.title = m.name + " (Needs Graphics Overhaul)";
-                    entry.label = true;
-                    entry.opens.clear();
-                    entry.card.status = "Needs Graphics Overhaul";
-                }
+                if (!overhaul || state(*overhaul) != "On") grey("Needs Graphics Overhaul");
             }
             if (id == "clean-replays") {
                 // ==== mods list ==== (user, 2026-12-08: "remove clean replays - remove doesnt need to exist, dont change any code just stop

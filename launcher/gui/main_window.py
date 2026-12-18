@@ -13,8 +13,8 @@ from backend import cosmetics
 from backend.cosmetics import COSMETICS_TYPE
 from backend.replay_fx import REPLAY_FX_TYPE, summary_of as replay_fx_summary
 from backend.tas import TAS_TYPE
-from backend.weather import WEATHER_TYPE
-from backend.christmas import CHRISTMAS_TYPE
+from backend.weather import WEATHER_TYPE, weather_folder
+from backend.christmas import CHRISTMAS_TYPE, christmas_folder
 from backend.challenges import CHALLENGES_TYPE
 from backend.tricks import TRICKS_TYPE
 from backend.plugins import PLUGIN_TYPE
@@ -43,6 +43,8 @@ SUPPORT_URL = "https://ko-fi.com/skate3community"
 # Clean Replays still runs but is unlisted (user, 2026-12-08); Regular Board Catch and Skater Trail were taken out (the game drops
 # their keys at its next start, playtest_config::retired_mod_keys; a config.ini read before that still has them).
 UNLISTED_BUILTIN_MODS = {"clean_replays", "regular_board_catch", "skater_trail"}
+# the game's mods that draw nothing without a pack: [mods] key -> (the pack's mod type, the game's folder for it, its name)
+PACK_MODS = {"weather": (WEATHER_TYPE, weather_folder, "Weather Pack"), "christmas": (CHRISTMAS_TYPE, christmas_folder, "Christmas Pack")}
 # ==== mods list ==== HUD Options: the game lists HUD Colours, HUD Style and Movable HUD as one card whose page opens each (user,
 # 2026-12-08 / 09); so does this page (user, 2026-12-09: "Group them"): one card with an arrow, its details a switch for each.
 HUD_OPTIONS_ID = "builtin-group:hud_options"
@@ -539,7 +541,7 @@ class MainWindow(QMainWindow):
                                         search="HUD Options built in " + " ".join(f"{self._builtin_name(m)} {m.key} {m.description}" for m in grouped)))
                 continue
             name = self._builtin_name(mod)
-            subtitle = "Needs Graphics Overhaul" if self._builtin_blocked(mod) else "Part of the game"
+            subtitle = self._builtin_blocked(mod) or "Part of the game"
             entries.append(dict(id="builtin:" + mod.key, name=name, subtitle=subtitle, badge="BUILT IN", summary=self._builtin_summary(mod),
                                 picture=self._mod_picture(name, None, True), on=mod.value.lower() == "on", builtin=True,
                                 search=f"{name} {mod.key} built in {mod.description}"))
@@ -631,7 +633,7 @@ class MainWindow(QMainWindow):
                 self.clear_mod_details(); return
             on = mod.value.lower() == "on"; blocked = self._builtin_blocked(mod)
             self.ui.detailTitle.setText(self._builtin_name(mod))
-            self.ui.detailMeta.setText("Needs the Graphics Overhaul on (greyed out in the game too)" if blocked else "Built into the game")
+            self.ui.detailMeta.setText(f"{blocked} (greyed out in the game too)" if blocked else "Built into the game")
             self.ui.detailBody.setText(self._builtin_summary(mod))
             self.ui.detailInfo.setText(self._info_table([("Saved in", f"config.ini [mods] <span style='color:#ff8a32'>{html.escape(mod.key)}</span>"),
                                                          ("In game", "Pause > Game Settings > Mods switches it too")]))
@@ -858,7 +860,7 @@ class MainWindow(QMainWindow):
     def _set_mod_enabled(self, mod_id: str, enable: bool) -> None:
         if mod_id.startswith("builtin:"):
             mod = self._builtin_mod(mod_id)
-            if mod is not None and self._builtin_blocked(mod): return  # greyed out: the Graphics Overhaul is off
+            if mod is not None and self._builtin_blocked(mod): return  # greyed out: no pack, or the Graphics Overhaul is off
             path = config_for(self.services.settings.get("game.executable"))
             try:
                 settings = GameSettings(path).load()
@@ -897,12 +899,26 @@ class MainWindow(QMainWindow):
         return [m for section in settings.sections if section.name.lower() == "mods" for m in section.settings
                 if m.kind == "switch" and m.key not in UNLISTED_BUILTIN_MODS]
 
-    def _builtin_blocked(self, mod) -> bool:
-        """The Weather mod draws only with the Graphics Overhaul on: while [mods] graphics_overhaul is off it is greyed out here as in the
-        game (Game Settings > Mods: "Weather (Needs Graphics Overhaul)"), its switch left alone."""
-        if mod.key != "weather": return False
+    def _builtin_blocked(self, mod) -> str:
+        """Why a game mod is greyed out here as in the game (Game Settings > Mods: "Weather (Needs Weather Pack)"), its switch left
+        alone; "" when it is not. Weather and Christmas need their pack (user 2026-12-18: "dont let you use them until youve downloaded
+        the relevant packs"), Weather the Graphics Overhaul on too."""
+        if mod.key in PACK_MODS:
+            kind, folder_of, pack = PACK_MODS[mod.key]
+            if not self._has_pack(kind, folder_of): return f"Needs {pack}"
+        if mod.key != "weather": return ""
         overhaul = next((m for m in self._builtin_mods() if m.key == "graphics_overhaul"), None)
-        return overhaul is not None and overhaul.value.lower() != "on"
+        return "Needs Graphics Overhaul" if overhaul is not None and overhaul.value.lower() != "on" else ""
+
+    def _has_pack(self, kind: str, folder_of) -> bool:
+        """An enabled pack of `kind` in the launcher (the launch copies it to the game), or one of the player's own in the game's folder
+        for it (no launcher marker: the launch leaves it there)."""
+        mods = self.services.mods.list()
+        if any(m in mods and mods[m].type == kind for m in self.services.profiles.get(self.services.settings.get("active_profile")).enabled_mods):
+            return True
+        exe = self.services.settings.get("game.executable")
+        folder = folder_of(Path(exe).parent) if exe else None
+        return folder is not None and folder.is_dir() and any(p.is_dir() and not (p / cosmetics.MANAGED_MARKER).exists() for p in folder.iterdir())
 
     def _builtin_mod(self, mod_id: str):
         key = mod_id.partition(":")[2]

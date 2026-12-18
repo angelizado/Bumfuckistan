@@ -145,16 +145,35 @@ def test_weather_is_greyed_out_without_the_graphics_overhaul(qtbot, services, tm
     from gui.mod_cards import ROLE_SUBTITLE
     monkeypatch.setitem(globals(), "CONFIG", "[mods]\n# Graphics Overhaul: lighting.\ngraphics_overhaul = off\n# Weather: snow and rain.\nweather = on\n")
     window = _game_window(qtbot, services, tmp_path, monkeypatch)
+    (tmp_path / "game" / "gamedata" / "weather" / "mine").mkdir(parents=True)  # the player's own Weather pack (no launcher marker)
+    window.refresh_mods()
     view = window.ui.modList
     assert _ids(window)[:2] == ["builtin:graphics_overhaul", "builtin:weather"]
     assert view.item(1).data(ROLE_SUBTITLE) == "Needs Graphics Overhaul"
     qtbot.mouseClick(view.viewport(), Qt.LeftButton, pos=view.visualRect(view.model().index(1, 0)).center())
     assert window.selected_mod == "builtin:weather" and not window.ui.toggleModButton.isEnabled()
-    assert window.ui.detailMeta.text().startswith("Needs the Graphics Overhaul on")
+    assert window.ui.detailMeta.text().startswith("Needs Graphics Overhaul (greyed out")
     window._set_mod_enabled("builtin:weather", False)
     assert "weather = on" in (tmp_path / "game" / "gamedata" / "config.ini").read_text(encoding="utf-8")
     window._set_mod_enabled("builtin:graphics_overhaul", True)
     assert view.item(1).data(ROLE_SUBTITLE) == "Part of the game"
+
+
+def test_weather_and_christmas_are_greyed_out_without_their_packs(qtbot, services, tmp_path, monkeypatch) -> None:
+    from gui.mod_cards import ROLE_SUBTITLE
+    monkeypatch.setitem(globals(), "CONFIG", "[mods]\n# Christmas: trees.\nchristmas = off\n# Graphics Overhaul: lighting.\ngraphics_overhaul = on\n"
+                                             "# Weather: snow and rain.\nweather = off\n")
+    window = _game_window(qtbot, services, tmp_path, monkeypatch)
+    view = window.ui.modList
+    assert _ids(window)[:3] == ["builtin:christmas", "builtin:graphics_overhaul", "builtin:weather"]
+    assert view.item(0).data(ROLE_SUBTITLE) == "Needs Christmas Pack" and view.item(2).data(ROLE_SUBTITLE) == "Needs Weather Pack"
+    window._set_mod_enabled("builtin:weather", True)
+    assert "weather = off" in (tmp_path / "game" / "gamedata" / "config.ini").read_text(encoding="utf-8")
+    (tmp_path / "game" / "gamedata" / "christmas" / "mine").mkdir(parents=True)  # the player's own pack counts
+    (tmp_path / "game" / "gamedata" / "weather" / "old").mkdir(parents=True)
+    (tmp_path / "game" / "gamedata" / "weather" / "old" / ".sce-launcher.json").write_text("{}")  # the launcher's, no longer enabled: not
+    window.refresh_mods()
+    assert view.item(0).data(ROLE_SUBTITLE) == "Part of the game" and view.item(2).data(ROLE_SUBTITLE) == "Needs Weather Pack"
 
 
 def test_details_show_the_mod_and_close(qtbot, services, tmp_path, monkeypatch) -> None:

@@ -1370,21 +1370,26 @@ void EditorScreen::pad(const Pad& p, double seconds) {
     if (!is_open()) return;
     const bool popup_open = popup_screen && popup_screen->is_open();
     const bool help_open = help_screen && help_screen->is_open();
-    if (popup_open || help_open) { // the popup / help state has the pad (FE keys 2 A, 3 B, 12 / 13 up / down)
+    if (popup_open || help_open) { // the popup / help state has the pad (FE keys 2 A, 3 B, 12..15 up / down / left / right)
         FeScreen* top = popup_open ? static_cast<FeScreen*>(popup_screen) : static_cast<FeScreen*>(help_screen);
         const auto edge = [&](std::uint16_t bit) { return (p.buttons & bit) && !(previous_.buttons & bit); };
         if (edge(0x1000)) top->input(FeInput::select);
         if (edge(0x2000) && top->input(FeInput::back)) top->close();
-        if (edge(0x0001)) top->input(FeInput::up);
-        if (edge(0x0002)) top->input(FeInput::down);
-        if (edge(0x0004)) top->input(FeInput::left);
-        if (edge(0x0008)) top->input(FeInput::right);
         previous_ = p;
         // cInputPad::Update runs on the pad whichever state has the focus: the editor's button records follow the pad while the
         // popup / help has it, so the press that answers or closes it is not a new press for the editor on the next tick
         // (B closing the help used to open the Quit popup, A confirming Delete clip went on into the effects menu).
+        // FE keys 12..15 are those records' repeats of the D-pad OR the left stick, as tick's fire[12..15] (user 2026-12-18: "the
+        // anagalog stick doesnt work to move only the dpad does" in the X menu)
+        static constexpr std::array<std::array<int, 2>, 4> kDirs{{{DUp, LSU}, {DDown, LSD}, {DLeft, LSL}, {DRight, LSR}}};
+        static constexpr std::array<FeInput, 4> kFe{FeInput::up, FeInput::down, FeInput::left, FeInput::right};
         tick_clock_ += seconds;
-        for (int n = 0; tick_clock_ >= kTick && n < 8; ++n) { tick_clock_ -= kTick; update_buttons(p); }
+        for (int n = 0; tick_clock_ >= kTick && n < 8; ++n) {
+            tick_clock_ -= kTick;
+            const auto repeat = update_buttons(p).repeat;
+            for (std::size_t d = 0; d < 4; ++d)
+                if (top->is_open() && (repeat[static_cast<std::size_t>(kDirs[d][0])] || repeat[static_cast<std::size_t>(kDirs[d][1])])) top->input(kFe[d]);
+        }
         if (tick_clock_ > kTick) tick_clock_ = 0.0;
         return;
     }

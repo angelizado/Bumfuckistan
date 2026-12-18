@@ -80,6 +80,10 @@ pb_leaderboard = on
 # Custom maps.
 [maps]
 blender =
+# Your Skate 2.
+skate2_data =
+# Your Skate 1.
+skate1_data =
 """
 
 
@@ -101,5 +105,20 @@ def test_an_older_config_gets_the_new_mods_lines(tmp_path: Path) -> None:
                                                   b"# Media Controls: your music\r\n# (off by default).\r\nmedia_controls = on\r\n"
                                                   b"# Custom Font: any font.\r\ncustom_font = on\r\n"
                                                   b"# PB Leaderboard: every score of each session.\r\npb_leaderboard = off\r\n"
-                                                  b"\r\n[maps]\r\nblender = C:\\b.exe\r\n")
-    assert not any("[mods]" in line for line in bundled_game.restore(paths.root, paths.resources))  # once: nothing more to add
+                                                  b"\r\n[maps]\r\nblender = C:\\b.exe\r\n# Your Skate 2.\r\nskate2_data =\r\n# Your Skate 1.\r\nskate1_data =\r\n")
+    assert "gamedata\\config.ini [maps] skate2_data, skate1_data" in restored
+    assert bundled_game.restore(paths.root, paths.resources) == []  # once: nothing more to add
+
+
+def test_a_maps_key_kept_elsewhere_is_not_added_again(tmp_path: Path) -> None:
+    # (user, 2026-12-18: "the launcher still doesnt add the skate2_data/skate1_data things into the config if they are not there") an
+    # older config.ini kept skate2_data above [maps]: only skate1_data goes in
+    root, bundle = bare_folder(tmp_path)
+    (bundle / "config.ini").write_text(DEFAULTS, encoding="utf-8")
+    data = root / "gamedata"
+    data.mkdir()
+    (data / "config.ini").write_text("skate2_data = D:\\s2.iso\n[mods]\ngraphics_overhaul = on\nmedia_controls = off\ncustom_font = on\n"
+                                     "pb_leaderboard = on\n[maps]\nblender =\n", encoding="utf-8")
+    paths = AppPaths.discover(root)
+    assert bundled_game.restore(paths.root, paths.resources)[-1] == "gamedata\\config.ini [maps] skate1_data"
+    assert (data / "config.ini").read_text(encoding="utf-8").endswith("[maps]\nblender =\n# Your Skate 1.\nskate1_data =\n")

@@ -2316,6 +2316,32 @@ int main() {
             }
         }
 
+        // ---- ==== packs ==== Weather / Christmas without their pack: greyed out on the Mods list and not started, whatever the choice
+        {
+            modding::ModManager packless(root / "packless");
+            modding::ModHost no_packs;
+            no_packs.pack_missing = [](const std::string& id) { return id == "christmas" || id == "weather"; };
+            packless.set_host(std::move(no_packs));
+            packless.set_launcher_choice("christmas", true);
+            packless.set_launcher_choice("weather", true);
+            packless.load_all();
+            const auto row_of = [](const std::string& name) {
+                for (const auto& s : assets::host_settings().screens)
+                    if (s.id == "mods")
+                        for (const auto& r : s.rows) if (r.card.name == name) return r;
+                return assets::HostSettingRow{};
+            };
+            const auto christmas = row_of("Christmas"), weather = row_of("Weather");
+            check(!packless.is_running("christmas") && !packless.is_running("weather") && packless.is_running("graphics-overhaul"),
+                  "switched on by the launcher, Christmas and Weather still do not start without their packs (the others do)");
+            check(christmas.title == "Christmas (Needs Christmas Pack)" && christmas.label && christmas.opens.empty() &&
+                      christmas.card.status == "Needs Christmas Pack" && weather.title == "Weather (Needs Weather Pack)" && weather.label &&
+                      weather.opens.empty(),
+                  "their entries are greyed out: Christmas (Needs Christmas Pack), Weather (Needs Weather Pack)");
+            packless.set_enabled("weather", true);
+            check(!packless.is_running("weather"), "switching Weather on does not start it either");
+        }
+
         cleanup();
         std::cout << "PASS mods check\n";
         return 0;

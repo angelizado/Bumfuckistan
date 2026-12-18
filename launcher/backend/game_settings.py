@@ -186,8 +186,8 @@ class GameSettings:
             mine = next((s for s in self.sections if s.name.lower() == section.lower()), None)
             if mine is None:
                 break  # (no such section here: nothing to add it under)
-            if any(s.key == setting.key for s in mine.settings):
-                continue
+            if any(s.key == setting.key for other in self.sections for s in other.settings):
+                continue  # (anywhere: an older file kept skate2_data above [maps])
             comment: list[str] = []
             at = setting.line - 1
             while at >= 0 and defaults.lines[at].strip().startswith("#"):
