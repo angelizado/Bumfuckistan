@@ -391,6 +391,28 @@ the games file, you could make it work with the dynamic lighting by sampling the
 multipied by the reflections", then "Build the trial" and "we also wanna add these reflections to the shiny items when graphics
 overhaul is on".
 
+**2026-12-18, after the trial** (user: "keep going on the baked reflections", then, after a session in the test folder:
+"honestly im not sure if this is even worth it seems to be worse performance"). Work stopped there; the text below is the trial's
+of 2026-12-17 except where this paragraph says otherwise.
+- Probe size: the same rain stills with the University pack at 512, 256 and 128 a probe (the smaller packs are the 512 pack's own
+  lower mips) show no difference, the probes' own pictures and the placed live cube alike (mean difference about 3 of 255, what two
+  runs of one size differ by: rain streaks and ripples). The bake's default is now 128 (`SKATE3_BAKE_SIZE`; 31 KB a probe, was
+  511 KB), boxed down from the 512 sample (reflection_probes.hpp `halve`, `bake_probe(..., fine)`).
+- Reach: `SKATE3_BAKE_REACH` (150 m; 100000 = the whole connected ground). University whole: 2,381 probes, 74 MB, 491 s for the
+  run. DownTown whole: 3,267 probes, 102 MB. Industrial was past 124 MB when the bake was stopped. Both finished packs are in the
+  main checkout's `local\cache\reflections` (not in git). 24 more maps were queued (`SKATE3_WORLD_LIST=1` prints them): at
+  these sizes all worlds come to roughly 0.5 to 0.8 GB.
+- The distance view takes Skate 1's and Skate 2's sky domes (FLAG_SKATE2_SKY) as sky. tools/bake_reflections.py: `--size`, `--reach`.
+- In motion: the camera walked the University spawn plaza to and fro across two probe cell borders in rain, 60 stills each with
+  the probes' own pictures and with the default look: no seam or pop found. `--validation` with the whole pack: 0 messages.
+- **Not done**: ctest on this change (built only); the other maps; a cost measurement on a quiet GPU with Live Reflections on /
+  off (the one taken on 2026-12-18 ran beside the user's own game: the same setting measured 4.8 ms and 10.2 ms minutes apart,
+  so it says nothing). The cost known is the trial's quiet pair below (+0.04 ms in rain, +0.11 ms facing glass, 1440p).
+- **Why the user's session felt slower** (their test folder log, 12:00 to 12:13): this session's bake was rendering uncapped on
+  the same GPU the whole time; the test folder's build (781519) is from before the shader compile change, so its sets compiled
+  for 40 s, 128 s and 259 s while they played; and only University has a pack there (Industrial and Skate 1's San Van, three of
+  their four visits, had none, so the probes did nothing in them).
+
 **What it is.** Probes: the world as seen from points over the ground, baked once by the game itself, read where a reflection has
 no on-screen picture to take. Code: renderer/include/skate3/render/reflection_probes.hpp (the file's layout and the bake's picture
 work, no Vulkan; ctest `reflection_probes`), vk_renderer.cpp (`==== baked reflections ====`), map.frag (host_probe_hit,

@@ -3576,6 +3576,8 @@ void main() {
     if (native_world && alpha < 1.0 / 255.0 && s3_world_word(m3.w, material, 31) == 0x53325047u && s3_world_word(m3.w, material, 30) == 2u) discard;
 #endif
     // ==== baked reflections ==== the bake's distance view (render/reflection_probes.hpp): knee / (knee + metres), the sky 0
-    if (pc.mode.x == VIEW_DISTANCE) colour = vec3(sky_pixel ? 0.0 : 8.0 / (8.0 + length(world_position - pc.camera_position.xyz)));
+    // (Skate 1's and Skate 2's sky domes are marked FLAG_SKATE2_SKY, not Skate 3's sky bit)
+    if (pc.mode.x == VIEW_DISTANCE)
+        colour = vec3(sky_pixel || (m2.w & FLAG_SKATE2_SKY) != 0u ? 0.0 : 8.0 / (8.0 + length(world_position - pc.camera_position.xyz)));
     out_colour = vec4(min(colour, vec3(1.0)), alpha);
 }

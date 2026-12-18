@@ -2938,13 +2938,16 @@ void location_photo_take(viewer::DebugViewer& viewer){
 // ==== baked reflections ==== HOST tool hook SKATE3_BAKE_REFLECTIONS=<file> (render/reflection_probes.hpp; research/modding/WEATHER.md
 // "Baked reflections"; tools/bake_reflections.py runs it): the loaded world's probe pack is baked into <file> and the run closes.
 // Nodes every SKATE3_BAKE_SPACING metres (24) are spread over the ground from the spawn and this world's Challenge Map places: a
-// node joins its neighbour's ground when that lies within 6 m of its height and 150 m of a place (SKATE3_BAKE_AREA=x0,z0,x1,z1
-// keeps a box only), and holds a probe when 1.9 m over it is free. At each probe the camera stands 1.5 m up, the world streams in
-// round it, and the renderer's live cube is read back three times: the lit world, its lightmap view, its distance view.
+// node joins its neighbour's ground when that lies within 6 m of its height and SKATE3_BAKE_REACH metres (150) of a place
+// (SKATE3_BAKE_AREA=x0,z0,x1,z1 keeps a box only), and holds a probe when 1.9 m over it is free. At each probe the camera stands
+// 1.5 m up, the world streams in round it, and the renderer's live cube is read back three times: the lit world, its lightmap
+// view, its distance view. A probe's pictures are SKATE3_BAKE_SIZE across (128; 64 .. 512), boxed down from the cube's 512.
 // Run with the game's own look (--mods off, weather off, 0 EV): the probes are relit from that at run time (map.frag).
 struct ReflectionBake{
-    static constexpr std::uint32_t size=512; // a probe's picture across (the cube is 512 a face: vk_renderer.cpp reflect_bake)
+    static constexpr std::uint32_t fine=512; // the mapping is sampled this fine (the cube is 512 a face: vk_renderer.cpp reflect_bake)
     static constexpr float eye_height=1.5f;
+    std::uint32_t size=128; // a probe's picture across (SKATE3_BAKE_SIZE)
+    float reach=150.f;      // a node's place lies within this of it (SKATE3_BAKE_REACH)
     std::filesystem::path file;float spacing=24.f;std::optional<std::array<float,4>> area;
     bool placed=false,waiting=false,captured=false;std::vector<Vec3> eyes;std::size_t next=0;
     int stage=0;std::uint64_t due=0,began=0;
@@ -2957,6 +2960,10 @@ std::optional<ReflectionBake> g_reflection_bake=[]()->std::optional<ReflectionBa
     if(_dupenv_s(&v,&n,"SKATE3_BAKE_REFLECTIONS")==0&&v&&*v){out.emplace();out->file=v;}
     std::free(v);v=nullptr;
     if(out&&_dupenv_s(&v,&n,"SKATE3_BAKE_SPACING")==0&&v&&*v)out->spacing=std::clamp(static_cast<float>(std::atof(v)),4.f,200.f);
+    std::free(v);v=nullptr;
+    if(out&&_dupenv_s(&v,&n,"SKATE3_BAKE_SIZE")==0&&v&&*v)for(const std::uint32_t s:{64u,128u,256u,512u})if(std::atoi(v)==static_cast<int>(s))out->size=s; // (another number: the default)
+    std::free(v);v=nullptr;
+    if(out&&_dupenv_s(&v,&n,"SKATE3_BAKE_REACH")==0&&v&&*v)out->reach=std::clamp(static_cast<float>(std::atof(v)),10.f,100000.f);
     std::free(v);v=nullptr;
     if(out&&_dupenv_s(&v,&n,"SKATE3_BAKE_AREA")==0&&v&&*v){std::array<float,4> box{};
         if(sscanf_s(v,"%f,%f,%f,%f",&box[0],&box[1],&box[2],&box[3])==4)out->area=box;}
@@ -2973,7 +2980,7 @@ template<class World> void reflection_bake_place(ReflectionBake& b,const World& 
         return hit->point.y;};
     const auto wanted=[&](float x,float z){
         if(b.area&&(x<(*b.area)[0]||z<(*b.area)[1]||x>(*b.area)[2]||z>(*b.area)[3]))return false;
-        for(const auto& s:seeds)if((s.x-x)*(s.x-x)+(s.z-z)*(s.z-z)<150.f*150.f)return true;
+        for(const auto& s:seeds)if((s.x-x)*(s.x-x)+(s.z-z)*(s.z-z)<b.reach*b.reach)return true;
         return false;};
     std::map<std::pair<int,int>,float> ground; // a node (x, z in steps) -> its ground's height
     std::deque<std::pair<int,int>> open;
@@ -2985,7 +2992,7 @@ template<class World> void reflection_bake_place(ReflectionBake& b,const World& 
     for(const auto& s:seeds)join(static_cast<int>(std::lround(s.x/step)),static_cast<int>(std::lround(s.z/step)),s.y);
     while(!open.empty()){const auto at=open.front();open.pop_front();const float y=ground[at];
         join(at.first+1,at.second,y);join(at.first-1,at.second,y);join(at.first,at.second+1,y);join(at.first,at.second-1,y);}
-    probes::Header h;h.size=ReflectionBake::size;h.mips=probes::mip_count(h.size);h.spacing=step;h.height=ReflectionBake::eye_height;
+    probes::Header h;h.size=b.size;h.mips=probes::mip_count(h.size);h.spacing=step;h.height=ReflectionBake::eye_height;
     std::vector<probes::Node> nodes;
     if(!ground.empty()){
         int i0=ground.begin()->first.first,i1=i0,j0=ground.begin()->first.second,j1=j0;
@@ -4526,6 +4533,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             return viewer::host::WorldDirectory::load({},std::move(map_dirs));
         }();
         std::cout<<"WORLDS "<<worlds.worlds().size()<<" worlds\n";
+        { // HOST: SKATE3_WORLD_LIST=1 names them, a line each (the maps a tool walks: a reflection bake of every world)
+            char* list_v=nullptr;std::size_t list_n=0;
+            if(_dupenv_s(&list_v,&list_n,"SKATE3_WORLD_LIST")==0&&list_v&&*list_v=='1')for(const auto& w:worlds.worlds())
+                std::cout<<"WORLD "<<w.world<<" map "<<viewer::host::WorldDirectory::map_stem(w.stream)<<" package "<<(w.package.empty()?"-":w.package)
+                         <<(w.skate_park?" park":"")<<" title "<<w.title<<'\n';
+            std::free(list_v);}
         // The world this map is entered as: a variant named on arrival (--world from a walk-in teleport, a Locations park:<world> row),
         // else the map's own world (dist_megapark for MegaPark.skate). A name whose stream is another map is ignored.
         const auto* here_world=[&]()->const viewer::host::WorldEntry*{
@@ -21442,7 +21455,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(rb.captured){rb.captured=false;
                         if(rb.cubes[rb.stage].empty()){std::cout<<"REFLECTION_BAKE the renderer gave no cube: stopped"<<std::endl;rb.next=rb.eyes.size();}
                         else if(++rb.stage==3){
-                            const auto blob=render::probes::bake_probe(rb.cubes[0].data(),rb.cubes[1].data(),rb.cubes[2].data(),rb.cube,ReflectionBake::size,render::probes::mip_count(ReflectionBake::size));
+                            const auto blob=render::probes::bake_probe(rb.cubes[0].data(),rb.cubes[1].data(),rb.cubes[2].data(),rb.cube,rb.size,render::probes::mip_count(rb.size),ReflectionBake::fine);
                             rb.out->write(reinterpret_cast<const char*>(blob.data()),static_cast<std::streamsize>(blob.size()));
                             ++rb.next;rb.stage=0;rb.began=frame;rb.due=0;
                             if(rb.next%25==0||rb.next==rb.eyes.size())std::cout<<"REFLECTION_BAKE "<<rb.next<<" of "<<rb.eyes.size()<<" probes, frame "<<frame<<std::endl;}

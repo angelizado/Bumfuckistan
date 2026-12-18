@@ -40,6 +40,8 @@ def main():
     parser.add_argument('--out', help='the pack (default local/cache/reflections/<map>.s3probes under the repository)')
     parser.add_argument('--spacing', type=float, help='metres between probes (default 24)')
     parser.add_argument('--area', help='only the nodes inside x0,z0,x1,z1 (metres)')
+    parser.add_argument('--size', type=int, choices=(64, 128, 256, 512), help='a probe\'s pictures across (default 128)')
+    parser.add_argument('--reach', type=float, help='metres from the spawn / a Challenge Map place a probe may stand (default 150)')
     parser.add_argument('--work', help='keep the run (its log, config and profile) in this folder')
     args = parser.parse_args()
     work = args.work or tempfile.mkdtemp(prefix='bake_reflections_')
@@ -53,6 +55,10 @@ def main():
         env['SKATE3_BAKE_SPACING'] = str(args.spacing)
     if args.area:
         env['SKATE3_BAKE_AREA'] = args.area
+    if args.size:
+        env['SKATE3_BAKE_SIZE'] = str(args.size)
+    if args.reach:
+        env['SKATE3_BAKE_REACH'] = str(args.reach)
     command = [args.exe, 'retail', args.map + '.skate', '--config', config, '--mods', 'off', '--hidden', '--mute-audio', '--no-controller',
                '--no-online', '--no-aa', '--window-size', '640,360', '--profile-dir', profile, '--career-progress-save', profile]
     log = os.path.join(work, 'log.txt')

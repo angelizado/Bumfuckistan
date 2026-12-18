@@ -140,6 +140,18 @@ inline void decode_bc1_block(const std::uint8_t* in, std::uint8_t* texels) {
         for (int c = 0; c < 3; ++c) texels[i * 4 + c] = static_cast<std::uint8_t>(colour[(bits >> (2 * i)) & 3][c]);
 }
 
+// A size x size RGBA8 picture -> the one half as large (each texel the 2 x 2 box of four).
+inline std::vector<std::uint8_t> halve(const std::vector<std::uint8_t>& rgba, std::uint32_t size) {
+    const std::uint32_t half = size / 2;
+    std::vector<std::uint8_t> next(std::size_t{half} * half * 4);
+    for (std::uint32_t y = 0; y < half; ++y)
+        for (std::uint32_t x = 0; x < half; ++x)
+            for (std::uint32_t c = 0; c < 4; ++c) {
+                const std::size_t a = (std::size_t{y * 2} * size + x * 2) * 4 + c, b = a + std::size_t{size} * 4;
+                next[(std::size_t{y} * half + x) * 4 + c] = static_cast<std::uint8_t>((rgba[a] + rgba[a + 4] + rgba[b] + rgba[b + 4] + 2) / 4);
+            }
+    return next;
+}
 // A size x size RGBA8 picture (size a multiple of 4) -> its BC1 mip chain (`mips` levels, each a 2 x 2 box of the one before),
 // appended to `out`.
 inline void append_bc1_chain(std::vector<std::uint8_t> rgba, std::uint32_t size, std::uint32_t mips, std::vector<std::uint8_t>& out) {
@@ -153,32 +165,28 @@ inline void append_bc1_chain(std::vector<std::uint8_t> rgba, std::uint32_t size,
                 encode_bc1_block(block, out.data() + at + (std::size_t{by} * (size / 4) + bx) * 8);
             }
         if (m + 1 == mips) break;
-        const std::uint32_t half = size / 2;
-        std::vector<std::uint8_t> next(std::size_t{half} * half * 4);
-        for (std::uint32_t y = 0; y < half; ++y)
-            for (std::uint32_t x = 0; x < half; ++x)
-                for (std::uint32_t c = 0; c < 4; ++c) {
-                    const std::size_t a = (std::size_t{y * 2} * size + x * 2) * 4 + c, b = a + std::size_t{size} * 4;
-                    next[(std::size_t{y} * half + x) * 4 + c] = static_cast<std::uint8_t>((rgba[a] + rgba[a + 4] + rgba[b] + rgba[b + 4] + 2) / 4);
-                }
-        rgba = std::move(next);
+        rgba = halve(rgba, size);
     }
 }
 
 // One probe's bytes from its three cube read-backs (each six `cube` x `cube` RGBA8 faces): the lit world, its lightmap view, its
-// distance view, each resampled into the mapping at `size` and compressed with `mips` levels.
+// distance view, each resampled into the mapping at `fine` (`size` times a power of two; 0: `size`), boxed down to `size` and
+// compressed with `mips` levels. A probe smaller than the cube is so the cube's picture averaged, as its own lower mip would be,
+// not a few of the cube's texels picked out.
 inline std::vector<std::uint8_t> bake_probe(const std::uint8_t* lit, const std::uint8_t* light, const std::uint8_t* distance, std::uint32_t cube,
-                                            std::uint32_t size, std::uint32_t mips) {
+                                            std::uint32_t size, std::uint32_t mips, std::uint32_t fine = 0) {
+    fine = std::max(fine, size);
     std::vector<std::uint8_t> out;
     out.reserve(probe_bytes(size, mips));
-    std::vector<std::uint8_t> picture(std::size_t{size} * size * 4);
     for (const std::uint8_t* faces : {lit, light, distance}) {
-        for (std::uint32_t y = 0; y < size; ++y)
-            for (std::uint32_t x = 0; x < size; ++x) {
-                const auto c = sample_cube(faces, cube, uv_direction((static_cast<float>(x) + 0.5f) / static_cast<float>(size), (static_cast<float>(y) + 0.5f) / static_cast<float>(size)));
-                for (int k = 0; k < 4; ++k) picture[(std::size_t{y} * size + x) * 4 + k] = static_cast<std::uint8_t>(c[k] + 0.5f);
+        std::vector<std::uint8_t> picture(std::size_t{fine} * fine * 4);
+        for (std::uint32_t y = 0; y < fine; ++y)
+            for (std::uint32_t x = 0; x < fine; ++x) {
+                const auto c = sample_cube(faces, cube, uv_direction((static_cast<float>(x) + 0.5f) / static_cast<float>(fine), (static_cast<float>(y) + 0.5f) / static_cast<float>(fine)));
+                for (int k = 0; k < 4; ++k) picture[(std::size_t{y} * fine + x) * 4 + k] = static_cast<std::uint8_t>(c[k] + 0.5f);
             }
-        append_bc1_chain(picture, size, mips, out);
+        for (std::uint32_t s = fine; s > size; s /= 2) picture = halve(picture, s);
+        append_bc1_chain(std::move(picture), size, mips, out);
     }
     return out;
 }

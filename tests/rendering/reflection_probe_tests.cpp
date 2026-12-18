@@ -90,6 +90,15 @@ int main() {
         check(back[1] == 255 && back[0] == 0, "layer 1 is the light cube");
         probes::decode_bc1_block(blob.data() + 2 * probes::layer_bytes(size, mips) + probes::level_bytes(16) + probes::level_bytes(8), back);
         check(back[2] == 255 && back[0] == 0, "layer 2's last level is the distance cube");
+        // sampled four times as fine and boxed down: the same length, and one colour stays that colour
+        const auto boxed = probes::bake_probe(red.data(), green.data(), blue.data(), cube, size, mips, size * 4);
+        check(boxed.size() == blob.size(), "a probe boxed down from a finer sample is as long");
+        probes::decode_bc1_block(boxed.data(), back);
+        check(back[0] == 255 && back[1] == 0, "and keeps the cube's colour");
+        std::vector<std::uint8_t> checker(8 * 8 * 4);
+        for (std::uint32_t i = 0; i < 64; ++i) checker[i * 4] = ((i % 8) + (i / 8)) % 2 ? 200 : 100;
+        const auto half = probes::halve(checker, 8);
+        check(half.size() == 4 * 4 * 4 && half[0] == 150 && half[15 * 4] == 150, "halve: each texel the mean of its four");
     }
     if (failures) { std::printf("%d reflection probe checks failed\n", failures); return 1; }
     std::printf("reflection probes: all checks passed\n");
