@@ -24,7 +24,8 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 "SAVED YOUR PB" AT THE TOP LEFT; DEMO NOTICES NO LONGER STICK IN PARTY PLAY (2026-12-19, branch `pb-notice` from CE main 4b18645a,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "saved your pb sometimes gets stuck on the screen and can we make it show
-  up like where the old chat thing was"). NOT merged, NOT pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
+  up like where the old chat thing was"). MERGED into CE main baea7baa (fast-forward, user: "Merge it"; build clean, ctest 262 / 262), not
+  pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
 - Stuck: Party Play has no challenge host (main.cpp `if(!party_play_arg.empty())mission_entries_enabled=false`), and the central
   text's 3 s hide lived in the challenge block, so a demo notice (PB, F9 / F10, Rename Demo, the HUD tape's) never left there. A
   scene without a challenge host now hides it itself at central_hide_at (not over a Party Play message: party_central_hide).
@@ -52,7 +53,8 @@ SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-n
   builds ran in the same tree; the rebuild was clean), ctest 262/262; not pushed; playtest not rebuilt.
 REPLAY EDITOR KEEPS ITS FOOTAGE; LOADED REPLAYS SHOW THEIR SKATER (2026-12-19, branch `replay-keep-footage` from CE main c59f59e4,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "footage should go back in replays after closing and reopening not like
-  clear the line so to speak", "make replays save skaters", "the skater gets swapped in demos tho"). NOT merged, NOT pushed.
+  clear the line so to speak", "make replays save skaters", "the skater gets swapped in demos tho"). MERGED into CE main 6c1b4d0e
+  (user: "Merge it"; build clean, ctest 262 / 262), not pushed.
 - Leaving the editor no longer clears the recording (TU3: DataSysMan::ResetSystem): reopening shows the footage from before plus what
   was played since. A demo / saved replay shown in place (Load Demo, Load Replay, the Advanced Editor's projects) now puts the game's
   own recording aside and leaving the editor gives it back (Recorder::load / restore, capture.hpp; EditorHost's two exits).
@@ -81,7 +83,8 @@ FIRST VISIT TO A MAP: THE QUICK SET BEHIND THE WHOLE BASE SET (2026-12-19, branc
   Skate 1 and University; full build exit 0, ctest -E world_query_candidate 261 / 261 (this worktree; CE main's own tree counts 262).
 - Not checked: travel between maps in one run, a Skate 2 map, the quick set in motion, AMD / Intel. Open: an NVIDIA driver thread
   busy for the first 17 minutes of their run (SHADER_LEAN.md 33, "seen on the way").
-- State: committed on `shader-groups` (68f7fe83, then main c66b9530 merged in: 261 / 261 again), NOT merged, not pushed: waits for
+- State: MERGED into CE main 4b18645a (user: "Merge it"; build clean, ctest 262 / 262), not pushed. Before: committed on
+  `shader-groups` (68f7fe83, then main c66b9530 merged in: 261 / 261 again), waited for
   the user's word. Test folder `.TESTING BUILDS\Skate 3 Community Edition - First Visit Fix`, build 373761 (2026-12-19, user:
   "Build it"): the user's game data copied in, launcher repointed, updates off; smoke SHUTDOWN clean presented=900, validation 0.
   Their copied shader cache already holds Industrial's and Skate 1's sets: the change shows on a map not visited since 671478.
