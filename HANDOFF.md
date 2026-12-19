@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+FIRST VISIT TO A MAP: THE QUICK SET BEHIND THE WHOLE BASE SET (2026-12-19, branch `shader-groups`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user 2026-12-18: "loading into map, like skate 1 the fps is
+  horrible, and then you reload the map in some kinda way and it like almost doubles the frame rate")
+- Cause (their log): since the program census each map compiles its own set on its first visit, and the whole base set (every
+  block in) drew for that long: 52.5 s in Skate 1. They went through Edit Skater and came back to the finished set.
+- Change, `renderer/src/vk_renderer.cpp` only: the quick set also behind the whole base set and drawn in its place (or an earlier
+  map's set of the mask that holds the quick programs); the "Compiling shaders" notice then too; the character library shared
+  across the game bits. research/SHADER_LEAN.md 33.
+- Checked: Skate 1 with the base set cached and the mask's sets cold: the base set draws 12.7 s instead of 45.1 s (GPU 5.72 ms
+  a frame on it, 3.5 to 3.8 on the quick set, 3.5 to 4.3 on the own set); final stills the same file as CE main's dev exe at
+  Skate 1 and University; full build exit 0, ctest -E world_query_candidate 261 / 261 (this worktree; CE main's own tree counts 262).
+- Not checked: travel between maps in one run, a Skate 2 map, the quick set in motion, AMD / Intel. Open: an NVIDIA driver thread
+  busy for the first 17 minutes of their run (SHADER_LEAN.md 33, "seen on the way").
+- State: committed on `shader-groups`, NOT merged, not pushed: waits for the user's word.
 PLAYTEST 671478 (2026-12-18, CE main 409208d8; user: "rebuild playtest"). Rebuilt in place: 904809 plus Play Mode in place
   (7cbcf004) and the Skate 1 decals / Dynamic Lighting fix (merge 409208d8). GitHub had nothing new.
 - Checked: build/game Release clean, ctest -E world_query_candidate 262 / 262 (the merged tree's first build); launcher pytest 288
