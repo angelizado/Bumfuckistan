@@ -113,6 +113,29 @@ void check_stick_in_popups() {
     for (int i = 0; i < 4; ++i) editor.pad({.buttons = 0x0001}, 0.1);
     expect(help.got.size() >= 3 && help.got.back() == assets::FeInput::up, "held, it repeats");
 }
+
+// HOST (user 2026-12-19: "make it so the triggers scrubbing in replay editor is based on tickspeed"): LT held 2 s at full pull scrubs
+// at most 3 s of footage a second (a 120 s take: ~5.8 s with the ramp up), a short take as TU3 (0.005 of it a tick: a 5 s take ~2.9 s);
+// the same at 30 and 240 frames a second.
+double scrubbed_seconds(double duration, double fps) {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = duration;
+    replay::EditorScreen editor(movie, model, true);
+    editor.open();
+    for (int i = 0; i < 10; ++i) editor.pad({}, 0.1); // (the movie settles)
+    const double before = editor.take().param;
+    for (int i = 0; i < static_cast<int>(2.0 * fps); ++i) editor.pad({.left_trigger = 255}, 1.0 / fps);
+    return (before - editor.take().param) * duration;
+}
+void check_trigger_scrub() {
+    for (const double fps : {30.0, 240.0}) {
+        const double long_take = scrubbed_seconds(120.0, fps), short_take = scrubbed_seconds(5.0, fps);
+        std::printf("trigger scrub at %.0f fps: 120 s take %.2f s, 5 s take %.2f s in 2 s\n", fps, long_take, short_take);
+        expect(long_take > 5.4 && long_take < 6.1, "a long take scrubs at 3 s of footage a second");
+        expect(short_take > 2.6 && short_take < 3.05, "a short take scrubs as TU3 (0.005 of it a tick)");
+    }
+}
 } // namespace
 
 int main() {
@@ -120,6 +143,7 @@ int main() {
         check_advanced_free(5.0);
         check_advanced_free(180.0);
         check_stick_in_popups();
+        check_trigger_scrub();
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Replay camera regression: %s\n", e.what());

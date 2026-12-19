@@ -38,6 +38,7 @@ int main(int argc, char** argv) {
                                "", KeySampling::VbrBlockBoundary, semantics);
         // Recipe stance changes must preserve style and toggle handedness once.
         const auto original_flags=skater.state.flags;
+        const auto no_style=skater.motion.playback_context.pro_skater;
         skater.set_customisation(1,1);
         const auto style=skater.motion.playback_context.pro_skater;
         skater.set_natural_stance(0);
@@ -46,6 +47,7 @@ int main(int argc, char** argv) {
         skater.set_natural_stance(0);
         if(skater.state.flags!=(original_flags^0xC0000000u))throw std::runtime_error("Repeated stance change toggled handedness");
         skater.set_customisation(1,0);
+        if(skater.motion.playback_context.pro_skater!=no_style)throw std::runtime_error("Style 0 kept the earlier style's name");
         const auto initial = skater.evaluate_initial_pose();
         std::printf("initial pose: %zu bones\n", initial.size());
 

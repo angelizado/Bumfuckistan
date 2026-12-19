@@ -410,13 +410,13 @@ class Updater:
                 shutil.rmtree(folder, ignore_errors=True)
         (self.update_dir / "rejected.exe").unlink(missing_ok=True)
 
-    def relaunch(self) -> None:
-        """Start the folder's (new) launcher.exe, which waits for this process to end."""
+    def relaunch(self, extra: tuple = ()) -> None:
+        """Start the folder's (new) launcher.exe, which waits for this process to end. `extra`: its other arguments (--play: start the game)."""
         from .launcher import child_process_environment
         env = child_process_environment()
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # PyInstaller 6.9+: the new launcher unpacks its own files, not ours
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        subprocess.Popen([str(self.root / LAUNCHER_NAME), "--after-update", str(os.getpid())], cwd=str(self.root), env=env,
+        subprocess.Popen([str(self.root / LAUNCHER_NAME), "--after-update", str(os.getpid()), *extra], cwd=str(self.root), env=env,
                          creationflags=flags, close_fds=True)
 
     # ---- roll back

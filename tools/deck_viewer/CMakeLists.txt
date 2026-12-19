@@ -219,6 +219,10 @@ target_link_libraries(skate3_magazine_cover_tests PRIVATE skate3_assets)
 target_compile_definitions(skate3_magazine_cover_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 add_test(NAME magazine_cover COMMAND skate3_magazine_cover_tests)
 # The kinematic skater's feet-on-board step (npc_feet.hpp).
+add_executable(skate3_update_check_tests update_check_tests.cpp) # ==== update check ==== the release list and the version text
+target_link_libraries(skate3_update_check_tests PRIVATE skate3_replay_studio)
+target_compile_definitions(skate3_update_check_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+add_test(NAME update_check COMMAND skate3_update_check_tests)
 add_executable(skate3_npc_feet_tests npc_feet_tests.cpp)
 target_link_libraries(skate3_npc_feet_tests PRIVATE skate3_anim_host)
 target_compile_definitions(skate3_npc_feet_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)

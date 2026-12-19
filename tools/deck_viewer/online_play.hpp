@@ -106,7 +106,7 @@ struct ChallengeInfo {
     // ==== custom challenges ==== a challenge pack's game (challenge_packs.hpp, "cc_<id>"; user 2026-12-10: "the smokey challenges, make
     // em work online"): `map` its world's map stem (lower case), `game_type` its Skate 3 type, `title_id` its title as "#" text, `group`
     // its pack group's header ("Smokey's Challenges: Skate 2 Custom Spots"), `game` the Game filter's game of its world (1 Skate 1, 2
-    // Skate 2, 3 Skate 3, 5 Skate It). Its key is this port's own and holds the pack (id, version) and the challenge's data: only Community Edition
+    // Skate 2, 3 Skate 3, 7 Skate It). Its key is this port's own and holds the pack (id, version) and the challenge's data: only Community Edition
     // players with the same pack meet. The round host runs it as a custom map's box (online_challenge.hpp load_custom).
     bool pack = false;
     std::string group;

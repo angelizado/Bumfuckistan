@@ -46,3 +46,17 @@ when the menu opened (an ollie, a bail, the board flung). The spot is now put on
 the same ray, where the collision around the player is surely in); the way back logs `FREEPLAY_RESTORE no ground under the spot yet`
 on a miss. Checked (hidden): University spawned 16 m up, Edit Skater opened mid-fall: `CAS return spot grounded: 79.0242 -> 74.15`.
 The way back itself (Finish) is not run in hidden runs: it writes the shared private/cas files.
+
+## Last position in any map; safe mode (2026-12-19, CE branch `resume-maps`)
+
+User: "make it save position for like custom maps and skate 1/2 maps so closing the game puts you back in the map, add a safe mode in
+the launcher settings thats off by default but if turned on only loads you into skate 3 maps, and if the map doesnt exist in the files
+anymore just load straight to skate 3 default spawn".
+
+- `last_position_map` (main.cpp): the districts as before, plus custom maps (viewer::is_custom_map: .blend, .s3map, Skater XL),
+  Skate 1's San Vanelona and Skate 2's (assets::is_skate2_world, its DLC worlds). keep_last_position uses it, so last-position.txt is
+  written and read in those maps too.
+- The start's map swap (deck_viewer_main, a plain start of University): the last map when it is a kept map and installed
+  (viewer::map_available, with --config's skate1_data / skate2_data set first); else University's own start, with a LAST_POSITION
+  line saying why. config.ini [maps] `safe_mode = on` takes only a district.
+- Checked: ALL_BUILD Release clean with location-tabs, update-check and marker-through-cas merged (local test branch), ctest 262 / 262; hidden starts of University with a last-position.txt naming San Vanelona: "LAST_POSITION start map SanVanelona.skate", the skater at 786.14, -59.34, 882.69; with safe_mode = on: "not reloaded (safe mode: Skate 3 maps only)", the University start; naming C:\gone\Old Park.blend: "is not installed any more", the University start. Not checked: a real custom map or Skate 1 start, the launcher's page.

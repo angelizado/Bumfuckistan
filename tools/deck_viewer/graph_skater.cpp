@@ -209,6 +209,7 @@ struct Profile {
 
 struct GraphSkater::Impl {
     bool force_brake = false; // ==== Party Play ==== set_force_brake
+    bool online_blend = false; // ==== online physics ==== set_online_blend
     std::optional<input::IntentMap> intent_override; // ==== career story ==== an AI controller's Action-graph intents for the next tick (set_intent_override)
     std::shared_ptr<const StockCollections> collections;
     std::shared_ptr<const StockAnimation> source;
@@ -529,6 +530,21 @@ void GraphSkater::reset_host_trackers() {
     impl_->steering_damped_turn = 0.f;
 }
 
+// TU3 runs the ground reckoning in the state's Update on the previous tick's PhysOut; the viewer runs it after the step, so
+// its update on tick t is TU3's on t+1. The last ground / slide / revert tick's heading step is then TU3's first
+// GroundAnimation 103 tick, which keeps the heading: undo it (measured: Driifty's revert into a dark catch, TU3's frozen
+// root is the deck heading a tick older, 5.7 deg). --host-reckoning-order keeps it.
+std::optional<std::array<std::array<float, 4>, 4>> GraphSkater::undo_takeoff_heading_step() {
+    auto& I = *impl_;
+    if (I.host_reckoning_order || !I.before_ground_update || !I.reckoning) return std::nullopt;
+    const auto& r = *I.reckoning;
+    I.frames.heading = I.before_ground_update->frames.heading;
+    I.frames.calculate_transform(r.up, r.ground_normal);
+    I.frames.calculate_dynamic_lean(r.up, r.dynamic_up);
+    I.frames.calculate_tilt(I.skater->packet.board_flipped, I.tilt_vs_rotation, I.tilt_vs_slope);
+    return I.frames.system;
+}
+
 // ==== teleport-respawn ==== (graph_skater.hpp) ResetSystems 82DB92D0: Reckoning::Reset 82D8C3A8, heading = the board's Z (82DB9348),
 // dynamic up = J (82DB9344), then UpdateGroundStatesFixedHeading 82D8C8F0 (82DB9350). RECOVERED: the Reset words, the re-seed and the order.
 // PROVISIONAL (HOST): 82D8C8F0's GroundOrientation step on 82D8E5C0's Processed inputs is not run here (those are the completed
@@ -570,8 +586,9 @@ void GraphSkater::set_natural_stance(bool regular) { impl_->skater->set_natural_
 // SkaterAnim::Initialize 0x82B97E38): NaturalStance 0 regular / 1 goofy; style 1 Loose, 2 Gonzo, 3 and above Aggressive, and
 // style 0 (a null name) makes no style call, so the default stays.
 void GraphSkater::set_customisation(bool regular, int style) {
-    if (style <= 0) impl_->skater->set_natural_stance(regular ? 0u : 1u);
-    else impl_->skater->set_customisation(regular ? 0u : 1u, static_cast<std::uint32_t>(std::min(style, 3)));
+    // style 0 (Normal) too: its null name replaces a Loose / Gonzo / Aggressive one set before (user 2026-12-19: Quick Change's Style
+    // "didnt update the style inplace"); the skater is made with the null name, so a spawn is as before
+    impl_->skater->set_customisation(regular ? 0u : 1u, static_cast<std::uint32_t>(std::clamp(style, 0, 3)));
 }
 void GraphSkater::set_posture(int posture) { impl_->skater->set_posture(static_cast<std::uint32_t>(posture < 0 ? 0 : posture)); }
 void GraphSkater::set_truck_tightness(float tightness) { impl_->truck_tightness_2760 = tightness; }
@@ -653,6 +670,8 @@ const StockCollections& GraphSkater::collections() const { return *impl_->collec
 // ==== hands ====
 bool GraphSkater::has_hands() const { return impl_->hands.has_value(); }
 void GraphSkater::set_force_brake(bool on) { impl_->force_brake = on; }
+void GraphSkater::set_online_blend(bool on) { impl_->online_blend = on; }
+bool GraphSkater::online_blend() const { return impl_->online_blend; }
 void GraphSkater::set_landing_grade_next_tick(bool on) { impl_->landing_grade_next_tick = on; } // ==== score parity ====
 const std::vector<std::string>& GraphSkater::hand_bone_names(std::size_t side) const {
     return (side == 0 ? impl_->hands->left() : impl_->hands->right()).bone_names;
@@ -1153,6 +1172,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
         if (!grind->applied) run_grind_reckoning(I, grind);
     } else if (ground_reckoning || grind_trick_phase) { // ==== slide/revert: Slide / Revert run 82D8C8F0 too (riding_outputs.rs update_slide_reckoning) ====
         if (!grind_trick_phase) { // ==== nocomply-speed ====
+            if (phase == PhysicalPhase::takeoff && (I.previous_phase == PhysicalPhase::ground ||
+                                                    I.previous_phase == PhysicalPhase::slide || I.previous_phase == PhysicalPhase::revert))
+                (void)undo_takeoff_heading_step(); // the viewer already did it at the selection; a second call changes nothing
             using Held = std::remove_cvref_t<decltype(I.before_ground_update)>::value_type;
             I.before_ground_update = Held{reckoning, I.frames, I.body_spin};
         }
@@ -1802,6 +1824,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // own tricks only, not an AI controller's)
     if (I.random_flips && !I.intent_override) skater.action.host_random_flip = I.random_flip_rng();
     else skater.action.host_random_flip.reset();
+    // ==== online physics ==== SkaterAnim bit 27 (82B975F4) picks the blend cut-off (82B98078): 0.01 for the local player offline,
+    // 0.1 for every skater in a network game; the pose mix and the tags read it (PhaseBlend). Wispp's "Online animation blend cut-off"
+    skater.state.flags = I.online_blend ? skater.state.flags & ~0x0800'0000u : skater.state.flags | 0x0800'0000u; // set_online_blend
     if (I.force_brake) { // ==== Party Play ==== the pinned player's ForceBrake action intent (set_force_brake)
         auto action_intents = action_intents_in;
         action_intents.insert("ForceBrake", 1.0f);

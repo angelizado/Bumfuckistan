@@ -271,3 +271,12 @@ StateLoading::DoTeleport -> SendTeleportMsg (sim message 0x8FCDC5E2) -> SkaterMa
 Actor::Teleport. INFERRED: the message hop is the extra tick (the hold's static and sound stay on the hold tick).
 Port: `marker_step` stores the hold's tick and sets the reply on the marker step after the next physics tick (`send_marker_teleport`);
 `--host-marker-teleport-now` keeps the old timing. Demos store the reply's tick, so old demos replay as recorded.
+
+## Kept through Edit Skater (2026-12-19, CE branch `marker-through-cas`)
+
+User: "going in and out of edit skater gets rid of your marker". HOST: Edit Skater's set is another map's run and the way back reloads
+the map, so the marker (run state) was lost. `FreePlaySession::kept_marker` (main.cpp) holds the marker as a map's run ends (the map,
+the mark, the return's stance and on-board); the next run of the same map sets it again the --marker-preset way (SessionMarker::tick
+set, MarkerReturn). Play Mode and Call Skater reload the map too and keep it now. A scene's run (the set, the picker) and a played demo
+leave it; another map's run replaces it.
+- Checked: skate3_deck_viewer Release clean (with update-check, local test branch); a hidden run: marker placed at 308.60, 74.29, -438.92 (--marker-test), pause > Edit Skaters > Edit Skater (SKATE3_SCENE_INPUT), Finish, back on University: "MARKER kept from the last run of this map at 308.603,74.2875,-438.923 on board" (private\cas put back after). Not checked: by hand, Play Mode / Call Skater reloads, Go To Marker after the return.

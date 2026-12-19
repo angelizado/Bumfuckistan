@@ -2303,7 +2303,10 @@ freeskate for it that is the entire map". HOST throughout (retail has none of it
   the other slots on free ground around it (skate1_free_spawn); no marker: where the map put the skater. Rows: Freeskate Locations
   > Custom Maps > <map title>.
 - **The Game filter** (`MissionHost::online_game_filter`, 0 All Games, 1 Skate 1 = San Van, 2 Skate 2 = New San Van, 3 Skate 3 =
-  the districts, Skate School and TU3's challenges with the DLC ones, 4 Custom Maps): a "Game: <name>" row in Freeskate Options and
+  the districts, Skate School and TU3's challenges with the DLC ones, 4 Custom Maps, 5 Custom Challenges = the challenge packs' games
+  but Smokey's, 6 Smokey's Challenges; 5 and 6 from 2026-12-19, user: "add the filter options on filtering by game for custom
+  challenges and smokeys challenges (only add that if its installed)": offered only while such games are listed, a pack's game is
+  in its world's game too; the Party Play map's Game row the same): a "Game: <name>" row in Freeskate Options and
   in each Versus type's Versus Options (after Quick Match), only with two games or more. A on it ("online:filter", main.cpp) goes to
   the next game this map has places of, fills the map again and puts the cursor back on the same tab, list and row
   (`ChallengeMapScreen::relist` honours `open_child` now; `top_selected`). One filter for both tabs. A type keeps its row whatever
@@ -2706,3 +2709,34 @@ to disable specific maps". HOST (retail has no Select Random).
     (glowing again), X deleted it. The real select-random(-presets).txt put back (the presets file did not exist).
 - NOT checked: the Party Play map's Custom Selection in a run (same builder, its keys are the list's challenge ids); a real pad;
   a real mouse (only the scripted pointer).
+
+## Spectate notice: off by default (2026-12-19, branch spectate-notice)
+
+User: "turn off "you are spectating" text by default add it as a config only edit" (the line when spectating starts). HOST.
+
+- `online_watch_notice` (main.cpp, free-skate spectating: Player List > Spectate and LB + B) put "Watching <name>: B to stop,
+  LB + B for the next" in the online notices (Player List > Spectate pushed the same line itself). Both now skip it unless
+  config.ini has `spectate_notice = on`
+  (playtest_config.hpp `spectate_notice`; the shipped file has it `off` with its comment; a file without the key: off). Config only:
+  no Mods > Other row, no session override. Spectating itself, B to stop and LB + B are unchanged, and so are the end lines
+  ("Stopped watching", "Your round started: no longer watching", "The player you watched is gone", "Nobody to watch right now").
+
+## LB + X: spawn on the player you watch (2026-12-19, branch spectate-spawn)
+
+User: "lb X to spawn on player when on spectate (add the button in the rb menu too, when teleporting take the player out of the
+spectate too)". HOST.
+
+- LB + X while spectating someone in an online free skate (`online_free_watch`) puts this game's skater on that player: on its
+  board, at his root, facing the way his camera looks (flattened), through the Challenge Map's location teleport
+  (`location_teleport`: the AdjustSpawnPosition ground ray, Actor::Teleport). The spectating ends with it. The combo is read
+  next to LB + B (a second `SpectateCombo` on X), and its X is kept from the other readers until let go.
+- The Player List (the Multiplayer column, RB in the pause menu) lists "Spawn on Player" (action 21) under Spectate for anyone
+  who can be spectated; it spawns on him next frame, ending any spectating.
+- Refused ("Can't spawn on that player right now") while this game plays a round, or when his frames stopped.
+- The Watching line (config.ini `spectate_notice = on`) names LB + X. Test aid: `--menu-input F:padbtn=LB+X:N`.
+- RUN (two hidden clients, local 0.3.8 `skate2-server`, `--character` default.s3skater, test names in each run's config.ini):
+  HostTest hosts University's free skate at 169.7, 64.0, -199.1; ClientTest joins, spectates him (SKATE3_ONLINE_TEST_SPECTATE),
+  is put at 185, 64, -185, then LB + X: "ONLINE spawn on HostTest", ClientTest at 169.72, 64.03, -199.12 (HostTest 169.72, 64.03,
+  -199.12).
+- Not checked: a real pad, the Player List row picked in the movie (its code path is the action handler's), a moving player
+  (spawned where his frame on show has him), an online park.

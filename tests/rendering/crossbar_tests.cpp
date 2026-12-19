@@ -191,6 +191,20 @@ void test_retail_flow() {
                 require(list==rows.end()||pbs==list+1,"online: PBs under the Player List");
             }
         }
+        // (user 2026-12-19: "make the pb leaderboard always be in the menu") every offline mode: right under Party Play, else the end of
+        // the first column; never past the eight rows the movie draws
+        for(const char* key:{"Career","CareerPark","FreePlay","FreePlayPark"})if(tables.mode(key)){
+            CrossbarMenuModel m(tables,loc.get(),key);
+            require(tab_with(m,"PBs")<0,"offline: no PBs row while the PB Leaderboard is off");
+            m.facts.pbs_available=true;
+            const int t=tab_with(m,"PBs");
+            require(t>=0,"offline: a PBs row in every free skate mode");
+            const auto rows=rows_of(m,t);
+            const auto party=std::find(rows.begin(),rows.end(),std::string("PartyPlay"));
+            require(party==rows.end()?t==0&&rows.back()=="PBs":party+1!=rows.end()&&*(party+1)=="PBs","offline: PBs under Party Play (else last in the first column)");
+            require(rows.size()<=8,"offline: the PBs column fits the movie's eight rows");
+            std::cout<<"crossbar "<<key<<": PBs in column "<<t<<" of "<<rows.size()<<" rows\n";
+        }
     }
     CrossbarScreen park_screen({core,nullptr},park_model);PauseFrontEnd park_fe(park_screen,nullptr);
     park_fe.toggle();park_fe.update(2.0);require(park_screen.ready()&&!park_screen.selected_item_enabled(),"disabled park selection stays disabled after authored initialization");
