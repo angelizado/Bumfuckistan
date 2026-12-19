@@ -22,9 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "make the pb leaderboard always be in the menu"). NOT merged, NOT pushed. research/modding/PB_LEADERBOARD.md (Opening it).
+- The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free
+  skate's Career > Main, 8 rows: the movie's most), else at the end of the first column. Party Play / online placement unchanged.
+  With no session going (free skate) it opens on the list of all sessions. Mod page, config.ini comment and docs/MODDING.md say so.
+- Checked: skate3_asset_tests + skate3_deck_viewer Release clean; asset_loading passes with the crossbar retail flow run (Career 8
+  rows, CareerPark 7, FreePlay 6, FreePlayPark 6, PBs under Party Play); a hidden free skate run's pause menu shows "PBs" under Party
+  Play with its trophy icon (shared notes pbs-row-free-skate.png). To run the crossbar retail flow in this worktree: work\retail-ui
+  (a junction to skate 3 cpp\work\retail-ui) and build\game\generated\tu3\tu3-mapped.bin (from skate 3 cpp\build-main).
+- Not checked: by hand; picking the row in free skate (the same request the Party Play row sends).
+
 "SAVED YOUR PB" AT THE TOP LEFT; DEMO NOTICES NO LONGER STICK IN PARTY PLAY (2026-12-19, branch `pb-notice` from CE main 4b18645a,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "saved your pb sometimes gets stuck on the screen and can we make it show
-  up like where the old chat thing was"). NOT merged, NOT pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
+  up like where the old chat thing was"). Merged into CE main (fast-forward to baea7baa), not pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
 - Stuck: Party Play has no challenge host (main.cpp `if(!party_play_arg.empty())mission_entries_enabled=false`), and the central
   text's 3 s hide lived in the challenge block, so a demo notice (PB, F9 / F10, Rename Demo, the HUD tape's) never left there. A
   scene without a challenge host now hides it itself at central_hide_at (not over a Party Play message: party_central_hide).
