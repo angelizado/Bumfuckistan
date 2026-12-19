@@ -104,6 +104,9 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   skate_it_free_skate: "skateit_free_<map stem>", a key of this port's own, players at the level's freeskate_spawn_locator and round
   it), in the Game row's Skate It too. Checked: online_places tests (+ the free skate's key / title / world and its row by filter);
   hidden runs: both popups list Skate It; on the local server a Paris free skate travels there, makes a game, arrives at its start.
+- Last position keeps Skate It levels (user: "make last position keep skate it levels too"): main.cpp last_position_map takes
+  assets::find_skate_it_world of the map's stem; the shipped safe_mode text names Skate It. Checked: hidden University start with a
+  last-position.txt naming Sk8it_Paris.skate: "LAST_POSITION start map Sk8it_Paris.skate", started at the saved spot.
 - Launcher fix (4cdac23a, a tester's launcher.log on build 609845: KeyError 'skate_it_iso' / 'skate_it_folder'): the first-launch
   window's CHOOSERS had no Skate It entries; added, and test_every_row_button_opens_a_chooser checks every row button has one
   (launcher pytest 290 pass). Testers need a build made after it.

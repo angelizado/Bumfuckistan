@@ -55,7 +55,8 @@ anymore just load straight to skate 3 default spawn".
 
 - `last_position_map` (main.cpp): the districts as before, plus custom maps (viewer::is_custom_map: .blend, .s3map, Skater XL),
   Skate 1's San Vanelona and Skate 2's (assets::is_skate2_world, its DLC worlds). keep_last_position uses it, so last-position.txt is
-  written and read in those maps too.
+  written and read in those maps too. Skate It's levels too (2026-12-19, user: "make last position keep skate it levels too":
+  assets::find_skate_it_world of the map's stem; map_available needs --config's skate_it_data, set in the same loop first).
 - The start's map swap (deck_viewer_main, a plain start of University): the last map when it is a kept map and installed
   (viewer::map_available, with --config's skate1_data / skate2_data set first); else University's own start, with a LAST_POSITION
   line saying why. config.ini [maps] `safe_mode = on` takes only a district.
