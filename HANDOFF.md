@@ -140,6 +140,13 @@ NAME REPLAY AFTER SAVE REPLAY (2026-12-19, branch `replay-names` from CE main 63
 - Checked: skate3_deck_viewer Release clean (built with pb-rollaway and fullscreen-launch merged in a local test branch); hidden run
   (Skate.Create editor: X menu, Down, A): "REPLAY renamed replay-2026-12-19_15-45-26.s3replay to My Kickflip.s3replay", pictures of the
   entry and of "Saved My Kickflip"; a second save left with B kept its date name. Not checked: by hand, the Advanced Editor's Ctrl+S.
+PB DEMOS OF SKATE 2 WORLDS AND CHALLENGE PACKS RUN 2 S PAST THE RUN (2026-12-19, branch `pb-rollaway` from CE main 632dd4ed, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make skate 2/ smokey demos extend demo into the 2s so you can see the rollaway when auto demos are recorded").
+  Committed, not merged. research/modding/PB_LEADERBOARD.md (Rollaway tail).
+- Auto Save PB Demos: a run in San Vanelona (or a Skate 2 DLC world) or a challenge pack's game (Smokey's: cc_) saves its demo 2 s after
+  the run ends, so the rollaway is in it. A scene that ends first saves what it has.
+- Checked: skate3_deck_viewer Release clean; hidden runs with SKATE3_TEST_PB_DEMO: San Vanelona 4 s clip (1758 to 1998), University 2 s.
+  Not checked: a real PB run of a Smokey challenge or a Skate 2 challenge.
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
 - The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free

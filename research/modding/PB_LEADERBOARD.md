@@ -165,3 +165,14 @@ User, 2026-12-11: "a compare against ghost would be sick".
   --script-realtime run ends 2 s after its pad script's last line.
 - pb_book_units also: the run's ticks and start read back, an older R line (no ticks) reads as "not known", best_with_demo picks the
   PB, or the best run that began at the player's spot, or none; a PB demo's name.
+
+## Rollaway tail: Skate 2 world and challenge pack PB demos (2026-12-19, branch pb-rollaway)
+
+User: "make skate 2/ smokey demos extend demo into the 2s so you can see the rollaway when auto demos are recorded". HOST.
+
+- `pb_rollaway_ticks` (main.cpp): a run in a Skate 2 world (San Vanelona, its DLC worlds) or a challenge pack's game (Smokey's
+  Challenges: cc_ ids in the session key) ends on its landing, so its Auto Save PB Demos clip ends 120 ticks (2 s) after the run.
+  `PbAutoDemo::to` is then ahead of the history: `pb_after_frame` waits for those ticks; a scene that ends first saves what it has
+  (the run's end flush before the open-clip save). Other runs are as before (to = the run's end).
+- SKATE3_TEST_PB_DEMO uses the same rule. Hidden runs (free skate, hook at frame 900): San Vanelona "the clip 4 s (1758 to 1998)",
+  2 s before the hook and 2 s after; University 2 s, saved at once.
