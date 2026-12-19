@@ -119,8 +119,11 @@ User, 2026-12-11: "a compare against ghost would be sick".
 
 - Tab while you skate.
 - The **PBs** crossbar row (ce_pbs_icon.hpp: a trophy cut out of the Mods / Challenge Options tile so the row's accent shows through):
-  "#Party Play"'s challenge column right above Exit Party Play; the online Multiplayer column under the Player List (lobby and round).
-  The menu closes (PauseFrontEnd `pbs_requested_`) and the overlay opens on this session.
+  "#Party Play"'s challenge column right above Exit Party Play; the online Multiplayer column under the Player List (lobby and round);
+  (user 2026-12-19: "make the pb leaderboard always be in the menu") every other mode right under its Party Play row (free skate's
+  Career > Main: 8 rows, the movie's most), else at the end of its first column (crossbar_tests checks Career, CareerPark, FreePlay,
+  FreePlayPark). Not in a career challenge's own column (Restart / Objectives / Quit). Still only while the mod is on.
+  The menu closes (PauseFrontEnd `pbs_requested_`) and the overlay opens on this session (none, as in free skate: on all sessions).
 - The Party Play map's Versus list: a **PBs** type under 1-Up: All Sessions, then each Party Play session with a score (helper: PB,
   type, map, runs, demos); A opens the overlay on it (`party:pbs[:key]`, the menu closed a frame later).
 - Load Demo (the Replay Editor's menu) lists one folder at a time (user: "in the load demo have it click that folder then have the list

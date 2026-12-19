@@ -393,7 +393,7 @@ inline const char* default_text =
     "# challenges .sce in the launcher. Off: Party Play lists only the game's own challenges.\n"
     "custom_challenges = on\n"
     "# PB Leaderboard: every score of each Party Play and online session, the best first, with your runs' demos (Tab while\n"
-    "# you skate, or the PBs row of the Party Play and online pause menus); your PB skates beside you as a ghost and a new PB\n"
+    "# you skate, or the pause menu's PBs row); your PB skates beside you as a ghost and a new PB\n"
     "# saves its own demo (Game Settings > Mods > PB Leaderboard switches both).\n"
     "pb_leaderboard = on\n"
     "# Trick Packs: new flick tricks from the trick packs you install ; install a tricks .sce in the launcher\n"

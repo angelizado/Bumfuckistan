@@ -94,7 +94,8 @@ struct CrossbarFacts {
     bool party_end = false;
     // ==== EA Nation sign-out ==== signed in to the online server: the Options tab's SignIn row reads "Sign out of EA Nation"
     bool online_signed_in = false;
-    // ==== PB Leaderboard ==== the mod is on: the PBs row in "#Party Play"'s challenge column and the online Multiplayer column
+    // ==== PB Leaderboard ==== the mod is on: the PBs row in "#Party Play"'s challenge column, the online Multiplayer column and every
+    // other mode (under Party Play)
     bool pbs_available = false;
 };
 
