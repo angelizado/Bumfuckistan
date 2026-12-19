@@ -22,6 +22,24 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+TAKE-OFF KEEPS TU3'S LAST GROUND HEADING (A TICK OLDER) (2026-12-19, branch `truck-drive-lag`, worktree .CLAUDE WORKSPACES\
+  skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "keep going on the revert and dark
+  catch gap"). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md; proof: research/NOCOMPLY_SPEED.md (last Fix paragraph).
+- Driifty's revert into a dark catch: CE's board spun up 2.4 deg late on the first GroundAnimation 103 tick and 6 deg by the launch.
+  The animation (local board frame, heading alignment) was identical; the world hook target was 5.66 deg off on every 103 tick
+  because CE's frozen reckoning heading was the deck after the last ground tick's step, TU3's the one before it (TU3 runs the
+  ground reckoning in the state's Update on the previous PhysOut, so CE's last ground update is TU3's first 103 update, which keeps
+  the heading). `GraphSkater::undo_takeoff_heading_step` at the 103 selection (main.cpp root redo) and on the graph's first takeoff
+  tick (NPC leaders); `--host-reckoning-order` = old. Diagnostic lines KNOWN_AIR_EXIT / GROUND_ENTER (one per landing).
+- Checked (hidden, Skate School online speed): 103 targets within 0.33 deg (was 5.66), yaw through 228-232 within 0.06 deg (was up to
+  6.5); N3 equal to TU3; N4's last air 46 / 0.86 (TU3 47 / 0.88; was 45 / 0.84); University lines unchanged (loop 2 with its no
+  comply too). N1 phase 8 still bails the Nate pop (air 66 vs 68): next cause = the landing tick 194 into the nose manual (CE 0.3 deg
+  flatter, 0.06 m/s faster out of the step; RestoreVelocity equal), carried through the nose manual (1 deg steeper) and revert (+0.17
+  m/s), so the dark catch launches faster and its air drifts 1-4 deg in yaw. Also seen: the manual target differs on a manual's
+  entry tick (noise term, -0.019 rad at 204), one tick only.
+- NOT checked: ctest (graph_skater.cpp is only in the viewer), a playtest feel check, online. Old demos / TAS can play back differently.
+  Committed on the branch only; the Driifty test build 707023 does NOT have this.
+
 TWO FLICKS IN ONE TICK: THE FIRST ONE'S GESTURESPEED STAYS, AS TU3 (2026-12-19, branch `truck-drive-lag`, worktree
   .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, keep going"
   on the pop out of the nose manual). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md.
