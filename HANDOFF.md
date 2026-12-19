@@ -22,7 +22,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS; THE LAUNCHER'S REEL PAGE (2026-12-19, branch `skate-reel` from CE main c59f59e4,
+SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCHER'S REEL PAGE (2026-12-19, branch `skate-reel` from CE main c59f59e4,
   main 4b18645a merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
   reel work have it show demos and replays with demos having a little icon next to them and then also show all replays in the
   launcher under a seperate tab, that also lets you export demo, delete rename or render from the launcher"). NOT merged, NOT pushed.
@@ -47,8 +47,19 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS; THE LAUNCHER'S REEL PAGE (
   gamedata\videos, progress lines read; cancel -> "nothing was kept". Screenshots in the shared notes folder (skate-reel-*.png).
 - NOT checked: by hand with a pad / in the playtest exe; the launcher page by hand (its tests + an offscreen screenshot only; a
   render from the page itself); a demo of another map (the travel question) from My Replays; more than 8 items (the window step).
-- Open: thumbnails are cards, not pictures of the ride (asked: grab a frame at save time for new files; older files need a hidden
-  copy per map). Renaming or deleting a demo in demos\PBs from the launcher leaves its PB without the demo.
+- Pictures (user: "Add thumbnails"): a frame drawn without the HUD (request_capture; that one frame shows no HUD) as a 320 x 180 JPEG
+  (main.cpp reel_thumbnail, ~15 KB): F9's first frame (kept until the clip saves), F10 / a challenge's last run / an auto-saved PB at
+  the moment they save (the writing worker waits for it, 3 s at most), Save Replay's editor frame (put into the manifest on a worker,
+  the file written again). Kept in the file: demo header line "thumb <hex>" (older builds skip it; the seal covers it), project
+  manifest "thumb". My Replays draws it behind the card's text (darkened under it, a 1 px shadow); the launcher's rows show it 96 x 54
+  with the dot in the corner. Files from before keep the plain card / a dark tile. Checked (hidden): F9 and F10 demos saved with
+  their pictures (no HUD), My Replays showing them, the F9 one opened in the editor; Ctrl+S in the Advanced Editor (SKATE3_STUDIO_INPUT)
+  saved a replay whose manifest picture is the scene without the editor's panels; ctest 262 / 262, launcher pytest 294 (+ the same
+  pre-existing failure). Not checked: by hand (the one-frame HUD blink at F9 / F10 / Save Replay); a seal on a file with a picture
+  (dev builds cannot seal: by construction it covers the line).
+- Open: older files have no picture (a hidden copy per map could make them: not done). Renaming or deleting a demo in demos\PBs
+  from the launcher leaves its PB without the demo. One capture at a time: a capture another feature asks for in the same frame
+  leaves that save without a picture.
 
 SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-notice` from CE main c59f59e4, worktree
   .CLAUDE WORKSPACES\skate3-ce-random-select; user: "turn off "you are spectating" text by default add it as a config only edit";

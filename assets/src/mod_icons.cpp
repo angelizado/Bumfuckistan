@@ -303,12 +303,18 @@ SkateTexture reel_card_texture(const std::string& name, const std::string& map, 
             const float t = std::clamp((static_cast<float>(x) / static_cast<float>(width) + static_cast<float>(y) / static_cast<float>(height)) * .5f, 0.f, 1.f);
             Rgb c{kShadeInstalled[0] + (kShadeEnd[0] - kShadeInstalled[0]) * t, kShadeInstalled[1] + (kShadeEnd[1] - kShadeInstalled[1]) * t,
                   kShadeInstalled[2] + (kShadeEnd[2] - kShadeInstalled[2]) * t};
+            const auto ink = [&](const Rgb& colour, float a) { for (int k = 0; k < 3; ++k) c[static_cast<std::size_t>(k)] += (colour[static_cast<std::size_t>(k)] - c[static_cast<std::size_t>(k)]) * a; };
             if (picture) { // the frame, darker under the name and map (the top) and the length (the bottom) so the text reads
                 const float v = (static_cast<float>(y) + .5f) / static_cast<float>(height);
-                const float shade_amount = .72f * std::max(std::clamp(1.f - v / .58f, 0.f, 1.f), std::clamp((v - .7f) / .3f, 0.f, 1.f));
+                const float top = std::clamp((.7f - v) / .3f, 0.f, 1.f), bottom = std::clamp((v - .72f) / .14f, 0.f, 1.f);
+                const float shade_amount = .78f * std::max(top, bottom);
                 for (int k = 0; k < 3; ++k) c[static_cast<std::size_t>(k)] = picture->rgba[i * 4 + static_cast<std::size_t>(k)] * (1.f - shade_amount);
+                // and a one-pixel shadow under the text (its coverage one pixel up and left)
+                if (x > 0 && y > 0) {
+                    const std::size_t j = i - width - 1;
+                    ink(Rgb{0.f, 0.f, 0.f}, .85f * std::max({name_cover[j], map_cover[j], length_cover[j]}));
+                }
             }
-            const auto ink = [&](const Rgb& colour, float a) { for (int k = 0; k < 3; ++k) c[static_cast<std::size_t>(k)] += (colour[static_cast<std::size_t>(k)] - c[static_cast<std::size_t>(k)]) * a; };
             if (demo) { // a white ring round a red dot, before the name
                 const float d = std::hypot(static_cast<float>(x) + .5f - dot_x, static_cast<float>(y) + .5f - dot_y);
                 ink(kWhite, std::clamp(ring - d + .5f, 0.f, 1.f));
