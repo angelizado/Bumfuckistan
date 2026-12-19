@@ -24,7 +24,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 GAME FILTER: CUSTOM CHALLENGES AND SMOKEY'S CHALLENGES (2026-12-19, branch `game-filter-packs` from CE main 7e07cb46, worktree
   .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add the filter options on filtering by game for custom challenges and smokeys
-  challenges (only add that if its installed)"). NOT merged, not pushed. research/ONLINE.md (The Game filter), research/modding/CUSTOM_CHALLENGES.md.
+  challenges (only add that if its installed)"). MERGED into CE main cebd692f (user: "Yes, merge it"; build clean, ctest 262 / 262), not pushed. research/ONLINE.md (The Game filter), research/modding/CUSTOM_CHALLENGES.md.
 - The "Game: <name>" row of the Online Challenge Map (mission_host.hpp) and the Party Play map (pause_menu_host.hpp fill_party_map)
   now also offers Custom Challenges (5: every challenge pack's games but Smokey's) and Smokey's Challenges (6: a pack group that
   starts with "Smokey's Challenges"), each only while the map lists such games. A pack's game still shows under its world's game too.
