@@ -167,6 +167,15 @@ CHALLENGE MAP: LOCATIONS IN ONE TAB PER GAME (2026-12-19, branch `location-tabs`
   "Skate It" gets the Skate It tab).
 - Offline map only: tabs Skate 3 / Skate 2 / Skate 1 / Skate It / Custom Maps for the games that have locations; one game: the retail tab.
 - Checked: ALL_BUILD Release clean with the other batch branches merged (local test branch), ctest 262 / 262 (the mission_map_catalog test with its new tabs check is not built in this worktree: no private/missions/University.s3mission); a hidden free skate run (Skate 1 / Skate 2 data and Skater XL maps configured), pause > Challenge Map: tabs Skate 3 (districts and DLC parks) | Skate 2 (New San Van 37) | Skate 1 (San Van 34) | Custom Maps (Skater XL Maps 97), shared notes location-tabs.png. Not checked: a teleport from the new tabs (the rows are the same), the career map's Active / Completed tabs with them.
+OPTIONS > CHECK FOR UPDATES IN PLACE OF SIGN IN TO EA NATION (2026-12-19, branch `update-check` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "check updates in the game replace sign in/out of ea nation display the version number as the subtext, if there is a update ask
+  the user if they want to update with skate 3s yes/no modal then if they say yes restart and load back into the game"). Committed, not
+  merged. tools/deck_viewer/update_check.hpp (header comment).
+- The Options row reads Check for Updates; subtext "Version <tag> (build N)" (or "Version: build N"). Picking it asks GitHub (the
+  launcher's release list) and answers in Skate 3's popup; Yes runs launcher.exe --update-and-play <pid> and closes the game: the launcher
+  waits, installs (no second question), starts the game again, which resumes at the last position. Online sign-in stays automatic.
+- NEEDS a launcher build with this branch's launcher/ changes for Yes to work (the game's side alone only checks).
+- Checked: skate3_deck_viewer Release clean (with marker-through-cas, local test branch); ALL_BUILD + ctest 262 / 262 with the batch's other branches, update_check unit test passes; launcher pytest test_updater + test_update_dialog 13 passed, main.update_and_play parses; a hidden run (SKATE3_TEST_UPDATE_CHECK=1, --build-id 123456) asked GitHub: "V.0.3.4 (build 372339) is out (this build is not a release). Update now? ..." in Skate 3's No / Yes popup (shared notes update-check-popup.png). Not checked: Yes end to end (a launcher build with this branch, a real update and the restart into the game), the row and its subtext in the Options tab by hand.
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
 - The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free

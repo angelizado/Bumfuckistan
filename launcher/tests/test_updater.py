@@ -303,3 +303,5 @@ def test_relaunch_command(services, monkeypatch):
     updater_for(services, FakeHttp([], {}), launcher).relaunch()
     assert seen["args"][0].endswith(LAUNCHER_NAME) and seen["args"][1] == "--after-update" and int(seen["args"][2]) > 0
     assert seen["env"]["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+    updater_for(services, FakeHttp([], {}), launcher).relaunch(("--play",))  # ==== update check ==== the game's Yes: back into the game after
+    assert seen["args"][1] == "--after-update" and seen["args"][3:] == ["--play"]
