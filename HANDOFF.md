@@ -56,7 +56,7 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   (assets/skate_it_world read_skate_it_lightmap_lut / texels, SkateMaterial::host_lightmap_ramp, visual_map.cpp, map.frag's foreign-
   lightmap ramp path: a 512-wide ramp = Skate It, one lightmap tap, blue byte v -> texel 2v, x 2, / 1.41). The sunlit ground no
   longer washes out and each level carries its own tint (CE notes skate-it/shading-before-after.jpg). research/SKATE_IT_WORLD.md 5.
-- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Skate It`, build 458685 = d68e9744 (+ the Game row's Skate It; 973699 = 82ddc165 score attacks; before: 104236 = 03c72c79 water + screens, 790407 = a604cf8f)
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Skate It`, build 609845 = e8db3b5a (+ the Game rows' Skate It, Party Play and online; 458685 = d68e9744; 973699 = 82ddc165 score attacks; before: 104236 = 03c72c79 water + screens, 790407 = a604cf8f)
   (tools/make_test_folder.py, the user's
   game data copied from My version, its config.ini skate_it_data = ISOs\skate_it.iso, launcher updates off). Its exe,
   hidden on scratch copies of that config and profile: University start -> the Rio row -> Rio drawn through dist_sk8it_rio's table.
