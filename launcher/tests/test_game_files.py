@@ -91,6 +91,13 @@ def user_files(tmp_path: Path) -> Path:
     return folder
 
 
+def test_every_row_button_opens_a_chooser(game: Path) -> None:
+    # a row's pick with no first-launch chooser raised KeyError on its button (the Skate It row, build 609845)
+    from gui.first_launch import CHOOSERS
+    actions = [action for item in GameFiles(game).items() for _, action in item.picks]
+    assert "skate_it_iso" in actions and all(action in CHOOSERS for action in actions)
+
+
 def test_iso_found_in_gamedata(game: Path) -> None:
     skate3_iso(game / "gamedata" / "skate3.iso")
     iso, where = GameFiles(game).skate3_iso()
