@@ -8104,6 +8104,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // the local skater stands still meanwhile (online_free_pinned), and the players whose view can be shown (the list's row).
         std::uint64_t online_free_watch=0;int online_free_lost=0;bool online_free_pinned=false;std::set<std::uint64_t> online_watchable;
         skate3::online::SpectateCombo online_spectate_combo;bool online_spectate_next=false; // LB + B: watch the next one
+        skate3::online::SpectateCombo online_spawn_combo;std::uint64_t online_spawn_on=0; // LB + X (watching) / Player List: spawn on him
         WORD online_test_pad=0; // the padbtn= test aid's buttons as this frame began: every spectate check reads the same
         std::string online_notice_shown_text;
         // ==== online free roam ==== the one test of "free roaming now": the switch, in an online game's free skate, no round loading or
@@ -18053,6 +18054,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     test_pad_buttons&=static_cast<WORD>(~XINPUT_GAMEPAD_B);
                     for(auto& fp:frame_pads)if(fp)fp->buttons&=static_cast<std::uint16_t>(~XINPUT_GAMEPAD_B);
                 }
+                // (user 2026-12-19: "lb X to spawn on player when on spectate") LB + X while watching: spawn on that player, which ends
+                // the watching. Its X is kept from the other readers the same way.
+                if(online_spawn_combo.update((held&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0,(held&XINPUT_GAMEPAD_X)!=0,allowed&&online_free_watch!=0))online_spawn_on=online_free_watch;
+                if(online_spawn_combo.held){
+                    pad_state.Gamepad.wButtons&=static_cast<WORD>(~XINPUT_GAMEPAD_X);
+                    test_pad_buttons&=static_cast<WORD>(~XINPUT_GAMEPAD_X);
+                    for(auto& fp:frame_pads)if(fp)fp->buttons&=static_cast<std::uint16_t>(~XINPUT_GAMEPAD_X);
+                }
                 online_test_pad=test_pad_frames>0?test_pad_buttons:WORD{0};
             }
             { // ==== button prompts ==== the pad used last decides which buttons the screen shows (button_style.hpp)
@@ -20246,7 +20255,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             const auto spec=action.substr(7);const auto colon_at=spec.find(':');const auto name=spec.substr(0,colon_at);
                             static const std::map<std::string,WORD,std::less<>> buttons{{"A",XINPUT_GAMEPAD_A},{"B",XINPUT_GAMEPAD_B},{"X",XINPUT_GAMEPAD_X},{"Y",XINPUT_GAMEPAD_Y},
                                 {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER},
-                                {"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)}};
+                                {"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)},{"LB+X",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_X)}};
                             if(const auto b=buttons.find(name);b!=buttons.end()){test_pad_buttons=b->second;test_pad_frames=colon_at==std::string::npos?3:std::max(1,std::atoi(spec.c_str()+colon_at+1));
                                 std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad button "<<name<<" held "<<test_pad_frames<<" frames\n";}
                             else std::cout<<"MENU_INPUT padbtn: no button "<<name<<'\n';}
@@ -23519,13 +23528,28 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto online_watch_notice=[&](const std::string& name){
                         if(!spectate_notice)return; // config.ini spectate_notice (off unless on)
                         std::erase_if(online_notices,[](const std::string& line){return line.starts_with("Watching ");});
-                        online_notices.push_front("Watching "+name+": B to stop, LB + B for the next");
+                        online_notices.push_front("Watching "+name+": B to stop, LB + B for the next, LB + X to spawn on them");
                         if(online_notice_shown&&online_notice_shown_text.starts_with("Watching "))online_notice_at=hud_clock;};
                     if(std::exchange(online_spectate_next,false)){
                         const auto online_next=skate3::online::next_watch(online_watchable,online_free_watch);
                         for(const auto& online_v:online_views)if(online_v.user_id==online_next){online_free_watch=online_next;online_free_lost=0;
                             online_watch_notice(online_v.name);std::cout<<"ONLINE spectate (free skate): LB + B, watching "<<online_v.name<<'\n';break;}
                         if(!online_next&&!online_free_watch){online_notices.push_back("Nobody to watch right now");std::cout<<"ONLINE spectate (free skate): LB + B, nobody to watch\n";}
+                    }
+                    // LB + X while watching, or Player List > Spawn on Player: the local skater goes to that player on its board, facing the
+                    // way his camera looks (the location teleport's ground ray), and stops watching. Not while this game plays a round.
+                    if(const auto online_on=std::exchange(online_spawn_on,0)){
+                        const online_play::RemoteView* online_to=nullptr;
+                        for(const auto& online_v:online_views)if(online_v.user_id==online_on&&!online_v.pose.empty()){online_to=&online_v;break;}
+                        const auto& online_h=online_to&&online_to->camera?*online_to->camera:online_to?online_to->root:Mat4{};
+                        const float online_ax=online_h[8],online_az=online_h[10],online_len=std::sqrt(online_ax*online_ax+online_az*online_az);
+                        const float online_sn=online_len>1e-4f?online_ax/online_len:0.f,online_cs=online_len>1e-4f?online_az/online_len:1.f;
+                        if(online_to&&!(online_host&&online_host->running())&&location_teleport({online_cs,0.f,-online_sn,0.f, 0.f,1.f,0.f,0.f, online_sn,0.f,online_cs,0.f,
+                                online_to->root[12],online_to->root[13],online_to->root[14],1.f},true)){
+                            if(online_free_watch){online_free_watch=0;online_free_lost=0;}
+                            camera_force_reset=true;online_notices.push_back("Spawned on "+online_to->name);
+                            std::cout<<"ONLINE spawn on "<<online_to->name<<'\n';
+                        }else{online_notices.push_back("Can't spawn on that player right now");std::cout<<"ONLINE spawn on player: refused\n";}
                     }
                     if(online_free_watch){
                         static bool online_free_b_before=true;
@@ -24203,7 +24227,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(online_act->code==5){online_menu_state->kick_id=online_act->id;online_menu_state->kick_name=online_act->name;online_menu_state->stage=3;online_menu_state->show=true;}
                             else if(online_act->code==9){if(online.make_host(online_act->id))online_notices.push_back(online_act->name+" is the new host");}
                             else if(online_act->code==20){online_free_watch=online_act->id;online_free_lost=0; // ==== online ==== Spectate (Player List): the view goes to him next frame
-                                if(spectate_notice)online_notices.push_back("Watching "+online_act->name+": B to stop, LB + B for the next");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
+                                if(spectate_notice)online_notices.push_back("Watching "+online_act->name+": B to stop, LB + B for the next, LB + X to spawn on them");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
+                            else if(online_act->code==21)online_spawn_on=online_act->id; // ==== online ==== Spawn on Player: next frame (online_views)
                         }
                         if(std::exchange(online_menu_state->kick,false)){if(online.kick(online_menu_state->kick_id))online_notices.push_back(online_menu_state->kick_name+" was kicked");}
                         // (user 2026-12-12: "when you leave a online session, have like 1/2 second fake loading screen ... will make online feel

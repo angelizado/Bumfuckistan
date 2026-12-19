@@ -2720,3 +2720,23 @@ User: "turn off "you are spectating" text by default add it as a config only edi
   (playtest_config.hpp `spectate_notice`; the shipped file has it `off` with its comment; a file without the key: off). Config only:
   no Mods > Other row, no session override. Spectating itself, B to stop and LB + B are unchanged, and so are the end lines
   ("Stopped watching", "Your round started: no longer watching", "The player you watched is gone", "Nobody to watch right now").
+
+## LB + X: spawn on the player you watch (2026-12-19, branch spectate-spawn)
+
+User: "lb X to spawn on player when on spectate (add the button in the rb menu too, when teleporting take the player out of the
+spectate too)". HOST.
+
+- LB + X while spectating someone in an online free skate (`online_free_watch`) puts this game's skater on that player: on its
+  board, at his root, facing the way his camera looks (flattened), through the Challenge Map's location teleport
+  (`location_teleport`: the AdjustSpawnPosition ground ray, Actor::Teleport). The spectating ends with it. The combo is read
+  next to LB + B (a second `SpectateCombo` on X), and its X is kept from the other readers until let go.
+- The Player List (the Multiplayer column, RB in the pause menu) lists "Spawn on Player" (action 21) under Spectate for anyone
+  who can be spectated; it spawns on him next frame, ending any spectating.
+- Refused ("Can't spawn on that player right now") while this game plays a round, or when his frames stopped.
+- The Watching line (config.ini `spectate_notice = on`) names LB + X. Test aid: `--menu-input F:padbtn=LB+X:N`.
+- RUN (two hidden clients, local 0.3.8 `skate2-server`, `--character` default.s3skater, test names in each run's config.ini):
+  HostTest hosts University's free skate at 169.7, 64.0, -199.1; ClientTest joins, spectates him (SKATE3_ONLINE_TEST_SPECTATE),
+  is put at 185, 64, -185, then LB + X: "ONLINE spawn on HostTest", ClientTest at 169.72, 64.03, -199.12 (HostTest 169.72, 64.03,
+  -199.12).
+- Not checked: a real pad, the Player List row picked in the movie (its code path is the action handler's), a moving player
+  (spawned where his frame on show has him), an online park.

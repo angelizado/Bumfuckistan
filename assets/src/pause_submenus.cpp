@@ -373,7 +373,7 @@ std::optional<AptValue> PlayerListScreen::native(std::string_view object, std::s
         if (method == "GetMenuItems") { // level 0: "#%s" a player; level 1: the action labels (table 0x83027B54 by action code)
             std::vector<AptValue> items;
             if (level_ == 0) for (const auto& p : rows_) items.push_back(AptValue::of("#" + p.name));
-            else for (const int code : actions_) items.push_back(AptValue::of(std::string(code == 5 ? "ID_ONLINE_HUB_KICK_PLAYER" : code == 20 ? "#Spectate" : "ID_PLAYER_LIST_MAKE_HOST")));
+            else for (const int code : actions_) items.push_back(AptValue::of(std::string(code == 5 ? "ID_ONLINE_HUB_KICK_PLAYER" : code == 20 ? "#Spectate" : code == 21 ? "#Spawn on Player" : "ID_PLAYER_LIST_MAKE_HOST")));
             return array(std::move(items));
         }
         if (method == "OnMenuGetItemEnabled") return AptValue::of(true);
@@ -385,7 +385,7 @@ std::optional<AptValue> PlayerListScreen::native(std::string_view object, std::s
                 selected_ = index;
                 actions_.clear();
                 if (is_host && is_host()) actions_ = {5, 9}; // 8262C5B8: Kick and Make Host are the host's, on a player who is not the host
-                if (can_spectate && can_spectate(rows_[static_cast<std::size_t>(index)])) actions_.push_back(20); // HOST: Spectate, anyone's
+                if (can_spectate && can_spectate(rows_[static_cast<std::size_t>(index)])) actions_.insert(actions_.end(), {20, 21}); // HOST: Spectate and Spawn on Player, anyone's
                 if (actions_.empty()) return AptValue{};     // HOST: nothing a guest can do to a player here
                 level_ = 1;
                 movie_sub_ = true;
