@@ -3436,7 +3436,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== demo files v2: the HUD a demo keeps ==== (demo_hud.hpp) the recorder (each frame's HUD, each tick's trick display), the
         // players (a played online demo's frames, the Replay Editor with its HUD row On), and whether they put anything on the movies
         demo_hud::Recorder hud_tape_rec;demo_hud::Player hud_tape_play;demo_hud::TrickPlayer hud_trick_play;
-        bool hud_editor_shown=false,hud_playback_shown=false;assets::TrickDisplayInput hud_editor_input;
+        bool hud_editor_shown=false,hud_playback_shown=false,hud_round_held=false;assets::TrickDisplayInput hud_editor_input;
         bool tas_trick_shown=false;std::optional<std::uint64_t> tas_trick_fed; // ==== TAS HUD ==== the trick display fed from a viewed tick's records
         const auto demo_round_bail_text=[](const std::optional<float>& seconds){if(!seconds)return std::string("-");char x[16];std::snprintf(x,sizeof x,"%08x",replay::demo::bits(*seconds));return std::string(x);};
         const auto demo_round_join=[](const std::vector<std::string>& groups){std::string out;for(const auto& g:groups)out+=(out.empty()?"":",")+g;return out;};
@@ -19008,6 +19008,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const tas_host::ViewFrame* tas_hud_frame=tas_run&&!tas_host::state().freeze&&!menu->replay_active()?tas_host::viewed_frame(tas_screen.view_tick(),tas_hud_keep):nullptr;
                     const bool tas_hud_view=tas_hud_frame&&tas_hud_frame->party;
                     const auto& hud=tas_hud_view?*tas_hud_frame->party:ctx.hud;
+                    // ==== PB Leaderboard ==== (user 2026-12-19: "when a demo is played back from the pb leaderboard the score doesnt show up on the party
+                    // play it works in normal replay editor") the Replay Editor showing a demo file over a live round: the demo's HUD (its notes, the
+                    // editor's HUD below) on these movies, not this round's; the round's is put back when the editor is left (it sets them every frame)
+                    const bool party_hud_to_demo=menu->replay_active()&&editor_demo_file.has_value();
+                    if(!party_hud_to_demo){
                     if(tas_hud_view){if(auto* c=menu->hud_central_screen();c&&c->showing())c->hide();if(auto* c=menu->hud_countdown_screen();c&&c->showing())c->hide();}
                     // central messages: the original hud2/hudcentral movie with the challenge's formatted text (==== Better Party Play ====
                     // the run's "Player N, ..." waits while the host's 1-Up ready screen is up, so it is seen as the run starts)
@@ -19148,6 +19153,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             party_nis_overlay=overlay;}
                         static std::set<std::string> banner_missing;for(const auto& m:banner->missing())if(banner_missing.insert(m).second)std::cout<<"PARTY_PLAY banner native not answered: "<<m<<"\n";
                     }
+                    } // (party_hud_to_demo)
                     // ==== demo files v2: Party Play ==== a playback: the file's party events due by this tick, in place of the pad's input
                     // (the ticks stop at each one: the playback loop), applied as the live game did them
                     const bool party_by_file=demo_round_playing();
@@ -20778,7 +20784,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(std::exchange(hud_playback_shown,false)){hud_tape_play.clear(hud_screens);}
                         // a party or an online round still going on keeps its HUD on those movies (it sets them every frame): the round's
                         // HUD as it is now, the trick display as it was
-                        if(!hud_round_live)hud_tape_play.seek(hud_source,hud_notes,t,hud_screens,false);
+                        if(hud_round_live&&editor_demo_file&&!std::exchange(hud_round_held,true))hud_tape_play.hide_all(hud_screens); // the round's parts off first
+                        if(!hud_round_live||editor_demo_file)hud_tape_play.seek(hud_source,hud_notes,t,hud_screens,false); // (a demo file: its own HUD, the round's held: party_hud_to_demo)
                         else if(hud_tape_play.active())hud_tape_play.clear(hud_screens);
                         if(auto* td=menu->trick_display_screen();td&&score_feed.loaded()){
                             const auto feed=hud_trick_play.seek(hud_source,hud_notes,t);
@@ -20800,7 +20807,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         tas_trick_fed.reset();score_feed.watched_reset();hud_editor_input={};
                         if(auto* td=menu->trick_display_screen()){assets::TrickDisplayEvents close{};close.close_tricks=true;td->publish(hud_input,close);}
                     }else if(std::exchange(hud_editor_shown,false)){ // the editor left (or its HUD row Off): this game's own HUD again
-                        hud_tape_play.clear(hud_screens);hud_trick_play.clear();score_feed.watched_reset();hud_editor_input={};
+                        hud_tape_play.clear(hud_screens);hud_trick_play.clear();score_feed.watched_reset();hud_editor_input={};hud_round_held=false;
                         // the replay's trick goes (CloseTrickDisplay), this game's own display again (it kept the replay's last trick)
                         if(auto* td=menu->trick_display_screen()){assets::TrickDisplayEvents close{};close.close_tricks=true;td->publish(hud_input,close);}
                     }else if(demo_round_playing()&&demo_round_play.online&&!hud_party_live){

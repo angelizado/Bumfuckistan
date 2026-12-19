@@ -266,6 +266,11 @@ public:
         by_kind_.clear();
     }
     bool active() const { for (const auto& [k, a] : applied_) if (a) return true; return false; }
+    // Every part off, whoever showed it (a live round's HUD under a demo file's: the editor over Party Play); seek shows the file's after.
+    void hide_all(const Screens& s) {
+        for (const auto kind : kKinds) { apply(kind, nullptr, 0, s); applied_[std::string(kind)].reset(); }
+        if (s.timer) s.timer->set_time(std::nullopt), s.timer->set_text(std::nullopt, false);
+    }
 
 private:
     void index(int source, std::span<const Note> notes) {

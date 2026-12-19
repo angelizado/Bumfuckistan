@@ -168,6 +168,12 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCH
   now waits for it (main.cpp replay_picture), so the old name is not written back beside the renamed file. After this merge: build/game
   Release clean, ctest -E world_query_candidate 263 / 263, launcher pytest 294 passed + test_the_builder_fits_the_window_at_full_size
   (fails on main 22fef132 too). Not checked: a hidden or hand run of Save Replay > Name Replay with the picture.
+PB DEMO WATCHED DURING PARTY PLAY SHOWS ITS OWN SCORE (2026-12-19, branch `pb-demo-score` from CE main 22fef132, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "when a demo is played back from the pb leaderboard the score doest show up on the party play it works in normal replay editor"). Committed, not merged.
+- The Replay Editor kept a live Party Play round's HUD (Score 0 / 0, its leaderboard) over a demo file; now the demo's HUD notes play
+  and the round's HUD waits until the editor is left. The Back replay of the live run keeps the live HUD as before.
+- Checked: skate3_deck_viewer Release clean; hidden Party Play run (The Kink), Back, Load Demo of a test PB demo whose leaderboard note
+  says 5,672: the editor shows "S4M 5,672" (shared notes pb-demo-score.png). Not checked: by hand from the PB list, an online round.
 QUICK CHANGE: STYLE / POSTURE TAKE EFFECT IN PLACE (2026-12-19, branch `quick-change-style` from CE main e82bd1df, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "with the quick change shi it didnt update the style inplace, it works when going into edit skater but not in quick change"). MERGED into CE main 562e4c26 (user: "Merge it"; build clean, ctest 263 / 263), not pushed.
 - The riding style (the animation's skater name, read by IsProSkater on the graph's transitions) and the posture (latched at Play Begin)
