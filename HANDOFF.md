@@ -22,6 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+STEERING ONE TICK EARLY: TRUCKS NOW DRIVEN BY THE PREVIOUS TICK'S TARGETS (2026-12-19, branch `truck-drive-lag` from CE main 6c1b4d0e,
+  worktree .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, dig in"
+  to why CE's Nate pop launches lower). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md.
+- Found with the real game (recomp trace mod, blocks) and CE on the same pad scripts: CE's truck targets are equal to TU3's value for
+  value and on the same tick, but CE's board yawed one tick earlier (onset and release; ~1.2 deg heading lead per turn, ~5 % on long
+  holds). TU3's truck drive frames are rebuilt after the engine step, so its step uses the previous tick's targets.
+- Fix: main.cpp hands the lab the previous tick's graph truck targets (`truck_targets_applied`), same in physical_leader.hpp;
+  `--host-truck-same-tick` = old. README (truck steering paragraph).
+- Checked (hidden, University default-save spot, posture 2): a held left stick now matches TU3's yaw rate tick for tick (0.06 0.21 0.41
+  0.62 0.79 0.92 vs 0.05 0.22 0.41 0.62 0.79 0.92; release decays on the same ticks); powerslide + carve, ollie into a nose manual,
+  pop out of a nose manual: 0 state differences; the friend's N1 line (60 Hz) 1 tick off on one landing (was 0), loop 2 unchanged (1).
+  Driifty's N1 at Skate School, online speed: phase 0 now gives TU3's ordinary pop (was a board-first pop + bail); phase 8 still bails the
+  Nate pop's landing: next cause = the board launch of the pop out of the nose manual (0.07 m/s more vy in CE, lands a tick late:
+  research/NATE_POP_TIMING.md 18.2).
+- NOT checked: ctest (no test runs the viewer; physical_leader.hpp is only in main.cpp), a playtest feel check, online sync.
+  Committed on the branch only; not merged.
 SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-notice` from CE main c59f59e4, worktree
   .CLAUDE WORKSPACES\skate3-ce-random-select; user: "turn off "you are spectating" text by default add it as a config only edit";
   the text: "when you start spectating someone, it says summit like you are spectating PERSON"). Details: research/ONLINE.md
