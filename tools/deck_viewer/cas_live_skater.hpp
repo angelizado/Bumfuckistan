@@ -612,7 +612,7 @@ private:
         // ==== both genders ==== (HOST, user 2026-12-16) a Skate 3 top of the other gender (Edit Skater's Both Genders filter) is fitted the same
         // way over the skater's own undershirt: the head's neck flap of the skater's gender came through a woman's top on a man
         const auto top_gender = model->second.attribute("Gender");
-        const bool cross_gender = source == assets::CosmeticSource::skate3 && (top_gender == "male" || top_gender == "female") && female_part != p.female &&
+        const bool cross_gender = (source == assets::CosmeticSource::skate3 || source == assets::CosmeticSource::marquee) && (top_gender == "male" || top_gender == "female") && female_part != p.female &&
                                   !model->second.attribute("TopType").empty(); // a garment (a bare torso has none; its callers may not name the gender)
         if ((source != assets::CosmeticSource::skate3 || cross_gender) && p.slot == "OuterTorso" && !skate1_skin && !skate1_body) {
             std::vector<const assets::CasPartGeometry*> body;

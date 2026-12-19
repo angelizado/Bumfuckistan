@@ -443,6 +443,16 @@ REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `repla
   internal, round edge as before) and off (full frame); Render Video 1280x720 at 10 mm border off: a 1280x720 file, full frame.
   Not checked: by hand with a pad (the row, the zoom crossing 24 mm: one resize hitch each way); a before / after of the blur
   (no old exe with the hook); the Advanced Editor's Fisheye; Render Video with the border on or with render supersampling.
+EDIT SKATER: EVERY MARQUEE ITEM FOR WOMEN (2026-12-19, branch `cas-hair-both-genders` from origin/main 715fee2d, worktree
+  .claude/worktrees/cas-both-genders; user: "can u make it so the hair that works on the guys like sammys and shingos hair is also able to
+  but put onto female skaters", then "i dont want any filters i just want all the marque items for women too").
+- update_parts_list: a female skater's lists keep every marquee part (source marquee) whatever its gender, always; men unchanged.
+- Hair: the host already moves marquee hair onto the female skeleton and head (marquee_rebind, "onto Skate 3's female head").
+- A man's marquee top on her: her own arms (CorrectTorso) and the Both Genders fit over her undershirt (cas_live_skater cross_gender).
+- Checked: build/game Release clean; ctest -E world_query_candidate 261/261; hidden female runs: Body Mods > Hair "Sammy Hair Sammy"
+  and Shingo's hair on her head (no clipping seen), Chris Cole Shirt with arms_female_bicept.
+- Not checked: marquee pants / hats / shoes on her, by hand, online.
+- State: pushed to main.
 
 PLAYTEST 671478 (2026-12-18, CE main 409208d8; user: "rebuild playtest"). Rebuilt in place: 904809 plus Play Mode in place
   (7cbcf004) and the Skate 1 decals / Dynamic Lighting fix (merge 409208d8). GitHub had nothing new.
