@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+POP PARITY ON DRIIFTY'S RPCS3 CLIPS: FIXES MERGED, WORK INCOMPLETE (2026-12-19, side session of the CE main session; user: "merge
+  the fixes in, mark as incomplete tho in the notes theres still stuff off"). Notes + videos: side-session-notes/<CE main>/
+  pop-recordings-rpcs3.md (d3 / d4 side-by-sides). The three fix entries below are merged (ca4b8cb4); nothing left on `truck-drive-lag`.
+- Method (needed to compare at all): sample Driifty's logs at 60.94 ticks a second (Smokey's comp menu v4 online speed on RPCS3 =
+  16410 us, research/ONLINE_SPEED.md), not 62; try pad phases 0 and 8 ms; pin the skater (SKATE3_TEST_STYLE=0 standard style,
+  SKATE3_TEST_POSTURE=2): test scripts that copy the user's live save picked up their style change mid-session and looked like
+  nondeterminism. CE is deterministic (--state-hash bit-identical across runs, uncapped and capped).
+- Where it stands (his inputs, Skate School): his No Comply + 360 Flip Dark Catch Nate pop clip plays through in CE main and in
+  playtest 671478 (Nate pop 89 / 90 ticks); his N1 Nate pop happens only with the fixes (playtest 671478: an ordinary pop).
+- STILL OFF (open):
+  - N1: the landing tick into the nose manual (line 194) comes out of the step 0.3 deg flatter and 0.06 m/s faster than TU3's
+    (RestoreVelocity equal), carried into a nose manual ~1 deg steeper and a revert that loses 0.17-0.23 m/s less; the manual target's
+    noise term differs on a manual's entry tick (-0.019 rad, one tick). After the Nate pop CE does not do his second Nate pop.
+  - The new clip's Nate pop lands ~14 ticks later than Driifty's (CE 414 vs ~400).
+  - The TU3 recomp bails his No Comply where his console, CE and the playtest land it (54 vs 57 ticks): the recomp is not a reliable
+    reference for knife-edge pops.
+  - Scoring names: CE calls N1's dark-catch air "FS Shifty Tail Grab FS Half-Cab", his HUD "Dark Late Heelflip FS Half-Cab".
+  - Not checked: a feel check by hand, online, old demos / TAS files after the physics changes.
+
 GAME FILTER: CUSTOM CHALLENGES AND SMOKEY'S CHALLENGES (2026-12-19, branch `game-filter-packs` from CE main 7e07cb46, worktree
   .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add the filter options on filtering by game for custom challenges and smokeys
   challenges (only add that if its installed)"). MERGED into CE main cebd692f (user: "Yes, merge it"; build clean, ctest 262 / 262), not pushed. research/ONLINE.md (The Game filter), research/modding/CUSTOM_CHALLENGES.md.
