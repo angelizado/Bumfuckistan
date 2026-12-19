@@ -209,6 +209,7 @@ struct Profile {
 
 struct GraphSkater::Impl {
     bool force_brake = false; // ==== Party Play ==== set_force_brake
+    bool online_blend = false; // ==== online physics ==== set_online_blend
     std::optional<input::IntentMap> intent_override; // ==== career story ==== an AI controller's Action-graph intents for the next tick (set_intent_override)
     std::shared_ptr<const StockCollections> collections;
     std::shared_ptr<const StockAnimation> source;
@@ -653,6 +654,8 @@ const StockCollections& GraphSkater::collections() const { return *impl_->collec
 // ==== hands ====
 bool GraphSkater::has_hands() const { return impl_->hands.has_value(); }
 void GraphSkater::set_force_brake(bool on) { impl_->force_brake = on; }
+void GraphSkater::set_online_blend(bool on) { impl_->online_blend = on; }
+bool GraphSkater::online_blend() const { return impl_->online_blend; }
 void GraphSkater::set_landing_grade_next_tick(bool on) { impl_->landing_grade_next_tick = on; } // ==== score parity ====
 const std::vector<std::string>& GraphSkater::hand_bone_names(std::size_t side) const {
     return (side == 0 ? impl_->hands->left() : impl_->hands->right()).bone_names;
@@ -1804,7 +1807,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     else skater.action.host_random_flip.reset();
     // ==== online physics ==== SkaterAnim bit 27 (82B975F4) picks the blend cut-off (82B98078): 0.01 for the local player offline,
     // 0.1 for every skater in a network game; the pose mix and the tags read it (PhaseBlend). Wispp's "Online animation blend cut-off"
-    skater.state.flags = lab.online() ? skater.state.flags & ~0x0800'0000u : skater.state.flags | 0x0800'0000u;
+    skater.state.flags = I.online_blend ? skater.state.flags & ~0x0800'0000u : skater.state.flags | 0x0800'0000u; // set_online_blend
     if (I.force_brake) { // ==== Party Play ==== the pinned player's ForceBrake action intent (set_force_brake)
         auto action_intents = action_intents_in;
         action_intents.insert("ForceBrake", 1.0f);

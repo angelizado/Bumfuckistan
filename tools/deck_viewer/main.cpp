@@ -3388,6 +3388,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         struct DemoRound{bool hold=false;std::string bail_limit="-",set,hulls,bounds; // bail_limit: float bits in hex or "-"; set: the
             bool online=false; // in an online game: no street props on a Skate 3 map, no career challenges (the game's, not a round's)
             bool online_physics=false; // ==== online physics ==== the tick ran TU3's network-game physics (DeckLab::set_online)
+            bool online_blend=false; // ==== online physics ==== the 0.1 animation blend cut-off (GraphSkater::set_online_blend); demos before 2026-12-19 have no note: 0.01
             // the score feed's rules ("<manuals connect> <multiplier>", "1 0": a re-run's trick display banks and multiplies as the run's
             // did; "" = not in the file, this game's own) and the spot ("<mode>|<challenge>|<kind>|<title>|<rules>", demo_spot_text;
             // nothing is done with it: Load Demo's list says what the run was)
@@ -12447,12 +12448,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #if defined(SKATE3_HAS_MISSIONS)
              party_physics=party&&party->running();
 #endif
-             lab.set_online(demo_round_playing()?demo_round_play.online_physics:online_physics&&(online_play::Session::instance().in_game()||party_physics));}
+             lab.set_online(demo_round_playing()?demo_round_play.online_physics:online_physics&&(online_play::Session::instance().in_game()||party_physics));
+             if(graph)graph->set_online_blend(demo_round_playing()?demo_round_play.online_blend:lab.online());} // ==== online physics ==== the blend cut-off with it; a demo by its note
             skate3::invisible_walls_off=no_invisible_walls&&(!online_play::Session::instance().in_game()||online_free_roaming())&&!demo_round_playing(); // ==== no invisible walls ==== (Mods > Other); online only free roaming
             {static bool online_physics_shown=false;
              if(lab.online()!=online_physics_shown){online_physics_shown=lab.online();
                 std::cout<<"ONLINE_PHYSICS "<<(online_physics_shown?"on":"off")<<" at tick "<<lab.ticks()<<": "<<lab.solver_passes()<<" solver passes"
-                         <<(online_physics_shown?", no self-collision, the online group table, at most 80 ground contacts, the 0.1 animation blend cut-off":"")<<'\n';}}
+                         <<(online_physics_shown?", no self-collision, the online group table, at most 80 ground contacts":"")
+                         <<(graph&&graph->online_blend()?", the 0.1 animation blend cut-off":"")<<'\n';}}
             {const skate3::viewer::frame_profile::Scope tick_scope(skate3::viewer::frame_profile::lab_tick);lab.tick(world);}
 #if defined(SKATE3_HAS_MISSIONS)&&defined(SKATE3_HAS_SKATER_DRIVES)
             if(!party_ghosts.empty()&&wipeout&&lab.skater()){ // ==== Party Play ==== a hit knocks a waiting player over; the knocked ones fall (party_ghost_body.hpp)
@@ -16376,12 +16379,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             round_now.hold=demo_round_tick_hold;round_now.set=demo_round_tick_set;round_now.hulls=demo_round_tick_hulls; // what it ran with
             round_now.online=online_play::Session::instance().in_game(); // (the frame's: the props' census after the tick reads the same)
             round_now.online_physics=lab.online(); // ==== online physics ==== what the tick ran with
+            round_now.online_blend=graph&&graph->online_blend();
             round_now.rules=demo_round_tick_rules;round_now.spot=demo_spot_text();
             if(score_feed.loaded())hud_tape_rec.trick(score_feed.hud_record(),[&](std::string kind,std::string value){history.note(replay::demo::Note{demo_tick,std::move(kind),std::move(value)});}); // ==== the HUD a demo keeps ====
             if(round_now!=demo_round_noted){const auto note=[&](const char* kind,std::string value){history.note(replay::demo::Note{demo_tick,kind,std::move(value)});
                     std::cout<<"DEMO round event tick "<<demo_tick<<": "<<kind<<' '<<history.notes().back().value<<'\n';};
                 if(round_now.online!=demo_round_noted.online)note("online",round_now.online?"1":"0");
                 if(round_now.online_physics!=demo_round_noted.online_physics)note("online_physics",round_now.online_physics?"1":"0");
+                if(round_now.online_blend!=demo_round_noted.online_blend)note("online_blend",round_now.online_blend?"1":"0");
                 if(round_now.hold!=demo_round_noted.hold)note("hold",round_now.hold?"1":"0");
                 if(round_now.bail_limit!=demo_round_noted.bail_limit)note("bail_limit",round_now.bail_limit);
                 if(round_now.set!=demo_round_noted.set||round_now.hulls!=demo_round_noted.hulls)note("round_set",round_now.set.empty()&&round_now.hulls.empty()?"-":round_now.set+"|"+round_now.hulls);
@@ -16442,6 +16447,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(n.kind=="hold")demo_round_play.hold=n.value=="1";
                     else if(n.kind=="online")demo_round_play.online=n.value=="1";
                     else if(n.kind=="online_physics")demo_round_play.online_physics=n.value=="1"; // ==== online physics ====
+                    else if(n.kind=="online_blend")demo_round_play.online_blend=n.value=="1";
                     else if(n.kind=="bail_limit")demo_round_play.bail_limit=n.value.empty()?"-":n.value;
                     else if(n.kind=="round_set"){const auto bar=n.value.find('|');
                         demo_round_play.set=n.value=="-"?std::string():n.value.substr(0,bar);

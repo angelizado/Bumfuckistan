@@ -27,15 +27,18 @@ ONLINE PHYSICS: THE 0.1 ANIMATION BLEND CUT-OFF (2026-12-19, branch `online-blen
   research/ONLINE_PHYSICS.md (row 5).
 - Wispp's Skate 2 Rust row "Online animation blend cut-off": TU3 drops a blend child under 0.1 weight for every skater in a network
   game (0.01 for the local player offline), from the pose mix and from the tags. CE already had both uses (PhaseBlend) and the switch
-  (SkaterAnim bit 27, AnimationState::cull_threshold) but always set it to local. Now GraphSkater::tick sets the bit from
-  DeckLab::online() before each advance (Online Physics on and in an online game or Party Play; a played demo by its online_physics
-  note). The ONLINE_PHYSICS log line names it.
+  (SkaterAnim bit 27, AnimationState::cull_threshold) but always set it to local. Now GraphSkater::set_online_blend (main.cpp, each
+  tick, from DeckLab::online(): Online Physics on and in an online game or Party Play) sets the bit before each advance. The
+  ONLINE_PHYSICS log line names it.
+- Demos (user: "make it mark new demos from this point on so old demos can still be verified and rendered"): a recording notes
+  `online_blend 1`; a playback (verify or render) takes the cut-off from that note only, so older online demos keep 0.01.
 - Checked: build clean, ctest 261 / 261. An online free skate on the local 0.3.8 server (research/demo/clip_long.txt, demo recorded):
-  `ONLINE_PHYSICS on at tick 10 ... the 0.1 animation blend cut-off`; the demo verifies bit for bit on this build (2521 ticks) and
-  differs from tick 12 on the CE main build (13eb3300), so the cut-off changes the online run. Offline is unchanged by construction
+  `ONLINE_PHYSICS on at tick 10 ... the 0.1 animation blend cut-off`; the branch's demo verified bit for bit on the branch (2521 ticks)
+  and differed from tick 12 on the CE main build (13eb3300), so the cut-off changes the online run. Offline is unchanged by construction
   (bit 27 set as before).
-- Not checked: by hand online; a fastplant / ground dismount on screen; Party Play. Online demos recorded before this change with Online
-  Physics on no longer verify (no demo note for it, like other physics fixes).
+- Old demos: an online demo recorded on CE main 13eb3300 (only `online_physics 1`) verifies bit for bit on this build (2521 ticks);
+  a new one carries `online_blend 1` and verifies too. The old one renders (--render 640x360, 15 s) with the 0.01 cut-off.
+- Not checked: by hand online; a fastplant / ground dismount on screen; Party Play.
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
 - The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free

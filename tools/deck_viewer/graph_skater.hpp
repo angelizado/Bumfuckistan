@@ -510,6 +510,10 @@ public:
     // MG intents Brake + ForceBrake -> Brake.Stationary B_STAND_* -> MotionGraphIncludes/forcebrake.xml R_STAND_IDLE2_N_0_CYC, the
     // stand with a foot down). TU3 raises it for a pinned player (cMsgPinPlayer: AI.PinAI, ForceLocalPlayerStop; INFERRED link).
     void set_force_brake(bool on);
+    // ==== online physics ==== the 0.1 animation blend cut-off of a skater in a network game (SkaterAnim bit 27 clear) from the next
+    // tick; false = the local player's 0.01. main.cpp sets it each tick (a played demo by its online_blend note).
+    void set_online_blend(bool on);
+    bool online_blend() const;
     // ==== score parity ==== the landing grade the scoring module reads (out.landing_*; research/SCORE_PARITY_CLIPS.md
     // "Round 3"). true (default): graded on the first ground tick AFTER the touchdown tick, with that tick's deck velocity,
     // deck forward and contact normal and the touchdown tick's air spin, which matches the retail recording's touchdowns

@@ -18,15 +18,15 @@ until this change.
 | 2 | The skater's parts never collide with each other, riding or bailing | `deck_lab.cpp`: the self pairs are skipped (the tables are left alone: `wipeout_owner.hpp` saves and restores the riding table round a bail) | flag set at 825910D0 / 825910E0; riding table 82BE82C0 (check 82BE848C), bail table 82BE8728 (check 82BE88F4) |
 | 3 | The online group table: 4-4, 5-5, 5-6 and 5-7 stop colliding | `native_collision_groups_allow(a, b, online)`: rows 4 / 5 / 6 / 7 swapped; the lab's six calls and the prop pool's `groups_allow` | 82765EF0, online part 827679B4 |
 | 4 | Board and skater share at most 80 ground contacts | `deck_lab.cpp`: the SkaterGround buffer's capacity 80; a full buffer drops the rest instead of throwing; the last batch is still flushed | 827641A0, value at 827642D8..827642F8; last batch 8277CA14 |
-| 5 | The animation blend cut-off is 0.1 for every skater (0.01 for the local player offline): a blend child under 10 % weight drops out of the pose mix and its tags stop counting (Wispp: the fastplant, the ground dismounts) | `GraphSkater::tick`: SkaterAnim bit 27 from `DeckLab::online()` before each advance; `AnimationState::cull_threshold`, `PhaseBlend::evaluate` (pose) / `attributes` / `query_attribute` (tags) already read it | bit 27 set at 82B975F4, the cut-off 82B98078 (SkaterAnim virtual 172) |
+| 5 | The animation blend cut-off is 0.1 for every skater (0.01 for the local player offline): a blend child under 10 % weight drops out of the pose mix and its tags stop counting (Wispp: the fastplant, the ground dismounts) | `GraphSkater::set_online_blend` (main.cpp, from `DeckLab::online()` each tick): SkaterAnim bit 27 before each advance; `AnimationState::cull_threshold`, `PhaseBlend::evaluate` (pose) / `attributes` / `query_attribute` (tags) already read it | bit 27 set at 82B975F4, the cut-off 82B98078 (SkaterAnim virtual 172) |
 
 The pair that shows most is 5-7: standing off the board, the arms and head pass through the loose board online.
 
 How it is switched: `DeckLab::set_online` before every tick (main.cpp, next to `lab.tick`): Online Physics on and
 `online_play::Session::in_game()` (joined a game, its free skate between rounds too) or a running Party Play party (`party->running()`,
 from its load to its leaderboard). A party's simulated waiting players (party_ghost_body.hpp, their own DeckLab) take the live lab's
-switch each tick. The log says `ONLINE_PHYSICS on at tick N: 25 solver passes, ...` when it changes. Row 5 is switched in `GraphSkater::tick` from the
-same `DeckLab::online()` (the player's skater; a played demo by its `online_physics` note). With it off nothing changes:
+switch each tick. The log says `ONLINE_PHYSICS on at tick N: 25 solver passes, ...` when it changes. Row 5 follows the same switch
+(`GraphSkater::set_online_blend`, the player's skater); a played demo takes it from its own `online_blend` note. With it off nothing changes:
 offline physics and offline demos are as before.
 
 In Party Play this means the live skater passes through the waiting players (5-5 and 6-5 are off; boards 4-4 too), so the knock-over
@@ -36,6 +36,9 @@ of research/PARTY_PLAY.md section 12 happens only with Online Physics off.
 
 A recording notes `online_physics 1` / `0` (DemoRound) at the tick that first ran with it; a playback runs as its notes say. Demos
 without the note (every demo before this change, every offline demo) play with the offline physics, as they were recorded.
+Row 5 has a note of its own, `online_blend 1` (from 2026-12-19; the user: "make it mark new demos from this point on so old demos can
+still be verified and rendered"): an online demo recorded before it has only `online_physics 1` and plays with the 0.01 cut-off it was
+recorded with.
 
 ## Not done
 
