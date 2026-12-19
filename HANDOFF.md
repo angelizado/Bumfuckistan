@@ -77,7 +77,8 @@ STEERING ONE TICK EARLY: TRUCKS NOW DRIVEN BY THE PREVIOUS TICK'S TARGETS (2026-
   Merged into CE main 2026-12-19 (user: "put the corrections youve made into main"); not pushed.
 
 ONLINE PHYSICS: THE 0.1 ANIMATION BLEND CUT-OFF (2026-12-19, branch `online-blend-cutoff` from CE main 13eb3300, worktree
-  .CLAUDE WORKSPACES\skate3-ce-random-select; user: "wispp has got some changes for online physics we should add"). NOT merged, not pushed.
+  .CLAUDE WORKSPACES\skate3-ce-random-select; user: "wispp has got some changes for online physics we should add"). MERGED into CE main
+  2d70bc11 (user: "Yes, merge it"; build clean, ctest 262 / 262), not pushed.
   research/ONLINE_PHYSICS.md (row 5).
 - Wispp's Skate 2 Rust row "Online animation blend cut-off": TU3 drops a blend child under 0.1 weight for every skater in a network
   game (0.01 for the local player offline), from the pose mix and from the tags. CE already had both uses (PhaseBlend) and the switch
