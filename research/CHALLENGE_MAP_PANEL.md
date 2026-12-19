@@ -120,3 +120,13 @@ unresolved base-XEX / TU3 identity and signature warning still applies). IDA: th
   Without the manual flag the hook frames each row itself (collision rays from the locator); those stills were not good enough.
 - Size: the 60 photos are 1,803,115 bytes; the playtest exe grew by 1,810,432 bytes.
 - Checked (hidden runs, Challenge Map search): Cathedral (Skate 1) and Poolside Kill (Community Center) show the packed photos.
+
+## Locations split by game (2026-12-19, CE branch `location-tabs`)
+
+User: "split map locations by game into different tabs (tell the skate it session about this too), only on normal challenge map not
+online". HOST. `MissionHost::populate_map`: the Locations tab becomes one tab per game that has locations, in the order Skate 3,
+Skate 2, Skate 1, Skate It, Custom Maps (custom and Skater XL maps); one game only: the retail Locations tab (ID_MAP_FILTER_LOCATION).
+A district's game: its rows' ids (fe:skate2_ / fe:skate1_ / fe:skateit_ / fe:cm_), its world (San Vanelona and Skate 2's DLC worlds,
+SanVanelonaSkate1, DIST_Sk8it_*) or its group (Skater XL Maps, "Skate It"). The online map is unchanged. The skate-it-maps branch's
+districts (group "Skate It") land in the Skate It tab.
+- Checked: ALL_BUILD Release clean with the other batch branches merged (local test branch), ctest 262 / 262 (the mission_map_catalog test with its new tabs check is not built in this worktree: no private/missions/University.s3mission); a hidden free skate run (Skate 1 / Skate 2 data and Skater XL maps configured), pause > Challenge Map: tabs Skate 3 (districts and DLC parks) | Skate 2 (New San Van 37) | Skate 1 (San Van 34) | Custom Maps (Skater XL Maps 97), shared notes location-tabs.png. Not checked: a teleport from the new tabs (the rows are the same), the career map's Active / Completed tabs with them.

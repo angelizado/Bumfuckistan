@@ -11,6 +11,14 @@ int main(){try{
   require(career_map.super_categories.size()==2&&career_map.super_categories[0]==u"ID_MAP_FILTER_CHALLENGE_ACTIVE"&&career_map.super_categories[1]==u"ID_MAP_FILTER_LOCATION","New career must hide Completed until a genuine completion");
   viewer::host::MissionHost freeplay(path,"","DIST_University",false,true);assets::ChallengeMapModel travel;freeplay.populate_map(travel);
   require(travel.super_categories==std::vector<std::u16string>{u"ID_MAP_FILTER_LOCATION"}&&travel.listings.size()==1,"FreePlay must hide career-only listing tabs");
+  // ==== location tabs ==== another game's district (Skate 2's, a custom map's): the Locations split into one tab per game
+  missions::MapDistrict s2{"SanVanelona","New San Van","",{{"fe:skate2_test","Test spot","","",{},"",""}},""};
+  missions::MapDistrict cm{"custom:test","Test Map","",{{"fe:cm_test","Start","","",{},"",""}},"Skater XL Maps"};
+  freeplay.add_map_district(s2);freeplay.add_map_district(cm);assets::ChallengeMapModel split;freeplay.populate_map(split);
+  require(split.super_categories==std::vector<std::u16string>{u"Skate 3",u"Skate 2",u"Custom Maps"}&&split.listings.size()==3
+          &&split.listings[0].items.size()==travel.listings[0].items.size()&&split.listings[1].items.size()==1&&split.listings[2].items.size()==1,
+          "Locations of three games must be three tabs");
+  std::cout<<"location tabs: Skate 3 "<<split.listings[0].items.size()<<", Skate 2 "<<split.listings[1].items.size()<<", Custom Maps "<<split.listings[2].items.size()<<'\n';
   // Every packed Locations group: the 7 base listings, plus each DLC pack's (prepare_district.py with private/mission-data/dlc).
   require(travel.items.size()==catalog.map_districts.size()&&catalog.map_districts.size()>=7,"FreePlay must retain authored location districts");
   assets::MissionEntryModel prompt;freeplay.step({295.f,74.f,-434.f},1);freeplay.fill(prompt);
