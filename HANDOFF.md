@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
+  Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
+  female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.
+- Checked: build/game Release clean, ctest -E world_query_candidate 265 / 265; launcher pytest 297 passed; .sig valid, both exe
+  hashes match; smoke SHUTDOWN clean presented=600, validation 0.
+- Notes build-dist\discord-665924.md (two messages), since V.0.3.4; 671478's and 441757's notes / .sig moved to the shared notes
+  folder. On a playtest build, Check for Updates offers the newest GitHub release (as the launcher's Check does).
+- State: NOT pushed (last push 3c524698). Not published.
 GO TO MARKER AFTER A HAND PLANT LAUNCH NO LONGER FLINGS YOU BACK (2026-12-19, branch `handplant-teleport` from CE main b6ce297c, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "he handplants then goes to his marker then it like spawns him back to the hand plant"). MERGED into CE main 51a029dc (user: "Merge both"; build clean, ctest 265 / 265), not pushed.
 - A hand plant launched on the ground kept its launch bit and anchor through a bail (the HandPlant state never entered, so its exit reset
