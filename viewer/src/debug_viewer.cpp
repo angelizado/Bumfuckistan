@@ -31,7 +31,6 @@
 #include "skate3/assets/world_district.hpp"
 #include "skate3/assets/world_art.hpp"
 #include "skate3/assets/custom_cosmetics.hpp" // (decode_image_memory)
-#include <random>
 #include "skate3/assets/cas_originals.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/host_lamps.hpp" // HOST mod Street Lamps
@@ -90,8 +89,8 @@ using namespace skate3::render;
 
 namespace {
 // ==== CE billboards ==== (HOST, user 2026-12-18: "swap some billboard to show our skate 3 community edition logo and text on this with a
-// black bg, do it randomly across skate 1/2/3", then "i only want it to show up sometimes") Each load, about one ad board in ten (no
-// minimum) shows the Community Edition logo on black (assets/art/world, built into the exe) at the ad's shape; the rest keep their ad.
+// black bg, do it randomly across skate 1/2/3", then "i only want it to show up sometimes", 12-19 "more like 30-40%", "always on that one") About 35% of ad boards, the same ones every load
+// (no minimum), show the Community Edition logo on black (assets/art/world, built into the exe) at the ad's shape; the rest keep their ad.
 // The ads are the games' own ad slots: Skate 3's content/world/AssetList_AdInventory.bin (DownTown's two are in no district), Skate 2's
 // and Skate 1's "massive_ad" textures. Skate 1 and 2 ids share one numbering, so each game has its own list. A board is an ad's
 // triangles within 6 m of each other facing the same way (its proxy world copy included, so far and near agree); a picked board's
@@ -147,12 +146,28 @@ void ce_billboards(assets::SkateMap& map, bool skate1, bool skate2) {
     static const auto tall = assets::decode_image_memory(assets::world_art_file("ce_billboard_tall.png"));
     if (!wide || !tall) { std::cout << "CE_BILLBOARD the built-in pictures do not decode\n"; return; }
     static const bool every = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_CE_BILLBOARDS") == 0 && e && std::string_view(e) == "all"; std::free(e); return on; }();
-    std::mt19937 random(std::random_device{}());
+    // a board's key is a hash of where it is (whole metres); the 35% with the lowest keys show the logo, the same ones every load
+    const auto key = [](const Board& b) {
+        std::uint64_t h = std::uint64_t(b.ad);
+        for (int a = 0; a < 3; ++a) { // (splitmix64 steps)
+            h += std::uint64_t(std::llround(b.at[a] / b.at[3])) + 0x9e3779b97f4a7c15ull;
+            h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9ull;
+            h = (h ^ (h >> 27)) * 0x94d049bb133111ebull;
+            h ^= h >> 31;
+        }
+        return h;
+    };
+    std::vector<std::uint64_t> keys;
+    for (const auto& b : boards) if (!b.shared) keys.push_back(key(b));
+    const std::size_t cut = (keys.size() * 7 + 10) / 20;
+    if (cut < keys.size()) std::nth_element(keys.begin(), keys.begin() + std::ptrdiff_t(cut), keys.end());
+    const std::uint64_t below = cut < keys.size() ? keys[cut] : ~0ull;
+    const auto picks = [&](const Board& b) { return key(b) < below; };
     std::vector<std::uint32_t> logo(ads.size(), 0);      // an ad's logo texture (one-based), made on first use
     std::map<std::uint32_t, std::uint32_t> copies;       // material -> its copy showing the logo
     std::size_t picked = 0;
     for (const auto& b : boards) {
-        if (b.shared || (!every && random() % 10)) continue;
+        if (b.shared || (!every && !picks(b))) continue;
         ++picked;
         if (!logo[b.ad]) {
             const auto ad = std::find_if(map.textures.begin(), map.textures.end(), [&](const auto& t) { return t.name == ads[b.ad]; });
