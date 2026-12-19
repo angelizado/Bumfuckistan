@@ -23,7 +23,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
-  user: "make the pb leaderboard always be in the menu"). NOT merged, NOT pushed. research/modding/PB_LEADERBOARD.md (Opening it).
+  user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
 - The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free
   skate's Career > Main, 8 rows: the movie's most), else at the end of the first column. Party Play / online placement unchanged.
   With no session going (free skate) it opens on the list of all sessions. Mod page, config.ini comment and docs/MODDING.md say so.
@@ -34,7 +34,7 @@ PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main ba
 - Not checked: by hand; picking the row in free skate (the same request the Party Play row sends).
 REPLAY EDITOR: TRIGGER SCRUB AT MOST 3 S OF FOOTAGE A SECOND (2026-12-19, branch `replay-scrub-speed` from CE main baea7baa, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the triggers scrubbing in replay editor is based on tickspeed as if you
-  on higher fps the the scrubbing is really fast"). NOT merged, NOT pushed. research/REPLAY_EDITOR.md (Timeline keys).
+  on higher fps the the scrubbing is really fast"). MERGED into CE main f77a478c (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/REPLAY_EDITOR.md (Timeline keys).
 - Not the frame rate (measured, hidden runs holding LT with the editor's rpad= test pad): the normal editor 0.295 of the take a second
   at 30 fps, 0.279 at 710 fps; the Advanced Editor 1.483 / 1.498 s a second. TU3's scrub is 0.005 of the TAKE a tick whatever its
   length, so the kept recordings (replay-keep-footage: up to the 2-minute buffer) scrubbed up to 36 s of footage a second.
