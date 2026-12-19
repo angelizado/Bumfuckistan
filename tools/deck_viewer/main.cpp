@@ -86,6 +86,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "world_dmos.hpp"
 #include "discord_presence.hpp" // ==== discord ==== the Discord status
 #include "online_play.hpp" // ==== online ==== online play on the Skate 2 Rust port's servers
+#include "update_check.hpp" // ==== update check ==== Options > Check for Updates
 #include "skate3/online/spectate_cycle.hpp" // ==== online ==== LB + B spectate cycling
 #include "board_wheel_spin.hpp" // ==== online ==== the other players' boards roll their wheels
 #include "online_boundary.hpp" // ==== online ==== an online game's play-area boundary (static near its edge, sent back outside)
@@ -1844,6 +1845,11 @@ static std::filesystem::path local_or_private(const std::filesystem::path& relat
         return std::filesystem::path("private")/relative;
     return std::filesystem::path("local")/relative;
 }
+// ==== update check ==== (update_check.hpp) the check under way, the answer's Yes, and this build's release tag (static: a check outlives
+// the map's run it began in)
+static std::future<std::vector<update_check::Release>> g_update_job;
+static bool g_update_go=false;
+static std::string g_update_tag;
 // ==== last position ==== (HOST; user 2026-12-03: "skating around the game doesn't save your position") Where the player last skated
 // in Port Carverton (University / Downtown / Industrial), kept beside the profile as last-position.txt: the map, and the newest respawn
 // checkpoint (82BFB1E0's recorded spot: on a surface the respawn accepts, grounded) as a position and a heading, written at most every
@@ -22981,6 +22987,53 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(!menu->party_round_count)menu->party_round_count=[](const std::string& c){const auto& m=party_play::one_up_round_counts();const auto it=m.find(c);return it==m.end()?0:it->second;};
                 menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0); // ==== online 0.3.6 ====
                 menu->set_online_signed_in(online_for_menu.connected()); // ==== EA Nation sign-out ==== the Options tab's Sign in / Sign out row
+                { // ==== update check ==== the Check for Updates row's subtext is this build's version (its release's tag once known: the
+                  // launcher's last answer, gamedata\launcher\update-releases.json, or a check's); a check's answer in Skate 3's own popup
+                    const std::string update_build=discord_build_id.empty()?discord_presence::build_id_from_environment():discord_build_id;
+                    static bool update_cache_read=false;
+                    if(!std::exchange(update_cache_read,true)&&!exposure_config.empty())
+                        if(skate3::io::ifstream in(exposure_config.parent_path()/"launcher"/"update-releases.json",std::ios::binary);in)
+                            try{const std::string text((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+                                g_update_tag=update_check::decide(update_check::parse_releases(text),update_build).installed_tag;}catch(const std::exception&){}
+                    { // test aid (HOST): SKATE3_TEST_UPDATE_CHECK=1 asks once, as the row does (hidden runs cannot reach the Options tab easily)
+                        static const bool update_test=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_TEST_UPDATE_CHECK")==0&&e&&*e=='1';std::free(e);return on;}();
+                        static bool update_tested=false;
+                        if(update_test&&!g_update_job.valid()&&!std::exchange(update_tested,true)){g_update_job=std::async(std::launch::async,[]{return update_check::parse_releases(update_check::fetch_releases());});
+                            std::cout<<"UPDATE check: asking GitHub (test aid)\n";}}
+                    if(!g_update_job.valid())menu->set_version_text(update_check::version_text(update_build,g_update_tag));
+                    else if(g_update_job.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+                        std::string text;bool offer=false;
+                        try{const auto o=update_check::decide(g_update_job.get(),update_build);
+                            if(!o.installed_tag.empty())g_update_tag=o.installed_tag;
+                            const std::string latest=o.latest.tag+(o.latest.build.empty()?std::string():" (build "+o.latest.build+")");
+                            switch(o.status){
+                            case update_check::Status::none:text="There are no Community Edition releases on GitHub yet.";break;
+                            case update_check::Status::current:text="You have the latest version: "+latest+".";break;
+                            default:offer=true;
+                                text=latest+" is out"+(o.status==update_check::Status::update?" (you have "+g_update_tag+")":std::string(" (this build is not a release)"))
+                                    +". Update now? The game closes, the launcher updates it and starts it again where you are.";}
+                            std::cout<<"UPDATE check: "<<text<<'\n';
+                        }catch(const std::exception& e){text=std::string("Could not check for updates: ")+e.what();std::cout<<"UPDATE check failed: "<<e.what()<<'\n';}
+                        menu->set_version_text(update_check::version_text(update_build,g_update_tag));
+                        if(offer)menu->show_park_popup("#"+text,{"ID_COMMON_NO","ID_COMMON_YES"},0,[](int yes){if(yes==1)g_update_go=true;},"#Check for Updates",assets::PopupWait{true});
+                        else menu->show_park_popup("#"+text,{"ID_COMMON_OK"},0,nullptr,"#Check for Updates");
+                    }
+                    // Yes: launcher.exe beside the game takes over (--update-and-play <this pid>: it waits for this game to close), and the game closes
+                    if(std::exchange(g_update_go,false)){
+                        wchar_t exe_path[MAX_PATH]{};GetModuleFileNameW(nullptr,exe_path,MAX_PATH);
+                        const auto update_launcher=std::filesystem::path(exe_path).parent_path()/"launcher.exe";
+                        std::wstring update_command=L"\""+update_launcher.wstring()+L"\" --update-and-play "+std::to_wstring(GetCurrentProcessId());
+                        STARTUPINFOW update_si{};update_si.cb=sizeof(update_si);PROCESS_INFORMATION update_pi{};
+                        _wputenv_s(L"PYINSTALLER_RESET_ENVIRONMENT",L"1"); // (the launcher unpacks its own files, not those of one that started this game)
+                        std::error_code update_ec;
+                        if(skate3::io::exists(update_launcher,update_ec)&&CreateProcessW(update_launcher.c_str(),update_command.data(),nullptr,nullptr,FALSE,DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP,
+                                                                                    nullptr,update_launcher.parent_path().c_str(),&update_si,&update_pi)){
+                            CloseHandle(update_pi.hThread);CloseHandle(update_pi.hProcess);
+                            std::cout<<"UPDATE handed to "<<update_launcher.string()<<"; the game closes\n";viewer.request_close();}
+                        else{std::cout<<"UPDATE no launcher at "<<update_launcher.string()<<'\n';
+                            menu->show_park_popup("#The update needs launcher.exe beside the game: start the launcher and use Settings, Launch, Check now.",{"ID_COMMON_OK"},0,nullptr,"#Check for Updates");}
+                    }
+                }
                 if(menu_open&&!online_in)online_for_menu.refresh_sessions(); // the Online Challenge Map's Sessions tab: the server's list while the pause menu is up
                 if(!online_list_hooked){online_list_hooked=true; // the Player List screen (online/friends.swf): the session's other players, by slot
                     if(auto* online_pl=menu->player_list_screen()){
@@ -24144,18 +24197,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             else if(online_action=="OnlineChallengeMapSignIn"){ // ==== EA Nation sign-in ==== the map opens once signed in (above)
                                 online_menu_state->map_after_sign_in=true;
                                 if(!online.connected()&&!online.signing_in())online.sign_in();}
-                            else if(online_action=="SignIn"){
-                                if(!online.connected()){if(!online.signing_in())online.sign_in();}
-                                else{
-                                    const bool online_was_in=online.in_game();auto* const online_fe=menu.get();
-                                    menu->show_park_popup(online_was_in?"ID_ONLINE_GAME_SIGNOUT_MESSAGE":"ID_ONLINESETTINGS_SIGNOUT_CONFIRM_MESSAGE",{"ID_COMMON_NO","ID_COMMON_YES"},0,
-                                        [online_was_in,online_fe](int online_i){
-                                            if(online_i!=1)return;
-                                            // out of a session: the stack closes first, so the pause menu the "signed out" popup leaves
-                                            // up is the offline one (set_online_mode changes a closed stack only)
-                                            if(online_was_in&&online_fe->active())online_fe->toggle();
-                                            online_play::Session::instance().sign_out();},
-                                        "ID_ONLINESETTINGS_SIGNOUT_CONFIRM_TITLE",assets::PopupWait{true});}}
+                            else if(online_action=="SignIn"){ // ==== update check ==== the row is Check for Updates (update_check.hpp): GitHub asked on a worker
+                                if(!g_update_job.valid()){g_update_job=std::async(std::launch::async,[]{return update_check::parse_releases(update_check::fetch_releases());});
+                                    menu->set_version_text("Checking for updates ...");std::cout<<"UPDATE check: asking GitHub\n";}}
                         }
                         if(online_menu_state->show&&!online_menu_state->open&&menu->has_park_popup()&&!menu_open){
                             online_menu_state->show=false;online_menu_state->open=true;

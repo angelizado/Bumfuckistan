@@ -2520,6 +2520,12 @@ public:
         crossbar_model->facts.online_signed_in=on;
         if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
     }
+    // ==== update check ==== the Options tab's Check for Updates row's subtext (the version, or "Checking ..."), drawn again in place
+    void set_version_text(std::string text){
+        if(crossbar_model->facts.version_text==text)return;
+        crossbar_model->facts.version_text=std::move(text);
+        if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
+    }
     // ==== Better Party Play ==== the built-in mod's switch for the Party Play setup screen (1 player, The Legend)
     void set_party_play_plus(bool on){if(party_setup_)party_setup_->party_plus=on;party_better_=on;set_party_edit_skater(on);}
     // Edit Skaters' player name is the online name (TeamManagementScreen::online_name / rename_online; main.cpp sets these)

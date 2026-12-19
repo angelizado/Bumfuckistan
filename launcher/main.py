@@ -35,8 +35,21 @@ def after_update(argv: list[str]) -> int:
         return -1
 
 
+def update_and_play(argv: list[str]) -> int:
+    """`--update-and-play PID`: the game's Options > Check for Updates > Yes (it closes itself, PID): update, then start the game; 0 when
+    absent."""
+    if "--update-and-play" not in argv:
+        return 0
+    at = argv.index("--update-and-play")
+    try:
+        return int(argv[at + 1])
+    except (IndexError, ValueError):
+        return -1
+
+
 def main() -> int:
     updated_from = after_update(sys.argv[1:])
+    play_after = update_and_play(sys.argv[1:])
     if updated_from:
         from backend.updater import wait_for_process
         wait_for_process(updated_from)  # the old launcher still holds the single-instance lock until it has ended
@@ -47,7 +60,7 @@ def main() -> int:
         from backend.updater import Updater
         Updater.for_services(services).finish_after_update()
     controllers, input_configs = requested_page(sys.argv[1:])
-    message = ("controllers|" + input_configs if controllers else "show").encode("utf-8")
+    message = (f"update-and-play|{play_after}" if play_after else "controllers|" + input_configs if controllers else "show").encode("utf-8")
     if sys.platform == "win32":
         try:
             import ctypes
@@ -82,6 +95,7 @@ def main() -> int:
         if connection:
             connection.waitForReadyRead(200); text = bytes(connection.readAll()).decode("utf-8", "replace")
             if text.startswith("controllers"): window.show_controllers(text.partition("|")[2] or None)
+            elif text.startswith("update-and-play"): window.update_and_play(int(text.partition("|")[2] or 0))  # (the game asked a running launcher)
             else: window.show_and_raise()
             connection.disconnectFromServer()
     server.newConnection.connect(activate_existing)
@@ -95,7 +109,9 @@ def main() -> int:
         game_dir = needs_first_launch(services)  # a game folder with gamedata\: the first start, or its disc image / TU3 is missing
         if game_dir is not None:
             FirstLaunchDialog(services, game_dir, window).exec_(); window.refresh()
-        window.start_update_check(after_update=bool(updated_from))  # Settings > Launch > Automatic updates (gui/update_dialog.py)
+        if play_after: window.update_and_play(play_after)  # ==== update check ==== the game's Check for Updates > Yes
+        elif updated_from and "--play" in sys.argv[1:]: window.launch_game()  # (the new launcher, after that update: back into the game)
+        else: window.start_update_check(after_update=bool(updated_from))  # Settings > Launch > Automatic updates (gui/update_dialog.py)
     try: return app.exec_()
     except Exception: logging.exception("Unhandled GUI failure"); return 1
 

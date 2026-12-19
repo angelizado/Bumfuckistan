@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+OPTIONS > CHECK FOR UPDATES IN PLACE OF SIGN IN TO EA NATION (2026-12-19, branch `update-check` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "check updates in the game replace sign in/out of ea nation display the version number as the subtext, if there is a update ask
+  the user if they want to update with skate 3s yes/no modal then if they say yes restart and load back into the game"). Committed, not
+  merged. tools/deck_viewer/update_check.hpp (header comment).
+- The Options row reads Check for Updates; subtext "Version <tag> (build N)" (or "Version: build N"). Picking it asks GitHub (the
+  launcher's release list) and answers in Skate 3's popup; Yes runs launcher.exe --update-and-play <pid> and closes the game: the launcher
+  waits, installs (no second question), starts the game again, which resumes at the last position. Online sign-in stays automatic.
+- NEEDS a launcher build with this branch's launcher/ changes for Yes to work (the game's side alone only checks).
+- Checked: skate3_deck_viewer Release clean (with marker-through-cas, local test branch); ALL_BUILD + ctest 262 / 262 with the batch's other branches, update_check unit test passes; launcher pytest test_updater + test_update_dialog 13 passed, main.update_and_play parses; a hidden run (SKATE3_TEST_UPDATE_CHECK=1, --build-id 123456) asked GitHub: "V.0.3.4 (build 372339) is out (this build is not a release). Update now? ..." in Skate 3's No / Yes popup (shared notes update-check-popup.png). Not checked: Yes end to end (a launcher build with this branch, a real update and the restart into the game), the row and its subtext in the Options tab by hand.
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
 - The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free
