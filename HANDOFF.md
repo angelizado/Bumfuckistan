@@ -86,6 +86,9 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   i dont have to scroll for eternity"; pause_menu_host.hpp fill_party_map: a pack row in a Skate It world; hidden run: All Games -> Skate 2
   -> Skate 3 -> Skate It lists only the Skate It rows); the Online Challenge Map's Game row too (mission_host.hpp kOnlineGames 5, main.cpp
   the pack's game; hidden run on the local server: 136 pack games, Skate 2 -> Skate 3 -> Skate It -> All Games). Not played through a turn; photo / film / race challenges not ported (need ~25 objective functions or new mechanics).
+- Launcher fix (4cdac23a, a tester's launcher.log on build 609845: KeyError 'skate_it_iso' / 'skate_it_folder'): the first-launch
+  window's CHOOSERS had no Skate It entries; added, and test_every_row_button_opens_a_chooser checks every row button has one
+  (launcher pytest 290 pass). Testers need a build made after it.
 - PROVISIONAL / open: the TEV clamp sits before CE's tone chain; the unlit classes (dif, skybox) use CE's stand-in at exposure 1; the
   specular / environment / detail terms and the shadow variant are not drawn; the water's scroll speed assumes 30 frames a second
   (the game's cadence not traced) and its indirect component order is INFERRED; the DMO objects (player-placed in Skate It) are left
