@@ -23,7 +23,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCHER'S REEL PAGE (2026-12-19, branch `skate-reel` from CE main c59f59e4,
-  main 4b18645a merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
+  main baea7baa merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
   reel work have it show demos and replays with demos having a little icon next to them and then also show all replays in the
   launcher under a seperate tab, that also lets you export demo, delete rename or render from the launcher"). NOT merged, NOT pushed.
 - In game: Create > skate.Reel > My Replays (the retail browser) lists the demos (demos\ and its folders, PBs too) and the saved
@@ -60,6 +60,20 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCH
 - Open: older files have no picture (a hidden copy per map could make them: not done). Renaming or deleting a demo in demos\PBs
   from the launcher leaves its PB without the demo. One capture at a time: a capture another feature asks for in the same frame
   leaves that save without a picture.
+
+"SAVED YOUR PB" AT THE TOP LEFT; DEMO NOTICES NO LONGER STICK IN PARTY PLAY (2026-12-19, branch `pb-notice` from CE main 4b18645a,
+  worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "saved your pb sometimes gets stuck on the screen and can we make it show
+  up like where the old chat thing was"). NOT merged, NOT pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
+- Stuck: Party Play has no challenge host (main.cpp `if(!party_play_arg.empty())mission_entries_enabled=false`), and the central
+  text's 3 s hide lived in the challenge block, so a demo notice (PB, F9 / F10, Rename Demo, the HUD tape's) never left there. A
+  scene without a challenge host now hides it itself at central_hide_at (not over a Party Play message: party_central_hide).
+- Auto Save PB Demos: one line "Saved your PB: <name>" once the file is on disk (no "Saving your PB ..."), at the top left where
+  the online event log was: the chat box (grey) in an online game, else the event log movie (hud2/hud_online_eventlog2, 20 s).
+  save_clip / PendingSave `top_left`. Test hook SKATE3_TEST_PB_DEMO=<presented frame> (Auto Save PB Demos over the last 2 s).
+- Checked: skate3_deck_viewer Release clean; hidden Party Play runs (University Spot Battle, --party-play ots_univ_01_ol:player):
+  F10's notice "HUD_CENTRAL hidden (no challenge host)"; the test PB's line at the top left, still there after the round reset.
+  Pictures: shared notes pb-notice-top-left.png. ctest not run (only main.cpp changed).
+- Not checked: online (the chat box line); by hand with a real PB; the line under the Movable HUD's moved event log.
 
 SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-notice` from CE main c59f59e4, worktree
   .CLAUDE WORKSPACES\skate3-ce-random-select; user: "turn off "you are spectating" text by default add it as a config only edit";
