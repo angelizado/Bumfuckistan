@@ -32,6 +32,17 @@ PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main ba
   Play with its trophy icon (shared notes pbs-row-free-skate.png). To run the crossbar retail flow in this worktree: work\retail-ui
   (a junction to skate 3 cpp\work\retail-ui) and build\game\generated\tu3\tu3-mapped.bin (from skate 3 cpp\build-main).
 - Not checked: by hand; picking the row in free skate (the same request the Party Play row sends).
+REPLAY EDITOR: TRIGGER SCRUB AT MOST 3 S OF FOOTAGE A SECOND (2026-12-19, branch `replay-scrub-speed` from CE main baea7baa, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the triggers scrubbing in replay editor is based on tickspeed as if you
+  on higher fps the the scrubbing is really fast"). NOT merged, NOT pushed. research/REPLAY_EDITOR.md (Timeline keys).
+- Not the frame rate (measured, hidden runs holding LT with the editor's rpad= test pad): the normal editor 0.295 of the take a second
+  at 30 fps, 0.279 at 710 fps; the Advanced Editor 1.483 / 1.498 s a second. TU3's scrub is 0.005 of the TAKE a tick whatever its
+  length, so the kept recordings (replay-keep-footage: up to the 2-minute buffer) scrubbed up to 36 s of footage a second.
+- Now the normal editor's LT / RT go at most 3 s of footage a second at full pull (3 / 60 / length a tick, editor_screen.cpp tick):
+  a take under 10 s scrubs as TU3. The heads' stick moves (LB + sticks) keep TU3's 0.005 of the take (not asked).
+- Checked: skate3_replay_editor_camera_tests (new check_trigger_scrub: 120 s take 5.87 s in 2 s at 30 fps, 5.81 at 240; 5 s take
+  2.94 / 2.91) and skate3_deck_viewer Release clean; hidden run (a 20.8 s take, 30 fps): 0.1418 of the take a second = 2.95 s a
+  second (0.2952 = 6.1 s before). Not checked: by hand with a pad.
 
 "SAVED YOUR PB" AT THE TOP LEFT; DEMO NOTICES NO LONGER STICK IN PARTY PLAY (2026-12-19, branch `pb-notice` from CE main 4b18645a,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "saved your pb sometimes gets stuck on the screen and can we make it show

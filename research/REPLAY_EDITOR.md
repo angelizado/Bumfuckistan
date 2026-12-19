@@ -139,7 +139,10 @@ Selectors per interval (86 SPACE_EYE, 87 SPACE_LOOK, 88 / 89 / 90 AVATAR_EYE / L
   0x8302CCE0 to the row ids): up / down wrap; Speed -+10 % (10..100), Shake cycles; B applies speed / shake to the clip at the
   cursor (0x82507438) and returns. Footage length `CalculateFootageLengthInSeconds` 0x8250B590, valid <= 60 s.
 - Timeline keys (`ProcessEditTimeLineInput` 0x82612C28): RB play / pause, LT / RT scrub (`v += ((RT - LT) x 0.005 - v) x 0.25`,
-  clamp +-0.005 of the take per tick), LB held + left / right stick X moves the start / end head (min gap 0.1), D-pad left / right
+  clamp +-0.005 of the take per tick; HOST (user 2026-12-19: "based on tickspeed"): the 0.005 is at most 3 s of footage a second,
+  3 / 60 / length a tick, so a kept two-minute recording no longer scrubs 36 s a second; a take under 10 s scrubs as TU3. It was
+  never the frame rate: measured 0.295 of the take a second at 30 fps, 0.279 at 710 fps (the Advanced Editor's 1.5 s a second:
+  1.483 / 1.498), LB held + left / right stick X moves the start / end head (min gap 0.1), D-pad left / right
   previous / next marker, D-pad down insert clip marker (warning popup when the clip has keys), D-pad up delete clip / key (popups),
   A edit, B finished (quit popup), Start help (`replay_help`, FE state 13, `GetHelpMode` 0x82613FE8), L3 show / hide the UI.
 - Timeline overlay (custom control "CustomTimeline", `mCustomRender` at stage (228.5, 53); `sub_82509B80`): clip bands
