@@ -184,7 +184,7 @@ public:
     }
     // One rendered frame with the editor open: the pad (FE ReceiveInput + OnUpdate, BE updates) then the take at the playhead,
     // presented at display rate between the two recorded samples around it, through the editor's ICE camera. True when the
-    // editor left (Flow 145: the recording is cleared, DataSysMan::ResetSystem; the host closes its pause stack).
+    // editor left (Flow 145; HOST: the recording is kept, Recorder::restore; the host closes its pause stack).
     // `trace` (--replay-trace): one line per presented editor frame.
     bool frame(viewer::DebugViewer& viewer, const Pad& pad, double seconds, bool trace) {
         if (!active()) return false;
@@ -210,7 +210,7 @@ public:
         viewer_ = &viewer;
         if (!pad_seeded_) { screen->hold_buttons(pad); pad_seeded_ = true; } // the button that opened it (Back / A) is still down
         screen->pad(pad, seconds);
-        if (exit_) { exit_ = false; recorder.clear(); model.seconds = 0.0; return true; }
+        if (exit_) { exit_ = false; recorder.restore(); model.seconds = recorder.seconds(); return true; }
         if (recorder.empty()) return false;
         const auto& take = screen->take();
         const auto s = recorder.sample(recorder.first() + take.param * take.length);
@@ -264,7 +264,7 @@ public:
     }
 
     // ==== replay studio ==== one rendered frame of the reworked editor: the mouse / keyboard / pad, then the recording at its playhead
-    // through its camera and look. True when it left (the recording is cleared; the host closes its pause stack).
+    // through its camera and look. True when it left (the recording kept, Recorder::restore; the host closes its pause stack).
     bool studio_frame(viewer::DebugViewer& viewer, const Pad& pad, double seconds, bool trace) {
         viewer_ = &viewer;
         auto& st = *studio;
@@ -302,7 +302,7 @@ public:
         mouse_prev_ = mouse;
         st.frame(in, p, seconds);
         studio_export(viewer);
-        if (exit_) { exit_ = false; recorder.clear(); model.seconds = 0.0; viewer.set_replay_fx(std::nullopt); graphics_.restore(); st.close(); screen->set_suppressed(false); return true; }
+        if (exit_) { exit_ = false; recorder.restore(); model.seconds = recorder.seconds(); viewer.set_replay_fx(std::nullopt); graphics_.restore(); st.close(); screen->set_suppressed(false); return true; }
         const double t = st.time();
         const auto s = recorder.sample(recorder.first() + t);
         shown_tick_ = s.tick;

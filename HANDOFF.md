@@ -22,9 +22,27 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+REPLAY EDITOR KEEPS ITS FOOTAGE; LOADED REPLAYS SHOW THEIR SKATER (2026-12-19, branch `replay-keep-footage` from CE main c59f59e4,
+  worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "footage should go back in replays after closing and reopening not like
+  clear the line so to speak", "make replays save skaters", "the skater gets swapped in demos tho"). NOT merged, NOT pushed.
+- Leaving the editor no longer clears the recording (TU3: DataSysMan::ResetSystem): reopening shows the footage from before plus what
+  was played since. A demo / saved replay shown in place (Load Demo, Load Replay, the Advanced Editor's projects) now puts the game's
+  own recording aside and leaving the editor gives it back (Recorder::load / restore, capture.hpp; EditorHost's two exits).
+- Such a demo draws the skater it was recorded with (its header's profile, built as a played demo builds him: main.cpp
+  demo_skater_model, now shared by launch_player_skater and demo_recorded_joint_names), swapped in place (swap_drawn_skater:
+  DebugViewer::replace_character, as the Free Play picker swaps); leaving the editor puts the player's (character_model) back. Not in
+  Party Play. Needs the scene's live data: every game that can go online keeps it (online puppet slots); with online off the swap is
+  refused and the player's skater shows, as before. The board stays the player's. research/REPLAY_EDITOR.md (R Exit).
+- Checked: build/game Release clean; ctest -E world_query_candidate 261 / 261 (recorder_tests: load / restore); hidden run (University,
+  --online with the run's config on 127.0.0.1:9): Back at frame 600 opened 599 recorded frames, Load Demo "Zerm broken" showed its
+  own skater, leaving the editor put this game's back, Back at frame 1500 opened 1371 recorded frames (kept). Pictures in the shared
+  notes (replay-keep-footage.png).
+- Not checked: by hand; Load Replay of a .s3replay (same path as Load Demo in place); a demo of another map (travel, then the same
+  path); Skate 1 / 2 worlds. Seen, not from this change: the movie's "Estimated Video Length" shows the value of the previous query.
+
 REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the
-  character looks low res"). NOT merged, NOT pushed.
+  character looks low res"). Merged into CE main (c66b9530, user: "Ye merge ir"), not pushed.
 - The editor menu's new "Fisheye Border: On / Off" row (HOST, after HUD; EditorModel fisheye_border, EditorHost::fisheye_border,
   session only). Off: a full-frame fisheye (camera_rig.hpp full_frame_half: the field narrowed until the corners are 70 degrees off
   the middle). Render Video passes it on (--render-fisheye-border-off). The HUD row's popup is now on_off_popup (both rows).
