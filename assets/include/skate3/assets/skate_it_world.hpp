@@ -14,6 +14,7 @@
 #include "skate3/assets/world_district.hpp" // DistrictStart
 #include "skate3/assets/xenos_texture.hpp"  // GpuTexture
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -55,6 +56,26 @@ std::vector<SkateItWorld> available_skate_it_worlds();
 std::vector<Skate2Location> read_skate_it_locations(const std::filesystem::path& data_dir, std::string_view stream);
 // The free-skate start: Skate It's own `freeskate_spawn_locator` (every world has one); nullopt when it is missing.
 std::optional<DistrictStart> skate_it_world_start(const std::vector<Skate2Location>& locations);
+
+// ---------------------------------------------------------------- lighting (RECOVERED, research/SKATE_IT_WORLD.md 5)
+
+// A level's lightmap colour table, GX map7: Skate It's lightmapped TEV programs light a pixel with clamp(map7[lightmap] x diffuse x 2).
+// main.dol builds map7 on the CPU (manager 0x8027FE10: 512 x 4, four equal rows; fill 0x802810C4) from four colours and a level read from
+// the level's own collection of db/skater.vlt (call sites 0x80371F24..0x80372010): B (field 0xAA30C7408E799B70), C (0x95AA1EA3A65CF682),
+// D (0x88FC5B53ACF237F7), the level x (0xDBC377BE5D1B05DA); A is black unless a flag the free-skate world does not set (INFERRED). The
+// collection is the one named after the level's stream, lower case (dist_sk8it_paris ...), in the class that holds those fields; the
+// class's `default` collection when the level has none.
+struct SkateItLightmapLut {
+    std::array<float, 3> a{}, b{}, c{}, d{}; // rgb; the vec4s' w is not read by the fill
+    float level = 0.f;
+    std::string collection;
+    // The fill as main.dol runs it (0x802810C4 / 0x802885D4, single precision): b1 = 255 - 255 x / 2, b2 = 255 + 255 x / 2 (floats);
+    // texels 0..b1 A -> B, (int)b1..b2 B -> C, (int)b2..511 C -> D, each inclusive and overwriting the last; a channel byte is
+    // (int)(255 c) & 0xFF (truncated, wrapping, not clamped). R << 24 | G << 16 | B << 8 | 0xFF.
+    std::array<std::uint32_t, 512> texels() const;
+};
+// nullopt when the database or the fields are missing; throws std::runtime_error on a damaged database.
+std::optional<SkateItLightmapLut> read_skate_it_lightmap_lut(const std::filesystem::path& data_dir, std::string_view stream);
 
 // ---------------------------------------------------------------- stream (RECOVERED, research/SKATE_IT_WORLD.md 3)
 

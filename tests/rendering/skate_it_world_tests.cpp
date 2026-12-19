@@ -93,6 +93,28 @@ void texture_tests() {
     check(threw, "an unread GX format (RGBA8) is refused, not guessed");
 }
 
+// The lightmap colour table's fill (main.dol 0x802810C4): level 0 = b1 = b2 = 255, A -> B over 0..255 then C -> D from 255 (loop 3
+// overwrites the texel the empty B -> C segment wrote); bytes truncated and wrapped, alpha 255.
+void lightmap_table_tests() {
+    SkateItLightmapLut lut;
+    lut.a = {0.f, 0.f, 0.f};
+    lut.b = {0.73f, 0.31f, 0.17f}; // products off the integers, so truncation is not decided by an ulp
+    lut.c = {0.f, 0.f, 1.f};
+    lut.d = {1.5f, -0.5f, 1.f}; // out of 0..1: the game wraps the byte, it does not clamp
+    lut.level = 0.f;
+    const auto t = lut.texels();
+    const auto rgb = [](std::uint32_t w) { return std::array<unsigned, 4>{w >> 24, w >> 16 & 0xFFu, w >> 8 & 0xFFu, w & 0xFFu}; };
+    check(rgb(t[0]) == std::array<unsigned, 4>{0, 0, 0, 255}, "table: texel 0 = A, alpha 255");
+    check(rgb(t[101]) == std::array<unsigned, 4>{73, 31, 17, 255}, "table: texel 101 = A + (B - A) x 101 / 255, truncated (73.73, 31.31, 17.17)");
+    check(rgb(t[255]) == std::array<unsigned, 4>{0, 0, 255, 255}, "table: texel 255 = C (loop 3 starts on it)");
+    check(rgb(t[511]) == std::array<unsigned, 4>{382u & 0xFFu, static_cast<unsigned>(-127) & 0xFFu, 255, 255}, "table: texel 511 = D, bytes wrapped");
+    lut.level = 1.f; // b1 = 127.5, b2 = 382.5
+    const auto u = lut.texels();
+    check(rgb(u[126]) == std::array<unsigned, 4>{183, 78, 42, 255}, "table: level 1, texel 126 on A -> B (t = 126 / 127.5)");
+    check(rgb(u[127]) == std::array<unsigned, 4>{186, 79, 42, 255}, "table: level 1, texel 127 = loop 2's first, t = -0.5 / 255 (just past B)");
+    check(rgb(u[383]) == std::array<unsigned, 4>{1, 0, 255, 255}, "table: level 1, texel 383 on C -> D (t = 0.5 / 128.5; G -0.496 truncates to 0)");
+}
+
 void collision_tests() {
     // a Wii ClusteredMesh: six packed floats of bounds, triangles +0x20, table +0x2C, granularity +0x30, flags +0x34, clusters +0x38, size +0x48
     Be w;
@@ -182,6 +204,10 @@ void retail_tests() {
         check(meshes > 0 && triangles > 10000 && collision > 0, std::string(w.stream) + ": geometry and collision");
         check(missing * 50 <= wanted.size(), std::string(w.stream) + ": at most 2 % of the diffuse / lightmap references unresolved");
         check(start.has_value(), std::string(w.stream) + ": freeskate_spawn_locator");
+        const auto lut = read_skate_it_lightmap_lut(*data, w.stream);
+        check(lut.has_value(), std::string(w.stream) + ": its lightmap colour table");
+        if (lut) std::printf("   lighting %s: B %.3f %.3f %.3f C %.3f %.3f %.3f D %.3f %.3f %.3f level %.3f\n", lut->collection.c_str(), lut->b[0], lut->b[1],
+                             lut->b[2], lut->c[0], lut->c[1], lut->c[2], lut->d[0], lut->d[1], lut->d[2], lut->level);
     }
 }
 
@@ -190,6 +216,7 @@ void retail_tests() {
 int main() {
     try {
         texture_tests();
+        lightmap_table_tests();
         collision_tests();
         data_lookup_tests();
         retail_tests();

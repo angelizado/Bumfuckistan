@@ -1410,7 +1410,32 @@ District load_district(WorldArchive& world, const DistrictLoadOptions& options) 
 }
 
 District load_skate_it_district(const std::filesystem::path& data_dir, std::string_view stream, const DistrictLoadOptions& options) {
-    return load_district_impl(nullptr, {}, options, &data_dir, stream); // ==== skate it world ====
+    District district = load_district_impl(nullptr, {}, options, &data_dir, stream); // ==== skate it world ====
+    // ==== skate it world ==== the level's lightmap colour table, GX map7 (research/SKATE_IT_WORLD.md 5): one 512 x 1 RGBA8 texture
+    // (the game's four rows are equal), named by every material that has a lightmap (SkateMaterial::host_lightmap_ramp)
+    if (options.models) try {
+        if (const auto lut = read_skate_it_lightmap_lut(data_dir, stream)) {
+            SkateTexture t;
+            t.name = "__skate_it_lightmap_table";
+            t.width = 512;
+            t.height = 1;
+            t.colour_space = 0;
+            for (const auto texel : lut->texels())
+                for (const unsigned shift : {24u, 16u, 8u, 0u}) t.rgba.push_back(static_cast<std::uint8_t>(texel >> shift));
+            district.map.textures.push_back(std::move(t));
+            const auto id = static_cast<std::uint32_t>(district.map.textures.size());
+            std::size_t lit = 0;
+            for (auto& m : district.map.materials)
+                if (!m.retail && m.textures[1]) { m.host_lightmap_ramp = id; ++lit; }
+            char line[320];
+            std::snprintf(line, sizeof line, "skate it lighting: %zu materials lit through collection %s's table (B %.3f %.3f %.3f, C %.3f %.3f %.3f, D %.3f %.3f %.3f, level %.3f)",
+                          lit, lut->collection.c_str(), lut->b[0], lut->b[1], lut->b[2], lut->c[0], lut->c[1], lut->c[2], lut->d[0], lut->d[1], lut->d[2], lut->level);
+            district.notes.push_back(line);
+        } else district.notes.push_back("skate it lighting: no lightmap colour table in db/skater.vlt: the lightmap drawn as it is");
+    } catch (const std::exception& e) {
+        district.notes.push_back(std::string("skate it lighting: the lightmap colour table did not read: ") + e.what());
+    }
+    return district;
 }
 
 District load_skate1_district(const std::filesystem::path& data_dir, const DistrictLoadOptions& options) {

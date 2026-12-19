@@ -2,6 +2,7 @@
 // ==== skate it world ==== research/SKATE_IT_WORLD.md: every layout here was read on the user's disc (RVSP69) and checked over all 14
 // worlds with the research scripts (side-session notes skate-it/) before it was written down.
 #include "skate3/assets/skate_it_world.hpp"
+#include "skate3/assets/attrib_vlt.hpp"  // the level's lighting collection (db/skater.vlt)
 #include "skate3/assets/big_archive.hpp" // refpack_decompress
 #include "skate3/assets/game_volume.hpp"
 #include "skate3/io/long_path.hpp"
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -374,6 +376,77 @@ std::vector<SkateItWorld> skate_it_worlds(const std::filesystem::path& data_dir)
         if (skate3::io::is_regular_file(level_dir(data_dir, s) / (s + "_Pres.wst"), ec)) out.push_back(w);
     }
     return out;
+}
+
+// ================================================================ lighting
+
+namespace {
+// PowerPC fctiwz: truncation toward zero, saturating at the int32 range; NaN gives 0x80000000 (INFERRED from the PowerPC rules: the
+// game's 0 / 0 on a zero-length segment)
+std::int32_t fctiwz(float v) {
+    if (std::isnan(v)) return std::numeric_limits<std::int32_t>::min();
+    if (v >= 2147483647.f) return std::numeric_limits<std::int32_t>::max();
+    if (v <= -2147483648.f) return std::numeric_limits<std::int32_t>::min();
+    return static_cast<std::int32_t>(v);
+}
+} // namespace
+
+std::array<std::uint32_t, 512> SkateItLightmapLut::texels() const {
+    std::array<std::uint32_t, 512> out{};
+    const float f = 0.5f * level;                       // 0x80281154
+    const float b1 = -std::fma(255.f, f, -255.f);        // fnmsubs 0x80281168
+    const float b2 = std::fma(255.f, f, 255.f);          // fmadds 0x80281170
+    const auto store = [&](int i, const std::array<float, 3>& from, const std::array<float, 3>& to, float t) {
+        if (i < 0 || i >= 512) return; // the game's row is 512 texels (a level outside 0..2 writes past it; none on the disc)
+        std::uint32_t word = 0xFFu;
+        for (int k = 0; k < 3; ++k) {
+            const float c = std::fma(to[std::size_t(k)] - from[std::size_t(k)], t, from[std::size_t(k)]); // fmadds t*(to-from)+from
+            word |= (static_cast<std::uint32_t>(fctiwz(255.f * c)) & 0xFFu) << (24 - 8 * k);
+        }
+        out[std::size_t(i)] = word;
+    };
+    // three loops, each inclusive, a later one overwriting the texel it starts on (0x80281184 / 0x8028129C / 0x802813C0); bounded to
+    // the row (the game's float tests end there for a level in 0..2)
+    for (int i = 0; i < 4096 && float(i) <= b1; ++i) store(i, a, b, float(i) / b1);
+    for (int i = fctiwz(b1); i < 4096 && float(i) <= b2; ++i) store(i, b, c, (float(i) - b1) / (b2 - b1));
+    for (int i = fctiwz(b2); i < 4096 && float(i) <= 511.f; ++i) store(i, c, d, (float(i) - b2) / (511.f - b2));
+    return out;
+}
+
+std::optional<SkateItLightmapLut> read_skate_it_lightmap_lut(const std::filesystem::path& data_dir, std::string_view stream) {
+    std::error_code ec;
+    const auto vlt_path = data_dir / "db" / "skater.vlt", bin_path = data_dir / "db" / "skater.bin";
+    if (!skate3::io::is_regular_file(vlt_path, ec) || !skate3::io::is_regular_file(bin_path, ec)) return std::nullopt;
+    const auto vlt = read_file(vlt_path), bin = read_file(bin_path);
+    const auto db = AttribDatabase::load(vlt, bin, vlt, bin);
+    constexpr std::uint64_t kB = 0xAA30C7408E799B70ull, kC = 0x95AA1EA3A65CF682ull, kD = 0x88FC5B53ACF237F7ull, kLevel = 0xDBC377BE5D1B05DAull;
+    const std::uint64_t level_key = attrib_hash64(lower(stream)), default_key = attrib_hash64("default");
+    const AttribCollection* own = nullptr;
+    const AttribCollection* fallback = nullptr;
+    for (const auto& c : db.collections()) {
+        if (c.key != level_key && c.key != default_key) continue;
+        if (!db.resolve_field(c, kB)) continue;
+        (c.key == level_key ? own : fallback) = &c;
+    }
+    const AttribCollection* c = own ? own : fallback;
+    if (!c) return std::nullopt;
+    const auto vec3 = [&](std::uint64_t key) -> std::optional<std::array<float, 3>> {
+        const auto f = db.resolve_field(*c, key);
+        if (!f || !f->value || f->value->raw.size() < 12) return std::nullopt;
+        std::array<float, 3> v{};
+        for (std::size_t k = 0; k < 3; ++k) v[k] = Be{f->value->raw, "lightmap table"}.f32(4 * k);
+        return v;
+    };
+    const auto b = vec3(kB), cc = vec3(kC), d = vec3(kD);
+    const auto level = db.resolve_field(*c, kLevel);
+    if (!b || !cc || !d || !level || !level->value || level->value->raw.size() < 4) return std::nullopt;
+    SkateItLightmapLut lut;
+    lut.b = *b;
+    lut.c = *cc;
+    lut.d = *d;
+    lut.level = Be{level->value->raw, "lightmap table"}.f32(0);
+    lut.collection = own ? lower(stream) : std::string("default");
+    return lut;
 }
 
 std::vector<SkateItWorld> available_skate_it_worlds() {

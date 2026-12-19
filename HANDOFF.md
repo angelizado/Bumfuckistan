@@ -49,11 +49,18 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   side-session notes, skate-it/skate-it-14-levels-spawns.jpg) and a 360-tick scripted ride (3 pushes, turns, an ollie) rides with no
   bail and no fall on 13; Shanghai's ollie lands against the rock ledge 7 m ahead of its spawn (no ollie: clean). University ->
   Paris by its Locations row travels and arrives.
-- PROVISIONAL / open: the shading is CE's lightmap stand-in (diffuse x lightmap, exposure 1, no colour grade), not Skate It's TEV
-  colour clamp(LUT(lightmap) x diffuse x 2): its LUT (GX map7) is not read, and sunlit ground washes out (Rio, DIY Park, Paris); the
-  specular / environment / detail terms are not drawn; water (Rio, Shanghai, London), the X Games camera flashes and the jumbotrons
-  are not drawn; the DMO objects (player-placed in Skate It) are left out; no location photos for the rows; not hand-played with a
-  pad; no test folder made. Two hidden games at once lost the GPU device twice (vkQueueSubmit2 -4): one at a time they pass.
+- Shading (2026-12-19, second commit; user: "make a test build then do the shading so i can play this"): Skate It's TEV colour,
+  clamp(map7[lightmap] x diffuse x 2), with map7 the level's own lightmap colour table: RECOVERED from main.dol (512 x 4, the CPU fill
+  0x802810C4 from colours B / C / D and a level read from the level's collection of db/skater.vlt) and read at run time
+  (assets/skate_it_world read_skate_it_lightmap_lut / texels, SkateMaterial::host_lightmap_ramp, visual_map.cpp, map.frag's foreign-
+  lightmap ramp path: a 512-wide ramp = Skate It, one lightmap tap, blue byte v -> texel 2v, x 2, / 1.41). The sunlit ground no
+  longer washes out and each level carries its own tint (CE notes skate-it/shading-before-after.jpg). research/SKATE_IT_WORLD.md 5.
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Skate It` (tools/make_test_folder.py, the user's game data copied from My
+  version, its config.ini skate_it_data = ISOs\skate_it_decrypted.iso, launcher updates off).
+- PROVISIONAL / open: the TEV clamp sits before CE's tone chain; the unlit classes (dif, skybox) use CE's stand-in at exposure 1; the
+  specular / environment / detail terms and the shadow variant are not drawn; water (Rio, Shanghai, London), the X Games camera
+  flashes and the jumbotrons are not drawn; the DMO objects (player-placed in Skate It) are left out; no location photos for the rows;
+  not hand-played with a pad. Two hidden games at once lost the GPU device twice (vkQueueSubmit2 -4): one at a time they pass.
 
 REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the

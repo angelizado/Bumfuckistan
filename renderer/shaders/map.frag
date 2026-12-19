@@ -1518,6 +1518,15 @@ vec3 host_foreign_lightmap(uint lightmap_id, uint word, vec2 lightmap_uv) {
     const uint channel = word >> 30;
     const float selected = channel == 0u ? lm4.r : channel == 1u ? lm4.g : channel == 2u ? lm4.b : dot(lm4.rgb, vec3(0.33, 0.34, 0.33));
     if ((word & SKATE1_RAMP_BIT) != 0u) {
+        // ==== skate it world ==== a 512-texel ramp is a Skate It level's lightmap colour table, GX map7 (research/SKATE_IT_WORLD.md 5,
+        // RECOVERED from main.dol: 512 x 4 RGBA8 filled on the CPU; the lightmapped TEV programs' indirect stage reads the lightmap ONCE,
+        // its T component = the texel's blue byte v (8-bit format, no bias), through the matrix s = 0.5 x 2^2 = 2v texels: u = v / 256;
+        // then CPREV x diffuse x 2, clamped). The texel 2v as fetched: map7's sampler filter is not read (INFERRED: the texel itself).
+        if (textureSize(sampler2D(textures[nonuniformEXT(word & 0x1FFFFFFFu)], samplers[1]), 0).x == 512) {
+            const int v = int(round(clamp(lm4.b, 0.0, 1.0) * 255.0));
+            const vec3 lut = texelFetch(sampler2D(textures[nonuniformEXT(word & 0x1FFFFFFFu)], samplers[1]), ivec2(2 * v, 0), 0).rgb;
+            return lut * 2.0 / uintBitsToFloat(0x3fb47ae1u); // the Skate 3 postfx gain (1.41) bloom.frag adds, taken back as for Skate 1
+        }
         // GetLightMap's four fetches (tfetch2D OffsetX / OffsetY = +-0.5 texel, each filtered) averaged: a 2 x 2 box over the
         // bilinear lightmap, which softens the baked shadows' texel steps (the Community Centre pyramid's stair-stepped edge)
         const vec2 half_texel = 0.5 / vec2(textureSize(sampler2D(textures[nonuniformEXT(lightmap_id)], samplers[1]), 0));

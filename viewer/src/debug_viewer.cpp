@@ -692,7 +692,7 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
         out->start = assets::skate_it_world_start(assets::read_skate_it_locations(s.skate_it, s.directory));
         if (!out->start) std::cout << "SKATE_IT_WORLD no freeskate_spawn_locator in " << s.directory << "_Sim.loc\n";
         for (const auto& note : out->district.notes)
-            if (note.starts_with("skate it:")) std::cout << "SKATE_IT_WORLD " << note << '\n';
+            if (note.starts_with("skate it")) std::cout << "SKATE_IT_WORLD " << note << '\n';
         out->sky_error = "Skate It's sky is part of the level (its skybox meshes)";
         out->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
         retained = out;

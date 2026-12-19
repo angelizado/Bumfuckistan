@@ -121,14 +121,34 @@ buffer (flush `0x80280390`), and 25 recorded GX programs (`0x80277DFC`..`0x80278
   + an environment lookup from a normal-derived coordinate weighted by a mask; dif_dtl_spc_lm: + a detail overlay (map4, own tiling).
   Structure RECOVERED, texture roles INFERRED. waterfx(_lm): projective / animated water with runtime colours (UNKNOWN values).
 - The lightmaps on the disc are grey (97..100 % of texels grey in the pages measured): a light level that indexes the LUT, as Skate 1's
-  lightmap indexes its colour ramp (SKATE1_WORLD.md 4). map7's contents are UNKNOWN (generated per frame or one of common.rg2's gradients,
-  not checked); dumping it from a running game (Dolphin) would settle it.
+  lightmap indexes its colour ramp (SKATE1_WORLD.md 4).
+- map7, the lightmap colour table (RECOVERED, the same notes): a 512 x 4 texture (format code 0x2006, RGBA8 INFERRED from the packing)
+  the game builds on the CPU (manager constructor 0x8027FE10; fill 0x802810C4, packing 0x802885D4: four equal rows). Its inputs are read
+  from an attribute collection (0x80371F24..0x80372010): colours B (field 0xAA30C7408E799B70), C (0x95AA1EA3A65CF682), D
+  (0x88FC5B53ACF237F7) and a level x (0xDBC377BE5D1B05DA); A is black unless a flag byte is set (then another collection's colour with a
+  pulse; INFERRED not set in free skate). The fill: b1 = 255 - 255 x / 2, b2 = 255 + 255 x / 2 as floats; texels 0..b1 A -> B, (int)b1..b2
+  B -> C, (int)b2..511 C -> D (each loop inclusive, a later one overwriting its first texel; t = (i - start) / (end - start)), a channel
+  byte (int)(255 c) & 0xFF (truncated, wrapping), alpha 255. The indirect stage (0x80283A08, matrix 0x802839C8 / data 0x80568BD4): 8-bit
+  format, no bias, matrix 1 with s = [0, 0.5, 0] at scale 2^2, t = 0: s = 2 v texels for the lightmap's byte v in GX's indirect component
+  T (the texel's blue: GX takes S, T, U from A, B, G; INFERRED from GX's documented order), u = v / 256.
+- The fields are in Skate It's own db/skater.vlt (found by their keys, the same attrib_hash64 as Skate 3's: `default` is 282 collection
+  keys there): 15 collections hold them, one a level named after its stream in lower case (dist_sk8it_paris ...) plus `default`. Every
+  level has its own: e.g. Paris B (0.260, 0.205, 0.235) C (0.588, 0.474, 0.369) D (0.600, 0.566, 0.444) level 0.3, X Games level 0.9,
+  Library 0.2. (Skate 1's `rendering` class and its lightmaplut fields are not in this database.)
 
 CE draws them (2026-12-19) with the RECOVERED states: alpha test 100 / 255, blend for *_bld, cull for the opaque classes (dif / dif_lm
 RECOVERED, the specular / environment / detail classes INFERRED to match dif_lm; GX's cull 1 removes the same screen-space clockwise
-triangles as Skate 1's culls_back: a cull on / off pair at the X Games spawn differs in 0.2 % of pixels, nothing visible lost) and
-PROVISIONAL shading: CE's lightmapped stand-in (albedo x lightmap at a fixed exposure 1, no colour grade) in place of LUT x diffuse x 2.
-Not drawn (PROVISIONAL): waterfx / waterfx_lm (Rio's sea, Shanghai's and London's water), flash (X Games camera flashes), jumbotron.
+triangles as Skate 1's culls_back: a cull on / off pair at the X Games spawn differs in 0.2 % of pixels, nothing visible lost) and, for
+every material with a lightmap, the TEV colour: `read_skate_it_lightmap_lut` reads the level's collection, `SkateItLightmapLut::texels`
+runs the game's fill (single precision, fused multiply-adds as fmadds / fnmsubs, fctiwz truncation), the 512 x 1 table is the
+material's `host_lightmap_ramp`; visual_map.cpp puts it on map.frag's foreign-lightmap ramp path (Skate 1's), where a 512-wide ramp
+reads the lightmap once, takes its blue byte v, map7's texel 2v (INFERRED: the texel itself, map7's sampler filter not read) x 2 (the TEV
+stage's scale), / 1.41 (the Skate 3 frame gain, taken back as for Skate 1: display-space output). Before / after at four spawns: the
+sunlit ground no longer washes out, each level carries its own tint (CE notes skate-it/shading-before-after.jpg).
+PROVISIONAL / not ported: the TEV's clamp happens before CE's tone chain, not exactly as the Wii writes it; the unlit classes (dif,
+skybox) go through CE's stand-in (no lightmap) at exposure 1; the specular, environment and detail terms; the shadow variant (program 9:
+a projected-shadow factor and the K3 tint, attribute 0x9DB926BAA5699F38); the flag-set A colour. Not drawn: waterfx / waterfx_lm (Rio's
+sea, Shanghai's and London's water), flash (X Games camera flashes), jumbotron.
 
 ## 6. What CE does (branch skate-it-maps)
 
