@@ -548,6 +548,7 @@ static std::vector<std::filesystem::path> g_render_fx_dirs;
 // ==== replay studio ==== Render Video's quality (the Advanced Editor's Graphics tab; any demo render): each frame rendered this many
 // times wider and taller and averaged down (--render-supersample), and motion blur (--render-motion-blur EXPOSURES,SHUTTER)
 static int g_render_supersample=1;
+static bool g_render_fisheye_border=true; // HOST: the editor's Fisheye Border row (--render-fisheye-border-off: Off)
 static skate3::replay::studio::BlurPlan g_render_blur{};
 struct StudioRenderAsk { std::string edit; std::vector<std::filesystem::path> fx_roots; };
 static std::optional<StudioRenderAsk> g_studio_render;
@@ -3729,6 +3730,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::cout<<"DEMO render edit "<<edit_file.string()<<(g_render_edit?"":" (not read)")<<'\n';continue;}
             if(arg=="--render-fx-dir"&&i+1<argc){g_render_fx_dirs.emplace_back(argv[++i]);continue;}
             if(arg=="--render-supersample"&&i+1<argc){g_render_supersample=std::clamp(std::stoi(argv[++i]),1,4);continue;} // ==== replay studio ====
+            if(arg=="--render-fisheye-border-off"){g_render_fisheye_border=false;continue;}
             if(arg=="--render-motion-blur"&&i+1<argc){const std::string v=argv[++i];const auto comma=v.find(','); // ==== replay studio ==== EXPOSURES[,SHUTTER degrees]
                 replay::studio::RenderQuality q;q.blur_samples=std::stoi(v.substr(0,comma));if(comma!=std::string::npos)q.shutter=std::stof(v.substr(comma+1));
                 q.blur_samples=q.blur_samples<2?0:std::min(q.blur_samples,64);q.shutter=std::clamp(q.shutter,10.f,360.f);
@@ -17040,7 +17042,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                  ||x=="--render-edit"||x=="--render-fx-dir"||x=="--render-supersample"||x=="--render-motion-blur"||x=="--export-blend"
                                  ||x=="--menu-input"||x=="--menu-open"||x=="--menu-screen"||x=="--script-input"||x=="--screenshot";
                 const bool flag=x=="--render-in-game"||x=="--no-hud"||x=="--no-sound"||x=="--startup-sequence"||x=="--hidden"||x=="--mute-audio"||x=="--demo-child"
-                                ||x=="--script-realtime"||x=="--script-live"||x=="--replay-trace";
+                                ||x=="--script-realtime"||x=="--script-live"||x=="--replay-trace"||x=="--render-fisheye-border-off";
                 if(value||flag)a.erase(a.begin()+static_cast<std::ptrdiff_t>(i),a.begin()+static_cast<std::ptrdiff_t>(std::min(a.size(),i+(value?2u:1u))));else ++i;}
             a.insert(a.end(),extra.begin(),extra.end());return a;};
         const auto editor_export_blend=[&]{g_render_to_blend=true;if(g_render_video_asked)g_render_video_asked();g_render_to_blend=false;}; // ==== blend export ==== the editor's Export to Blender
@@ -17109,6 +17111,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::cout<<"DEMO render quality: "<<plan.supersample<<"x supersampling, MSAA "<<(plan.msaa?std::to_string(plan.msaa):std::string("the game's"))
                              <<", texture filtering "<<(q.anisotropy>=16?16:8)<<"x, motion blur "<<(q.blur_samples>=2?std::to_string(q.blur_samples)+" exposures in "+std::to_string(static_cast<int>(std::lround(q.shutter)))+" degrees":std::string("off"))<<'\n';}
             if(!c.hud)extra.push_back("--no-hud");
+            if(!menu->replay_editor().fisheye_border)extra.push_back("--render-fisheye-border-off");
             if(!c.sound)extra.push_back("--no-sound");
             // ==== blend export ==== Export to Blender: the scene in blender\<the video's name>\ beside videos\ (research/DEMO_BLEND_EXPORT.md)
             const auto blend=to_blend?folder.parent_path()/"blender"/video.stem():std::filesystem::path();
@@ -22033,6 +22036,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     static bool hud_set=false,shot_taken=false;static std::uint64_t open_frames=0;
                     if(!hud_set&&test_editor_hud>=0){hud_set=true;menu->set_replay_hud(test_editor_hud==1);}
                     open_frames=menu->replay_active()?open_frames+1:0;
+                    // SKATE3_TEST_EDITOR_LENS=<mm>: every camera key of the take gets that lens at 30 frames open; SKATE3_TEST_EDITOR_BORDER=0 the
+                    // Fisheye Border row Off
+                    static const int test_editor_lens=env_int("SKATE3_TEST_EDITOR_LENS"),test_editor_border=env_int("SKATE3_TEST_EDITOR_BORDER");
+                    if(open_frames==30&&menu->replay_editor().screen&&(test_editor_lens>0||test_editor_border>=0)){auto& host=menu->replay_editor();
+                        if(test_editor_border>=0)host.fisheye_border=test_editor_border==1;
+                        if(test_editor_lens>0){auto t=host.screen->take();for(auto& k:t.camera.keys)k.lens=static_cast<float>(test_editor_lens);host.screen->load_take(std::move(t));host.screen->restart_take();}
+                        std::cout<<"DEMO_EDITOR test: lens "<<test_editor_lens<<" mm, fisheye border "<<(host.fisheye_border?"on":"off")<<'\n';}
                     if(!shot_taken&&open_frames>90){shot_taken=true;char* e=nullptr;std::size_t n=0;
                         if(_dupenv_s(&e,&n,"SKATE3_TEST_EDITOR_SHOT")==0&&e&&*e){viewer.request_screenshot(std::filesystem::path(e));
                             std::cout<<"DEMO_EDITOR test: picture of the editor (HUD "<<(menu->replay_hud()?"on":"off")<<", tick "<<menu->replay_editor().shown_tick()<<") into "<<e<<'\n';}
@@ -24830,7 +24840,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         static const std::vector<replay::ShakeTake> no_shakes;
                         const auto* editor_screen=menu?menu->replay_editor().screen:nullptr;
                         auto take_camera=replay::editor_camera(pose,pose.eye,take,editor_screen?editor_screen->shake_takes:no_shakes);
-                        replay::apply_lens_fisheye(viewer,take_camera,pose.lens); // HOST: under 24 mm a fisheye (as the editor shows it)
+                        replay::apply_lens_fisheye(viewer,take_camera,pose.lens,g_render_fisheye_border); // HOST: under 24 mm a fisheye (as the editor shows it)
                         viewer.set_gameplay_camera(take_camera);
                         render_stream_focus=std::array<Vec3,2>{take_camera.position,hips};
                         static bool said=false;if(!said){said=true;std::cout<<"DEMO render: the editor's camera from "<<p<<" of the clip (type "<<static_cast<int>(replay::camera_type(take.camera.intervals[static_cast<std::size_t>(take.camera.at(p))].selectors))<<")\n";}}

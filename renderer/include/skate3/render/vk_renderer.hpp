@@ -314,6 +314,9 @@ struct FrameParams {
         // = half the picture's vertical field as seen (radians); the picture is bent from one to the other (black past 82 degrees off
         // the middle). 0: the plain barrel of before.
         float lens_tan = 0.f, lens_half = 0.f;
+        // HOST: this frame's internal size times this (the resolution policy's scale times it; 1 = as set): a strong fisheye's
+        // middle is stretched out of one wide picture, so the viewer draws it bigger (DebugViewer, "lens supersample").
+        float supersample = 1.f;
     } replay_fx;
     UiFrame ui; // original APT frontend geometry, composited after the 3D scene
     // ==== TAS tools ==== (HOST, docs/TAS.md "Beside") the game picture made smaller in the window: `game` is where it goes (0..1 of the

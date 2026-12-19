@@ -69,6 +69,9 @@ struct EditorModel {
     // (the trick display, a round's score bar, timer, leaderboard ...) over the replay as it was at the tick on screen.
     std::function<bool()> hud;
     std::function<void(bool)> set_hud;
+    // HOST (user, 2026-12-18): "Fisheye Border" On / Off: the black round the lens under 24 mm (editor_host.hpp apply_lens_fisheye).
+    std::function<bool()> fisheye_border;
+    std::function<void(bool)> set_fisheye_border;
     // HOST: a line the game has for the player (a check's verdict, a video saved): the editor shows it in its popup. "" = none.
     std::function<std::string()> take_message;
     // ==== replay studio ==== the menu's "Advanced Editor" row: the Community Edition editor over this one, on the same recording.
@@ -154,7 +157,7 @@ private:
     void demo_list_popup(int page);           // HOST: Load Demo, the demo files a page at a time
     void replay_list_popup(int page);         // HOST: Load Replay, the saved replays a page at a time
     void controller_popup();                  // HOST: Controller (Off / Xbox / PlayStation)
-    void hud_popup();                         // HOST: HUD (Off / On)
+    void on_off_popup(const std::string& name, bool now, std::function<void(bool)> set); // HOST: HUD / Fisheye Border (Off / On)
     void reset_channels(bool all);            // 0x82C7F728: every key deleted, one fresh interval (the current channel / all)
     void apply_channel(bool soft);            // 0x82507438 Skate.Create branch: the current channel's value at the cursor
     void set_mode(int mode);                  // ReplayEditorBackEnd::SetCurrentEditorMode 0x82508930

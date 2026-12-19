@@ -144,6 +144,13 @@ void every_mode_round_trips() {
     CHECK(lens_render_fov(90.f, 1.f, 16.f / 9.f, 0.f) >= lens_render_fov(90.f, .5f, 16.f / 9.f, 0.f));
     CHECK(lens_render_fov(170.f, 1.f, 16.f / 9.f, 0.f) <= kFovMax);
     CHECK(lens_render_fov(90.f, 1.f, 16.f / 9.f, 4.f / 3.f) <= lens_render_fov(90.f, 1.f, 16.f / 9.f, 0.f)); // a 4:3 frame's corners are nearer
+    // a full-frame fisheye (Fisheye Border off): the Replay Editor's 10 mm narrowed until its corner is at the edge (a whole fisheye:
+    // the angle grows with the radius), less so for half a fisheye; a field already inside kept
+    const float ten = std::atan(15.96f / 10.f), wide_aspect = 16.f / 9.f, diagonal = std::sqrt(wide_aspect * wide_aspect + 1.f);
+    const float full = full_frame_half(ten, 1.f, wide_aspect);
+    CHECK(full < ten && std::abs(diagonal * full - kFullFrameEdge) < 1e-3f);
+    CHECK(full_frame_half(ten, .5f, wide_aspect) > full && full_frame_half(ten, .5f, wide_aspect) < ten);
+    CHECK(close(full_frame_half(.3f, 1.f, wide_aspect), .3f));
 }
 
 void camera_track() {
