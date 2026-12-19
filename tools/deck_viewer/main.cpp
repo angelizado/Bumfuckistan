@@ -1855,6 +1855,13 @@ static bool last_position_district(const std::filesystem::path& map){
     std::string s=map.stem().string();for(auto& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s=="university"||s=="downtown"||s=="industrial";
 }
+// (user 2026-12-19: "make it save position for like custom maps and skate 1/2 maps so closing the game puts you back in the map") the
+// maps whose spot is kept: Port Carverton's districts, Skate 1's San Vanelona, Skate 2's (its DLC worlds too) and custom maps
+static bool last_position_map(const std::filesystem::path& map){
+    const auto stem=map.stem().string();
+    return last_position_district(map)||skate3::viewer::is_custom_map(map)||skate3::assets::is_skate2_world(stem)||skate3::assets::find_skate2_dlc_world(stem)
+           ||[&]{std::string s=stem,w(skate3::assets::kSkate1WorldStem);for(auto* t:{&s,&w})for(auto& c:*t)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s==w;}();
+}
 static bool last_position_same_map(const std::filesystem::path& a,const std::filesystem::path& b){
     std::string x=a.stem().string(),y=b.stem().string();
     for(auto& c:x)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -7565,9 +7572,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"WORLD start locator "<<here_world->start_locator<<" at "<<spawn.x<<','<<spawn.y<<','<<spawn.z<<'\n';
         }
         if(spawn_override&&spawn_ground){spawn=ground(spawn);std::cout<<"WORLD arrival grounded at "<<spawn.x<<','<<spawn.y<<','<<spawn.z<<'\n';}
-        // ==== last position ==== a cold start of a Port Carverton district begins where the player last skated in it (read_last_position),
+        // ==== last position ==== a cold start of a kept map (last_position_map) begins where the player last skated in it (read_last_position),
         // set down on the ground like an arrival and facing the way the checkpoint did; not for test placements, scripts or scenes
-        const bool keep_last_position=!scene_picker&&!script_path&&party_play_arg.empty()&&mission_inspect.empty()&&!demo_play_path&&last_position_district(options.map); // (==== TAS / demo files ==== a played demo or a TAS run writes nothing of the player's)
+        const bool keep_last_position=!scene_picker&&!script_path&&party_play_arg.empty()&&mission_inspect.empty()&&!demo_play_path&&last_position_map(options.map); // (==== TAS / demo files ==== a played demo or a TAS run writes nothing of the player's)
         std::chrono::steady_clock::time_point last_position_written{};
         if(keep_last_position&&!spawn_override&&!arrival)
             if(const auto last=read_last_position(viewer::host::resolve_demo_asset(native_profile_dir));last&&last_position_same_map(last->map,options.map)){
@@ -26341,8 +26348,10 @@ static int deck_viewer_main(int argc,char** argv){
     if(g_location_photos)arguments.insert(arguments.end(),{"--mod","graphics-overhaul=off"});
     // ==== foreign cosmetics ==== the part data (Create-A-Skater's CasSources, opened once, below) reads Skate 2's and Skate 1's character data
     // from SKATE2_DATA / SKATE1_DATA: --config's skate2_data / skate1_data are set here, before that first open (run_viewer sets them again).
+    bool safe_mode=false; // ==== last position ==== config.ini [maps] safe_mode: a start resumes only in a Skate 3 map
     for(std::size_t i=1;i+1<arguments.size();++i)if(arguments[i]=="--config")try{
         const auto config=playtest_config::load(arguments[i+1]);
+        if(config.safe_mode)safe_mode=*config.safe_mode;
         if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str());
         if(config.skate1_data&&!config.skate1_data->empty())_putenv_s("SKATE1_DATA",config.skate1_data->c_str());
         // ==== skate 2 dlc ==== the launcher keeps the player's Skate 2 packages in <gamedata>\skate2\DLC (beside this config.ini):
@@ -26435,8 +26444,10 @@ static int deck_viewer_main(int argc,char** argv){
             skate3::io::ofstream file(*report,std::ios::trunc);file<<out.str();}
         return code;
     }
-    // ==== last position ==== (read_last_position) a plain start of the default map (University) goes to the Port Carverton district the
-    // player last skated in; run_viewer then starts at the spot. Anything that places the player itself keeps its map.
+    // ==== last position ==== (read_last_position) a plain start of the default map (University) goes to the map the player last skated
+    // in (a district, a custom map, Skate 1's or Skate 2's world); run_viewer then starts at the spot. Anything that places the player itself
+    // keeps its map. Safe mode (config.ini) takes only a Skate 3 district; a map not installed any more (map_available) keeps University and
+    // its own start (the user: "if the map doesnt exist in the files anymore just load straight to skate 3 default spawn").
     if(arguments.size()>=3&&last_position_same_map(arguments[2],"University.skate")){
         static constexpr std::array<std::string_view,17> placed{"--spawn","--world","--map","--mission-inspect","--party-play","--scene-picker","--cas",
             "--trick-guide-scene","--script-input","--script","--cosmetic-preview","--cosmetic-thumbnail","--export-asset","--replay-trace",
@@ -26448,9 +26459,11 @@ static int deck_viewer_main(int argc,char** argv){
             if(arguments[i]=="--game-data"&&i+1<arguments.size())big=arguments[i+1];
         }
         if(plain)if(const auto last=read_last_position(viewer::host::resolve_demo_asset(profile));
-                     last&&last_position_district(last->map)&&!last_position_same_map(last->map,arguments[2])&&viewer::map_available(last->map,big)){
-            std::cout<<"LAST_POSITION start map "<<last->map<<" (last skated there)\n";
-            arguments[2]=last->map;
+                     last&&!last_position_same_map(last->map,arguments[2])){
+            if(!(safe_mode?last_position_district(last->map):last_position_map(last->map)))
+                std::cout<<"LAST_POSITION "<<last->map<<" not reloaded ("<<(safe_mode?"safe mode: Skate 3 maps only":"not a kept map")<<"): the University start\n";
+            else if(!viewer::map_available(last->map,big))std::cout<<"LAST_POSITION "<<last->map<<" is not installed any more: the University start\n";
+            else{std::cout<<"LAST_POSITION start map "<<last->map<<" (last skated there)\n";arguments[2]=last->map;}
         }
     }
     if(arguments.size()>=3)try{if(const auto skater=launch_player_skater(arguments))arguments.insert(arguments.end(),{"--character",skater->string()});}

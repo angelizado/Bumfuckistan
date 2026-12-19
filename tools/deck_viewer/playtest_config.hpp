@@ -217,6 +217,7 @@ struct Config {
     std::optional<bool> spectate_notice;           // ==== online ==== the "Watching <name>" line when spectating starts (config only; unset = off)
     std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
+    std::optional<bool> safe_mode;                 // [maps] ==== last position ==== on: a start resumes only in a Skate 3 map
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
     std::optional<float> input_delay_ms;           // [dev] ==== input delay ==== 0..input_delay_ms_max, unset = 0
@@ -440,6 +441,11 @@ inline const char* default_text =
     "# Your Skate 1: its disc image (the Xbox 360 .iso, read in place; Skate 1 had no DLC), or a folder holding\n"
     "# data\\content\\world\\stream\\BAM.xst. Adds San Vanelona as it was in Skate 1 to the map list. Empty = no Skate 1.\n"
     "skate1_data =\n"
+    "\n"
+    "# Safe mode (on / off): the game starts where you last skated, in any map (Skate 3's, a custom map, Skate 1's or Skate\n"
+    "# 2's San Vanelona). On = only a Skate 3 map is reloaded: a last spot in a custom, Skate 1 or Skate 2 map starts at\n"
+    "# University instead (use it when a map stops the game from starting). A map no longer installed always starts at University.\n"
+    "safe_mode = off\n"
     "\n"
     "# S.K.A.T.E. barrier break (on / off): Skate 2's rule. Skate 3 fails your attempt the moment you get off your board;\n"
     "# Skate 2 did not, so you could clear out of the S.K.A.T.E. area in the air, hop off your board before landing and\n"
@@ -677,6 +683,9 @@ inline Config load(const std::filesystem::path& path) {
             config.online_challenge = value;
         } else if (key == "skate2_data") { // ==== online ====
             config.skate2_data = value;
+        } else if (key == "safe_mode") { // ==== last position ====
+            config.safe_mode = parse_bool(value);
+            if (!config.safe_mode) std::cout << "CONFIG line " << number << ": safe_mode needs on or off, got \"" << value << "\"\n";
         } else if (key == "skate1_data") { // ==== skate 1 world ====
             config.skate1_data = value;
         } else if (key == "cosmetics_sources") { // ==== foreign cosmetics ==== written by Edit Skater's Y filter popup
