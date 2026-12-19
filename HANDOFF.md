@@ -127,14 +127,14 @@ ONLINE PHYSICS: THE 0.1 ANIMATION BLEND CUT-OFF (2026-12-19, branch `online-blen
 - Not checked: by hand online; a fastplant / ground dismount on screen; Party Play.
 ONLINE SPECTATE: LB + X SPAWNS YOU ON THE PLAYER YOU WATCH; PLAYER LIST > SPAWN ON PLAYER (2026-12-19, branch `spectate-spawn` from CE main
   632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "lb X to spawn on player when on spectate (add the button in the rb
-  menu too, when teleporting take the player out of the spectate too)"). Committed, not merged. research/ONLINE.md (LB + X).
+  menu too, when teleporting take the player out of the spectate too)"). MERGED into CE main 1b91b50e (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/ONLINE.md (LB + X).
 - LB + X while spectating in an online free skate: your skater goes to that player (on board, his camera's heading, the location
   teleport's ground ray) and the spectating ends. Player List (Multiplayer column) > a player > "Spawn on Player" (under Spectate) does
   the same. Refused during your own round.
 - Checked: skate3_deck_viewer Release clean; two hidden clients on a local 0.3.8 server: the client, spectating the host and moved 20 m
   away, lands on the host's spot (169.72, 64.03, -199.12) after LB + X. Not checked: a real pad, the Player List row in the movie.
 NAME REPLAY AFTER SAVE REPLAY (2026-12-19, branch `replay-names` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
-  user: "being able to name replays like you can demos"). Committed, not merged. research/REPLAY_EDITOR.md (Name Replay).
+  user: "being able to name replays like you can demos"). MERGED into CE main dd7fe267 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/REPLAY_EDITOR.md (Name Replay).
 - The replay editor's Save Replay now opens "Name Replay" on the saved file's date name: A / Enter renames it, B / Esc keeps it, then
   the "Saved <name>" line. Checks as a demo name (no \ / : * ? " < > |; an existing replay's name refused).
 - Checked: skate3_deck_viewer Release clean (built with pb-rollaway and fullscreen-launch merged in a local test branch); hidden run
@@ -142,14 +142,14 @@ NAME REPLAY AFTER SAVE REPLAY (2026-12-19, branch `replay-names` from CE main 63
   entry and of "Saved My Kickflip"; a second save left with B kept its date name. Not checked: by hand, the Advanced Editor's Ctrl+S.
 PB DEMOS OF SKATE 2 WORLDS AND CHALLENGE PACKS RUN 2 S PAST THE RUN (2026-12-19, branch `pb-rollaway` from CE main 632dd4ed, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make skate 2/ smokey demos extend demo into the 2s so you can see the rollaway when auto demos are recorded").
-  Committed, not merged. research/modding/PB_LEADERBOARD.md (Rollaway tail).
+  MERGED into CE main 10e727dd (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/modding/PB_LEADERBOARD.md (Rollaway tail).
 - Auto Save PB Demos: a run in San Vanelona (or a Skate 2 DLC world) or a challenge pack's game (Smokey's: cc_) saves its demo 2 s after
   the run ends, so the rollaway is in it. A scene that ends first saves what it has.
 - Checked: skate3_deck_viewer Release clean; hidden runs with SKATE3_TEST_PB_DEMO: San Vanelona 4 s clip (1758 to 1998), University 2 s.
   Not checked: a real PB run of a Smokey challenge or a Skate 2 challenge.
 CONFIG.INI FULLSCREEN: START IN WINDOWED BORDERLESS FULLSCREEN (2026-12-19, branch `fullscreen-launch` from CE main 632dd4ed, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "add fullscreen launch option in the launcher where the game always launchest windowed borderless").
-  Committed, not merged.
+  MERGED into CE main 1fd79f11 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed.
 - `fullscreen = off` in config.ini (after resolution; the launcher's game settings page lists it as Fullscreen). On: the first window
   (the loading screen's, carried into the game) starts borderless over its monitor, as Alt+Enter makes it; Alt+Enter still switches.
   A config.ini without the key gets it written once at start. Hidden runs never.
@@ -157,27 +157,26 @@ CONFIG.INI FULLSCREEN: START IN WINDOWED BORDERLESS FULLSCREEN (2026-12-19, bran
   visible window with it on (hidden runs only here).
 LAST POSITION IN ANY MAP; SAFE MODE (2026-12-19, branch `resume-maps` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it save
   position for like custom maps and skate 1/2 maps so closing the game puts you back in the map, add a safe mode in the launcher settings
-  thats off by default ..."). Committed, not merged. research/SPAWN_FIXES.md (Last position in any map).
+  thats off by default ..."). MERGED into CE main bbcffe85 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/SPAWN_FIXES.md (Last position in any map).
 - The game starts back where you last skated in custom maps and Skate 1 / Skate 2's San Vanelona too. config.ini [maps] safe_mode = off
   (launcher: Safe mode): on = only Skate 3 maps are reloaded. A last map that is not installed any more starts at University's start.
 - Checked: ALL_BUILD Release clean with location-tabs, update-check and marker-through-cas merged (local test branch), ctest 262 / 262; hidden starts of University with a last-position.txt naming San Vanelona: "LAST_POSITION start map SanVanelona.skate", the skater at 786.14, -59.34, 882.69; with safe_mode = on: "not reloaded (safe mode: Skate 3 maps only)", the University start; naming C:\gone\Old Park.blend: "is not installed any more", the University start. Not checked: a real custom map or Skate 1 start, the launcher's page.
 CHALLENGE MAP: LOCATIONS IN ONE TAB PER GAME (2026-12-19, branch `location-tabs` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "split
   map locations by game into different tabs (tell the skate it session about this too), only on normal challenge map not online").
-  Committed, not merged. research/CHALLENGE_MAP_PANEL.md (Locations split by game). The skate-it-maps session was told (its group
+  MERGED into CE main 0e137627 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/CHALLENGE_MAP_PANEL.md (Locations split by game). The skate-it-maps session was told (its group
   "Skate It" gets the Skate It tab).
 - Offline map only: tabs Skate 3 / Skate 2 / Skate 1 / Skate It / Custom Maps for the games that have locations; one game: the retail tab.
 - Checked: ALL_BUILD Release clean with the other batch branches merged (local test branch), ctest 262 / 262 (the mission_map_catalog test with its new tabs check is not built in this worktree: no private/missions/University.s3mission); a hidden free skate run (Skate 1 / Skate 2 data and Skater XL maps configured), pause > Challenge Map: tabs Skate 3 (districts and DLC parks) | Skate 2 (New San Van 37) | Skate 1 (San Van 34) | Custom Maps (Skater XL Maps 97), shared notes location-tabs.png. Not checked: a teleport from the new tabs (the rows are the same), the career map's Active / Completed tabs with them.
 OPTIONS > CHECK FOR UPDATES IN PLACE OF SIGN IN TO EA NATION (2026-12-19, branch `update-check` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "check updates in the game replace sign in/out of ea nation display the version number as the subtext, if there is a update ask
-  the user if they want to update with skate 3s yes/no modal then if they say yes restart and load back into the game"). Committed, not
-  merged. tools/deck_viewer/update_check.hpp (header comment).
+  the user if they want to update with skate 3s yes/no modal then if they say yes restart and load back into the game"). MERGED into CE main 6a73aceb (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. tools/deck_viewer/update_check.hpp (header comment).
 - The Options row reads Check for Updates; subtext "Version <tag> (build N)" (or "Version: build N"). Picking it asks GitHub (the
   launcher's release list) and answers in Skate 3's popup; Yes runs launcher.exe --update-and-play <pid> and closes the game: the launcher
   waits, installs (no second question), starts the game again, which resumes at the last position. Online sign-in stays automatic.
 - NEEDS a launcher build with this branch's launcher/ changes for Yes to work (the game's side alone only checks).
 - Checked: skate3_deck_viewer Release clean (with marker-through-cas, local test branch); ALL_BUILD + ctest 262 / 262 with the batch's other branches, update_check unit test passes; launcher pytest test_updater + test_update_dialog 13 passed, main.update_and_play parses; a hidden run (SKATE3_TEST_UPDATE_CHECK=1, --build-id 123456) asked GitHub: "V.0.3.4 (build 372339) is out (this build is not a release). Update now? ..." in Skate 3's No / Yes popup (shared notes update-check-popup.png). Not checked: Yes end to end (a launcher build with this branch, a real update and the restart into the game), the row and its subtext in the Options tab by hand.
 SESSION MARKER KEPT THROUGH EDIT SKATER (2026-12-19, branch `marker-through-cas` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "going in
-  and out of edit skater gets rid of your marker btyw"). Committed, not merged. research/SESSION_MARKER.md (Kept through Edit Skater).
+  and out of edit skater gets rid of your marker btyw"). MERGED into CE main e82bd1df (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/SESSION_MARKER.md (Kept through Edit Skater).
 - The marker is carried across the map reload after Edit Skater (and Play Mode / Call Skater reloads of the same map).
 - Checked: skate3_deck_viewer Release clean (with update-check, local test branch); a hidden run: marker placed at 308.60, 74.29, -438.92 (--marker-test), pause > Edit Skaters > Edit Skater (SKATE3_SCENE_INPUT), Finish, back on University: "MARKER kept from the last run of this map at 308.603,74.2875,-438.923 on board" (private\cas put back after). Not checked: by hand, Play Mode / Call Skater reloads, Go To Marker after the return.
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
