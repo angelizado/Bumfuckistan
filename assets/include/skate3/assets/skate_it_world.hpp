@@ -162,4 +162,22 @@ SkateItDmo skate_it_dmo_objects(std::span<const std::uint8_t> arena);
 // fallback; challenge markers), invalid.
 bool skate_it_class_drawn(std::string_view material_class);
 
+// ---------------------------------------------------------------- score attacks (RECOVERED, CE notes skate-it/challenges.md)
+
+// Skate It's score attacks, records of db/skater.vlt's `challenges` class named <level>_<kind><NN> (paris_besttrick01: the level's stream
+// after its last '_', lower case): Best Trick (parent besttrick_mp_wii), Best Line (line_street_wii), Hall of Meat (hallofmeat_mp_wii).
+// Their first ContestRounds record (class challenge_contest_round) has the turn's RoundTime (16-bit) and its StartLocation (a locator of
+// the level's _Sim.loc; none of the 39 has a MapStartLocation or a waiting locator); the title is the record's GlobalData Title key.
+struct SkateItScoreAttack {
+    std::string id;     // paris_besttrick01
+    std::string kind;   // "besttrick", "bestline", "hallofmeat"
+    std::string stream; // DIST_Sk8it_Paris
+    std::string title;  // the English title (fe/languages/english) in title case; empty when it has none
+    std::optional<float> round_time;    // seconds
+    std::optional<DistrictStart> start; // heading in radians (skate2_location_start); nullopt: no such locator in the level
+};
+// Every score attack of the levels the data has, by level then name. Empty without db/skater.vlt; throws std::runtime_error on a damaged
+// database.
+std::vector<SkateItScoreAttack> read_skate_it_score_attacks(const std::filesystem::path& data_dir);
+
 } // namespace skate3::assets

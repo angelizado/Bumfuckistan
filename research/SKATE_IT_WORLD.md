@@ -13,7 +13,8 @@ Research scripts (Python, read only, not part of the build): side-session notes 
   image as Dolphin writes it from an .rvz. Two partitions: update (type 1) at 0x50000, game (type 0) at 0xF800000; the game partition's
   data starts at +0x20000 and is AES-128-CBC encrypted per 0x8000 cluster (0x400 of hashes + 0x7C00 of data) with the title key, which
   the ticket holds encrypted with the Wii common key. CE never decrypts: the key is not in the repo or the exe (section 2).
-- `ISOs\skate_it_decrypted.iso` (made 2026-12-19 on the user's word): the same disc with the game partition decrypted, 4,546,494,414
+- `ISOs\skate_it_decrypted.iso`, renamed `ISOs\skate_it.iso` by the user later that day (the encrypted dump is no longer in ISOs; made
+  2026-12-19 on the user's word): the same disc with the game partition decrypted, 4,546,494,414
   bytes. Made without any key by this session: the user's own Dolphin (DolphinTool 2609b `extract -g`) decrypted the files, and a script
   put each one back at its FST offset (<< 2) after the original disc header, partition table (the game partition only) and the game
   partition's own header (ticket, TMD, certs, H3: plain on the disc), with header bytes 0x60 / 0x61 = 1 (no hash checks, no
@@ -195,6 +196,19 @@ knows; the X Games mission arrows, `xgames_missions_V5` with an `arrow` texture:
   lightmap path's. Drawn opaque (C0.a = 1). Video screens: the jumbotron's albedo is the map texture "__video_screen" (640 x 480), which
   the renderer refills with the frame before (vk_renderer.cpp record_video_screen, as Skate 2's / 3's screens); HOST family 45 takes the
   frame's post gain back.
+
+### Score attacks as Session Spots (2026-12-19; user: "just do the score attacks do them as session spots")
+
+- `read_skate_it_score_attacks` (assets/skate_it_world): db/skater.vlt `challenges` records `<level>_<kind><NN>` whose parent is
+  besttrick_mp_wii (19), line_street_wii (Best Line, 13) or hallofmeat_mp_wii (7); the first ContestRounds record (class
+  challenge_contest_round) gives RoundTime (16-bit: 20 s is 0x0014) and StartLocation (a locator of the level's _Sim.loc; Matrix, Rio,
+  Spillway and X Games' Hall of Meat share a Best Trick's); the title is the GlobalData record's (challenge_global_data) Title key in
+  fe/languages/english (Global, InGame, FrontEnd). None of the 39 has a MapStartLocation or a waiting locator. CE notes
+  skate-it/challenges.md has the rest (169 playable).
+- tools/deck_viewer/challenge_packs.hpp `skate_it_pack`: a pack "Skate It" made from them in memory each process (nothing written),
+  added by `load` after the folders' packs, so Party Play's lists, its games and online read it as any pack: Best Trick and Best Line
+  as `session_spot` (type 53 + CumulativeScoring), Hall of Meat as `hall_of_meat` (type 33), "area" anywhere (shortcut: the rounds'
+  SpotVolumes are not read), the turn = RoundTime, the waiting spot = the start.
 
 ## 7. Checks (2026-12-19, build/game Release, the decrypted ISO through `skate_it_data`)
 

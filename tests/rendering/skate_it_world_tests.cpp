@@ -5,6 +5,7 @@
 #include "skate3/assets/skate_it_world.hpp"
 #include "skate3/assets/world_district.hpp"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -14,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -236,6 +238,23 @@ void retail_tests() {
     check(water && water->width == 128 && water->height == 128 && water->format == GpuTextureFormat::b8g8r8a8, "common.rg2: water.Texture, 128 x 128 RGBA8");
     check(light && light->width == 64 && light->height == 64, "common.rg2: water_light1.Texture, 64 x 64");
     check(!read_skate_it_common_texture(*data, "no_such.Texture"), "common.rg2: an unknown name is nullopt");
+    // the score attacks: 19 Best Trick, 13 Best Line, 7 Hall of Meat (CE notes skate-it/challenges.md), each placed in its level
+    const auto attacks = read_skate_it_score_attacks(*data);
+    std::map<std::string, int> kinds;
+    std::size_t placed = 0, timed = 0, titled = 0;
+    for (const auto& a : attacks) {
+        ++kinds[a.kind];
+        placed += a.start.has_value();
+        timed += a.round_time && *a.round_time >= 10.f && *a.round_time <= 60.f;
+        titled += !a.title.empty();
+        std::printf("   %s %s \"%s\" %.0f s, start %s\n", a.stream.c_str(), a.id.c_str(), a.title.c_str(), a.round_time.value_or(0.f),
+                    a.start ? a.start->locator.c_str() : "-");
+    }
+    check(kinds["besttrick"] == 19 && kinds["bestline"] == 13 && kinds["hallofmeat"] == 7, "score attacks: 19 Best Trick, 13 Best Line, 7 Hall of Meat");
+    check(placed == attacks.size() && timed == attacks.size() && titled == attacks.size(), "score attacks: every one has its start, its round time and a title");
+    const auto paris = std::find_if(attacks.begin(), attacks.end(), [](const SkateItScoreAttack& a) { return a.id == "paris_besttrick01"; });
+    check(paris != attacks.end() && paris->title == "Flying High" && paris->round_time == 20.f && paris->stream == "DIST_Sk8it_Paris",
+          "paris_besttrick01: \"Flying High\", 20 s, in Paris");
     const auto london = read_skate_it_lightmap_lut(*data, "DIST_sk8it_London");
     check(london && london->water && london->water->collection == "dist_sk8it_london" && std::abs(london->water->c0[0] - 0.336f) < 0.001f,
           "London's water: its own collection's C0 (0.336, the river's brown)");

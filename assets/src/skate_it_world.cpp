@@ -3,6 +3,8 @@
 // worlds with the research scripts (side-session notes skate-it/) before it was written down.
 #include "skate3/assets/skate_it_world.hpp"
 #include "skate3/assets/attrib_vlt.hpp"  // the level's lighting collection (db/skater.vlt)
+#include "skate3/assets/apt_localization.hpp" // the score attacks' titles
+#include "skate3/assets/fe_format.hpp"       // fe_utf8
 #include "skate3/assets/big_archive.hpp" // refpack_decompress
 #include "skate3/assets/game_volume.hpp"
 #include "skate3/io/long_path.hpp"
@@ -12,6 +14,7 @@
 #include <bit>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -815,6 +818,94 @@ SkateItDmo skate_it_dmo_objects(std::span<const std::uint8_t> data) {
 
 bool skate_it_class_drawn(std::string_view c) {
     return !(c == "dmo" || c == "dmo_region" || c == "flash" || c == "invalid" || c.empty());
+}
+
+std::vector<SkateItScoreAttack> read_skate_it_score_attacks(const std::filesystem::path& data_dir) {
+    std::error_code ec;
+    const auto vlt_path = data_dir / "db" / "skater.vlt", bin_path = data_dir / "db" / "skater.bin";
+    if (!skate3::io::is_regular_file(vlt_path, ec) || !skate3::io::is_regular_file(bin_path, ec)) return {};
+    const auto vlt = read_file(vlt_path), bin = read_file(bin_path);
+    const auto db = AttribDatabase::load(vlt, bin, vlt, bin);
+    // the English strings: Global, then InGame and FrontEnd (a title key may sit in any of them)
+    std::shared_ptr<const AptLocalization> language;
+    const auto lang_dir = data_dir / "fe" / "languages" / "english";
+    if (skate3::io::is_regular_file(lang_dir / "LANGUAGE_English_HISTOGRAM.BIN", ec)) {
+        const auto histogram = read_file(lang_dir / "LANGUAGE_English_HISTOGRAM.BIN");
+        for (const char* category : {"FrontEnd", "InGame", "Global"}) {
+            const auto file = lang_dir / (std::string("LANGUAGE_English_") + category + ".BIN");
+            if (!skate3::io::is_regular_file(file, ec)) continue;
+            auto next = std::make_shared<AptLocalization>(AptLocalization::parse(read_file(file), histogram));
+            next->set_fallback(language);
+            language = std::move(next);
+        }
+    }
+    const auto challenge_class = attrib_hash64("challenges"), round_class = attrib_hash64("challenge_contest_round"), global_class = attrib_hash64("challenge_global_data");
+    std::unordered_map<std::uint64_t, const AttribCollection*> records, rounds, globals;
+    for (const auto& c : db.collections()) {
+        if (c.class_key == challenge_class) records.emplace(c.key, &c);
+        else if (c.class_key == round_class) rounds.emplace(c.key, &c);
+        else if (c.class_key == global_class) globals.emplace(c.key, &c);
+    }
+    // a RefSpec field (24 bytes: u64 class, u64 collection, -): the collection it names in `in`, nullptr when there is none
+    const auto referenced = [](std::span<const std::uint8_t> raw, const std::unordered_map<std::uint64_t, const AttribCollection*>& in) -> const AttribCollection* {
+        if (raw.size() < 16) return nullptr;
+        const Be r{raw, "reference"};
+        const auto it = in.find(r.u64(8));
+        return it != in.end() && it->second->class_key == r.u64(0) ? it->second : nullptr;
+    };
+    const auto text = [&](const AttribCollection& c, std::string_view field) {
+        const auto f = db.resolve_field(c, field);
+        return f && f->value && f->value->raw.size() >= 4 ? f->value->heap_string(f->value->as_u32()) : std::string{};
+    };
+    constexpr std::pair<std::string_view, std::string_view> kKinds[] = {{"besttrick", "besttrick_mp_wii"}, {"bestline", "line_street_wii"}, {"hallofmeat", "hallofmeat_mp_wii"}};
+    std::vector<SkateItScoreAttack> out;
+    for (const auto& w : skate_it_worlds(data_dir)) {
+        const std::string stream(w.stream), level = lower(stream.substr(stream.find_last_of('_') + 1));
+        const auto locations = read_skate_it_locations(data_dir, stream);
+        const auto place = [&](const std::string& name) -> std::optional<DistrictStart> {
+            const auto* l = name.empty() ? nullptr : find_skate2_location(locations, name);
+            return l ? std::optional(skate2_location_start(*l, "Skate It " + name)) : std::nullopt;
+        };
+        for (const auto& [kind, parent] : kKinds)
+            for (int n = 1; n <= 20; ++n) {
+                char name[64];
+                std::snprintf(name, sizeof name, "%s_%.*s%02d", level.c_str(), static_cast<int>(kind.size()), kind.data(), n);
+                const auto it = records.find(attrib_hash64(name));
+                if (it == records.end() || it->second->parent != attrib_hash64(parent)) continue;
+                const AttribCollection& record = *it->second;
+                SkateItScoreAttack a;
+                a.id = name;
+                a.kind = kind;
+                a.stream = stream;
+                const auto global = db.resolve_field(record, "GlobalData");
+                const auto* globals_record = global && global->value ? referenced(global->value->raw, globals) : nullptr;
+                if (std::string key = globals_record ? text(*globals_record, "Title") : std::string{}; language && !key.empty()) {
+                    auto found = language->find(key);
+                    if (!found && key.starts_with('$')) found = language->find(key.substr(1));
+                    if (found) {
+                        a.title = fe_utf8(*found);
+                        bool first = true; // the game's titles are capitals ("FLYING HIGH"): shown as the packs' are, "Flying High"
+                        for (auto& ch : a.title) {
+                            const bool letter = std::isalpha(static_cast<unsigned char>(ch)) != 0;
+                            ch = static_cast<char>(letter && first ? std::toupper(static_cast<unsigned char>(ch)) : std::tolower(static_cast<unsigned char>(ch)));
+                            first = !letter && ch != '\'';
+                        }
+                    }
+                }
+                std::string start_name;
+                if (const auto f = db.resolve_field(record, "ContestRounds"); f && f->value && f->value->array && !f->value->array->items.empty()) {
+                    if (const auto* round = referenced(f->value->array->items.front(), rounds)) {
+                        if (const auto t = db.resolve_field(*round, "RoundTime"); t && t->value && t->value->raw.size() >= 2)
+                            a.round_time = static_cast<float>(Be{t->value->raw, "RoundTime"}.u16(0)); // a 16-bit count of seconds (20 -> 0x0014)
+                        start_name = text(*round, "StartLocation");
+                    }
+                }
+                if (start_name.empty()) start_name = text(record, "StartLocation");
+                a.start = place(start_name);
+                out.push_back(std::move(a));
+            }
+    }
+    return out;
 }
 
 std::vector<std::uint8_t> skate_it_clustered_mesh(std::span<const std::uint8_t> object) {

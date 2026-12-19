@@ -39,7 +39,8 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   DistrictStream::skate_it / find_district_stream / load_native_district (+ the start put on the ground by TU3's arrival ray),
   world_directory.hpp, deck viewer playtest_config + env + Locations, renderer visual_map.cpp (the cull flag of a material without a
   retail block), launcher Skate It row and pickers, tools/installer_manifest.json, tests/rendering/skate_it_world_tests.cpp.
-- Made for the user, outside the repo: `ISOs\skate_it_decrypted.iso` (the user's own DolphinTool `extract -g` + a script putting the files back
+- Made for the user, outside the repo: `ISOs\skate_it_decrypted.iso`, renamed `ISOs\skate_it.iso` by the user (the encrypted dump
+  is no longer in ISOs; the test folder's config follows the new name) (the user's own DolphinTool `extract -g` + a script putting the files back
   at their FST offsets; Dolphin reads all 4,029 files back byte-identical). Temporary: `.CLAUDE WORKSPACES\skate-it-extract` (the
   extract; can be deleted).
 - Checked: build/game Release clean (`cmake --build build\game --config Release -- /m:8`, BelowNormal); `ctest -E
@@ -57,7 +58,7 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   longer washes out and each level carries its own tint (CE notes skate-it/shading-before-after.jpg). research/SKATE_IT_WORLD.md 5.
 - Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Skate It`, build 104236 = 03c72c79 (water + screens; was 790407 = a604cf8f)
   (tools/make_test_folder.py, the user's
-  game data copied from My version, its config.ini skate_it_data = ISOs\skate_it_decrypted.iso, launcher updates off). Its exe,
+  game data copied from My version, its config.ini skate_it_data = ISOs\skate_it.iso, launcher updates off). Its exe,
   hidden on scratch copies of that config and profile: University start -> the Rio row -> Rio drawn through dist_sk8it_rio's table.
   After the shading: build/game Release clean, ctest -E world_query_candidate 262 / 262, skate3_skate_it_world_tests 43 (synthetic) /
   98 (the ISO: every level's table read), all 14 spawns re-shot (CE notes skate-it/skate-it-14-levels-shaded.jpg).
@@ -74,9 +75,14 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   skate-it/water-and-screens.jpg): Rio's sea drawn blue with moving ripples, the Rio / X Games / Plan B screens show the live frame the
   right way up. NOT seen in a shot: London's and Shanghai's water (waterfx_lm: the same stages + the dif_lm lightmap path; every
   spawn tried was walled off or off the map).
-- Challenges (research only, user: "are there any challenges that are in skate it that we can port"): CE notes skate-it/challenges.md
-  (169 playable in db/skater.vlt; Best Trick / Best Line / Hall of Meat score attacks map onto CE's custom boxes; photo / film ones
-  need ~25 Skate It objective functions bound). Nothing ported.
+- Challenges (user: "are there any challenges that are in skate it that we can port", then "just do the score attacks do them as
+  session spots"): CE notes skate-it/challenges.md (169 playable). Ported: the 39 score attacks, read from the disc at run time
+  (assets/skate_it_world read_skate_it_score_attacks) into an in-memory pack "Skate It" (challenge_packs.hpp skate_it_pack, added by
+  load: Party Play lists, games, online): 19 Best Trick + 13 Best Line as Session Spots, 7 Hall of Meat as Hall of Meats, their own
+  titles / starts / round times, scored anywhere, waiting at the start. research/SKATE_IT_WORLD.md 5; docs/MODDING.md. Checked:
+  skate3_skate_it_world_tests 127 with the disc (39 read, each placed / timed / titled); hidden Party Play runs: Paris "Flying High"
+  on ots_dwtn_02_ol with TimeLimit 20 + CumulativeScoring (Round 1 ready in Paris), Rio "A Real Treat" on hom_univ_03 (Round 1 ready).
+  ctest -E world_query_candidate 262 / 262. Not played through a turn; photo / film / race challenges not ported (need ~25 objective functions or new mechanics).
 - PROVISIONAL / open: the TEV clamp sits before CE's tone chain; the unlit classes (dif, skybox) use CE's stand-in at exposure 1; the
   specular / environment / detail terms and the shadow variant are not drawn; the water's scroll speed assumes 30 frames a second
   (the game's cadence not traced) and its indirect component order is INFERRED; the DMO objects (player-placed in Skate It) are left
