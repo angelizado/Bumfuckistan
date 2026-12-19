@@ -47,6 +47,19 @@ inline float lens_render_fov(float fov, float fisheye, float aspect, float frame
     const float t = std::max(std::tan(h), std::tan(corner) / (2.f * rc));
     return std::min(2.f * std::atan(t) / kDeg, kFovMax);
 }
+// A full-frame fisheye (HOST, user 2026-12-18: the Replay Editor's "Fisheye Border" off): `half` (half the vertical field, radians)
+// narrowed until the frame's corner, at fisheye `a` (its angle off the middle as lens_render_fov has it), is kFullFrameEdge off the
+// middle, so no black shows; and the one wide picture it is bent from stays narrow enough to keep the middle sharp. Unchanged when
+// the corner is already inside.
+constexpr float kFullFrameEdge = 1.22f; // radians (70 degrees)
+inline float full_frame_half(float half, float a, float aspect) {
+    const float diagonal = std::sqrt(aspect * aspect + 1.f);
+    const auto corner = [&](float h) { return lerp(std::atan(diagonal * std::tan(h)), diagonal * h, a); };
+    if (corner(half) <= kFullFrameEdge) return half;
+    float lo = 0.f, hi = half; // the corner's angle grows with the field: halve down to the edge
+    for (int i = 0; i < 24; ++i) (corner(.5f * (lo + hi)) > kFullFrameEdge ? hi : lo) = .5f * (lo + hi);
+    return lo;
+}
 constexpr std::array<std::string_view, 6> kCamModeNames{"Free", "Orbit", "Follow", "Tripod", "Game", "Head"};
 constexpr std::array<std::string_view, 6> kCamModeIds{"free", "orbit", "follow", "tripod", "game", "head"};
 inline std::string_view cam_mode_name(CamMode m) { return kCamModeNames[static_cast<std::size_t>(m)]; }

@@ -289,6 +289,14 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   the replay_fx pass (the same lens as the Advanced Editor's Fisheye, research/REPLAY_STUDIO.md section 1 round 5: the vertical
   field kept, black past 82 degrees off the middle, so 10 mm is a round-edged fisheye). The edit bar's "Zoom N mm" shows it.
   Render Video of the take does the same (main.cpp: a Game clip with its own lens / roll / pitch now goes through the take too).
+  2026-12-18 (user: "make it so the black area around this is togglable also, the rendering of the character looks low res"): the
+  menu's "Fisheye Border: On / Off" row (HOST, after HUD; Render Video gets --render-fisheye-border-off). Off is a full-frame
+  fisheye: the field narrowed until the frame's corners are 70 degrees off the middle (camera_rig.hpp full_frame_half), no black.
+  The blur was the bend: at 10 mm the one rectilinear picture is rendered wide enough for 82 degrees, so its middle is stretched
+  3.4x (border on; 1/(h/t), h = 1.01 rad, t = tan(the rendered half field) = 3.46). Now a frame whose middle is stretched past
+  1.25x is drawn at twice the size (DebugViewer lens_supersample, FrameParams::replay_fx.supersample; at most the 200% scale,
+  an 8K picture at most): 1.7x left with the border, about 1.1x without. A video frame drawn at twice its size is halved again
+  before it is written.
 - Roll: LB / RB held while a camera is edited (any kind): the key's DUTCH, 22.5 degrees a second, +-180. Pitch: LT / RT held:
   Follow / Tripod / Game the point looked at up / down about the eye (LOOK_Z, up to +-80 degrees, past the D-pad's +-1 m look
   height); Free its own tilt (as the R stick). Both buttons do nothing in TU3's camera edit modes (ReceiveInput: Start, A).

@@ -467,6 +467,19 @@ bool map_available(const std::filesystem::path& map, const std::optional<std::fi
     return find_district_stream(map, game_big_dir).has_value();
 }
 namespace {
+// ==== lens supersample ==== a frame drawn at twice the size, back to its own: each 2 x 2 pixels to one (RGBA8 rows, in place)
+void halve_capture(Capture& c) {
+    const std::size_t w = c.width / 2, h = c.height / 2, row = c.width;
+    for (std::size_t y = 0; y < h; ++y)
+        for (std::size_t x = 0; x < w; ++x)
+            for (std::size_t k = 0; k < 4; ++k) {
+                const auto at = [&](std::size_t xx, std::size_t yy) { return unsigned{c.rgba[(yy * row + xx) * 4 + k]}; };
+                c.rgba[(y * w + x) * 4 + k] = static_cast<std::uint8_t>((at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1) + 2) / 4);
+            }
+    c.width = static_cast<std::uint32_t>(w);
+    c.height = static_cast<std::uint32_t>(h);
+    c.rgba.resize(w * h * 4);
+}
 std::unique_ptr<assets::WorldArchive> open_district_archive(const DistrictStream& s, const std::string& stem) {
     if (s.pack.empty()) return std::make_unique<assets::WorldArchive>(s.data_dir, stem);
     return std::make_unique<assets::WorldArchive>(assets::WorldStreamLocation{s.pack, s.directory});
@@ -1341,6 +1354,27 @@ struct DebugViewer::Impl {
     std::vector<std::uint8_t> blend_drawn_opaque, blend_drawn_blend;
     std::string blend_failed; // why the recording stopped (the video goes on)
     Capture offline_capture; // kept between frames: a video frame is 12 MB at 2160x1440, not allocated anew each time
+    render::Extent lens_video_size{}; // ==== lens supersample ==== a video frame drawn at twice this: halved before frame_sink
+    // ==== lens supersample ==== (user 2026-12-18: "the rendering of the character looks low res") a strong fisheye is bent out of
+    // one wide rendered picture and stretches its middle (3.4x at the Replay Editor's 10 mm): that frame is drawn at twice the size
+    // (at most the 200% Resolution Scale gives). A video's frame only at exactly twice its own size, halved again (lens_video_size).
+    float lens_supersample(const render::FrameParams::ReplayFx& f) {
+        const float a = std::clamp(f.fisheye, 0.f, 1.f);
+        if (a <= 0.f || !(f.lens_tan > 0.f) || !(f.lens_half > 0.f) || !renderer) return 1.f;
+        const float middle = ((1.f - a) * std::tan(f.lens_half) + a * f.lens_half) / f.lens_tan; // picture pixels a screen pixel spans
+        if (middle > .8f) return 1.f;
+        render::RenderResolution r = renderer->resolution();
+        const float scale = r.scale > 0.f ? r.scale : 1.f, boost = std::clamp(2.f / scale, 1.f, 2.f);
+        const render::Extent output{renderer->width(), renderer->height()};
+        const auto own = render::internal_extent(r, output);
+        r.scale = scale * boost;
+        const auto big = render::internal_extent(r, output);
+        if (std::uint64_t{big.width} * big.height > 7680ull * 4320ull) return 1.f; // shortcut: an 8K picture at most (memory); past it as before
+        if (!frame_sink) return boost;
+        if (boost != 2.f || big.width != 2 * own.width || big.height != 2 * own.height) return 1.f;
+        lens_video_size = own;
+        return 2.f;
+    }
     std::optional<DebugViewer::PhotoFrame> photo_frame; // ==== skater photo ==== set_photo_frame: the next frame draws it off screen
     bool presentation_held = false;                      // ==== skater photo ==== set_presentation_held: no draw, no present
     // HOST diagnostic (SKATE3_PRESENT_DUMP=<folder>[,<frames>]): every presented frame's image is read back (the internal image the
@@ -4867,6 +4901,7 @@ struct DebugViewer::Impl {
             auto& q = photo_params ? *photo_params : photo_params.emplace(params); // a copy: `params` persists
             q.replay_fx = *std::exchange(replay_fx, std::nullopt);
             q.replay_fx.enabled = true;
+            q.replay_fx.supersample = lens_supersample(q.replay_fx);
         }
         // ==== cheat codes ==== zombie mode's picture (set_zombie_look): the Replay Editor's pass list with the zombie grade's rows,
         // near (7..9) and far (10..12), in place of the default grade's. Not over a skater photo or the Replay Editor's own look,
@@ -5027,7 +5062,11 @@ struct DebugViewer::Impl {
                 pending_screenshot.reset();
             }
             if (pending_capture) { capture_without_ui = false; capture_cube = false; std::exchange(pending_capture, {})(capture); }
-            if (frame_sink) frame_sink(capture); // ==== demo render ==== this frame of the video
+            if (frame_sink) { // ==== demo render ==== this frame of the video (==== lens supersample ==== at its own size)
+                if (lens_video_size.width && capture.width == 2 * lens_video_size.width && capture.height == 2 * lens_video_size.height) halve_capture(capture);
+                lens_video_size = {};
+                frame_sink(capture);
+            }
             if (last_frame) window->close();
         }
         params.debug_tested = {};
