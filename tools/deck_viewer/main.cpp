@@ -1868,10 +1868,12 @@ static bool last_position_district(const std::filesystem::path& map){
     return s=="university"||s=="downtown"||s=="industrial";
 }
 // (user 2026-12-19: "make it save position for like custom maps and skate 1/2 maps so closing the game puts you back in the map") the
-// maps whose spot is kept: Port Carverton's districts, Skate 1's San Vanelona, Skate 2's (its DLC worlds too) and custom maps
+// maps whose spot is kept: Port Carverton's districts, Skate 1's San Vanelona, Skate 2's (its DLC worlds too), custom maps and Skate It's
+// levels (user: "make last position keep skate it levels too")
 static bool last_position_map(const std::filesystem::path& map){
     const auto stem=map.stem().string();
     return last_position_district(map)||skate3::viewer::is_custom_map(map)||skate3::assets::is_skate2_world(stem)||skate3::assets::find_skate2_dlc_world(stem)
+           ||skate3::assets::find_skate_it_world(stem)
            ||[&]{std::string s=stem,w(skate3::assets::kSkate1WorldStem);for(auto* t:{&s,&w})for(auto& c:*t)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s==w;}();
 }
 static bool last_position_same_map(const std::filesystem::path& a,const std::filesystem::path& b){
