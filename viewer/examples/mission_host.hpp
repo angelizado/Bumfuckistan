@@ -794,7 +794,8 @@ public:
     // Van), 2 Skate 2 (New San Van), 3 Skate 3 (its districts, Skate School, the DLC challenges), 4 the player's custom maps. The
     // Freeskate and Versus tabs share it (a "Game" row in their Options: A goes to the next game, "online:filter"); populate_online_map
     // offers the games it has places of (online_filter_games_) and lists every game while the chosen one has none.
-    static constexpr std::array<std::string_view,5> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps"};
+    // ==== skate it world ==== 5: Skate It (its levels' challenge packs, as the Party Play map's Game row; user 2026-12-19: "add the filter there")
+    static constexpr std::array<std::string_view,6> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Skate It"};
     int online_game_filter=0;
     mutable std::vector<int> online_filter_games_{0};
     // ==== Select Random ==== (user 2026-12-12: "the random shi should also be online challenge map too") each Versus type's places,
@@ -883,7 +884,7 @@ public:
              const bool skate2=(online.skate2_available&&!online.skate2.empty())||pack_in(2);
              const bool skate3=!online.free_skate.empty()||!online.skate3_dlc_free.empty()||std::any_of(online.types.begin(),online.types.end(),[](const auto& t){return !t.challenges.empty();})||pack_in(3);
              const bool custom=!online.custom.empty()||!online.custom_free.empty();
-             for(const auto& [game,has]:std::array<std::pair<int,bool>,4>{{{1,skate1},{2,skate2},{3,skate3},{4,custom}}})if(has)online_filter_games_.push_back(game);}
+             for(const auto& [game,has]:std::array<std::pair<int,bool>,5>{{{1,skate1},{2,skate2},{3,skate3},{5,pack_in(5)},{4,custom}}})if(has)online_filter_games_.push_back(game);}
             const int filter=std::find(online_filter_games_.begin(),online_filter_games_.end(),online_game_filter)!=online_filter_games_.end()?online_game_filter:0;
             const bool filtering=online_filter_games_.size()>2; // two games or more: the Game row
             const auto shown=[&](int game){return filter==0||filter==game;};
