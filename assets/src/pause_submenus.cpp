@@ -2038,14 +2038,15 @@ std::optional<AptValue> CommonBrowserScreen::native(std::string_view object, std
     if (method == "GetMediaThumbData") { // 0x825B7AF0: the fields the movie reads ([2] thumbnail, [5] owner, [9] location, [13] date, [18] park name)
         const int i = static_cast<int>(arg_number(args, 0));
         if (i < 0 || i >= count) return AptValue{};
-        if (content_ == Content::videos) { // ==== skate.Reel ==== a local replay's (0x826265F8): [7] its length (not shown), [9] the place,
-            // [13] the date, [16] true (the panel shows them), blanks elsewhere; HOST: [10] Tags "Demo, 45 s" (retail blank), [2] the card
+        if (content_ == Content::videos) { // ==== skate.Reel ==== a local replay's (0x826265F8): [7] its length, [9] the place, [13] the date,
+            // [16] true, blanks elsewhere. UpdateItemInfo fills the panel only when [16] is false (`if (!data[16])`), so retail's stays "-".
+            // HOST: [16] false, the panel shows Uploaded = the date, Location = the map, Tags = "Demo, 45 s" (the online fields "-"); [2] the card
             const auto& r = reel_[static_cast<std::size_t>(i)];
             const std::string tags = std::string(r.demo ? "Demo" : "Replay") + (r.length.empty() ? "" : ", " + r.length);
-            return array({AptValue::of(r.name), AptValue::of("0.00"), AptValue::of(i + 1), AptValue::of(-1), AptValue::of(false), AptValue::of(" "),
-                          AptValue::of(0), AptValue::of("#" + r.length), AptValue::of(0), AptValue::of("#" + (r.map.empty() ? std::string("-") : r.map)),
-                          AptValue::of("#" + tags), AptValue::of(" "), AptValue::of(" "), AptValue::of("#" + r.date), AptValue::of(-1), AptValue::of(-1),
-                          AptValue::of(true), AptValue::of(0.0), AptValue::of(""), AptValue::of(" "), AptValue::of(false)});
+            return array({AptValue::of(r.name), AptValue::of("0.00"), AptValue::of(i + 1), AptValue::of(-1), AptValue::of(false), AptValue::of("-"),
+                          AptValue::of("-"), AptValue::of("#" + r.length), AptValue::of("-"), AptValue::of("#" + (r.map.empty() ? std::string("-") : r.map)),
+                          AptValue::of("#" + tags), AptValue::of(" "), AptValue::of("-"), AptValue::of("#" + r.date), AptValue::of(-1), AptValue::of(-1),
+                          AptValue::of(false), AptValue::of(0.0), AptValue::of(""), AptValue::of("-"), AptValue::of(false)});
         }
         const auto& park = parks_[static_cast<std::size_t>(i)];
         const std::string name = !park.name.empty() ? park.name : localize ? utf8(localize(park.title)) : park.title;

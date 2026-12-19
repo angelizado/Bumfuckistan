@@ -22,6 +22,34 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS; THE LAUNCHER'S REEL PAGE (2026-12-19, branch `skate-reel` from CE main c59f59e4,
+  main 4b18645a merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
+  reel work have it show demos and replays with demos having a little icon next to them and then also show all replays in the
+  launcher under a seperate tab, that also lets you export demo, delete rename or render from the launcher"). NOT merged, NOT pushed.
+- In game: Create > skate.Reel > My Replays (the retail browser) lists the demos (demos\ and its folders, PBs too) and the saved
+  replays (.s3replay, replay-edits\), newest first (replay/studio reel.hpp). Each thumbnail is a card
+  (mod_icons reel_card_texture: name, map, length; a red dot in a white ring before a demo's name; the UI grain). The panel shows
+  Uploaded = date, Location = map, Tags = Demo / Replay + length (retail leaves a local replay's panel "-": research/PAUSE_SUBMENUS.md).
+  A opens it: a demo as the PB list does (main.cpp watch_demo, now shared: this map's in the editor at once, another map's after
+  "Go there and watch it?"), a replay as Load Replay (StudioScreen::open_project_file, this map's only); the pause stack closes first.
+  Y: ID_MEMCARD_PROMPT_DELETE_REPLAY [No, Yes], then to the Recycle Bin. Fixed on the way: CommonBrowserScreen::refresh() set the
+  window index 8x too large past 8 items (My Parks' delete too).
+- Launcher: a Reel page (sidebar, after Saved Skaters; gui/reel_page.py, backend/reel.py): the same list with the same dot, map,
+  length, date; Export Demo (a replay's ride as .s3demo), Rename (the game's Rename Demo rule), Delete (asked, Recycle Bin), Render
+  (skate 3.exe --hidden --audio-out null --demo-child --demo-play ... --render 1920x1080 --fps 60 into gamedata\videos; progress
+  from its lines, Cancel Render writes "cancel"; a replay's ride unpacked, with its Advanced edit + trim or its take + trim).
+  docs/DEMOS.md "skate.Reel and the launcher's Reel page".
+- Checked: build/game Release clean (merged tree); ctest -E world_query_candidate 262 / 262 (replay_reel_tests new); launcher pytest
+  294 passed, 1 failed: test_the_builder_fits_the_window_at_full_size, which fails on CE main too. Hidden runs (University, scratch
+  folder, crossbar route Create > skate.Reel > My Replays): 3-4 items listed with the dots, the panel filled, A on a demo -> the
+  Replay Editor alone on it (944 recorded frames), A on a replay -> its ride in the editor, Y -> the question, Yes -> deleted and the
+  list re-read. The launcher's render command run for real (dev viewer in place of skate 3.exe, 640x360): a 32 s mp4 in
+  gamedata\videos, progress lines read; cancel -> "nothing was kept". Screenshots in the shared notes folder (skate-reel-*.png).
+- NOT checked: by hand with a pad / in the playtest exe; the launcher page by hand (its tests + an offscreen screenshot only; a
+  render from the page itself); a demo of another map (the travel question) from My Replays; more than 8 items (the window step).
+- Open: thumbnails are cards, not pictures of the ride (asked: grab a frame at save time for new files; older files need a hidden
+  copy per map). Renaming or deleting a demo in demos\PBs from the launcher leaves its PB without the demo.
+
 SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-notice` from CE main c59f59e4, worktree
   .CLAUDE WORKSPACES\skate3-ce-random-select; user: "turn off "you are spectating" text by default add it as a config only edit";
   the text: "when you start spectating someone, it says summit like you are spectating PERSON"). Details: research/ONLINE.md

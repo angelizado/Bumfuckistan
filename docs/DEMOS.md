@@ -152,7 +152,7 @@ the game's look); a long clip takes its own length to play before the editor ope
 **In the game** (2026-12-19): Create > skate.Reel > **My Replays** lists your demos (`demos\` and its folders, PBs too) and your
 saved replays (the Replay Editor's Save Replay, `replay-edits\`) together, newest first, in the game's own browser. Each
 thumbnail is a card with the name, the map and the length; a demo has a red dot (in a white ring) before its name. The panel
-beside it shows the map (Location), the date it was saved (Uploaded) and "Demo" or "Replay" with the length (Tags). **A** opens
+under them shows the map (Location), the date it was saved (Uploaded) and "Demo" or "Replay" with the length (Tags). **A** opens
 it: a demo as Load Demo does (this map's in the Replay Editor at once; another map's after "Go there and watch it?"), a saved
 replay as Load Replay does (this map's only). **Y** deletes it after the game's question (to the Recycle Bin).
 

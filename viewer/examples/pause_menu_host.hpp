@@ -2159,7 +2159,7 @@ public:
     void open_reel_item(const std::filesystem::path& file,bool demo,bool confirmed){
         const auto answer=reel_open?reel_open(file,demo,confirmed):std::string("!The Replay Editor is not available here");
         std::cout<<"SKATE_REEL open "<<(demo?"demo ":"replay ")<<file.string()<<(answer.empty()?std::string(): ": "+answer)<<'\n';
-        if(answer.empty())return;
+        if(answer.empty()){if(pause_fe->active())pause_fe->toggle();return;} // the pause stack leaves (Start's way); the editor opens alone
         const bool ask=answer.front()=='?';
         const auto text="#"+answer.substr(ask||answer.front()=='!'?1:0);
         if(ask)show_park_popup(text,{"ID_COMMON_YES","ID_COMMON_NO"},0,[this,file,demo](int i){if(i==0)open_reel_item(file,demo,true);},"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
