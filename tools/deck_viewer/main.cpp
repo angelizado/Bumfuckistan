@@ -21620,7 +21620,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         online_fm.super_category=online_ftab;online_fm.items=online_fl.items;online_fm.selected=online_fl.selected;
                         online_fm.open_child=online_fsub?online_fl.selected:-1;online_fm.open_child_selected=online_frow;}
                     if(online_fs)online_fs->relist();
-                    std::cout<<"ONLINE map game filter: "<<viewer::host::MissionHost::kOnlineGames[static_cast<std::size_t>(std::clamp(mission_host->online_game_filter,0,4))]
+                    std::cout<<"ONLINE map game filter: "<<viewer::host::MissionHost::kOnlineGames[static_cast<std::size_t>(std::clamp(mission_host->online_game_filter,0,6))]
                              <<" (tab "<<online_ftab<<(online_fsub?", inside row "+std::to_string(online_ftop):std::string())<<")\n";
                 }
                 else if(mission_host&&menu->mission_map_model().teleport_request.starts_with("online:random:")){ // ==== Select Random ==== a Versus

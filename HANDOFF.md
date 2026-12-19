@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GAME FILTER: CUSTOM CHALLENGES AND SMOKEY'S CHALLENGES (2026-12-19, branch `game-filter-packs` from CE main 7e07cb46, worktree
+  .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add the filter options on filtering by game for custom challenges and smokeys
+  challenges (only add that if its installed)"). NOT merged, not pushed. research/ONLINE.md (The Game filter), research/modding/CUSTOM_CHALLENGES.md.
+- The "Game: <name>" row of the Online Challenge Map (mission_host.hpp) and the Party Play map (pause_menu_host.hpp fill_party_map)
+  now also offers Custom Challenges (5: every challenge pack's games but Smokey's) and Smokey's Challenges (6: a pack group that
+  starts with "Smokey's Challenges"), each only while the map lists such games. A pack's game still shows under its world's game too.
+- Checked: build clean, ctest 261 / 261 (online_places_retail: Custom Challenges offered without Smokey's, Smokey's only with its
+  pack, each lists only its own, a Smokey's game still under Skate 2). Hidden online run (local 0.3.8 server, Custom Challenges mod
+  on): A on Versus > Spot Battle > Game goes All Games, Skate 2, Skate 3, Custom Maps, Smokey's Challenges, All Games (no other
+  pack installed: no Custom Challenges); Smokey's lists only "Smokey's Challenges: Skate 2 Custom Spots" (shared notes
+  game-filter-smokeys.png).
+- Not checked: the Party Play map's Game row in a run (no menu-input way there; the same logic); a real second pack in a run.
 TAKE-OFF KEEPS TU3'S LAST GROUND HEADING (A TICK OLDER) (2026-12-19, branch `truck-drive-lag`, worktree .CLAUDE WORKSPACES\
   skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "keep going on the revert and dark
   catch gap"). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md; proof: research/NOCOMPLY_SPEED.md (last Fix paragraph).

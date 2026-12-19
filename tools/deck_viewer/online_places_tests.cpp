@@ -175,6 +175,26 @@ int main(int argc, char** argv) try {
                   "the packs' Session Spots are listed under their groups, sorted");
         else check(at(u"Charlie") < n && at(u"Alpha") == n && at(u"# Pack: Skate 3 Spots") == n, "the Game filter's Skate 2 lists only the Skate 2 pack games");
     }
+    { // (user 2026-12-19) the Game filter's Custom Challenges (the packs but Smokey's) and Smokey's Challenges, offered only with such games
+        assets::ChallengeMapModel model;
+        host.online_game_filter = 0;
+        host.populate_online_map(model, online);
+        check(std::find(host.online_filter_games_.begin(), host.online_filter_games_.end(), 5) != host.online_filter_games_.end() &&
+                  std::find(host.online_filter_games_.begin(), host.online_filter_games_.end(), 6) == host.online_filter_games_.end(),
+              "Custom Challenges offered, Smokey's Challenges not without its pack");
+        online.packs.push_back({"cc_s", "Smokey One", "Smokey's Challenges: Skate 2 Custom Spots", op::net::challenge::OWN_THE_SPOT, 2, true});
+        for (const int game : {5, 6}) {
+            host.online_game_filter = game;
+            host.populate_online_map(model, online);
+            const auto rows = pack_rows(model);
+            const auto has = [&](const std::u16string& v) { return std::find(rows.begin(), rows.end(), v) != rows.end(); };
+            if (game == 5) check(has(u"Alpha") && has(u"Charlie") && !has(u"Smokey One"), "the Game filter's Custom Challenges lists the packs but Smokey's");
+            else check(has(u"Smokey One") && !has(u"Alpha") && !has(u"Charlie"), "the Game filter's Smokey's Challenges lists only Smokey's");
+        }
+        host.online_game_filter = 2;
+        host.populate_online_map(model, online);
+        check([&] { const auto r = pack_rows(model); return std::count(r.begin(), r.end(), std::u16string(u"Smokey One")); }() == 1, "a Smokey's game is in its world's game too");
+    }
     host.online_game_filter = 0;
     online.packs.clear();
     // ==== skate 3 dlc ==== (user 2026-12-16: "skate 3 dlc maps are not on online") a DLC pack's online game (The Art Gallery's first

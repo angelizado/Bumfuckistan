@@ -791,10 +791,13 @@ public:
     };
     // ==== game filter ==== (user 2026-12-09: "allow on the online challenge map/spot battle to do filter by game like eg filter by
     // like skate 1 skate 2 skate 3 or custom maps") which game's places the Online Challenge Map lists: 0 every game, 1 Skate 1 (San
-    // Van), 2 Skate 2 (New San Van), 3 Skate 3 (its districts, Skate School, the DLC challenges), 4 the player's custom maps. The
+    // Van), 2 Skate 2 (New San Van), 3 Skate 3 (its districts, Skate School, the DLC challenges), 4 the player's custom maps, 5 the
+    // challenge packs' games but Smokey's, 6 Smokey's Challenges' (user 2026-12-19: "add the filter options on filtering by game for
+    // custom challenges and smokeys challenges (only add that if its installed)"; a pack's game is in its world's game too). The
     // Freeskate and Versus tabs share it (a "Game" row in their Options: A goes to the next game, "online:filter"); populate_online_map
     // offers the games it has places of (online_filter_games_) and lists every game while the chosen one has none.
-    static constexpr std::array<std::string_view,5> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps"};
+    static constexpr std::array<std::string_view,7> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Custom Challenges","Smokey's Challenges"};
+    static int pack_filter(std::string_view group){return group.starts_with("Smokey's Challenges")?6:5;} // a pack place's own game (its group "<pack>: <title>")
     int online_game_filter=0;
     mutable std::vector<int> online_filter_games_{0};
     // ==== Select Random ==== (user 2026-12-12: "the random shi should also be online challenge map too") each Versus type's places,
@@ -883,7 +886,8 @@ public:
              const bool skate2=(online.skate2_available&&!online.skate2.empty())||pack_in(2);
              const bool skate3=!online.free_skate.empty()||!online.skate3_dlc_free.empty()||std::any_of(online.types.begin(),online.types.end(),[](const auto& t){return !t.challenges.empty();})||pack_in(3);
              const bool custom=!online.custom.empty()||!online.custom_free.empty();
-             for(const auto& [game,has]:std::array<std::pair<int,bool>,4>{{{1,skate1},{2,skate2},{3,skate3},{4,custom}}})if(has)online_filter_games_.push_back(game);}
+             const auto pack_of=[&](int game){return std::any_of(online.packs.begin(),online.packs.end(),[&](const auto& p){return pack_filter(p.group)==game;});};
+             for(const auto& [game,has]:std::array<std::pair<int,bool>,6>{{{1,skate1},{2,skate2},{3,skate3},{4,custom},{5,pack_of(5)},{6,pack_of(6)}}})if(has)online_filter_games_.push_back(game);}
             const int filter=std::find(online_filter_games_.begin(),online_filter_games_.end(),online_game_filter)!=online_filter_games_.end()?online_game_filter:0;
             const bool filtering=online_filter_games_.size()>2; // two games or more: the Game row
             const auto shown=[&](int game){return filter==0||filter==game;};
@@ -1146,7 +1150,7 @@ public:
                         for(const auto& p:online.packs){
                             if(p.net_type!=type.net_type)continue;
                             ++places_all;
-                            if(!shown(p.game))continue;
+                            if(!shown(p.game)&&filter!=pack_filter(p.group))continue;
                             Item row;row.mission_id="online:"+p.name;row.text=text(p.title.empty()?p.name:p.title);
                             row.description=text(std::string(p.session?"A Session Spot":"A challenge")+" from a challenge pack ("+p.group+")"+(p.session?": every line of the turn adds up.":", played on the game's own rules at its spot.")
                                 +" Only Community Edition players with the same pack can join.");
