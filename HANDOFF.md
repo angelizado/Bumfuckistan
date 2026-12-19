@@ -24,8 +24,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DOLPHIN EXTRACT (2026-12-19, branch `skate-it-maps` from
   CE main c59f59e4, worktree .CLAUDE WORKSPACES\skate3-ce-skate-it, side session of the CE main session; user: "were gonna add skate it
-  support i manged to get a copy off my Wii so we can add the maps", "add just the maps from the game"). Committed on the branch, NOT
-  merged, NOT pushed.
+  support i manged to get a copy off my Wii so we can add the maps", "add just the maps from the game"). MERGED into CE main 2fad43ae, 2a5e13c1 (main.cpp LF again) and 7ec4e2be (user: "right make sure everything is in main"; build clean, ctest 265 / 265 with skate-reel), not pushed.
 - CE main 22fef132 merged into the branch (2026-12-19, for the CE main session: "right make sure everything is in main"): conflicts in
   main.cpp, playtest_config.hpp (both: skate_it_data + main's safe_mode), mission_host.hpp / pause_menu_host.hpp (main's Game row
   now sorts pack games by pack, 5 Custom Challenges / 6 Smokey's Challenges, keyed on the pack group: Skate It is game 7 the same way,
@@ -117,7 +116,7 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
 SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCHER'S REEL PAGE (2026-12-19, branch `skate-reel` from CE main c59f59e4,
   main 22fef132 merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
   reel work have it show demos and replays with demos having a little icon next to them and then also show all replays in the
-  launcher under a seperate tab, that also lets you export demo, delete rename or render from the launcher"). NOT merged, NOT pushed.
+  launcher under a seperate tab, that also lets you export demo, delete rename or render from the launcher"). MERGED into CE main b6ce297c (user: "right make sure everything is in main"; build clean, ctest 265 / 265), not pushed.
 - In game: Create > skate.Reel > My Replays (the retail browser) lists the demos (demos\ and its folders, PBs too) and the saved
   replays (.s3replay, replay-edits\), newest first (replay/studio reel.hpp). Each thumbnail is a card
   (mod_icons reel_card_texture: name, map, length; a red dot in a white ring before a demo's name; the UI grain). The panel shows
