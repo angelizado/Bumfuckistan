@@ -277,7 +277,7 @@ public:
             for (const auto& a : s.actors.shown) b += a.joints.size() * sizeof(ActorPose::Joint) + a.raw.size() * sizeof(render::Mat4);
         return b;
     }
-    void clear() { samples_.clear(); offset_ = 0.0; } // DataSysMan::ResetSystem 0x82726B68 (StateReplay leave 0x8271BE40)
+    void clear() { samples_.clear(); offset_ = 0.0; own_.reset(); } // DataSysMan::ResetSystem 0x82726B68 (StateReplay leave 0x8271BE40)
     // HOST (Community Edition): the history tick the next captured frame shows (a clip's track takes the frames of its ticks).
     void stamp(std::uint64_t tick) { next_tick_ = tick; }
     // The frames that show history ticks [from, to), in order (a clip's track).
@@ -286,13 +286,26 @@ public:
         for (const auto& s : samples_) if (s.tick >= from && s.tick < to) out.push_back(s);
         return out;
     }
-    // A recording in place of this one (a demo's track): the frames as they were, on their own clock.
+    // A recording in place of this one (a demo's track): the frames as they were, on their own clock. The game's own recording is
+    // kept aside (restore()).
     void load(std::vector<Sample> frames) {
+        if (!own_) own_.emplace(std::move(samples_), offset_);
         samples_.assign(std::make_move_iterator(frames.begin()), std::make_move_iterator(frames.end()));
         offset_ = 0.0;
         if (capacity_ < samples_.size()) capacity_ = samples_.size();
         ++loads_;
     }
+    // HOST (Community Edition, user 2026-12-19: "footage should go back in replays after closing and reopening"): leaving the editor
+    // keeps the recording (TU3 clears it, DataSysMan::ResetSystem); a loaded one gives the game's own back. True when one was loaded.
+    bool restore() {
+        if (!own_) return false;
+        samples_ = std::move(own_->first);
+        offset_ = own_->second;
+        own_.reset();
+        ++loads_;
+        return true;
+    }
+    bool holds_loaded() const { return own_.has_value(); }
     // ==== replay studio ==== how many recordings were loaded in place of the game's (a demo's frames): a loaded one is always a new
     // recording to the Advanced Editor, even when it holds the same ticks (an opened project of this very ride).
     std::uint64_t loads() const { return loads_; }
@@ -397,6 +410,7 @@ private:
     std::size_t capacity_ = kFrames;
     std::uint64_t loads_ = 0; // ==== replay studio ==== loads()
     std::uint64_t next_tick_ = 0;
+    std::optional<std::pair<std::deque<Sample>, double>> own_; // HOST: the game's recording (and its offset_) while a loaded one shows
 };
 
 } // namespace skate3::replay
