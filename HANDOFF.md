@@ -147,6 +147,14 @@ PB DEMOS OF SKATE 2 WORLDS AND CHALLENGE PACKS RUN 2 S PAST THE RUN (2026-12-19,
   the run ends, so the rollaway is in it. A scene that ends first saves what it has.
 - Checked: skate3_deck_viewer Release clean; hidden runs with SKATE3_TEST_PB_DEMO: San Vanelona 4 s clip (1758 to 1998), University 2 s.
   Not checked: a real PB run of a Smokey challenge or a Skate 2 challenge.
+CONFIG.INI FULLSCREEN: START IN WINDOWED BORDERLESS FULLSCREEN (2026-12-19, branch `fullscreen-launch` from CE main 632dd4ed, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "add fullscreen launch option in the launcher where the game always launchest windowed borderless").
+  Committed, not merged.
+- `fullscreen = off` in config.ini (after resolution; the launcher's game settings page lists it as Fullscreen). On: the first window
+  (the loading screen's, carried into the game) starts borderless over its monitor, as Alt+Enter makes it; Alt+Enter still switches.
+  A config.ini without the key gets it written once at start. Hidden runs never.
+- Checked: skate3_deck_viewer Release clean; a hidden run's older config.ini gained `fullscreen = off` with its comment. Not checked: a
+  visible window with it on (hidden runs only here).
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
 - The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free

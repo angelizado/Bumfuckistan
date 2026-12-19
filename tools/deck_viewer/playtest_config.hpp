@@ -8,6 +8,8 @@
 //   vsync = on           ==== gpu load ==== on: FIFO (frames wait for the display refresh); off: IMMEDIATE / MAILBOX, the old
 //                        default. Unset = on; --vsync / --no-vsync override it; --hidden runs are always off.
 //   background_fps = 30  ==== gpu load ==== the frame cap while another program's window has the focus; 0 = off.
+//   fullscreen = off     ==== fullscreen ==== on: the game's window starts borderless over its whole monitor (windowed borderless,
+//                        as Alt+Enter makes it; Alt+Enter still switches). Unset = off. Hidden runs never.
 //   gpu_limit = 100      ==== gpu load ==== percent of the GPU's time the game may use (DebugViewer::set_gpu_limit: frame starts
 //                        held the last frame's GPU time x 100 / percent apart); 10..100, 100 = no limit.
 //   online_speed = on    on: the game's online speed: the game timer at 61.5 Hz while every tick still steps 1/60 s, 2.5% faster,
@@ -171,6 +173,7 @@ inline std::string format_msaa(int samples) { return samples <= 1 ? "off" : std:
 struct Config {
     std::optional<float> max_fps;
     std::optional<bool> vsync;                 // ==== gpu load ==== unset = on (main.cpp: never for --hidden runs)
+    std::optional<bool> fullscreen;            // ==== fullscreen ==== unset = off: the window starts borderless over its monitor
     std::optional<float> background_fps;       // ==== gpu load ==== unset = default_background_fps, 0 = off
     std::optional<float> gpu_limit;            // ==== gpu load ==== percent of the GPU's time the game may use; unset / 100 = no limit
     std::optional<bool> fps_counter;
@@ -264,6 +267,11 @@ inline constexpr const char* online_physics_description =
     "passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you pass through a "
     "loose board. Off = the offline physics there too. Also in Game Settings > Mods > Other.";
 
+// ==== fullscreen ==== the comment save_setting writes above fullscreen in a file that lacks it (the launcher lists it then).
+inline constexpr const char* fullscreen_description =
+    "Fullscreen (on / off): on = the game starts in windowed borderless fullscreen (its window covers the whole monitor, no "
+    "border); off = a normal window. Alt+Enter switches between them while playing.";
+
 // ==== vsync switch ==== the comment save_setting writes above vsync in a file that lacks it (and the Mods > Other row's).
 inline constexpr const char* vsync_description =
     "VSync (on / off): on = frames wait for the monitor's refresh, so the game never runs faster than the screen shows (a 240 Hz "
@@ -305,6 +313,10 @@ inline const char* default_text =
     "# Road camera (on / off): the real game's road camera. Going fast down a road, the camera drops low and to one side\n"
     "# and tilts as you lean. Off = the same camera on roads as everywhere else.\n"
     "road_camera = off\n"
+    "\n"
+    "# Fullscreen (on / off): on = the game starts in windowed borderless fullscreen (its window covers the whole monitor, no\n"
+    "# border); off = a normal window. Alt+Enter switches between them while playing.\n"
+    "fullscreen = off\n"
     "\n"
     "# Resolution the game draws at: native (the window's size) or WIDTHxHEIGHT, e.g. 1920x1080; the picture is scaled to the\n"
     "# window. Also in Game Settings > Video Settings.\n"
@@ -551,6 +563,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "replay_editor") { // ==== replay studio ====
             if (value == "normal" || value == "advanced") config.advanced_replay_editor = value == "advanced";
             else std::cout << "CONFIG line " << number << ": replay_editor needs normal or advanced, got \"" << value << "\"\n";
+        } else if (key == "fullscreen") { // ==== fullscreen ====
+            config.fullscreen = parse_bool(value);
+            if (!config.fullscreen) std::cout << "CONFIG line " << number << ": fullscreen needs on or off, got \"" << value << "\"\n";
         } else if (key == "vsync") { // ==== gpu load ====
             config.vsync = parse_bool(value);
             if (!config.vsync) std::cout << "CONFIG line " << number << ": vsync needs on or off, got \"" << value << "\"\n";

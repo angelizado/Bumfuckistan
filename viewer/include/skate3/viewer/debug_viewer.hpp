@@ -174,6 +174,7 @@ struct DebugViewerOptions {
     bool hidden = false;
     bool print_fps = false; // diagnostic: print the half-second fps with the camera position / forward (perf checks)
     std::uintptr_t embed_parent_window{}; // Existing host HWND; render this viewer as a child covering its client area.
+    bool start_borderless = false; // a window made here starts borderless over its monitor (Alt+Enter's state; config.ini fullscreen)
     int width = 1600, height = 900;
     render::RenderResolution resolution{};
     std::uint32_t msaa_samples = 1; // scene MSAA (1 = off), clamped to the device
