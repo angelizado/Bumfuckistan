@@ -63,6 +63,9 @@
 //   skaterxl_maps =      ==== Skater XL maps ==== the player's own folders of Skater XL maps (';' between several), the only
 //                        Skater XL folders read (user, 2026-11-26: "in the launcher we need a way to link skater xl map
 //                        folder"; the launcher's Folder... picker writes it; 2026-11-29: Documents\SkaterXL no longer read by itself)
+//   skate_it_data =      ==== skate it world ==== the player's Skate It (Wii): a decrypted disc image or a Dolphin "Extract Entire
+//                        Disc" folder (research/SKATE_IT_WORLD.md); its 14 levels join the map list and the Locations tab. Sets
+//                        SKATE_IT_DATA for assets::find_skate_it_data. An encrypted image is not read (CE holds no Wii key).
 //   [dev] (do not touch: testing settings, they can change between builds)
 //   online_speed_percent = 2.5   how much faster online_speed runs: 2.5 = 61.5 Hz (the Skate 2 port's Online Speed), 3.33 = TU3
 //                        online's top rate (62 Hz), 3.17 = the comp community's S3Native menu (PS3 period 0x0194FC94 16666 -> 16154
@@ -213,6 +216,7 @@ struct Config {
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
     std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
+    std::optional<std::string> skate_it_data;      // ==== skate it world ==== the user's Skate It: a decrypted Wii disc image or a Dolphin extract; empty = no Skate It
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
     std::optional<float> input_delay_ms;           // [dev] ==== input delay ==== 0..input_delay_ms_max, unset = 0
@@ -427,6 +431,11 @@ inline const char* default_text =
     "# Your Skate 1: its disc image (the Xbox 360 .iso, read in place; Skate 1 had no DLC), or a folder holding\n"
     "# data\\content\\world\\stream\\BAM.xst. Adds San Vanelona as it was in Skate 1 to the map list. Empty = no Skate 1.\n"
     "skate1_data =\n"
+    "\n"
+    "# Your Skate It (Wii): a decrypted copy of its disc image, or the folder Dolphin's \"Extract Entire Disc\" writes. Adds\n"
+    "# Skate It's maps to the map list (the Challenge Map's Locations: Skate It). An encrypted disc image cannot be read.\n"
+    "# Empty = no Skate It.\n"
+    "skate_it_data =\n"
     "\n"
     "# S.K.A.T.E. barrier break (on / off): Skate 2's rule. Skate 3 fails your attempt the moment you get off your board;\n"
     "# Skate 2 did not, so you could clear out of the S.K.A.T.E. area in the air, hop off your board before landing and\n"
@@ -659,6 +668,8 @@ inline Config load(const std::filesystem::path& path) {
             config.skate2_data = value;
         } else if (key == "skate1_data") { // ==== skate 1 world ====
             config.skate1_data = value;
+        } else if (key == "skate_it_data") { // ==== skate it world ====
+            config.skate_it_data = value;
         } else if (key == "cosmetics_sources") { // ==== foreign cosmetics ==== written by Edit Skater's Y filter popup
             config.cosmetics_sources = value;
         } else if (key == "skate_barrier_break") { // ==== barrier break ====

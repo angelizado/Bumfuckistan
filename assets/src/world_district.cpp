@@ -5,6 +5,7 @@
 // vendor/utt/mdl_parser/parser.py. The SHA-256 and float-repr helpers are the ones park_models.cpp uses.
 #include "skate3/assets/world_district.hpp"
 #include "skate3/assets/skate1_world.hpp"
+#include "skate3/assets/skate_it_world.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/big_archive.hpp"
@@ -821,9 +822,12 @@ std::vector<std::uint8_t> skate1_clustered_mesh(std::span<const std::uint8_t> by
     return mesh;
 }
 
+// skate_it: a Skate It (Wii) arena: its ClusteredMesh header moved to Skate 3's places (skate_it_clustered_mesh) and 132-byte rail
+// segments (research/SKATE_IT_WORLD.md 3).
 SimOut process_sim(std::span<const std::uint8_t> data, std::uint64_t asset_id, std::vector<std::string>& notes, bool skate1 = false,
-                   const std::set<std::uint32_t>* skip_collision = nullptr) {
+                   const std::set<std::uint32_t>* skip_collision = nullptr, bool skate_it = false) {
     SimOut out;
+    const std::uint32_t segment = skate_it ? kSkateItRailSegmentBytes : 144; // ==== skate it world ====
     if (data.size() < 0x34 || std::memcmp(data.data() + 1, "RW4", 3) != 0) return out;
     const auto dict = dictionary(data);
     const std::string asset = hex_upper(asset_id);
@@ -834,6 +838,7 @@ SimOut process_sim(std::span<const std::uint8_t> data, std::uint64_t asset_id, s
             if (skip_collision && skip_collision->contains(static_cast<std::uint32_t>(di))) continue; // ==== skate 1 unlocks ====
             const auto bytes = data.subspan(d.ptr, d.size);
             if (skate1) out.collision.push_back(skate1_clustered_mesh(bytes, d.ptr));
+            else if (skate_it) out.collision.push_back(skate_it_clustered_mesh(bytes)); // ==== skate it world ====
             else out.collision.emplace_back(bytes.begin(), bytes.end());
             continue;
         }
@@ -845,12 +850,12 @@ SimOut process_sim(std::span<const std::uint8_t> data, std::uint64_t asset_id, s
         for (std::uint32_t r = 0; r < rails; ++r) {
             const std::size_t at = rail_table + std::size_t(r) * 32;
             const std::uint32_t first = be32(sec, at + 20), last = be32(sec, at + 24);
-            if (first < segment_table || last < first || (first - segment_table) % 144 || (last - first) % 144 || std::size_t(last) + 144 > sec.size()) {
+            if (first < segment_table || last < first || (first - segment_table) % segment || (last - first) % segment || std::size_t(last) + segment > sec.size()) {
                 notes.push_back(asset + " tSplineData " + std::to_string(di) + " rail " + std::to_string(r) + ": segment links");
                 continue;
             }
             RailOut ro;
-            ro.segments = (last - first) / 144 + 1;
+            ro.segments = (last - first) / segment + 1;
             ro.section_index = static_cast<std::uint32_t>(di);
             ro.section_offset = d.ptr;
             ro.rail_index = r;
@@ -866,7 +871,7 @@ SimOut process_sim(std::span<const std::uint8_t> data, std::uint64_t asset_id, s
             le(ro.flags); le(ro.trailing);
             le(ro.segments);
             for (std::uint32_t k = 0; k < ro.segments; ++k)
-                for (std::uint32_t w = 0; w < 30; ++w) le(be32(sec, first + k * 144 + w * 4));
+                for (std::uint32_t w = 0; w < 30; ++w) le(be32(sec, first + k * segment + w * 4));
             double start[3], end[3];
             for (std::size_t k = 0; k < 3; ++k) {
                 start[k] = bef(sec, first + 48 + 4 * k);
@@ -969,7 +974,46 @@ static std::map<std::pair<int, int>, MeshOut> split_skate1_proxy_mesh(const Mesh
     return out;
 }
 
-static District load_district_impl(WorldArchive* world, const std::filesystem::path& skate1_data, const DistrictLoadOptions& options) {
+// ==== skate it world ==== one Skate It material as the map takes it: no retail block (the Wii draws with TEV stages, no programs):
+// albedo = the diffuse (else the `transparent` texture), indirect = the lightmap; alpha and cull from the class (below). PROVISIONAL:
+// the stand-in shading (diffuse x lightmap) in place of Skate It's TEV colour, clamp(LUT(lightmap) x diffuse x 2), whose LUT (GX map7, set
+// per frame) is not read (research/SKATE_IT_WORLD.md 5).
+static ModelOut skate_it_model(std::span<const std::uint8_t> data, const std::set<std::uint32_t>& dmo_meshes,
+                               std::map<std::string, std::size_t>& left_out) {
+    ModelOut out;
+    const auto name = [](std::uint64_t guid) { char b[24]; std::snprintf(b, sizeof b, "0x%016llx", static_cast<unsigned long long>(guid)); return std::string(b); };
+    for (auto& mesh : read_skate_it_meshes(data, &out.notes)) {
+        const auto& cls = mesh.material.material_class;
+        if (dmo_meshes.contains(mesh.dict_index)) { ++left_out["dmo (player-placed objects)"]; continue; }
+        if (!skate_it_class_drawn(cls)) { ++left_out[cls.empty() ? std::string("unresolved material") : cls]; continue; }
+        MeshOut md;
+        md.index = mesh.dict_index;
+        md.vertices = std::move(mesh.vertices);
+        md.faces = std::move(mesh.faces);
+        SkateMaterial& m = md.material;
+        m.name = mesh.material.name.empty() ? cls : mesh.material.name;
+        const auto texture = [&](const char* role) -> std::uint64_t {
+            const auto it = mesh.material.textures.find(role);
+            return it == mesh.material.textures.end() ? 0 : it->second;
+        };
+        const std::uint64_t albedo = texture("diffuse") ? texture("diffuse") : texture("transparent");
+        const std::uint64_t light = cls.find("lm") != std::string::npos ? texture("lightmap") : 0;
+        if (albedo) { md.texture_names[0] = name(albedo); md.texture_guids[0] = albedo; }
+        if (light) { md.texture_names[1] = name(light); md.texture_guids[1] = light; }
+        // RECOVERED (main.dol draw functions, side-session notes skate-it/tev.md): *_bld = BlendMode(SRC_ALPHA, INV_SRC_ALPHA) without Z
+        // writes, cull none; *_at* = AlphaCompare(GEQUAL 100), cull none; dif / dif_lm = SetCullMode(1): the screen-space clockwise
+        // triangles removed, as Skate 1's culls_back; the sky cull none. The specular / environment / detail classes' cull is INFERRED to
+        // be dif_lm's (their draw functions were not read for it).
+        if (cls.find("_bld") != std::string::npos || cls == "dif_bld") m.alpha_mode = 2;
+        else if (cls.find("_at") != std::string::npos) { m.alpha_mode = 1; m.alpha_cutoff = 100.f / 255.f; }
+        else if (!cls.starts_with("skybox")) m.skate2_culls_back = true;
+        out.meshes.push_back(std::move(md));
+    }
+    return out;
+}
+
+static District load_district_impl(WorldArchive* world, const std::filesystem::path& skate1_data, const DistrictLoadOptions& options,
+                                   const std::filesystem::path* skate_it_data = nullptr, std::string_view skate_it_stream = {}) {
     const auto began = Clock::now();
     District district;
     SkateMap& map = district.map;
@@ -1019,7 +1063,59 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
             textures.emplace(rec.asset_id, std::move(r));
         }
     };
-    if (!world) {
+    std::set<std::uint64_t> skate_it_dmo_splines; // ==== skate it world ==== the DMO objects' rail ids (their Sim copies are left out too)
+    if (skate_it_data) { // ==== skate it world ==== (assets/skate_it_world.hpp) the Pres stream, then the Sim stream, each in CMAP order
+        std::map<std::string, std::size_t> left_out;
+        std::size_t dmo_instances = 0;
+        std::map<std::uint64_t, std::vector<std::string>> cells;
+        const auto pass = [&](std::string_view stream) {
+            const bool pres = stream == "Pres";
+            return visit_skate_it_stream(*skate_it_data, skate_it_stream, stream, [&](const AtocRecord& in, const std::string& cell, std::span<const std::uint8_t> bytes) {
+                if (!is_skate_it_arena(bytes)) return;
+                AtocRecord rec = in;
+                rec.asset_type = pres ? kAtocModel : kAtocSimulation;
+                if (options.on_asset) options.on_asset(stream, rec, bytes);
+                skate1_records.push_back(rec);
+                first_cell.emplace(rec.asset_id, cell);
+                try {
+                    const SkateItDmo dmo = skate_it_dmo_objects(bytes);
+                    dmo_instances += dmo.instances;
+                    if (options.collision) { // Pres arenas hold most of the collision (the models') and rails; Sim the rest
+                        std::vector<std::string> notes;
+                        auto s = process_sim(bytes, rec.asset_id, notes, false, dmo.collision.empty() ? nullptr : &dmo.collision, true);
+                        std::erase_if(s.rails, [&](const RailOut& r) {
+                            if (dmo.splines.contains(r.section_index)) { skate_it_dmo_splines.insert(r.spline_id); return true; }
+                            return skate_it_dmo_splines.contains(r.spline_id);
+                        });
+                        district.notes.insert(district.notes.end(), notes.begin(), notes.end());
+                        sims.emplace(rec.asset_id, std::move(s));
+                    }
+                    if (pres && options.models) models.emplace(rec.asset_id, skate_it_model(bytes, dmo.meshes, left_out));
+                    if (pres && options.textures) {
+                        TextureOut t;
+                        for (auto& tex : read_skate_it_textures(bytes)) {
+                            auto g = std::make_shared<GpuTexture>(std::move(tex.texture));
+                            if (options.flip_rows) flip_texture_rows(*g);
+                            char n[24];
+                            std::snprintf(n, sizeof n, "0x%016llx", static_cast<unsigned long long>(tex.guid));
+                            t.dims.push_back({g->width, g->height, 1});
+                            t.textures.emplace_back(n, std::move(g));
+                            t.guids.push_back(tex.guid);
+                        }
+                        textures.emplace(rec.asset_id, std::move(t));
+                    }
+                } catch (const std::exception& e) {
+                    errors.push_back(hex_upper(rec.asset_id) + " (" + cell + "): " + e.what());
+                }
+            }, pres ? &cells : nullptr);
+        };
+        district.stats.pres_cells = pass("Pres");
+        if (options.collision) district.stats.sim_cells = pass("Sim");
+        for (auto& [id, list] : cells) district.asset_cells[id] = std::move(list);
+        std::string summary = "skate it: " + std::to_string(dmo_instances) + " DMO instances (player-placed objects) left out";
+        for (const auto& [cls, count] : left_out) summary += "; " + cls + " " + std::to_string(count) + " meshes not drawn";
+        district.notes.push_back(summary);
+    } else if (!world) {
         std::unordered_map<std::uint64_t, std::vector<std::string>> skate1_cells; // ==== skate 1 lods ==== every cell of each asset
         const auto result = visit_skate1_world(skate1_data, [&](const AtocRecord& rec, std::span<const std::uint8_t> bytes) {
             skate1_records.push_back(rec);
@@ -1201,7 +1297,7 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
     };
     // geometry and materials: models in ATOC order, meshes in order
     map.version = 14;
-    std::string label = world ? world->district() : "SanVanelonaSkate1";
+    std::string label = world ? world->district() : skate_it_data ? std::string(skate_it_stream) : "SanVanelonaSkate1";
     for (const char* p : {"DIST_", "Dist_"}) if (label.starts_with(p)) { label = label.substr(5); break; }
     map.name = label;
     map.environment.assign(std::begin(kEnvironment), std::end(kEnvironment));
@@ -1274,11 +1370,15 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
     {
         std::string json = "{\"grind_coordinate_policy\":{\"mode\":\"world_space\"},\"grind_splines\":[";
         bool firstrec = true;
+        // ==== skate it world ==== a Skate It rail is stored in several assets and in both streams (Barcelona: 485 rail records, 80
+        // splines); the same spline id with the same segments is one rail
+        std::set<std::pair<std::uint64_t, std::vector<std::uint8_t>>> skate_it_rails;
         for (const auto* rp : records_of("Sim")) {
             const auto& r = *rp;
             auto it = sims.find(r.asset_id);
             if (it == sims.end()) continue;
             for (auto& ro : it->second.rails) {
+                if (skate_it_data && !skate_it_rails.emplace(ro.spline_id, ro.rail.native).second) continue;
                 char rec[512];
                 std::snprintf(rec, sizeof rec,
                               "%s{\"stream_file\":\"%s\",\"asset_id\":\"%s\",\"section_index\":%u,\"section_offset\":%u,\"rail_index\":%u,\"spline_id\":\"0x%016llX\","
@@ -1307,6 +1407,10 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
 
 District load_district(WorldArchive& world, const DistrictLoadOptions& options) {
     return load_district_impl(&world, {}, options);
+}
+
+District load_skate_it_district(const std::filesystem::path& data_dir, std::string_view stream, const DistrictLoadOptions& options) {
+    return load_district_impl(nullptr, {}, options, &data_dir, stream); // ==== skate it world ====
 }
 
 District load_skate1_district(const std::filesystem::path& data_dir, const DistrictLoadOptions& options) {

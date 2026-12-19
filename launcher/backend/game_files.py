@@ -8,6 +8,9 @@ The game (tools/deck_viewer/playtest_layout.hpp) finds them in `gamedata\\` besi
   Skate 2                config.ini `skate2_data` = a Skate 2 disc image or a folder holding data\\db\\db.big
   Skate 1                config.ini `skate1_data` = the Skate 1 disc image (Skate 1 has no DLC and no title update), or a folder
                          holding data\\content\\world\\stream\\BAM.xst; the game reads the image in place, nothing is extracted
+  Skate It               config.ini `skate_it_data` = a DECRYPTED Skate It Wii disc image, or the folder Dolphin's "Extract Entire
+                         Disc" writes (its maps only: data\\level\\DIST_Sk8it_<World>). An encrypted Wii image is refused: the game
+                         holds no Wii key (research/SKATE_IT_WORLD.md)
 Picked files are linked into the folder (a hard link on the same drive, else a copy); the player's own file is never moved,
 changed or written to. Reading a disc image or package header here is read-only and small: the disc volume check plus a path
 lookup, and the package header fields (a vendored slice of tools/setup/xdvdfs.py and tools/setup/stfs.py, because the launcher
@@ -38,6 +41,37 @@ TITLE_UPDATE_TYPE = 0xB0000
 SKATE1_MARKER = "data/content/world/stream/BAM.xst"   # what only a Skate 1 disc (or its data folder) holds: San Vanelona's world stream
 SKATE1_COMMENT = ("Your Skate 1: its disc image (the Xbox 360 .iso, read in place; Skate 1 had no DLC), or a folder holding",
                   "data\\content\\world\\stream\\BAM.xst. Adds San Vanelona as it was in Skate 1 to the map list. Empty = no Skate 1.")
+SKATE_IT_COMMENT = ("Your Skate It (Wii): a decrypted copy of its disc image, or the folder Dolphin's \"Extract Entire Disc\" writes.",
+                    "Adds Skate It's maps to the map list. An encrypted disc image cannot be read. Empty = no Skate It.")
+WII_MAGIC = 0x5D1C9EA3   # a Wii disc header's magic word at +0x18; +0x61 = 1 marks its partitions unencrypted
+SKATE_IT_GAME = b"RVS"   # Skate It's game id (RVSE69, RVSP69, ...)
+
+
+def skate_it_folder(path: Path) -> Path | None:
+    """The folder holding Skate It's level\\ (the path, data\\, files\\data\\ or DATA\\files\\data\\), or None."""
+    for base in (path, path / "data", path / "files" / "data", path / "DATA" / "files" / "data"):
+        level = base / "level"
+        try:
+            if any(d.is_dir() and d.name.lower().startswith("dist_sk8it_") and (d / f"{d.name}_Pres.wst").is_file()
+                   for d in level.iterdir()):
+                return base
+        except OSError:
+            continue
+    return None
+
+
+def wii_image(path: Path) -> str | None:
+    """"decrypted" or "encrypted" for a Skate It Wii disc image, "other" for another Wii game's, None for anything else."""
+    try:
+        with Path(path).open("rb") as handle:
+            head = handle.read(0x64)
+    except OSError:
+        return None
+    if len(head) < 0x64 or struct.unpack_from(">I", head, 0x18)[0] != WII_MAGIC:
+        return None
+    if head[:3] != SKATE_IT_GAME:
+        return "other"
+    return "decrypted" if head[0x61] else "encrypted"
 ONLINE_NAME = re.compile(r"^[A-Za-z0-9 \-_']{0,16}$")
 ISO_NOTE_LINES = ("# Your Skate 3 disc image, chosen when the game asked for it (the game reads it where it is).",
                   "# Delete this file to choose another one, or put the ISO itself in this folder.")
@@ -59,6 +93,7 @@ GAMES = (
     GameEntry("skate3", "Skate 3"),
     GameEntry("skate2", "Skate 2"),
     GameEntry("skate1", "Skate 1"),
+    GameEntry("skateit", "Skate It"),
 )
 
 
@@ -415,6 +450,55 @@ class GameFiles:
         settings.save()
         return PickResult(f"Skate 1: {path} (read where it is, not copied).", [path])
 
+    # -- Skate It (Wii; its maps only): a decrypted disc image or a Dolphin extract --
+    def skate_it_value(self) -> str:
+        if not self.config.is_file():
+            return ""
+        setting = find_setting(GameSettings(self.config).load(), "skate_it_data")
+        return setting.value.strip() if setting else ""
+
+    def skate_it_state(self) -> tuple[bool, str]:
+        """(usable, text): the chosen Skate It disc image or folder and whether the game can read its maps."""
+        value = self.skate_it_value()
+        if not value:
+            return False, "missing"
+        path = Path(value)
+        if path.is_dir():
+            ok = skate_it_folder(path) is not None
+            return ok, value if ok else f"{value} (no Skate It maps in it)"
+        if path.is_file():
+            kind = wii_image(path)
+            if kind == "decrypted":
+                return True, value
+            return False, f"{value} (" + ("encrypted: extract it with Dolphin" if kind == "encrypted" else "not a Skate It disc image") + ")"
+        return False, f"{value} (not found)"
+
+    def pick_skate_it(self, path: Path) -> PickResult:
+        path = Path(path)
+        if path.is_dir():
+            if skate_it_folder(path) is None:
+                raise GameFileError(f"{path.name} has no Skate It maps (data\\level\\DIST_Sk8it_...): choose the folder Dolphin's "
+                                    "\"Extract Entire Disc\" made.")
+        else:
+            kind = wii_image(path)
+            if kind is None:
+                raise GameFileError(f"{path.name} is not a Wii disc image.")
+            if kind == "other":
+                raise GameFileError(f"{path.name} is a Wii disc image, but not Skate It.")
+            if kind == "encrypted":
+                raise GameFileError(f"{path.name} is encrypted, and the game holds no Wii key. In Dolphin, right-click Skate It > "
+                                    "Extract Entire Disc, then choose that folder here.")
+        if not self.config.is_file():
+            raise GameFileError("Start the game once to make its settings file (config.ini), then pick Skate It.")
+        settings = GameSettings(self.config).load()
+        if not set_option(settings, "skate_it_data", str(path)):
+            # a config.ini of an older build has no such line yet: put it under skate1_data's (else skate2_data's)
+            if not (settings.add_after("skate1_data", "skate_it_data", str(path), SKATE_IT_COMMENT)
+                    or settings.add_after("skate2_data", "skate_it_data", str(path), SKATE_IT_COMMENT)):
+                raise GameFileError("This config.ini has no skate_it_data setting (an older build).")
+        settings.save()
+        return PickResult(f"Skate It: {path} (read where it is, not copied).", [path])
+
     # -- the rows --
     def items(self) -> list[FileItem]:
         iso, where = self.skate3_iso()
@@ -445,6 +529,11 @@ class GameFiles:
         rows.append(FileItem("skate1_data", "Skate 1", "Disc image", "ok" if s1_ok else "optional",
                              s1_text if s1_text != "missing" else "Optional: San Vanelona as it was in Skate 1 (the game had no DLC)",
                              (("ISO...", "skate1_iso"),)))
+        # Skate It: its maps, from a decrypted disc image or a Dolphin extract
+        si_ok, si_text = self.skate_it_state()
+        rows.append(FileItem("skate_it_data", "Skate It", "Decrypted disc image or folder", "ok" if si_ok else "optional",
+                             si_text if si_text != "missing" else "Optional: Skate It's maps (Wii: a decrypted copy or a Dolphin extract)",
+                             (("ISO...", "skate_it_iso"), ("Folder...", "skate_it_folder"))))
         for entry in GAMES:
             if not entry.available:
                 rows.append(FileItem(entry.key, entry.title, "Disc image and DLC", "soon", entry.note))
@@ -464,4 +553,6 @@ class GameFiles:
             return self.add_skate2_dlc(paths)
         if action in ("skate1_iso", "skate1_folder"):
             return self.pick_skate1(paths[0])
+        if action in ("skate_it_iso", "skate_it_folder"):
+            return self.pick_skate_it(paths[0])
         raise GameFileError(f"Unknown pick: {action}")

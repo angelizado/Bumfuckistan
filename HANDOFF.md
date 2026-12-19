@@ -22,6 +22,39 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DOLPHIN EXTRACT (2026-12-19, branch `skate-it-maps` from
+  CE main c59f59e4, worktree .CLAUDE WORKSPACES\skate3-ce-skate-it, side session of the CE main session; user: "were gonna add skate it
+  support i manged to get a copy off my Wii so we can add the maps", "add just the maps from the game"). Committed on the branch, NOT
+  merged, NOT pushed.
+- config.ini [maps] `skate_it_data` (env SKATE_IT_DATA): a decrypted Skate It Wii disc image or the folder Dolphin's "Extract Entire
+  Disc" writes (the user picked "Decrypted ISO or folder"). CE holds no Wii key and decrypts nothing; an encrypted image is refused
+  with a Dolphin hint (game, launcher). The 14 levels (Skate It's own names: Barcelona, Community Center, DIY Park, Library, London,
+  Matrix Plaza, Danny Way's Mega Park, Paris, Plan B Warehouse, Rio, Elementary School, Shanghai, Spillway, X Games) join the world
+  directory and the Challenge Map's Locations list as a category "Skate It" (one entry a level, one row at its own
+  freeskate_spawn_locator, MapDistrict::group as the Skater XL maps); a row travels there. Formats, TEV findings and what is drawn:
+  research/SKATE_IT_WORLD.md; the TEV notes with code addresses: CE side-session notes skate-it/tev.md.
+- Code: assets/skate_it_world.{hpp,cpp} (new: data lookup, world table, stream reader, GX meshes / textures / materials, collision
+  header move, DMO objects), game_volume.cpp (a decrypted Wii image mounts as a disc image), world_district.cpp
+  load_skate_it_district (+ process_sim: the Wii collision header, 132-byte rail segments; rails kept once), viewer
+  DistrictStream::skate_it / find_district_stream / load_native_district (+ the start put on the ground by TU3's arrival ray),
+  world_directory.hpp, deck viewer playtest_config + env + Locations, renderer visual_map.cpp (the cull flag of a material without a
+  retail block), launcher Skate It row and pickers, tools/installer_manifest.json, tests/rendering/skate_it_world_tests.cpp.
+- Made for the user, outside the repo: `ISOs\skate_it_decrypted.iso` (the user's own DolphinTool `extract -g` + a script putting the files back
+  at their FST offsets; Dolphin reads all 4,029 files back byte-identical). Temporary: `.CLAUDE WORKSPACES\skate-it-extract` (the
+  extract; can be deleted).
+- Checked: build/game Release clean (`cmake --build build\game --config Release -- /m:8`, BelowNormal); `ctest -E
+  world_query_candidate` 262 / 262 pass; skate3_skate_it_world_tests 36 checks (synthetic) and 78 with SKATE_IT_DATA = the decrypted
+  ISO (all 14 levels read whole, 0..1 of 52..227 diffuse / lightmap references unresolved); launcher pytest 289 pass. Hidden runs
+  (--hidden --mute-audio, scratch profile and config, the decrypted ISO): every level loads at its spawn (contact sheet in the CE
+  side-session notes, skate-it/skate-it-14-levels-spawns.jpg) and a 360-tick scripted ride (3 pushes, turns, an ollie) rides with no
+  bail and no fall on 13; Shanghai's ollie lands against the rock ledge 7 m ahead of its spawn (no ollie: clean). University ->
+  Paris by its Locations row travels and arrives.
+- PROVISIONAL / open: the shading is CE's lightmap stand-in (diffuse x lightmap, exposure 1, no colour grade), not Skate It's TEV
+  colour clamp(LUT(lightmap) x diffuse x 2): its LUT (GX map7) is not read, and sunlit ground washes out (Rio, DIY Park, Paris); the
+  specular / environment / detail terms are not drawn; water (Rio, Shanghai, London), the X Games camera flashes and the jumbotrons
+  are not drawn; the DMO objects (player-placed in Skate It) are left out; no location photos for the rows; not hand-played with a
+  pad; no test folder made. Two hidden games at once lost the GPU device twice (vkQueueSubmit2 -4): one at a time they pass.
+
 REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the
   character looks low res"). NOT merged, NOT pushed.

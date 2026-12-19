@@ -182,6 +182,8 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         if (m.host_dynamic_lit) v.flags |= visual_material_flags::dynamic_lit;
         if (m.host_sun_lit) v.flags |= visual_material_flags::host_sun_lit;
         if (m.host_emissive) v.flags |= visual_material_flags::host_emissive;
+        // ==== skate it world ==== a Skate It material (no retail block) carries its class's GX cull mode here (assets/world_district.cpp)
+        if (!m.retail && m.skate2_culls_back) v.flags |= visual_material_flags::culls_back;
         // HOST surface detail (custom maps): set again after the retail bindings below (which have no normal / specular roles here)
         const auto apply_detail = [&] {
             if (!m.host_detail_normal && !m.host_detail_mask && !m.host_detail_height) return;

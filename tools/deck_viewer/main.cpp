@@ -138,6 +138,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "ped_speech.hpp"     // ==== peds ==== the pedestrians' voices (livingworldspeech.big)
 #include "cas_photo.hpp" // ==== skater photo ====
 #include "skate3/assets/skate1_world.hpp" // ==== skate 1 world ==== San Vanelona's teleports
+#include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== its levels in the Locations tab
 #include "skate3/assets/skater_photo.hpp" // ==== skater photo ====
 #include "skate3/assets/skater_setups.hpp" // ==== skater setups ==== Edit Skaters > Swap Skater
 #include "skate3/render/png_writer.hpp" // ==== skater photo ==== SKATE3_PHOTO_DUMP
@@ -3961,6 +3962,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 road_camera=config.road_camera.value_or(false); // ==== road camera ==== an older file without the key: off
                 if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str()); // ==== online ==== where online_facts::Skate2Tricks::find_db_big looks first
                 if(config.skate1_data&&!config.skate1_data->empty())_putenv_s("SKATE1_DATA",config.skate1_data->c_str()); // ==== skate 1 world ==== the Skate 1 disc image / data folder assets::find_skate1_data reads
+                if(config.skate_it_data&&!config.skate_it_data->empty())_putenv_s("SKATE_IT_DATA",config.skate_it_data->c_str()); // ==== skate it world ==== the decrypted Skate It image / Dolphin extract assets::find_skate_it_data reads
                 { // ==== foreign cosmetics ==== Edit Skater's Y filter: the sources shown (config.ini cosmetics_sources), saved when it changes
                     auto& cas_filter=viewer::host::PauseMenuHost::cas_session();
                     if(config.cosmetics_sources)cas_filter.shown=assets::CosmeticSources::parse(*config.cosmetics_sources);
@@ -5736,6 +5738,33 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             for(const auto& d:skate1_districts)mission_host->add_map_district(d);
         }catch(const std::exception& e){std::cout<<"SKATE1_WORLD teleports unavailable: "<<e.what()<<'\n';}
+        // ==== skate it world ==== Skate It's levels (assets/skate_it_world.hpp, config.ini skate_it_data) in the Locations tab: one
+        // category "Skate It" (MapDistrict::group, as the Skater XL maps are listed), each level an entry with Skate It's own name and one
+        // row, the level's own free-skate start (freeskate_spawn_locator). A row travels to that level (MissionHost::add_map_district ->
+        // worlds.map -> find_district_stream). HOST: the category and the one row per level (the user: "just the maps").
+        if(mission_host)try{
+            static std::vector<skate3::missions::MapDistrict> skate_it_districts;
+            static std::filesystem::path skate_it_listed;
+            if(const auto data=skate3::assets::find_skate_it_data();data&&*data!=skate_it_listed){
+                skate_it_districts.clear();
+                skate_it_listed=*data;
+                for(const auto& w:skate3::assets::skate_it_worlds(*data)){
+                    const auto locations=skate3::assets::read_skate_it_locations(*data,w.stream);
+                    const auto* l=skate3::assets::find_skate2_location(locations,"freeskate_spawn_locator");
+                    if(!l)continue;
+                    std::string key=w.stem();
+                    for(auto& c:key)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    // world = the stream (DIST_Sk8it_<World>): the district the world directory gives the level's map, so the row teleports
+                    // once there (MissionHost::teleport_to compares it with the active district) and travels there from elsewhere
+                    skate3::missions::MapDistrict d;d.world=std::string(w.stream);d.title=std::string(w.title);d.group="Skate It";d.helper="Skate It map";
+                    skate3::missions::MapLocation ml;ml.id="fe:skateit_"+key;ml.title=std::string(w.title);ml.locator=l->name;ml.transform=l->transform;
+                    d.locations.push_back(std::move(ml));
+                    skate_it_districts.push_back(std::move(d));
+                }
+                std::cout<<"SKATE_IT_WORLD "<<skate_it_districts.size()<<" levels in the Locations tab (category Skate It)\n";
+            }
+            for(const auto& d:skate_it_districts)mission_host->add_map_district(d);
+        }catch(const std::exception& e){std::cout<<"SKATE_IT_WORLD Locations unavailable: "<<e.what()<<'\n';}
 #if defined(SKATE3_HAS_CHALLENGE)
         // ==== career story ==== the accepted challenge runs its RETAIL state graph (challenge_bridge.hpp): the graph decides the countdown,
         // the result, the end dialog and the completion; this host presents what it asks for. Graph families the game cannot answer yet
@@ -26213,6 +26242,7 @@ static int deck_viewer_main(int argc,char** argv){
         const auto config=playtest_config::load(arguments[i+1]);
         if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str());
         if(config.skate1_data&&!config.skate1_data->empty())_putenv_s("SKATE1_DATA",config.skate1_data->c_str());
+        if(config.skate_it_data&&!config.skate_it_data->empty())_putenv_s("SKATE_IT_DATA",config.skate_it_data->c_str()); // ==== skate it world ====
         // ==== skate 2 dlc ==== the launcher keeps the player's Skate 2 packages in <gamedata>\skate2\DLC (beside this config.ini):
         // assets::skate2_dlc_packs mounts and reads them from there (a Skate 2 disc image has no DLC beside its data folder)
         std::error_code s2_dlc_ec;

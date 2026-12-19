@@ -82,6 +82,12 @@ struct District {
 // Reads the district. Throws std::runtime_error on structural errors in the stream.
 District load_district(WorldArchive&, const DistrictLoadOptions& = {});
 District load_skate1_district(const std::filesystem::path& data_dir, const DistrictLoadOptions& = {});
+// ==== skate it world ==== one Skate It world (assets/skate_it_world.hpp; data_dir = resolve_skate_it_data's folder, stream =
+// "DIST_Sk8it_<World>"): its Pres stream (models, textures, model collision, rails), then its Sim stream (collision, rails), assembled
+// like a district. Materials carry no retail block: albedo = the diffuse, indirect = the lightmap, alpha from the class (_bld blend,
+// _at mask); the player-placed DMO objects and the classes skate_it_class_drawn leaves out are not drawn, their collision and rails not
+// read. Rails repeated across assets and streams (the same spline and segments) are kept once.
+District load_skate_it_district(const std::filesystem::path& data_dir, std::string_view stream, const DistrictLoadOptions& = {});
 
 // The district's proxy world: content/proxy<D>_100_Proxy.big, stream directory <D>_100_Proxy (University, Downtown, Industrial; one
 // low-detail model per 100 m Pres cell, cPres_<x>_<z>_high_proxy.xsf, materials proxyworld.default + tree / alpha-tested models).

@@ -34,6 +34,15 @@ if(MSVC)
 endif()
 add_test(NAME asset_loading COMMAND skate3_asset_tests)
 
+# ==== skate it world ==== assets/skate_it_world.hpp (research/SKATE_IT_WORLD.md): the GX texture decoders, the Wii collision header and
+# the data lookup on synthetic data; with SKATE_IT_DATA set (a decrypted Skate It image or Dolphin extract) every world is read whole too.
+add_executable(skate3_skate_it_world_tests skate_it_world_tests.cpp)
+target_link_libraries(skate3_skate_it_world_tests PRIVATE skate3_assets)
+if(MSVC)
+  target_compile_options(skate3_skate_it_world_tests PRIVATE /W4 /WX /permissive-)
+endif()
+add_test(NAME skate_it_world COMMAND skate3_skate_it_world_tests)
+
 # Xenos texture layout / row flip (world textures, research/WORLD_STREAMING_TEXTURES.md): no game data.
 add_executable(skate3_xenos_texture_tests xenos_texture_tests.cpp)
 target_link_libraries(skate3_xenos_texture_tests PRIVATE skate3_assets)

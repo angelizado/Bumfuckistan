@@ -5,6 +5,7 @@
 #include "skate3/game_files.hpp"
 #include "skate3/assets/world_cull.hpp"
 #include "skate3/assets/skate1_world.hpp"
+#include "skate3/assets/skate_it_world.hpp"
 #include "skate3/assets/skate2_world.hpp" // ==== skate 2 world ====
 #include "skate3/assets/skate2_grade.hpp" // ==== skate 2 world ====
 #include "skate3/assets/apt_renderer.hpp"
@@ -394,6 +395,7 @@ CustomMapLamp custom_map_lamp(const assets::custom_map::Light& l) {
 // (Dist_Zen, DLC_DW_MegaCompund: the directory match is case-insensitive).
 std::string DistrictStream::describe() const {
     if (!skate1.empty()) return (skate1 / "content" / "world" / "stream" / "BAM.xsf").string();
+    if (!skate_it.empty()) return (skate_it / "level" / directory).string(); // ==== skate it world ====
     return pack.empty() ? (data_dir / "content").string() : pack.string() + ":" + directory;
 }
 std::optional<DistrictStream> find_district_stream(const std::filesystem::path& map, const std::optional<std::filesystem::path>& game_big_dir) {
@@ -404,6 +406,16 @@ std::optional<DistrictStream> find_district_stream(const std::filesystem::path& 
     if (key == "sanvanelonaskate1") {
         if (const auto data = assets::find_skate1_data()) return DistrictStream{{}, {}, {}, {}, *data};
         return std::nullopt;
+    }
+    if (const auto* skate_it = assets::find_skate_it_world(stem)) { // ==== skate it world ==== its level folder in the Skate It data
+        const auto data = assets::find_skate_it_data();
+        if (!data) return std::nullopt;
+        const auto present = assets::skate_it_worlds(*data);
+        if (std::none_of(present.begin(), present.end(), [&](const assets::SkateItWorld& w) { return w.stream == skate_it->stream; })) return std::nullopt;
+        DistrictStream s;
+        s.directory = std::string(skate_it->stream);
+        s.skate_it = *data;
+        return s;
     }
     static std::mutex mutex;
     static std::map<std::string, std::optional<DistrictStream>> cache;
@@ -487,6 +499,7 @@ std::unique_ptr<assets::WorldArchive> open_district_archive(const DistrictStream
 // The archive's identity for the load caches (path, size, time): the cached district / collision tree is reused only for the same file.
 std::string district_identity(const DistrictStream& s, const std::string& stem) {
     const auto file = !s.skate1.empty() ? s.skate1 / "content" / "world" / "stream" / "BAM.xsf"
+        : !s.skate_it.empty() ? s.skate_it / "level" / s.directory / (s.directory + "_Pres.wst") // ==== skate it world ====
         : s.pack.empty() ? s.data_dir / "content" / ("worldDIST_" + stem + ".big") : s.pack;
     std::error_code ec;
     const auto size = skate3::io::file_size(file, ec);
@@ -673,6 +686,19 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
     retained.reset(); // one district in memory
     const auto began = std::chrono::steady_clock::now();
     auto out = std::make_shared<NativeDistrict>();
+    if (!s.skate_it.empty()) { // ==== skate it world ==== (assets/skate_it_world.hpp, research/SKATE_IT_WORLD.md): the level's own streams;
+        // its sky is part of the level (its skybox meshes), it has no water model, proxy world or colour cubes of its own here
+        out->district = assets::load_skate_it_district(s.skate_it, s.directory);
+        out->start = assets::skate_it_world_start(assets::read_skate_it_locations(s.skate_it, s.directory));
+        if (!out->start) std::cout << "SKATE_IT_WORLD no freeskate_spawn_locator in " << s.directory << "_Sim.loc\n";
+        for (const auto& note : out->district.notes)
+            if (note.starts_with("skate it:")) std::cout << "SKATE_IT_WORLD " << note << '\n';
+        out->sky_error = "Skate It's sky is part of the level (its skybox meshes)";
+        out->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        retained = out;
+        retained_identity = identity;
+        return *out;
+    }
     if (!s.skate1.empty()) {
         // ==== skate 1 world ==== the colour-cube layer of the Sim arenas, taken from the same read (research/SKATE1_WORLD.md "Colour grade")
         auto colour_layer = std::make_shared<assets::Skate1ColourLayer>();
@@ -1657,6 +1683,8 @@ struct DebugViewer::Impl {
     // grades with nine cubes picked by the camera's position from the world-painter colour layer and blends two of them when the camera
     // crosses into another region (PostFX::UpdateColourCubeBegin). PROVISIONAL: the blend's length (BLEND_INC is not in the source): 1 s.
     bool skate1_world = false;
+    // ==== skate it world ==== the district is a Skate It level (assets/skate_it_world.hpp): fixed exposure, no colour grade (PROVISIONAL)
+    bool skate_it_world = false;
     struct Skate1Grade {
         std::shared_ptr<const assets::Skate1ColourLayer> layer;
         std::vector<assets::SkateTexture> cubes; // assets::kSkate1ColourRegions order, as colour LUTs
@@ -1910,7 +1938,7 @@ struct DebugViewer::Impl {
                 std::shared_ptr<const assets::WorldCullData> retail = native_cull;
                 std::string from = "the district read";
                 if (!retail)
-                    if (const auto stream = find_district_stream(options.map, options.game_big_dir); stream && stream->skate1.empty()) {
+                    if (const auto stream = find_district_stream(options.map, options.game_big_dir); stream && stream->skate1.empty() && stream->skate_it.empty()) {
                         auto archive = open_district_archive(*stream, options.map.stem().string());
                         retail = std::make_shared<assets::WorldCullData>(assets::read_world_cull_data(*archive, 4));
                         from = archive->big_path().string() + " (slot index)";
@@ -2547,7 +2575,7 @@ struct DebugViewer::Impl {
             const bool stage = stem == "CreateSkater" || stem == assets::trick_guide::kSetName; // sets read from miscload.big (no file)
             if (!stream && !stage && !skate3::io::is_regular_file(options.map, map_ec))
                 throw std::runtime_error("no world stream for " + stem + " (content/worldDIST_" + stem + ".big under the game data, or a DLC pack) and no " + options.map.string());
-            const bool native_district = stream && (!options.skate_package || !stream->skate1.empty());
+            const bool native_district = stream && (!options.skate_package || !stream->skate1.empty() || !stream->skate_it.empty());
             bool native_start_unresolved = false;
             assets::WorldTextureStreamOptions texture_options;
             texture_options.stream = options.texture_streaming;
@@ -2581,6 +2609,7 @@ struct DebugViewer::Impl {
                 skate2_data = stream->skate2;
                 skate2_cube_layer = native.skate2_cube_layer;
                 skate1_world = !stream->skate1.empty(); // ==== skate 1 world ====
+                skate_it_world = !stream->skate_it.empty(); // ==== skate it world ====
                 skate1_data_dir = stream->skate1;
                 skate1_grade = {};
                 skate1_grade.layer = native.skate1_colour;
@@ -2617,7 +2646,7 @@ struct DebugViewer::Impl {
                         skate1_lod = {};
                         std::cout << "SKATE1_LOD not used: " << e.what() << '\n';
                     }
-                } else if (options.proxy_world && stream->skate1.empty()) { // ==== proxy world ==== TU3's Pres cell residency and far LOD (research/RENDER_CULL_LOD.md 1.6)
+                } else if (options.proxy_world && stream->skate1.empty() && stream->skate_it.empty()) { // ==== proxy world ==== TU3's Pres cell residency and far LOD (research/RENDER_CULL_LOD.md 1.6)
                     try {
                         std::size_t skipped_cells = 0;
                         map_residency = merge_proxy_world(*skate, native.district, native.proxy.get(), native.pres_collections, map_asset_sets, skipped_cells);
@@ -2647,7 +2676,7 @@ struct DebugViewer::Impl {
                         std::cout << "PROXY_WORLD not used: " << e.what() << '\n';
                     }
                 }
-                if (options.world_textures && stream->skate1.empty())
+                if (options.world_textures && stream->skate1.empty() && stream->skate_it.empty())
                     world_textures = offload([&]() -> std::unique_ptr<assets::WorldTextureStream> {
                         try { return std::make_unique<assets::WorldTextureStream>(open_district_archive(*stream, stem), std::move(native.district.textures), texture_options); }
                         catch (const std::exception& e) { std::cout << "WORLD_TEXTURES streaming off: " << e.what() << '\n'; return nullptr; }
@@ -2803,6 +2832,26 @@ struct DebugViewer::Impl {
                 skate->heading = 0.f;
                 std::cout << "WORLD_DISTRICT start unresolved: the converter's geometric spawn " << skate->spawn[0] << ',' << skate->spawn[1] << ','
                           << skate->spawn[2] << (at ? "" : " (none found: origin)") << '\n';
+            }
+            // ==== skate it world ==== the level's start placed as TU3 places a Challenge Map arrival (research/WORLDS.md 2, RECOVERED: a ray
+            // from 0.75 m above the locator 500 m down, +0.15 m on a hit; the Locations rows arrive that way). Skate It's freeskate_spawn_locator
+            // stands about 1.5 m above the ground: with the spawn's own drop on top the skater landed at 7 m/s and ran out (London, Plan B).
+            if (skate_it_world && !native_start_unresolved) {
+                const float x = skate->spawn[0], top = skate->spawn[1] + 0.75f, z = skate->spawn[2];
+                std::optional<float> hit;
+                for (const auto& t : asset.triangles) {
+                    const auto& [a, b, c] = t.points;
+                    const float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                    if (std::fabs(d) < 1e-9f) continue; // vertical in plan: a straight-down ray grazes it
+                    const float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+                    if (u < 0.f || v < 0.f || u + v > 1.f) continue;
+                    const float y = u * a.y + v * b.y + (1.f - u - v) * c.y;
+                    if (y <= top && y >= top - 500.f && (!hit || y > *hit)) hit = y;
+                }
+                if (hit) {
+                    std::cout << "SKATE_IT_WORLD start on the ground: " << skate->spawn[1] << " -> " << *hit + 0.15f << " (TU3 arrival ray)\n";
+                    skate->spawn[1] = *hit + 0.15f;
+                } else std::cout << "SKATE_IT_WORLD start: no ground under the locator; kept\n";
             }
             for (const auto& e : skate->extensions)
                 if (std::string_view(e.tag.data(), 4) == "WMET") map_grind_extensions.push_back(e);
@@ -3751,6 +3800,8 @@ struct DebugViewer::Impl {
                 params.ambient_occlusion={options.custom_map->file.grade.ao_intensity,options.custom_map->file.grade.ao_radius};
                 std::cout<<"AMBIENT_OCCLUSION the map's own: intensity "<<params.ambient_occlusion.intensity<<", radius "<<params.ambient_occlusion.radius<<" m\n";
             }
+            // ==== skate it world ==== no colour grade: the Wii draws its TEV output as it is (PROVISIONAL: visual_treatments_wii.rg2 not read)
+            else if(skate_it_world)std::cout<<"COLOUR_GRADE off: Skate It world\n";
             else if(!skate2_world)try{if(options.colour_grade){
                 if(skate1_world&&skate1_grade.layer){ // ==== skate 1 world ==== Skate 1's own nine cubes (data/big/miscboot.big), picked by the camera's position
                     for(const auto region:assets::kSkate1ColourRegions){
@@ -3828,6 +3879,9 @@ struct DebugViewer::Impl {
             }
             // ==== skate 1 world ==== Skate 1 lights its lightmapped world with the same stand-in (visual_map.cpp, the lightmap's colour ramp is
             // not read): drawn at University's 2.5 the world is blown out, so it takes Skate 2's fixed 1. PROVISIONAL.
+            // ==== skate it world ==== its lightmapped levels drawn by the same stand-in at a fixed 1, as Skate 1 / 2 began (PROVISIONAL until
+            // the TEV stages are ported: research/SKATE_IT_WORLD.md 5)
+            else if(skate_it_world){params.world_exposure=1.f;auto_exposure.enabled=false;std::cout<<"WORLD_EXPOSURE Skate It world: 1 (no auto exposure)\n";}
             else if(skate1_world){
                 params.world_exposure=1.f;auto_exposure.enabled=false;
                 // ==== skate 1 exposure ==== its own tuning; SKATE3_SKATE1_EXPOSURE=0 (HOST A/B): the fixed 1 of before

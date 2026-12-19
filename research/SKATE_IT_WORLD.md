@@ -1,0 +1,169 @@
+# Skate It's maps in Skate 3 Community Edition (branch `skate-it-maps`, from CE main c59f59e4)
+
+User (2026-12-19): "were gonna add skate it support i manged to get a copy off my Wii so we can add the maps", then "add just the maps
+from the game", then "ok decrypt the iso and make a skate_it_decrpyted.iso there please". Scope: the worlds only (geometry, collision,
+rails, textures / materials, a spawn, skating them). No challenges, characters, music, menus or career from Skate It.
+
+Labels: RECOVERED = read in the disc / code; INFERRED; PROVISIONAL = a stand-in to replace; HOST = this port's own choice.
+Research scripts (Python, read only, not part of the build): side-session notes folder `skate-it/`.
+
+## 1. The disc (RECOVERED)
+
+- The user's dump `ISOs\Skate It.iso`: Wii disc RVSP69 (Skate It, PAL, Europe, revision 0), 4,699,979,776 bytes, a standard (encrypted)
+  image as Dolphin writes it from an .rvz. Two partitions: update (type 1) at 0x50000, game (type 0) at 0xF800000; the game partition's
+  data starts at +0x20000 and is AES-128-CBC encrypted per 0x8000 cluster (0x400 of hashes + 0x7C00 of data) with the title key, which
+  the ticket holds encrypted with the Wii common key. CE never decrypts: the key is not in the repo or the exe (section 2).
+- `ISOs\skate_it_decrypted.iso` (made 2026-12-19 on the user's word): the same disc with the game partition decrypted, 4,546,494,414
+  bytes. Made without any key by this session: the user's own Dolphin (DolphinTool 2609b `extract -g`) decrypted the files, and a script
+  put each one back at its FST offset (<< 2) after the original disc header, partition table (the game partition only) and the game
+  partition's own header (ticket, TMD, certs, H3: plain on the disc), with header bytes 0x60 / 0x61 = 1 (no hash checks, no
+  encryption) and the partition data WITHOUT hash blocks. Dolphin reads it as an unencrypted Wii disc: `DolphinTool header` gives
+  RVSP69 and a full re-extract gave all 4,029 files and the sys files byte-identical to the first extract. It does not boot as a
+  retail disc image would on hardware; the original stays the 1:1 dump.
+- Game partition: 4,029 files, `data/` like Skate 1's, plus Wii pieces. What the maps need:
+  - `data/level/DIST_Sk8it_<World>/`: per world one world stream split like Skate 2's: `DIST_Sk8it_<World>_{Pres,Sim}.{wst,wsm,wss,wmm}`
+    (ATOC, CMAP, CSPA, MMAP tables), loose cell files `cPres_<x>_<z>_high.wsf` / `cPres_Global.wsf` / `cSim_*.wsf` (SFIL), and
+    `DIST_Sk8it_<World>_Sim.loc` (the `<LocationTable>` XML of Skate 1 / 2). Skate 1 / 2 / 3 use `.x??` names (Xbox), here `.w??`.
+  - `data/content/textures/DIST_Sk8it_<World>.rg2` (+ an `RwRf3` XML `.map` naming its objects): the world's environment cube
+    (`env_cube_{back,bottom,front,left,right,top,mask}`) and four `dmoshadow` placeholders; `_def.rg2` a small table.
+  - `data/db/skater.vlt` + `skater.bin`: the attribute database (hashes only: no material-class names in it).
+  - `sys/main.dol`: the executable; it names the world material classes (table at file offset 0x5CF710, section 5).
+- 14 worlds (folder, Skate It's own name in its English language tables `fe/languages/english/LANGUAGE_English_{Global,InGame}.BIN`):
+  Barcelona (BARCELONA), Commcenter (COMMUNITY CENTER), DIY (DIY PARK), Library (LIBRARY), London (`DIST_sk8it_London`, LONDON), Matrix
+  (MATRIX PLAZA), Megapark (DANNY WAY'S MEGA PARK), Paris (PARIS), PlanB (PLAN B WAREHOUSE), Rio (RIO), Schoolyard (ELEMENTARY SCHOOL),
+  Shanghai (SHANGHAI), Spillway (SPILLWAY), Xgames (X GAMES). Also on the disc and NOT a world here: `DIST_Sk8it_Rio.old` (an older
+  Rio left in the build) and PlayGround (textures / sprites / audio only, no `level/` folder).
+- Spawn: every world's `_Sim.loc` has `freeskate_spawn_locator` (Skate It's own free-skate start); 6 to 351 locators per world.
+
+## 2. Reading it in CE without the key (DECIDED by the user 2026-12-19: "Decrypted ISO or folder")
+
+CE reads every game's files at run time from the player's own copy and never ships converted data (AGENTS.md). A Wii disc needs the
+common key to decrypt; that key must never be in the repo or the exe. Done: a config key `skate_it_data` (as `skate1_data` /
+`skate2_data`; [maps] section; env SKATE_IT_DATA) that takes either
+- a decrypted Wii image (header 0x61 = 1, the layout above, or any image Dolphin reads as unencrypted), mounted in place by
+  `game_volume` (a Wii reader beside XDVDFS / STFS: partition table -> game partition -> boot.bin / FST, offsets << 2), or
+- the folder Dolphin's "Extract Entire Disc" writes (`DATA/files/data/...`, also `files/data` or `data` directly).
+An encrypted image (header 0x61 = 0) or an .rvz gets a clear message: extract it with Dolphin (or make a decrypted copy). CE holds no key
+and does no AES.
+
+## 3. World stream format (RECOVERED, all 14 worlds checked)
+
+Same containers as Skate 1 / 2 / 3 (version 3, big-endian), with Wii differences:
+- ATOC `.wst`: 24-byte header, then **56-byte** records (Skate 3: 64): u64 asset id, u32 processor, u32 total size, u32 size again,
+  u32 alignment (0x20 Pres, 0x10 Sim), then (0, 1) pairs: no GPU section and no asset-type word (the Wii's unified memory). The arena's
+  own header word +0x58 is 1 for every asset; the kind comes from the arena's dictionary.
+- SFIL `.wsf`: header 0x100 (first slot offset at +16); a slot = u64 asset id, u32 stored size, u32 header size (0x100), u32 stride, then
+  ONE RefPack stream at +0x100 (Skate 3: CPU + GPU sections at +208); stored == total means raw.
+- Arenas: RW4 "454.000", platform tag `rev` (Skate 3 `xb2`). Their object types are **Skate 1's**: 0x00EB0000 mesh descriptors and
+  0x00EB0001 scene nodes (CE's `Rx2Layout::skate1`), 0x00EB0005 material tables, 0x00EB000B references, 0x00EB000A / 0x00080001 /
+  0x00080006 collision models, volumes and clustered meshes, 0x00EB0004 tSplineData, 0x00EB000D instances, 0x00EB000F/10/11 world
+  painter layers, 0x00EB0008 / 0x00EB0015 tables. Skate It runs on Skate 1's engine; only the GPU-facing objects are Wii formats:
+- Vertex declaration (0x000200E9): u8 1, u8 element count, then 10-byte GX elements {u8 attribute (9 POS, 10 NRM, 13..15 TEX0..2), u8
+  component count (POS 1 = xyz, NRM 0 = xyz, TEX 1 = st), u8 component type (4 F32, 3 S16), u8 index type (3 = INDEX16), u8 fraction
+  bits, u8 stride, u32 offset}. Six declarations in all worlds: POS f32 always; NRM s16 / 14 bits; TEX0 s16 / 9 bits (diffuse); TEX1
+  s16 / 14 bits (lightmap); TEX2 s16 / 9 bits (detail / second layer). No vertex colours.
+- Vertex buffer (0x000200EA): u32 byte size, u32 1, then the interleaved vertices at +0x20 (inline in the object).
+- Index buffer (0x000200EB, word 10 of the mesh): u32 4, u32 16, u32 byte size, u32 vertex count; at +0x20 three bytes (a GX draw
+  command slot, zero on disc), then per vertex one big-endian u16 per attribute (all equal: the arrays are interleaved). Checked: from
+  +0x23 every index of all 2,933 meshes is below its vertex count. Word 14 of the mesh names a second, small 0x000200EB (not read).
+- Mesh (0x00EB0000, Skate 1 layout): bounds, words 8..11 = declaration, buffer set, index buffer, vertex buffer; word 13 = range offset,
+  word 15 = range count; a range is **12 bytes** {start, count, GX primitive}: every mesh is one range of 0x90 (GX_DRAW_TRIANGLES).
+- Material table (0x00EB0005): Skate 1's 24-byte records but laid out {u32 name offset, u32 type (0xFFFF reference, 0x20000 float), u64
+  reference (a float's value in the high word), u32 string offset, u32}. Parameters: Name, AttribulatorMaterialName (the material
+  class), diffuse, lightmap, specular, SpecularPower, transparent, detail, envmask, reflection, environment, decal, diffuse2,
+  ReceiveShadows. Classes: dif_lm (most), dif_spc_lm, dif_lm_bld, dif_at_lm, dif_env_lm, dif_dtl_spc_lm, dif_spc_lm_bld,
+  dif_env_lm_bld, dif, dif_at, dif_bld, skybox, waterfx, waterfx_lm, jumbotron, flash, dmo, dmo_region, invalid.
+- Textures (0x000200E8): inline, header {u32 1, u32 format, u16 width, u16 height, u8 mip count, ...}, texels from +0x20 in GX tiled
+  layout. Only two formats in all worlds: 0x40E = CMPR (GX 14: S3TC DXT1 blocks in 8 x 8 tiles of 2 x 2 blocks, big-endian colours,
+  2-bit indices msb first: a BC1 texture after reordering) and 0x1005 = RGB5A3 (GX 5, 4 x 4 tiles). Referenced by GUID (references of
+  type 0xAC462E4A, Skate 1's texture type), names in the material strings. Every world resolves all but 0..2 of its material references
+  from its Pres stream + its `.rg2`. Lightmaps ("lightpage_...") are colour CMPR, NOT Skate 1 / 2's four grey channels.
+- Collision (0x00080006): the clusters are Skate 3's format byte for byte (unit counts, sizes, vertex compression 1 / 2, triangle units
+  0x21 / 0xA1 with 2-byte group and surface ids), only the mesh header differs: 6 packed floats of bounds (no SIMD padding), +0x20
+  triangle count (also +0x40 / +0x44), +0x28 KD tree, +0x2C cluster table (object-relative, >= 0x60), +0x30 granularity, +0x34 u16
+  flags (0x0010) + group / surface id widths, +0x38 cluster count, +0x48 size. All 1,087 meshes of the 14 worlds walk cleanly. Most of a
+  world's collision is in its Pres stream (model collision, e.g. X Games 19,622 of 20,438 triangles); the Sim meshes are small boxes,
+  mostly without surface ids (CE's decoder drops surfaceless meshes).
+- Rails (0x00EB0004 tSplineData): Skate 3's header and 32-byte rail records; segments are **132 bytes** (Skate 3: 144) whose first 28
+  words are Skate 3's (A / B / C / D cubic coefficients, min / max box) and word 30 a flag (0x10 / 0x30). Rails are in both streams.
+
+## 4. How much of CE's Skate 1 / Skate 2 loading applies
+
+- Applies as is: the ATOC / SFIL / CMAP idea and RefPack (`refpack_decompress`), Skate 1's mesh / scene / reference layouts
+  (`Rx2Layout::skate1`), the `<LocationTable>` parser (`parse_skate2_location_table`), CE's ClusteredMesh decoder (after a header
+  shuffle like `skate1_clustered_mesh`), the rail decoder (with a 132-byte stride), the district assembly (`load_district_impl`: one
+  SkateMap with RWCM collision, rails and WMET), the world list / Locations plumbing that Skate 1 / 2 use.
+- New for the Wii: the 56-byte ATOC and single-RefPack SFIL slots, loose cell files instead of a `.big`, GX vertex declarations /
+  index lists, the Wii material record layout, CMPR / RGB5A3 texture decoding, the collision header, the rail stride, a Wii disc reader
+  for decrypted images, and the materials' drawing (section 5).
+- Not applicable: Skate 1's BAM.xss detail levels and proxy world (each Skate It world is one small level: 27k..73k drawn triangles),
+  Skate 1's colour cubes / lightmap ramp / material_model rules (different database), the translated shader programs (section 5).
+
+## 5. Materials: TEV, not shader programs
+
+The Wii draws with fixed-function TEV stages set up by code per material class; there are no shader programs to translate (Skate 1 / 2
+/ 3 worlds are drawn with their own translated programs). The class names are in main.dol (0x5CF710: dif_spc_lm_bld, dif_spc_lm,
+dif_lm_bld, dif_dtl_spc_lm, skybox_bld, dif_at_lm, dif_at_spc_lm, dif_env_lm, dif_env_lm_bld, dmo_region, jumbotron, waterfx_lm; and
+dif_bld, dif_lm, skybox, dif_at, waterfx, flash at 0x625039), so each class's TEV stages (colour / alpha inputs, scale, bias) are in the
+code that uses that table.
+
+Read from main.dol (2026-12-19, IDA Pro 9.5 disassembly + scripts; full notes with addresses and labels: side-session notes
+`skate-it/tev.md`): `0x8056AF70` maps each class name to a FourCC (dif_lm = 'dilm' ...), each class has its own draw function and ring
+buffer (flush `0x80280390`), and 25 recorded GX programs (`0x80277DFC`..`0x8027817C`) hold the TEV / texgen setups. RECOVERED:
+- dif, jumbotron: RGB = diffuse, A = diffuse alpha, no lighting (NumChans 0), SetCullMode(1). skybox: the same TEV, cull none, Z test
+  without Z writes. dif_bld / skybox_bld / dmo_region: + BlendMode(SRC_ALPHA, INV_SRC_ALPHA), Z without writes, cull none. dif_at: +
+  AlphaCompare(GEQUAL 100), cull none.
+- dif_lm: RGB = clamp(LUT(lightmap) x diffuse x 2), A = diffuse alpha, SetCullMode(1): the lightmap (map1, TEX1) is an INDIRECT texture
+  whose value looks up GX map7 (indirect matrix s = 0.5 x one channel, scale exponent 2), a global texture set each frame from the frame's
+  argument block. A shadow variant (a per-object flag) blends the lookup with a runtime shadow tint by two projected shadow textures.
+  dif_lm_bld / dif_at_lm: the same TEV with the blend / alpha-test state above.
+- dif_spc_lm (+ _bld, dif_at_spc_lm): LUT x diffuse x 2 + (a normal-perturbed map2 alpha) x the specular texture; dif_env_lm (+ _bld):
+  + an environment lookup from a normal-derived coordinate weighted by a mask; dif_dtl_spc_lm: + a detail overlay (map4, own tiling).
+  Structure RECOVERED, texture roles INFERRED. waterfx(_lm): projective / animated water with runtime colours (UNKNOWN values).
+- The lightmaps on the disc are grey (97..100 % of texels grey in the pages measured): a light level that indexes the LUT, as Skate 1's
+  lightmap indexes its colour ramp (SKATE1_WORLD.md 4). map7's contents are UNKNOWN (generated per frame or one of common.rg2's gradients,
+  not checked); dumping it from a running game (Dolphin) would settle it.
+
+CE draws them (2026-12-19) with the RECOVERED states: alpha test 100 / 255, blend for *_bld, cull for the opaque classes (dif / dif_lm
+RECOVERED, the specular / environment / detail classes INFERRED to match dif_lm; GX's cull 1 removes the same screen-space clockwise
+triangles as Skate 1's culls_back: a cull on / off pair at the X Games spawn differs in 0.2 % of pixels, nothing visible lost) and
+PROVISIONAL shading: CE's lightmapped stand-in (albedo x lightmap at a fixed exposure 1, no colour grade) in place of LUT x diffuse x 2.
+Not drawn (PROVISIONAL): waterfx / waterfx_lm (Rio's sea, Shanghai's and London's water), flash (X Games camera flashes), jumbotron.
+
+## 6. What CE does (branch skate-it-maps)
+
+- `assets/skate_it_world.{hpp,cpp}`: data lookup (`resolve_skate_it_data`: a decrypted image mounted by game_volume, or the Dolphin
+  folder, its files/ or data/ forms), the 14-world HOST table with Skate It's names, the locators and the free-skate start, the stream
+  reader (56-byte ATOC, CMAP cell order, single-RefPack SFIL slots), GX meshes (declarations, index lists, normals or face-averaged),
+  the materials, CMPR -> BC1 / RGB5A3 -> BGRA8 textures with every mip, the collision header move, the DMO objects.
+- `assets/game_volume.cpp`: a decrypted Wii image mounts as a disc image (partition table -> game partition -> FST, files are runs at
+  the data start + offset << 2). An encrypted image is refused (`skate_it_data_problem` says to extract it with Dolphin).
+- `assets/world_district.cpp` `load_skate_it_district`: the district assembly of Skate 1 / 3 (one SkateMap, RWCM collision, rails,
+  WMET) fed from the Skate It streams; collision and rails from both streams (Pres holds most); rails kept once per (spline id, the 30
+  words CE keeps a segment): the Pres and Sim copies differ only beyond those words. Every material without a retail block.
+- DMO objects (section 3 note in skate_it_world.hpp): player-placed moveable objects stored around the origin; their instances (render
+  model with a `dmo` material) are left out with their collision (the volume's mesh, RECOVERED) and their rails (the tSplineData in the
+  instance's dictionary run, INFERRED: 107 of 111 hold one there); the Sim copies of those rails (by spline id) too.
+- Viewer: `DistrictStream::skate_it` + `find_district_stream` for stems `Sk8it_<World>`; `load_native_district` reads the level and
+  its start; fixed exposure 1, no colour grade, no proxy world / texture streaming. World directory rows (stream DIST_Sk8it_<World>,
+  Skate It's titles). Deck viewer: config.ini `skate_it_data` -> SKATE_IT_DATA; the Challenge Map's Locations list gets a category
+  "Skate It" (MapDistrict::group, as the Skater XL maps) with one entry per level, one row at its freeskate_spawn_locator.
+- Launcher: the Skate It row (ISO... / Folder...), Settings > Game pickers, refusal messages for encrypted / other Wii / non-Wii images.
+
+## 7. Checks (2026-12-19, build/game Release, the decrypted ISO through `skate_it_data`)
+
+- `skate3_skate_it_world_tests`: 36 checks on synthetic data (CMPR / RGB5A3 / mips, collision header, data lookup, an encrypted image
+  refused); with SKATE_IT_DATA set every level is read whole (78 checks): 26,604 (Plan B) .. 72,529 (Community Center) triangles,
+  12 .. 172 collision meshes, 0 or 1 unresolved diffuse / lightmap reference, every level's freeskate_spawn_locator found.
+- Hidden runs (`skate3_deck_viewer retail Sk8it_<World>.skate --physical-skater --config <scratch: skate_it_data = the ISO> --hidden
+  --mute-audio --no-controller --physics-mode easy --profile-dir <scratch>`): every level loads (X Games 29 ms) and the skater stands at
+  its spawn on the ground. A 360-tick script (side-session notes skate-it/scripts/ride.txt: 3 pushes, turns, an ollie) with
+  `--pos-trace 10`: no wipeout, still riding at the end, 2..23 m moved at about 5 m/s on 13 levels (Spillway 44 m downhill to 14 m/s;
+  Library airborne at the last trace); Shanghai's ollie meets the rock ledge 7 m in front of its spawn and bails, its ride without the
+  ollie (ride_noollie.txt) is clean. University -> the Paris row (SKATE3_TEST_TELEPORT=60:fe:skateit_sk8it_paris) travels, teleports
+  to the locator (MissionHost::teleport_to) and runs 360 frames there.
+- The start: Skate It's freeskate_spawn_locator stands 0.4 .. 1.5 m above the ground; with the spawn's own 1 m drop London's and Plan
+  B's skaters landed at 7 m/s and ran out. The level's start is put on the ground by TU3's Challenge Map arrival ray (WORLDS.md 2).
+- Culling: a cull on / off pair at the X Games spawn differs in 0.2 % of the pixels (mean 0.09): only back faces go.
+- Not checked: by hand with a pad; a Locations-list screenshot (the log lists 14 levels in the category); Dynamic Lighting / weather /
+  night with these levels; a test folder.
