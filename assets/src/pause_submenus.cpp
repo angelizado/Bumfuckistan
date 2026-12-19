@@ -1956,7 +1956,9 @@ AptValue CommonBrowserScreen::global(std::string_view name) {
 int CommonBrowserScreen::data_ready_mode() const { return content_ == Content::photos ? 2 : content_ == Content::videos ? 3 : 4; }
 void CommonBrowserScreen::on_prepare() { // the saved parks, read again on every open (the editor and Save Park write them)
     parks_.clear();
-    if (content_ != Content::parks) return; // HOST: the port saves no replays or photos
+    reel_.clear();
+    if (content_ == Content::videos) { if (list_reel) reel_ = list_reel(); return; } // ==== skate.Reel ==== the demos and saved replays
+    if (content_ != Content::parks) return; // HOST: the port saves no photos
     if (list_parks) { parks_ = list_parks(); return; }
     for (const auto& r : read_records(data_dir / "parks.txt")) {
         if (r[0] != "lot" || r.size() < 4) continue;
@@ -1978,18 +1980,20 @@ void CommonBrowserScreen::on_prepare() { // the saved parks, read again on every
 }
 void CommonBrowserScreen::refresh() {
     on_prepare();
-    index_ = std::clamp(index_, 0, std::max(0, static_cast<int>(parks_.size()) - 1));
-    window_ = index_ / 8 * 8;
+    index_ = std::clamp(index_, 0, std::max(0, item_count() - 1));
+    window_ = index_ / browser_window; // the window's number (FillThumbs multiplies it by MAX_THUMBNAILS)
     queue_state(data_ready_mode());
+    if (content_ == Content::videos) queue_state(browser_update_selected_thumb);
 }
 void CommonBrowserScreen::on_open() { // OnEnter 0x826211F8: selection 0, then the local provider's data arrives
-    if (list_parks) on_prepare(); // the container's records as they are now (Save Park / delete change them)
+    if (list_parks && content_ == Content::parks) on_prepare(); // the container's records as they are now (Save Park / delete change them)
     index_ = window_ = 0;
     queue_state(browser_wait_for_data);
     queue_state(data_ready_mode());
+    if (content_ == Content::videos) queue_state(browser_update_selected_thumb); // ==== skate.Reel ==== the first item's panel at once
 }
 bool CommonBrowserScreen::on_input(FeInput in) { // ReceiveInput 0x82621778
-    const int count = static_cast<int>(parks_.size());
+    const int count = item_count();
     int step = 0;
     switch (in) {
     case FeInput::back: return true; // PopState(59)
@@ -2012,12 +2016,18 @@ std::optional<AptValue> CommonBrowserScreen::native(std::string_view object, std
     if (object == "Game" && method == "ImageRenderer_MemcardLoad") { // image_renderer.LoadMemcardTexture(10, id): the item's .H thumbnail
         const auto id = static_cast<std::uint32_t>(arg_number(args, args.size() >= 3 ? args.size() - 2 : 1));
         const auto index = args.empty() ? AptValue{} : args.back();
+        if (content_ == Content::videos) { // ==== skate.Reel ==== [2] is the item's place + 1 (TU3: its index as text)
+            const int i = static_cast<int>(id) - 1;
+            if (reel_texture && i >= 0 && i < item_count()) if (const auto name = reel_texture(i, reel_[static_cast<std::size_t>(i)]); !name.empty())
+                return invoke(AptValue::of("Game"), "ImageRenderer_Load", std::array{AptValue::of(name), index});
+            return AptValue{};
+        }
         if (memcard_texture) if (const auto name = memcard_texture(id); !name.empty())
             return invoke(AptValue::of("Game"), "ImageRenderer_Load", std::array{AptValue::of(name), index});
         return AptValue{};
     }
     if (object != "CommonBrowser") return std::nullopt;
-    const int count = static_cast<int>(parks_.size());
+    const int count = item_count();
     if (method == "GetTitle") // INFERRED: the provider's title (vt+24) is not traced; the crossbar label of the entry
         return AptValue::of(content_ == Content::parks ? "ID_CROSSBAR_MY_PARKS" : content_ == Content::videos ? "ID_CROSSBAR_SKATEREEL_MY_REPLAYS"
                                                                                                                 : "ID_CROSSBAR_SKATEREEL_MY_PHOTOS");
@@ -2028,6 +2038,16 @@ std::optional<AptValue> CommonBrowserScreen::native(std::string_view object, std
     if (method == "GetMediaThumbData") { // 0x825B7AF0: the fields the movie reads ([2] thumbnail, [5] owner, [9] location, [13] date, [18] park name)
         const int i = static_cast<int>(arg_number(args, 0));
         if (i < 0 || i >= count) return AptValue{};
+        if (content_ == Content::videos) { // ==== skate.Reel ==== a local replay's (0x826265F8): [7] its length, [9] the place, [13] the date,
+            // [16] true, blanks elsewhere. UpdateItemInfo fills the panel only when [16] is false (`if (!data[16])`), so retail's stays "-".
+            // HOST: [16] false, the panel shows Uploaded = the date, Location = the map, Tags = "Demo, 45 s" (the online fields "-"); [2] the card
+            const auto& r = reel_[static_cast<std::size_t>(i)];
+            const std::string tags = std::string(r.demo ? "Demo" : "Replay") + (r.length.empty() ? "" : ", " + r.length);
+            return array({AptValue::of(r.name), AptValue::of("0.00"), AptValue::of(i + 1), AptValue::of(-1), AptValue::of(false), AptValue::of("-"),
+                          AptValue::of("-"), AptValue::of("#" + r.length), AptValue::of("-"), AptValue::of("#" + (r.map.empty() ? std::string("-") : r.map)),
+                          AptValue::of("#" + tags), AptValue::of(" "), AptValue::of("-"), AptValue::of("#" + r.date), AptValue::of(-1), AptValue::of(-1),
+                          AptValue::of(false), AptValue::of(0.0), AptValue::of(""), AptValue::of("-"), AptValue::of(false)});
+        }
         const auto& park = parks_[static_cast<std::size_t>(i)];
         const std::string name = !park.name.empty() ? park.name : localize ? utf8(localize(park.title)) : park.title;
         return array({AptValue::of(name), AptValue::of("0.00"), AptValue::of(static_cast<int>(park.id)), AptValue::of(0), AptValue::of(false), AptValue::of(""),
@@ -2037,6 +2057,7 @@ std::optional<AptValue> CommonBrowserScreen::native(std::string_view object, std
     }
     if (method == "OnMediaThumbSelected") { // TU3 loads the park (asking first when the current one has unsaved changes)
         const int i = static_cast<int>(arg_number(args, 0));
+        if (content_ == Content::videos) { if (i >= 0 && i < count && open_reel) open_reel(reel_[static_cast<std::size_t>(i)]); return AptValue{}; }
         if (i >= 0 && i < count && load_park) load_park(parks_[static_cast<std::size_t>(i)]);
         return AptValue{};
     }
@@ -2044,9 +2065,11 @@ std::optional<AptValue> CommonBrowserScreen::native(std::string_view object, std
     if (method == "GetTopLevelTabNames" || method == "GetBottomLevelTabNames" || method == "GetBottomLevelTabIconNames") return array({});
     if (method == "GetSpaceAvailableText") return AptValue::of("");
     if (method == "ShowSelectButton") return AptValue::of(count > 0);
-    if (method == "ShowDeleteButton") return AptValue::of(count > 0 && static_cast<bool>(delete_park)); // local parks can be deleted
+    if (method == "ShowDeleteButton") // local parks, demos and replays can be deleted
+        return AptValue::of(count > 0 && (content_ == Content::videos ? static_cast<bool>(delete_reel) : static_cast<bool>(delete_park)));
     if (method == "OnMediaThumbDelete") {
         const int i = static_cast<int>(arg_number(args, 0));
+        if (content_ == Content::videos) { if (i >= 0 && i < count && delete_reel) delete_reel(reel_[static_cast<std::size_t>(i)]); return AptValue{}; }
         if (i >= 0 && i < count && delete_park) delete_park(parks_[static_cast<std::size_t>(i)]);
         return AptValue{};
     }

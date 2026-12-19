@@ -39,6 +39,8 @@
 //   clip <from> <to>               the ticks the clip shows, [from, to) (playback runs the ticks before `from` unseen)
 //   checks <n>                     outside the clip a tick's checksum is kept every n ticks (inside: every tick)
 //   unverifiable <reason>          something in the run a re-run cannot repeat (the clip still plays from its track)
+//   thumb <hex>                    (since 2026-12-19, optional) a JPEG of the clip, 320 x 180: skate.Reel's picture (main.cpp
+//                                  reel_thumbnail; older builds skip the line)
 // then the events ("e" lines: the teleports, and since 2026-12-06 the round events "e <tick> <kind> <value>": hold 1|0,
 // bail_limit <hex float>|-, round_set <challenge>|<hull,hull...> or -, bounds <place>|-, online 1|0, and a party's frame events
 // party_start, party_ready skip|a, party_skip_nis, party_reset, party_restart_challenge, party_end_challenge, party_choice <n>;
@@ -111,6 +113,7 @@ struct Header {
     std::string unverifiable;                                     // v2: why a re-run cannot check it (empty: it can)
     std::vector<std::string> world;                               // v2: "world <text>" lines: the props the run started with (main.cpp)
     std::vector<std::pair<std::string, std::string>> settings; // the "set" lines, in order
+    std::vector<std::uint8_t> thumb;                              // ==== skate.Reel ==== "thumb <hex>": a JPEG of the clip (empty: none)
     const std::string* setting(std::string_view key) const {
         for (const auto& [k, v] : settings) if (k == key) return &v;
         return nullptr;
@@ -131,6 +134,25 @@ struct File {
     int version = format_version;    // the file's format (1: text ticks, every row with its camera basis)
 };
 
+// ==== skate.Reel ==== bytes as lowercase hex and back (the header's thumb, a saved replay's manifest "thumb"); bad text: empty.
+inline std::string to_hex(std::span<const std::uint8_t> bytes) {
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string out(bytes.size() * 2, '0');
+    for (std::size_t i = 0; i < bytes.size(); ++i) { out[2 * i] = digits[bytes[i] >> 4]; out[2 * i + 1] = digits[bytes[i] & 15]; }
+    return out;
+}
+inline std::vector<std::uint8_t> from_hex(std::string_view text) {
+    const auto nibble = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; };
+    std::vector<std::uint8_t> out(text.size() / 2);
+    if (text.size() % 2) return {};
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const int hi = nibble(text[2 * i]), lo = nibble(text[2 * i + 1]);
+        if (hi < 0 || lo < 0) return {};
+        out[i] = static_cast<std::uint8_t>(hi << 4 | lo);
+    }
+    return out;
+}
+
 // The header's lines (after "S3DEMO n") and one event line: shared by Writer and save.
 inline void write_header_lines(std::ostream& out, const Header& header) {
     std::size_t lines = 0;
@@ -142,6 +164,7 @@ inline void write_header_lines(std::ostream& out, const Header& header) {
     if (header.clip) out << "clip " << header.clip->first << ' ' << header.clip->second << '\n' << "checks " << header.checks_every << '\n';
     if (!header.unverifiable.empty()) out << "unverifiable " << header.unverifiable << '\n';
     for (const auto& line : header.world) out << "world " << line << '\n';
+    if (!header.thumb.empty()) out << "thumb " << to_hex(header.thumb) << '\n';
     out << "profile " << lines << '\n';
     std::istringstream profile(header.profile);
     for (std::string line; std::getline(profile, line);) {
@@ -284,6 +307,7 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
         else if (key == "checks") file.header.checks_every = std::stoull(value);
         else if (key == "unverifiable") file.header.unverifiable = value;
         else if (key == "world") file.header.world.push_back(value);
+        else if (key == "thumb") file.header.thumb = from_hex(value);
         else if (key == "build") file.header.build = value;
         else if (key == "map") file.header.map = value;
         else if (key == "physics") file.header.physics = value;

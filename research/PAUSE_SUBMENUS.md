@@ -285,7 +285,7 @@ the 49-entry table at 0x83027558 (row action jump table 0x8261BD24). Each row on
 | SkateFeed (SinglePlayer) | no | 0x8261C644 gates on the online check 0x825DF898 (popup 82) and opens the `skatefeed` web content |
 | OnlineChallengeMap, OnlineTeam (kind 5), SkateProfileOnline, Contacts (kind 1), XBLPartyInvite (kind 6), Leaderboards (Multiplayer) | no | online |
 | ReplayEditor (Create) | yes | done |
-| SkateReel (Create, kind 3) | My Replays / My Photos yes, Community no | done: the local browsers (empty: the port saves no replays or photos) |
+| SkateReel (Create, kind 3) | My Replays / My Photos yes, Community no | done: My Replays lists the demos and saved replays (2026-12-19, replay/studio reel.hpp; docs/DEMOS.md "skate.Reel"); My Photos empty (no photos saved) |
 | EnterSkatePark (Create, kind 0) | New Park / My Parks / Tutorial yes, Community no | done |
 | SavePark (Create, park modes) | yes | done: name the park, saved for My Parks |
 | RatePark, FlagSkatePark, Project10 (Create) | no | rate / flag community parks; EA Project Ten online pass |
@@ -318,6 +318,19 @@ research/CAS_SKATER_PHOTO.md. (The earlier HOST stand-in, a gameplay frame captu
   0x678); the port shows it on open.
 - skate.Reel kind 3: 0 My Replays (CommonBrowser content 1, LocalVideoDataReady), 1 My Photos (content 0, LocalPhotoDataReady),
   2 / 3 community (online). The retail browser shows its own "There is no content." for the empty lists.
+- My Replays for a local replay (R, TU3 2026-12-19): GetMediaThumbData 0x825B7AF0 copies the mode's struct (local replays: vtable
+  0x823040C0, slot +0x50 = 0x826265F8, the SaveLoadManager +384 list and the 24-byte DDATA record): [0] " ", [2] the item's index as
+  text (the thumbnail id), [5] " " (no creator), [7] ID_MEDIABROWSER_TIME_FORMAT of lengthSeconds (the movie never shows [7]), [9]
+  FELocationManager::GetLocationName(locationKey), [13] the date field (the local branch stores 0), [16] true, [17] 0.0, [20]
+  false. The movie's UpdateItemInfo fills Uploaded / Rating / Views / Team / Tags / Location / Creator only when [16] is false
+  (browser.apt 0x52C1: `if (!data[16])`), so retail's panel stays "-" for a local replay. No per-item title. A (OnMediaThumbSelected 0x825B8268 -> 0x82626A70 ->
+  FrontEndState_SkateReelMyFootage::LoadReplay 0x82627128: SaveLoadManager request 8) loads it with no question; Y
+  (OnMediaThumbDelete 0x825B8350 -> 0x82626C18 -> RequestDelete(2) 0x825239F0 -> DeleteConfirmation 0x82523BC0): title
+  ID_COMMON_WARNING_TITLE, ID_MEMCARD_PROMPT_DELETE_REPLAY, [ID_COMMON_NO, ID_COMMON_YES], default NO; no "finished" popup on this
+  path. ShowUploadButton is false for replays. HOST: the items are the demos and the saved replays (no screenshots: a card with
+  the name, map, length and a red dot for a demo), [16] false so the panel shows [9] the map, [13] the file's date and [10]
+  "Demo" / "Replay" with the length (the online fields "-"). A successful open closes the pause stack (PauseFrontEnd::toggle) before
+  the Replay Editor opens alone.
 
 ### Text entry: TU3's keyboard state 46 and the port's one stand-in (2026-11-12)
 
