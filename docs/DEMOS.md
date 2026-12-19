@@ -151,13 +151,17 @@ the game's look); a long clip takes its own length to play before the editor ope
 
 **In the game** (2026-12-19): Create > skate.Reel > **My Replays** lists your demos (`demos\` and its folders, PBs too) and your
 saved replays (the Replay Editor's Save Replay, `replay-edits\`) together, newest first, in the game's own browser. Each
-thumbnail is a card with the name, the map and the length; a demo has a red dot (in a white ring) before its name. The panel
+thumbnail is a card with the name, the map and the length; a demo has a red dot (in a white ring) before its name. Behind them is
+a picture of it (since 2026-12-19; older files have the plain card): the game grabs one frame, without the HUD, when it saves:
+F9's first frame (the moment you start the clip), the moment you press F10 (the last two minutes, or a challenge's last run), the
+moment an auto-saved PB is saved, and the Replay Editor's picture when you Save Replay (that one frame shows no HUD on screen). It is
+kept in the file (a demo's `thumb` line, a saved replay's manifest), 320 x 180, about 15 KB. The panel
 under them shows the map (Location), the date it was saved (Uploaded) and "Demo" or "Replay" with the length (Tags). **A** opens
 it: a demo as Load Demo does (this map's in the Replay Editor at once; another map's after "Go there and watch it?"), a saved
 replay as Load Replay does (this map's only). **Y** deletes it after the game's question (to the Recycle Bin).
 
-**In the launcher**: the **Reel** page (sidebar) lists the same demos and saved replays with the same red dot, its map, length and
-date. For the one picked:
+**In the launcher**: the **Reel** page (sidebar) lists the same demos and saved replays with their pictures (the red dot in the
+corner of a demo's), map, length and date. For the one picked:
 - **Export Demo...**: a copy of the demo anywhere (a saved replay's ride, as a `.s3demo`);
 - **Rename...**: by the game's Rename Demo rule (no `\ / : * ? " < > |`, no CON / NUL ..., not a name another one has);
 - **Delete...**: after asking, to the Recycle Bin;

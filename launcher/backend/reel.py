@@ -4,8 +4,8 @@ render from the launcher").
 The same list as the game's Create > skate.Reel > My Replays (replay/studio/reel.hpp): the demos (gamedata\\demos\\*.s3demo and its
 subfolders, e.g. PBs) and the Replay Editor's saved replays (gamedata\\replay-edits\\*.s3replay), newest first.
 - A demo is text up to its ticks: "S3DEMO n", then "key value" lines ("map University.skate", "clip FROM TO": the ticks it shows, 60 a
-  second) until "ticks" / "data" (replay/demo/include/skate3/replay/demo_file.hpp).
-- A saved replay is "S3REPLAY 1", "manifest N" and N bytes of JSON (format, name, map, seconds, edit), then its files, each "file NAME N"
+  second; "thumb HEX": a 320 x 180 JPEG of it, since 2026-12-19) until "ticks" / "data" (replay/demo/include/skate3/replay/demo_file.hpp).
+- A saved replay is "S3REPLAY 1", "manifest N" and N bytes of JSON (format, name, map, seconds, edit, thumb), then its files, each "file NAME N"
   and N bytes: clip.s3demo (the ride), take.txt (the normal editor's take), fx/... (replay/studio/include/skate3/replay/studio/bundle.hpp).
 Render starts the game hidden on the existing render path, as the Replay Editor's Render Video starts its headless copy (--demo-child:
 progress lines on its output, "cancel" on its input stops it, nothing kept); the video goes to gamedata\\videos."""
@@ -37,6 +37,7 @@ class ReelItem:
     seconds: float | None
     written: float       # the file's modification time
     folder: str = ""     # a demos subfolder ("PBs"), "" for the demos folder itself
+    thumb: bytes = b""   # a JPEG of it (the game grabs one when it saves), b"" for none
 
 
 def folders(executable: Path) -> tuple[Path, Path, Path]:
@@ -63,6 +64,14 @@ def demo_header(path: Path) -> dict[str, str]:
                 continue
             header.setdefault(key, value)
     raise ValidationError(f"{path.name} is cut short.")
+
+
+def thumb_of(text: object) -> bytes:
+    """A "thumb" hex text as the JPEG's bytes (b"" when missing or not hex)."""
+    try:
+        return bytes.fromhex(text) if isinstance(text, str) else b""
+    except ValueError:
+        return b""
 
 
 def clip_ticks(header: dict[str, str]) -> tuple[int, int] | None:
@@ -124,7 +133,7 @@ def _demos(folder: Path, sub: str) -> list[ReelItem]:
             continue  # not a demo this launcher reads
         clip = clip_ticks(header)
         out.append(ReelItem(True, path, path.stem, Path(header.get("map", "")).stem, (clip[1] - clip[0]) / 60 if clip else None,
-                            path.stat().st_mtime, sub))
+                            path.stat().st_mtime, sub, thumb_of(header.get("thumb"))))
     return out
 
 
@@ -141,7 +150,8 @@ def list_items(demos: Path, replays: Path) -> list[ReelItem]:
             continue
         seconds = manifest.get("seconds")
         items.append(ReelItem(False, path, path.stem, Path(str(manifest.get("map", ""))).stem,
-                              float(seconds) if isinstance(seconds, (int, float)) and seconds >= 0 else None, path.stat().st_mtime))
+                              float(seconds) if isinstance(seconds, (int, float)) and seconds >= 0 else None, path.stat().st_mtime,
+                              thumb=thumb_of(manifest.get("thumb"))))
     return sorted(items, key=lambda item: item.written, reverse=True)
 
 

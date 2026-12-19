@@ -4,7 +4,7 @@
 // Advanced Editor's edit and the FX pack files the edit uses, so it opens anywhere and renders through the demo renderer. HOST.
 //
 //   S3REPLAY 1
-//   manifest <bytes>          then the bytes (JSON: "format", "name", "map", "edit", "packs"), a newline
+//   manifest <bytes>          then the bytes (JSON: "format", "name", "map", "edit", "packs", "thumb": a JPEG in hex), a newline
 //   file <name> <bytes>       then the bytes, a newline (names: "clip.s3demo", "fx/<pack>/<file>", "thumb.png")
 //   end
 #pragma once

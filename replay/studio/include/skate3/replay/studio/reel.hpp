@@ -5,6 +5,7 @@
 // reads the same files (launcher/backend/reel.py). HOST (Community Edition).
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -18,6 +19,7 @@ struct ReelItem {
     std::string map;                          // the map it was recorded on ("University"), "" when the file does not say
     double seconds = -1.0;                    // the clip's (a replay: its ride's) length, < 0 when not known
     std::filesystem::file_time_type written;  // when the file was saved
+    std::vector<std::uint8_t> thumb;          // a JPEG of it (a demo's "thumb" line, a replay's manifest "thumb"), empty: none
 };
 
 // Every readable demo and replay, newest first. A file this build cannot read is left out. Either folder may be missing.

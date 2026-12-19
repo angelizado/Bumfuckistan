@@ -9,6 +9,7 @@
 #include "skate3/assets/settings_grid.hpp"
 #include "skate3/assets/skate_map.hpp"
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -23,10 +24,11 @@ SkateTexture mod_icon_texture(const ModListEntry& entry, std::uint32_t size, std
 // tileable, each texel a light or a dark speck of its own strength in alpha (white specks faint, dark ones stronger, so on the game's dark
 // panels both show about as much). Drawn over a box with a wrapped sampler.
 SkateTexture mod_grain_texture(std::uint32_t size, std::string texture_name);
-// ==== skate.Reel ==== a My Replays thumbnail (a demo or a saved replay has no screenshot): the installed tile's shade with the item's name
-// (white, up to two lines), its map and its length (grey), and for a demo a red recording dot in a white ring before the name; the UI's
-// grain over it. Opaque RGBA8, width x height (laid out for 16:9), the text drawn by Windows' GDI (elsewhere the card alone).
+// ==== skate.Reel ==== a My Replays thumbnail: the item's picture (`jpeg`, a frame grabbed when it was saved: main.cpp reel_thumbnail),
+// darkened under the text, else the installed tile's shade; the item's name (white, up to two lines), its map and its length (grey), and
+// for a demo a red recording dot in a white ring before the name; the UI's grain over it. Opaque RGBA8, width x height (laid out for
+// 16:9), the text drawn by Windows' GDI (elsewhere the card alone). A picture that does not decode is left out.
 SkateTexture reel_card_texture(const std::string& name, const std::string& map, const std::string& length, bool demo, std::uint32_t width,
-                               std::uint32_t height, std::string texture_name);
+                               std::uint32_t height, std::string texture_name, std::span<const std::uint8_t> jpeg = {});
 
 } // namespace skate3::assets

@@ -1929,6 +1929,18 @@ static void cached_skater_moving_grip(const std::string& text,const std::optiona
 // them by name). The header's "set skater_joints" (demos since 2026-12-06), else the demo's skater as a playback builds it from the
 // header's profile (local/cache/skaters/demo-<id>.s3skater, built here when missing), else none (this game's own order).
 static std::filesystem::path demo_skater_model(const std::string& profile,std::optional<std::filesystem::path> game_big_dir,std::string& why);
+// ==== skate.Reel ==== (user, 2026-12-19: "how hard would it be to render the first frame of the demo/replay" -> "Add thumbnails") a frame
+// drawn without the HUD as a demo's or saved replay's My Replays picture: its middle 16:9, 320 x 180, a JPEG at quality 80 (about 15 to
+// 25 KB: the demo header's "thumb" line, a project manifest's "thumb"). Empty for an empty capture.
+static std::vector<std::uint8_t> reel_thumbnail(const render::Capture& c){
+    if(!c.width||!c.height||c.rgba.size()<static_cast<std::size_t>(c.width)*c.height*4)return {};
+    std::uint32_t w=c.width,h=c.height,x0=0,y0=0;
+    if(static_cast<std::uint64_t>(w)*9>static_cast<std::uint64_t>(h)*16){const std::uint32_t cut=h*16/9;x0=(w-cut)/2;w=cut;}
+    else{const std::uint32_t cut=w*9/16;y0=(h-cut)/2;h=cut;}
+    assets::JpegImage frame;frame.width=w;frame.height=h;frame.rgba.resize(static_cast<std::size_t>(w)*h*4);
+    for(std::uint32_t y=0;y<h;++y)std::memcpy(&frame.rgba[static_cast<std::size_t>(y)*w*4],&c.rgba[(static_cast<std::size_t>(y0+y)*c.width+x0)*4],static_cast<std::size_t>(w)*4);
+    return assets::encode_jpeg(assets::resize_bilinear(frame,320,180),80);
+}
 static std::vector<std::string> demo_recorded_joint_names(const replay::demo::Header& header,const std::optional<std::filesystem::path>& game_big_dir){
     if(const auto* listed=header.setting("skater_joints")){
         std::vector<std::string> out;std::istringstream in(*listed);
@@ -16837,7 +16849,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(!it->done.empty())demo_notice_text=saved.ok?it->done:std::string("The demo could not be saved");
                 if(saved.ok&&it->rename&&!wait){demo_rename_file=it->file;demo_rename_at=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);} // ==== demo names ====
                 it=pending_saves.erase(it);}};
-        const auto save_clip=[&](std::uint64_t from,std::uint64_t to,std::filesystem::path file,const char* suffix,std::string done={})->std::optional<std::filesystem::path>{
+        // ==== skate.Reel ==== the next frame, drawn without the HUD (that one frame shows none), for a clip's picture: the worker that
+        // writes the file makes it a JPEG (reel_thumbnail). F9 keeps the clip's first frame until the clip is saved; F10, a challenge's
+        // last run and an auto-saved PB take the frame of the moment they are saved.
+        const auto reel_frame=[&]{auto promise=std::make_shared<std::promise<render::Capture>>();auto frame=promise->get_future().share();
+            viewer.request_capture([promise](const render::Capture& c){promise->set_value(c);},true);return frame;};
+        std::shared_future<render::Capture> clip_frame;
+        const auto save_clip=[&](std::uint64_t from,std::uint64_t to,std::filesystem::path file,const char* suffix,std::string done={},
+                                 std::shared_future<render::Capture> frame={})->std::optional<std::filesystem::path>{
             if(!history.on())return std::nullopt;
             const bool named_here=file.empty(); // ==== demo names ==== the game's own name: Rename Demo offers to change it
             if(file.empty())file=replay::demo::History::clip_file(demos_folder(),options.map.stem().string(),suffix);
@@ -16864,7 +16883,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for(const auto& r:pb_scene_runs)linked=pb_link(r,g_pb_scene_demos.back())||linked;
                 if(linked)viewer::pb::book().save();}
             std::cout<<"DEMO track: "<<track_frames<<" recorded frame(s) of the clip's "<<(to-from)<<" ticks, "<<track.size()<<" bytes before packing; writing "<<file.string()<<'\n';
-            pending_saves.push_back({std::async(std::launch::async,[copy=std::move(*copy),file,track=std::move(track)]{return replay::demo::History::write_clip(copy,file,track);}),file,from,to,std::move(done),named_here});
+            pending_saves.push_back({std::async(std::launch::async,[copy=std::move(*copy),file,track=std::move(track),frame]() mutable{
+                // ==== skate.Reel ==== the clip's picture once its frame is drawn (3 s at most: a run that ends waits for this worker)
+                if(frame.valid()&&frame.wait_for(std::chrono::seconds(3))==std::future_status::ready)
+                    try{copy.header.thumb=reel_thumbnail(frame.get());}catch(const std::exception&){} // (no frame came: no picture)
+                return replay::demo::History::write_clip(copy,file,track);}),file,from,to,std::move(done),named_here});
             return file;};
         // ==== PB Leaderboard ==== once a frame after the runs' watch: Auto Save PB Demos' clip, and the PB ghost's track (the session played
         // now: its best run with a demo, read on a worker once its file is written; the mod page's switch read twice a second)
@@ -16875,7 +16898,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 auto file=pbs_folder/((name?*name:std::string("PB"))+".s3demo");
                 for(int n=2;skate3::io::exists(file)&&n<100;++n)file=pbs_folder/((name?*name:std::string("PB"))+" ("+std::to_string(n)+").s3demo");
                 std::error_code ec;skate3::io::create_directories(pbs_folder,ec);
-                if(save_clip(a->from,a->to,file,"","Saved your PB: "+file.stem().string())){demo_notice_text="Saving your PB ...";std::cout<<"PB_LEADERBOARD auto demo: "<<file.string()<<'\n';}
+                if(save_clip(a->from,a->to,file,"","Saved your PB: "+file.stem().string(),reel_frame())){demo_notice_text="Saving your PB ...";std::cout<<"PB_LEADERBOARD auto demo: "<<file.string()<<'\n';}
                 else std::cout<<"PB_LEADERBOARD auto demo not saved (no such clip in this run's history)\n";}
             auto& g=pb_ghost_state;
             if(g.loading.valid()&&g.loading.wait_for(std::chrono::seconds(0))==std::future_status::ready){
@@ -17309,6 +17332,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     bundle.manifest.set("map",options.map.filename().string());
                     try{replay::studio::write_bundle(file,bundle);}catch(const std::exception& e){return e.what();}
                     std::cout<<"STUDIO project saved: "<<file.string()<<'\n';
+                    // ==== skate.Reel ==== its picture: the editor's frame (without its UI) into the manifest once drawn, on a worker (the file
+                    // is written again whole, through its .part)
+                    std::thread([frame=reel_frame(),file]{
+                        if(frame.wait_for(std::chrono::seconds(5))!=std::future_status::ready)return;
+                        try{const auto jpeg=reel_thumbnail(frame.get());if(jpeg.empty())return;
+                            auto b=replay::studio::read_bundle(file);b.manifest.set("thumb",replay::demo::to_hex(jpeg));replay::studio::write_bundle(file,b);
+                            std::cout<<"STUDIO project picture: "<<jpeg.size()<<" bytes into "<<file.string()<<'\n';}
+                        catch(const std::exception& e){std::cout<<"STUDIO project picture not added: "<<e.what()<<'\n';}}).detach();
                     return {};};
                 // ==== replay studio ==== saved replays (user, 2026-11-30: "save replay files"): the normal editor's take rides in a project
                 // ("take.txt"), and the normal editor's menu saves / opens the same .s3replay files (Save Replay / Load Replay)
@@ -18127,12 +18158,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                          <<(demo_file?", a demo is playing (nothing saved)":"")<<(scene_picker?", a scene is open (nothing saved)":"")<<'\n'; // (so a press that saved nothing says why)
                     if((f9||f10)&&!demo_file&&!scene_picker){
                         if(!history.on())demo_notice_text="Demos record in Free Skate";
-                        else if(f9&&!history.clip_from()){history.open_clip(history.ticks());demo_notice_text="Recording demo";std::cout<<"DEMO clip starts at tick "<<*history.clip_from()<<'\n';}
+                        else if(f9&&!history.clip_from()){history.open_clip(history.ticks());clip_frame=reel_frame();demo_notice_text="Recording demo";std::cout<<"DEMO clip starts at tick "<<*history.clip_from()<<'\n';}
                         else if(f9){if(save_clip(*history.clip_from(),history.ticks(),demo_record_path.value_or(std::filesystem::path()),"",
-                                                 "Demo saved: "+replay::demo::length_text(history.ticks()-*history.clip_from())))
+                                                 "Demo saved: "+replay::demo::length_text(history.ticks()-*history.clip_from()),clip_frame))
                                 demo_notice_text="Saving the demo ...";
                             else demo_notice_text="The demo could not be saved";
-                            history.close_clip();}
+                            history.close_clip();clip_frame={};}
                         if(f10){constexpr std::uint64_t kBuffer=replay::demo::History::buffer_ticks; // two minutes of 60 Hz ticks
                             // in a challenge (Party Play or online), after or during this player's round: the whole last run (ChallengeRun), not two minutes
                             const std::uint64_t n=history.ticks();std::uint64_t from=n>kBuffer?n-kBuffer:0,to=n;bool whole_run=false;
@@ -18140,7 +18171,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             // (user, 2026-11-30: "should say saved your last run not saved xx seconds": a run is named, not timed)
                             const std::string what=whole_run?std::string("your last run"):"the last "+replay::demo::length_text(to-from);
                             if(n==0)demo_notice_text="Nothing to save yet";
-                            else if(save_clip(from,to,{},whole_run?"-run":"-buffer","Saved "+what))demo_notice_text="Saving "+what+" ...";
+                            else if(save_clip(from,to,{},whole_run?"-run":"-buffer","Saved "+what,reel_frame()))demo_notice_text="Saving "+what+" ...";
                             else demo_notice_text="The clip could not be saved";
                             if(whole_run)std::cout<<"DEMO F10: the last run of a challenge, ticks "<<from<<" to "<<to<<" (now "<<n<<")\n";}
                     }
@@ -25711,7 +25742,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(auto* st=menu->replay_editor().studio.get()){st->links.save_project=nullptr;st->links.open_demo=nullptr;st->links.render_video=nullptr;st->links.normal_take=nullptr;st->links.open_take=nullptr;}}
         if(validate_job){TerminateProcess(validate_job->process,1);close_headless(*validate_job);validate_job.reset();} // ==== demo validate ==== a check still running goes with the run
         if(history.on()&&history.clip_from()){ // ==== demo files v2 ==== the run ends with a clip open (F9 not pressed again, --demo-record): it is saved
-            if(const auto saved=save_clip(*history.clip_from(),history.ticks(),demo_record_path.value_or(std::filesystem::path()),""))std::cout<<"DEMO the open clip is saved as the run ends\n";
+            if(const auto saved=save_clip(*history.clip_from(),history.ticks(),demo_record_path.value_or(std::filesystem::path()),"",{},clip_frame))std::cout<<"DEMO the open clip is saved as the run ends\n";
             history.close_clip();}
         finish_saves(true); // ==== demo files v2 ==== every clip on disk (and said) before the run ends
         if(capture_video){ // test aid SKATE3_CAPTURE_VIDEO: the scene's video is finished as the run ends

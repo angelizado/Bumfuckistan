@@ -3,6 +3,7 @@
 #include "skate3/assets/mod_icons.hpp"
 
 #include "skate3/assets/custom_cosmetics.hpp" // decode_image_file
+#include "skate3/assets/jpeg.hpp"              // ==== skate.Reel ==== the cards' pictures
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -253,7 +254,9 @@ SkateTexture mod_grain_texture(std::uint32_t size, std::string texture_name) {
 }
 
 SkateTexture reel_card_texture(const std::string& name, const std::string& map, const std::string& length, bool demo, std::uint32_t width,
-                               std::uint32_t height, std::string texture_name) {
+                               std::uint32_t height, std::string texture_name, std::span<const std::uint8_t> jpeg) {
+    std::optional<JpegImage> picture;
+    if (!jpeg.empty()) try { picture = resize_bilinear(decode_jpeg(jpeg), width, height); } catch (const std::exception&) {}
     SkateTexture out;
     out.name = std::move(texture_name);
     out.width = width;
@@ -300,6 +303,11 @@ SkateTexture reel_card_texture(const std::string& name, const std::string& map, 
             const float t = std::clamp((static_cast<float>(x) / static_cast<float>(width) + static_cast<float>(y) / static_cast<float>(height)) * .5f, 0.f, 1.f);
             Rgb c{kShadeInstalled[0] + (kShadeEnd[0] - kShadeInstalled[0]) * t, kShadeInstalled[1] + (kShadeEnd[1] - kShadeInstalled[1]) * t,
                   kShadeInstalled[2] + (kShadeEnd[2] - kShadeInstalled[2]) * t};
+            if (picture) { // the frame, darker under the name and map (the top) and the length (the bottom) so the text reads
+                const float v = (static_cast<float>(y) + .5f) / static_cast<float>(height);
+                const float shade_amount = .72f * std::max(std::clamp(1.f - v / .58f, 0.f, 1.f), std::clamp((v - .7f) / .3f, 0.f, 1.f));
+                for (int k = 0; k < 3; ++k) c[static_cast<std::size_t>(k)] = picture->rgba[i * 4 + static_cast<std::size_t>(k)] * (1.f - shade_amount);
+            }
             const auto ink = [&](const Rgb& colour, float a) { for (int k = 0; k < 3; ++k) c[static_cast<std::size_t>(k)] += (colour[static_cast<std::size_t>(k)] - c[static_cast<std::size_t>(k)]) * a; };
             if (demo) { // a white ring round a red dot, before the name
                 const float d = std::hypot(static_cast<float>(x) + .5f - dot_x, static_cast<float>(y) + .5f - dot_y);

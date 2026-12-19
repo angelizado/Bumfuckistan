@@ -22,9 +22,10 @@ def game(tmp_path: Path) -> Path:
     return exe
 
 
-def demo_text(map_name: str = "University.skate", clip: str | None = "600 3300") -> bytes:
+def demo_text(map_name: str = "University.skate", clip: str | None = "600 3300", thumb: bytes = b"") -> bytes:
     lines = ["S3DEMO 2", "build dev", f"map {map_name}", "set record 1", "profile 2", "| select\tArm\t1\t2", "| map nope"]
     if clip: lines.append(f"clip {clip}")
+    if thumb: lines.append(f"thumb {thumb.hex()}")
     return ("\n".join(lines) + "\ndata lzms 4 4\n").encode() + b"\x00\x01\x02\x03\nend 10\n"
 
 
@@ -35,6 +36,15 @@ def bundle(manifest: dict, files: dict[str, bytes]) -> bytes:
     for name, data in files.items():
         out += f"file {name} {len(data)}\n".encode() + data + b"\n"
     return out + b"end\n"
+
+
+def jpeg() -> bytes:
+    """A 32 x 18 green JPEG (the game's 320 x 180 picture, smaller)."""
+    from PyQt5.QtCore import QBuffer, QByteArray, QIODevice
+    from PyQt5.QtGui import QColor, QImage
+    image = QImage(32, 18, QImage.Format_RGB32); image.fill(QColor(0, 200, 0))
+    data = QByteArray(); buffer = QBuffer(data); buffer.open(QIODevice.WriteOnly); image.save(buffer, "JPG")
+    return bytes(data)
 
 
 def hex_double(v: float) -> str:
@@ -55,7 +65,7 @@ def folder(tmp_path: Path) -> tuple[Path, Path, Path]:
     demos, replays, _ = reel.folders(exe)
     assert demos == exe.parent / "gamedata" / "demos" and replays == exe.parent / "gamedata" / "replay-edits"
     write(demos / "University-20261219-101500.s3demo", demo_text(), 30)
-    write(demos / "PBs" / "pb-run.s3demo", demo_text("DownTown.skate", "0 5400"), 10)
+    write(demos / "PBs" / "pb-run.s3demo", demo_text("DownTown.skate", "0 5400", jpeg()), 10)
     write(demos / "whole-run.s3demo", demo_text(clip=None), 50)
     write(demos / "broken.s3demo", b"not a demo\n", 5)
     (demos / "folder.s3demo").mkdir()
@@ -74,6 +84,7 @@ def test_items_are_listed_newest_first_with_map_and_length(folder) -> None:
         ("pb-run", True, "DownTown", 90.0, "PBs"), ("my line", False, "Industrial", 12.5, ""),
         ("University-20261219-101500", True, "University", 45.0, ""), ("whole-run", True, "University", None, "")]
     assert [reel.length_text(i.seconds) for i in items] == ["1 min 30 s", "12 s", "45 s", ""]
+    assert items[0].thumb == jpeg() and items[0].thumb[:2] == b"\xff\xd8" and items[1].thumb == b"" and reel.thumb_of("zz") == b""
     assert reel.list_items(exe.parent / "none", exe.parent / "none") == []
 
 
@@ -148,10 +159,12 @@ def test_the_page_lists_marks_demos_and_deletes_after_asking(qtbot, folder, tmp_
     rows = [page.list.topLevelItem(i) for i in range(page.list.topLevelItemCount())]
     assert [r.text(0) for r in rows] == ["pb-run", "my line", "University-20261219-101500", "whole-run"]
     assert [r.text(1) for r in rows][:2] == ["DownTown", "Industrial"] and rows[0].text(2) == "1 min 30 s" and rows[3].text(2) == "-"
-    # demos carry the red dot, a saved replay none (its icon is blank)
-    dot = rows[0].icon(0).pixmap(16, 16).toImage().pixelColor(8, 8)
-    assert (dot.red(), dot.green() < 100, dot.alpha()) == (224, True, 255)
-    assert rows[1].icon(0).pixmap(16, 16).toImage().pixelColor(8, 8).alpha() == 0
+    # each row's picture (a dark tile without one) with the red dot in its corner for a demo; a saved replay has no dot
+    first = rows[0].icon(0).pixmap(96, 54).toImage()
+    dot, picture = first.pixelColor(11, 11), first.pixelColor(60, 30)
+    assert (dot.red(), dot.green() < 100) == (224, True) and picture.green() > 150 and picture.red() < 60  # the green JPEG
+    tile = rows[1].icon(0).pixmap(96, 54).toImage().pixelColor(11, 11)
+    assert (tile.red(), tile.green(), tile.blue()) == (29, 32, 38)
     assert not page.delete_button.isEnabled()
     binned: list[str] = []
     page.trash = lambda path: binned.append(Path(path).name) or Path(path).unlink() is None  # (never the real Recycle Bin)

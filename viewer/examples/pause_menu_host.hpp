@@ -3914,7 +3914,7 @@ private:
                     const auto edits=replay_editor_.studio?replay_editor_.studio->links.edits_dir:std::filesystem::path("local")/"replay-edits";
                     std::vector<assets::CommonBrowserScreen::Reel> out;
                     for(const auto& item:replay::studio::reel_list(demos,edits)){
-                        assets::CommonBrowserScreen::Reel r;r.name=item.name;r.map=item.map;r.length=replay::studio::reel_length_text(item.seconds);r.demo=item.demo;r.file=item.file;
+                        assets::CommonBrowserScreen::Reel r;r.name=item.name;r.map=item.map;r.length=replay::studio::reel_length_text(item.seconds);r.demo=item.demo;r.file=item.file;r.thumb=item.thumb;
                         const auto written=std::chrono::clock_cast<std::chrono::system_clock>(item.written);
                         const std::chrono::year_month_day day{std::chrono::floor<std::chrono::days>(written)};
                         char date[32];std::snprintf(date,sizeof date,"%u/%u/%d",static_cast<unsigned>(day.month()),static_cast<unsigned>(day.day()),static_cast<int>(day.year()));
@@ -3929,7 +3929,7 @@ private:
                     const auto k=reel_thumb_next_++%reel_thumb_ids_.size();
                     if(reel_thumb_ids_[k]>=0)fe_images.erase("memcard:reel:"+std::to_string(reel_thumb_ids_[k]));
                     reel_thumb_ids_[k]=index;
-                    cas_thumb_uploads_.emplace_back(reel_thumb_bindings_[k].slot,assets::reel_card_texture(r.name,r.map,r.length,r.demo,320,180,"reel_thumb_"+std::to_string(k)));
+                    cas_thumb_uploads_.emplace_back(reel_thumb_bindings_[k].slot,assets::reel_card_texture(r.name,r.map,r.length,r.demo,320,180,"reel_thumb_"+std::to_string(k),r.thumb));
                     fe_images[name]=reel_thumb_bindings_[k];
                     return name;
                 };

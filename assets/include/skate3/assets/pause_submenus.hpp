@@ -570,7 +570,7 @@ public:
     std::function<std::string(std::uint32_t id)> memcard_texture; // a saved item's thumbnail as an FE image name ("" = none)
     std::filesystem::path parks_dir = "private/parks";
     // ==== skate.Reel ==== My Replays' items (the host lists them on every open), opened / deleted by the host, and each one's card
-    struct Reel { std::string name, map, length, date; bool demo = true; std::filesystem::path file; };
+    struct Reel { std::string name, map, length, date; bool demo = true; std::filesystem::path file; std::vector<std::uint8_t> thumb; }; // thumb: a JPEG
     std::function<std::vector<Reel>()> list_reel;
     std::function<void(const Reel&)> open_reel, delete_reel;
     std::function<std::string(int index, const Reel&)> reel_texture; // its card as an FE image name ("" = none)

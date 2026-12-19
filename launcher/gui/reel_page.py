@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from PyQt5.QtCore import QFile, QProcess, QSize, Qt
-from PyQt5.QtGui import QColor, QIcon, QPainter, QPixmap
+from PyQt5.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PyQt5.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
                              QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -16,15 +16,23 @@ from backend import reel
 from backend.errors import LauncherError
 
 
-def demo_icon(size: int = 16, demo: bool = True) -> QIcon:
-    """The game's My Replays mark for a demo (reel_card_texture): a red dot in a white ring; a replay gets the same space, empty."""
-    pixmap = QPixmap(size, size); pixmap.fill(Qt.transparent)
+THUMB = QSize(96, 54)  # the game's 320 x 180 picture, shrunk
+
+
+def demo_icon(size: int = 16, demo: bool = True, thumb: bytes = b"") -> QIcon:
+    """The item's picture (the frame the game grabbed when it saved it; a dark tile without one) with the game's My Replays mark for a
+    demo in its top left corner (reel_card_texture): a red dot in a white ring. `size`: the dot's."""
+    pixmap = QPixmap(THUMB); pixmap.fill(QColor(29, 32, 38))
+    picture = QImage.fromData(thumb, "JPG") if thumb else QImage()
+    painter = QPainter(pixmap); painter.setRenderHint(QPainter.Antialiasing); painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    if not picture.isNull():
+        painter.drawImage(pixmap.rect(), picture)
     if demo:
-        painter = QPainter(pixmap); painter.setRenderHint(QPainter.Antialiasing); painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(255, 255, 255)); painter.drawEllipse(1, 1, size - 2, size - 2)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(255, 255, 255)); painter.drawEllipse(4, 4, size - 2, size - 2)
         inset = round(size * 0.2)
-        painter.setBrush(QColor(224, 48, 42)); painter.drawEllipse(inset, inset, size - 2 * inset, size - 2 * inset)
-        painter.end()
+        painter.setBrush(QColor(224, 48, 42)); painter.drawEllipse(3 + inset, 3 + inset, size - 2 * inset, size - 2 * inset)
+    painter.end()
     icon = QIcon(pixmap); icon.addPixmap(pixmap, QIcon.Selected)  # (not tinted into the selection's colour)
     return icon
 
@@ -44,7 +52,7 @@ class ReelPage(QWidget):
         about.setWordWrap(True); about.setObjectName("settingDescription")
         layout.addWidget(title); layout.addWidget(about); layout.addSpacing(8)
         self.list = QTreeWidget(); self.list.setColumnCount(4); self.list.setHeaderLabels(["Name", "Map", "Length", "Saved"])
-        self.list.setRootIsDecorated(False); self.list.setUniformRowHeights(True); self.list.setIconSize(QSize(16, 16))
+        self.list.setRootIsDecorated(False); self.list.setUniformRowHeights(True); self.list.setIconSize(THUMB)
         self.list.setSelectionMode(QAbstractItemView.SingleSelection); self.list.setAlternatingRowColors(False)
         header = self.list.header(); header.setStretchLastSection(False); header.setSectionResizeMode(0, QHeaderView.Stretch)
         for column in (1, 2, 3): header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
@@ -74,7 +82,7 @@ class ReelPage(QWidget):
         for entry in items:
             saved = datetime.datetime.fromtimestamp(entry.written).strftime("%Y-%m-%d %H:%M")
             row = QTreeWidgetItem([entry.name, entry.map or "-", reel.length_text(entry.seconds) or "-", saved])
-            row.setIcon(0, demo_icon(16, entry.demo)); row.setData(0, Qt.UserRole, entry)
+            row.setIcon(0, demo_icon(16, entry.demo, entry.thumb)); row.setData(0, Qt.UserRole, entry)
             kind = "Demo" if entry.demo else "Saved replay"
             row.setToolTip(0, f"{kind}: {entry.path}" + (f" (in {entry.folder})" if entry.folder else ""))
             self.list.addTopLevelItem(row)

@@ -32,6 +32,7 @@ void add_demos(const std::filesystem::path& folder, std::vector<ReelItem>& out) 
             item.map = std::filesystem::path(h.map).stem().string();
             if (h.clip && h.clip->second > h.clip->first) item.seconds = static_cast<double>(h.clip->second - h.clip->first) / 60.0;
             item.written = skate3::io::last_write_time(f, e2);
+            item.thumb = h.thumb;
             out.push_back(std::move(item));
         } catch (const std::exception&) {} // not a demo this build reads
     }
@@ -60,6 +61,7 @@ std::vector<ReelItem> reel_list(const std::filesystem::path& demos, const std::f
             item.name = f.stem().string(); // Load Replay's label (the manifest's name is the one it was saved under)
             item.map = std::filesystem::path(m.string("map")).stem().string();
             item.seconds = m.number("seconds", -1.0);
+            item.thumb = demo::from_hex(m.string("thumb"));
             item.written = skate3::io::last_write_time(f, e2);
             out.push_back(std::move(item));
         } catch (const std::exception&) {}
