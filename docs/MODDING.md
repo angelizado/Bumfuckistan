@@ -990,6 +990,9 @@ also show the other gender's items, so a man can wear women's clothes and the ot
 for this. A top of the other gender is fitted over your skater's own body (it no longer shows skin at the collar) and keeps your skater's own
 arms where your gender has that cut. Body Mods (hair, face, tattoos) stay your gender's.
 
+**Marquee items for women.** A female skater's lists always hold every marquee item, the men's too (Sammy's or Shingo's hair, the pros'
+shirts, hats): each is moved onto her skeleton and head, and a man's top is fitted over her body with her own arms. No switch.
+
 **Marquee items.** Edit Skater also lists everything Skate 3's own marquee characters wear: the pros' shirts, pants, shoes, hats, hair, rings,
 watches and boards, and Cuz's, Seb's, Mike's, Sammy's, Coach Frank's and the challenge skaters'. They come from your Skate 3 itself (nothing to set
 up), carry an **MQ** badge and the Filter's **Marquee** row. **Accessories > Props** has their props: Andrew Reynolds' cell phone, Attiba's DSLR

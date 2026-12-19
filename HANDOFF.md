@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+EDIT SKATER: EVERY MARQUEE ITEM FOR WOMEN (2026-12-19, branch `cas-hair-both-genders` from origin/main 715fee2d, worktree
+  .claude/worktrees/cas-both-genders; user: "can u make it so the hair that works on the guys like sammys and shingos hair is also able to
+  but put onto female skaters", then "i dont want any filters i just want all the marque items for women too").
+- update_parts_list: a female skater's lists keep every marquee part (source marquee) whatever its gender, always; men unchanged.
+- Hair: the host already moves marquee hair onto the female skeleton and head (marquee_rebind, "onto Skate 3's female head").
+- A man's marquee top on her: her own arms (CorrectTorso) and the Both Genders fit over her undershirt (cas_live_skater cross_gender).
+- Checked: build/game Release clean; ctest -E world_query_candidate 261/261; hidden female runs: Body Mods > Hair "Sammy Hair Sammy"
+  and Shingo's hair on her head (no clipping seen), Chris Cole Shirt with arms_female_bicept.
+- Not checked: marquee pants / hats / shoes on her, by hand, online.
+- State: pushed to main.
+
 PLAYTEST 671478 (2026-12-18, CE main 409208d8; user: "rebuild playtest"). Rebuilt in place: 904809 plus Play Mode in place
   (7cbcf004) and the Skate 1 decals / Dynamic Lighting fix (merge 409208d8). GitHub had nothing new.
 - Checked: build/game Release clean, ctest -E world_query_candidate 262 / 262 (the merged tree's first build); launcher pytest 288

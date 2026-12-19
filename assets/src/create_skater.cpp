@@ -1212,7 +1212,7 @@ struct Assembler {
             if (a < 0) a = arm_for_torso(o, tone, normal);
             // ==== both genders ==== (HOST, user 2026-12-16) a Skate 3 top of the other gender (the Y filter's Both Genders): the skater's own
             // arms of the cut it asks for, where that gender has them (the host fits the top over them), not the top's gender's
-            if (const auto own = id(rec.male ? "male" : "female"); o && o->source == CosmeticSource::skate3 && !o->flag(is_skinned) &&
+            if (const auto own = id(rec.male ? "male" : "female"); o && (o->source == CosmeticSource::skate3 || o->source == CosmeticSource::marquee) && !o->flag(is_skinned) &&
                 o->fields[gender] != own && o->fields[gender] != id("unisex"))
                 for (const Part* t : {in, o}) {
                     if (!t) continue;
@@ -2990,7 +2990,9 @@ void CreateSkaterScreen::update_parts_list(bool by_source) { // UpdatePartsList 
             const auto g = db.gender(p);
             // ==== both genders ==== (HOST, user 2026-12-16) the Y filter's Both Genders row: Merchandise lists the other gender's items
             // too (not Body Mods). Both skeletons bind alike; a worn part brings its own gender's arms / legs (GetArmPartForTorso)
-            const bool both = s_.fe.both_genders && banner_ == 0;
+            // ==== marquee items ==== (HOST, user 2026-12-19: "i just want all the marque items for women too") a woman's lists hold
+            // every marquee item, always (hair, clothes, hats); a man's keep their own gender's
+            const bool both = (s_.fe.both_genders && banner_ == 0) || (!s_.record.male && p.source == CosmeticSource::marquee);
             if (!both && (s_.record.male ? g == PartDb::female : g == PartDb::male)) continue;
             if (is_hidden(p.fields[unlock]) || is_hidden(p.fields[sponsor_unlock])) continue;
             if (extra_filter_ != f_all && !accept(extra_filter_, p)) continue;
