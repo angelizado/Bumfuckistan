@@ -35,6 +35,8 @@ struct Bundle {
 void write_bundle(const std::filesystem::path&, const Bundle&);
 // Throws std::runtime_error ("not a replay project", "cut short", ...).
 Bundle read_bundle(const std::filesystem::path&);
+// Only the manifest (the start of the file: skate.Reel lists projects without reading their rides). Throws as read_bundle.
+json::Value read_bundle_manifest(const std::filesystem::path&);
 Bundle bundle_from_bytes(const std::vector<std::uint8_t>&);
 std::vector<std::uint8_t> bundle_bytes(const Bundle&);
 // A file name a bundle may hold: relative, '/' separated, no "..", no drive (checked on read too).

@@ -28,6 +28,7 @@ from .cosmetic_builder_page import CosmeticBuilderPage
 from .export_assets_page import ExportAssetsPage
 from .cfss_importer_page import CfssImporterPage
 from .saved_skaters_page import SavedSkatersPage
+from .reel_page import ReelPage
 from .game_settings_panel import GameSettingsPanel
 from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
 from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, ROLE_BADGE, ROLE_GROUP, ROLE_PICTURE, ROLE_SUBTITLE, ROLE_SUMMARY, TEXT_HEIGHT, ModCardDelegate,
@@ -193,7 +194,8 @@ class MainWindow(QMainWindow):
     def _connect(self) -> None:
         self.nav = [(self.ui.homeButton, 0), (self.ui.modsButton, 1), (self.ui.profilesButton, 2), (self.ui.settingsButton, self.SETTINGS_PAGE), (self.ui.controllersButton, self.CONTROLLERS_PAGE),
                     (self.cosmetic_builder_button, self.COSMETIC_BUILDER_PAGE), (self.export_assets_button, self.EXPORT_ASSETS_PAGE),
-                    (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE), (self.saved_skaters_button, self.SAVED_SKATERS_PAGE)]
+                    (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE), (self.saved_skaters_button, self.SAVED_SKATERS_PAGE),
+                    (self.reel_button, self.REEL_PAGE)]
         for button, page in self.nav:
             button.setCheckable(True); button.clicked.connect(lambda _=False, i=page: self.navigate(i))
         self.ui.manageProfilesButton.clicked.connect(lambda: self.navigate(2)); self.ui.playButton.clicked.connect(self.launch_game)
@@ -379,6 +381,11 @@ class MainWindow(QMainWindow):
         self.SAVED_SKATERS_PAGE = self.ui.pages.addWidget(self.saved_skaters)
         self.saved_skaters_button = QPushButton("☺  Saved Skaters")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cfss_importer_button) + 1, self.saved_skaters_button)
+        # ==== Reel ==== (every player) the demos and saved replays: exported, renamed, deleted, rendered (gui/reel_page.py)
+        self.reel = ReelPage(lambda: str(self.services.settings.get("game.executable") or ""), self.services.paths.data / "reel")
+        self.REEL_PAGE = self.ui.pages.addWidget(self.reel)
+        self.reel_button = QPushButton("●  Reel")
+        self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.saved_skaters_button) + 1, self.reel_button)
         developer = QWidget(); layout = QVBoxLayout(developer); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
         self.developer_mode_box = ToggleSwitch(bool(self.services.settings.load()["ui"].get("developer_mode", False)))
         layout.addWidget(section_title("Tools"))

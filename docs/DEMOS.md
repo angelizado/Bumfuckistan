@@ -147,6 +147,27 @@ the left stick / the right stick), place cameras as in the editor in the game. O
 Not yet: the editor's speed (slow motion) and colour channels are not in the video (it plays the clip at game speed with
 the game's look); a long clip takes its own length to play before the editor opens.
 
+## skate.Reel and the launcher's Reel page
+
+**In the game** (2026-12-19): Create > skate.Reel > **My Replays** lists your demos (`demos\` and its folders, PBs too) and your
+saved replays (the Replay Editor's Save Replay, `replay-edits\`) together, newest first, in the game's own browser. Each
+thumbnail is a card with the name, the map and the length; a demo has a red dot (in a white ring) before its name. The panel
+beside it shows the map (Location), the date it was saved (Uploaded) and "Demo" or "Replay" with the length (Tags). **A** opens
+it: a demo as Load Demo does (this map's in the Replay Editor at once; another map's after "Go there and watch it?"), a saved
+replay as Load Replay does (this map's only). **Y** deletes it after the game's question (to the Recycle Bin).
+
+**In the launcher**: the **Reel** page (sidebar) lists the same demos and saved replays with the same red dot, its map, length and
+date. For the one picked:
+- **Export Demo...**: a copy of the demo anywhere (a saved replay's ride, as a `.s3demo`);
+- **Rename...**: by the game's Rename Demo rule (no `\ / : * ? " < > |`, no CON / NUL ..., not a name another one has);
+- **Delete...**: after asking, to the Recycle Bin;
+- **Render**: the game, out of sight, draws it into `gamedata\videos\<name>.mp4` at 1920x1080 and 60 frames a second (Render
+  Video's defaults), with its sound; the page shows the progress and where the video went, and **Cancel Render** stops it (nothing
+  is kept). A saved replay renders its ride through its edit: the Advanced Editor's when it has one, else the normal editor's take
+  and trim.
+
+Renaming or deleting a demo in `demos\PBs` from the launcher leaves the PB Leaderboard's run without its demo.
+
 ## Render to video from the command line
 
 ```

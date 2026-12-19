@@ -17139,10 +17139,40 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             g_demo_open_on_arrival=file;demo_travel=std::move(travel);
             std::cout<<"DEMO load asked in the editor: "<<file.string()<<" (recorded on "<<header.map<<": travelling there to show it)"<<std::endl;
             return {};};
+        // ==== demo player ==== a demo watched from outside the editor (the PB list, skate.Reel's My Replays): this map's, with its recorded
+        // frames, in the Replay Editor at once (Load Demo's way, nothing of the game changes); another map's or one without frames only after
+        // a question ("?..."; `recorded` starts it): then that map (a travel) or a re-run (the game loads again). "!why" when it cannot.
+        // Not in an online game (the Replay Editor is off there).
+        const auto watch_demo=[&](const std::filesystem::path& file,bool confirmed,const std::string& recorded,const char* tag)->std::string{
+            if(online_play::Session::instance().in_game())return "!Watch demos outside an online game (the Replay Editor is off online)";
+            replay::demo::File f;
+            try{f=replay::demo::read(file);}catch(const std::exception& e){return "!This demo cannot be read: "+std::string(e.what());}
+            if(!f.track.empty()&&f.header.map==options.map.filename().string()){
+                try{auto frames=replay::decode_track(f.track);
+                    std::cout<<tag<<" demo into the editor: "<<file.string()<<" ("<<frames.size()<<" recorded frames)\n";
+                    editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
+                catch(const std::exception& e){return "!This demo's recorded frames cannot be read: "+std::string(e.what());}
+                return {};}
+            if(!confirmed)return f.track.empty()?"?This demo has no recorded frames (an older file). Play it by re-running it? Your game loads again."
+                                                :"?"+recorded+" "+std::filesystem::path(f.header.map).stem().string()+". Go there and watch it?";
+            if(!f.track.empty()){const auto problem=travel_to_demo(file,f.header);return problem.empty()?problem:"!"+problem;} // that map, the editor on it there
+            g_demo_load_request=file;demo_load_requested=true;
+            std::cout<<tag<<" demo re-run: "<<file.string()<<std::endl;
+            return {};};
         std::vector<int> demo_listed_kind;std::filesystem::path demo_folder_now; // ==== PB Leaderboard ==== Load Demo's rows (0 a demo, 1 a folder, 2 back) and folder
         std::vector<std::filesystem::path> replay_listed; // ==== replay studio ==== Load Replay's files (the editor menu)
         if(menu&&!demo_verify&&!demo_render){ // ==== demo player ==== Load Demo (the Replay Editor's menu): the demos folder, newest first
             auto& model=menu->replay_editor().model;
+            // ==== skate.Reel ==== My Replays: the demos folder (its demos and saved replays are listed there), and an item picked: a demo as the
+            // PB list's (watch_demo), a saved replay as Load Replay (the Replay Editor on its ride, this map's only)
+            menu->reel_demos_folder=demos_folder;
+            menu->reel_open=[&](const std::filesystem::path& file,bool demo,bool confirmed)->std::string{
+                if(demo)return watch_demo(file,confirmed,"This demo was recorded on","SKATE_REEL");
+                if(online_play::Session::instance().in_game())return "!Open replays outside an online game (the Replay Editor is off online)";
+                auto* st=menu->replay_editor().studio.get();
+                if(!st)return "!Saved replays cannot be opened here";
+                const auto problem=st->open_project_file(file);
+                return problem.empty()?problem:"!"+problem;};
             model.take_message=[&]{if(editor_messages.empty())return std::string();auto line=std::move(editor_messages.front());editor_messages.pop_front();return line;};
             // ==== controller cam ==== the editor's "Controller" row: Off / Xbox / PlayStation over the replay (and into Render Video)
             model.controller_cam=[&]{return static_cast<int>(menu->controller_skin());};
@@ -18259,21 +18289,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // nothing of the game changes); else, after a question, by loading it (the game loads again, as Load Demo's re-run).
                         // Not in an online game (the Replay Editor is off there).
                         menu->pb_overlay().links.view_demo=[&](const std::filesystem::path& file,bool confirmed)->std::string{
-                            if(online_play::Session::instance().in_game())return "!Watch demos outside an online game (the Replay Editor is off online)";
-                            replay::demo::File f;
-                            try{f=replay::demo::read(file);}catch(const std::exception& e){return "!This demo cannot be read: "+std::string(e.what());}
-                            if(!f.track.empty()&&f.header.map==options.map.filename().string()){
-                                try{auto frames=replay::decode_track(f.track);
-                                    std::cout<<"PB_LEADERBOARD demo into the editor: "<<file.string()<<" ("<<frames.size()<<" recorded frames)\n";
-                                    editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
-                                catch(const std::exception& e){return "!This demo's recorded frames cannot be read: "+std::string(e.what());}
-                                return {};}
-                            if(!confirmed)return f.track.empty()?"?This demo has no recorded frames (an older file). Play it by re-running it? Your game loads again."
-                                                                :"?This run was on "+std::filesystem::path(f.header.map).stem().string()+". Go there and watch it?";
-                            if(!f.track.empty()){const auto problem=travel_to_demo(file,f.header);return problem.empty()?problem:"!"+problem;} // that map, the editor on it there
-                            g_demo_load_request=file;demo_load_requested=true;
-                            std::cout<<"PB_LEADERBOARD demo re-run: "<<file.string()<<std::endl;
-                            return {};};
+                            return watch_demo(file,confirmed,"This run was on","PB_LEADERBOARD");};
                         // ==== delete ==== (user 2026-12-12) the deleted runs' demos: one Auto Save PB Demos wrote (in demos\PBs) goes with
                         // its run when no other run has it; a demo saved by hand (F10) stays in Load Demo's list
                         menu->pb_overlay().links.demos_removed=[&](const std::vector<std::string>& demos){
@@ -25652,6 +25668,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             model.controller_cam=nullptr;model.set_controller_cam=nullptr;menu->set_controller_input(std::nullopt); // (as do these: a carried menu outlives the run)
             model.hud=nullptr;model.set_hud=nullptr;menu->set_demo_playing(false); // ==== the HUD a demo keeps ====
             model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr; // ==== replay studio ==== (they hold this run's locals)
+            menu->reel_demos_folder=nullptr;menu->reel_open=nullptr; // ==== skate.Reel ==== (so do these)
             if(auto* st=menu->replay_editor().studio.get()){st->links.save_project=nullptr;st->links.open_demo=nullptr;st->links.render_video=nullptr;st->links.normal_take=nullptr;st->links.open_take=nullptr;}}
         if(validate_job){TerminateProcess(validate_job->process,1);close_headless(*validate_job);validate_job.reset();} // ==== demo validate ==== a check still running goes with the run
         if(history.on()&&history.clip_from()){ // ==== demo files v2 ==== the run ends with a clip open (F9 not pressed again, --demo-record): it is saved

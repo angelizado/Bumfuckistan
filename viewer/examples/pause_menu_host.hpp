@@ -71,10 +71,12 @@
 #include "skate3/assets/object_dropper.hpp"
 #include "skate3/replay/editor_host.hpp" // ==== replay ==== the Replay Editor (replay/: take, capture, editor)
 #include "skate3/replay/controller_cam.hpp" // ==== controller cam ==== the controller over the replay
+#include "skate3/replay/studio/reel.hpp" // ==== skate.Reel ==== My Replays: the demos and saved replays
 #include "skate3/camera_sweep.hpp"
 #include "../src/startup_fe_sound.hpp"
 #include <windows.h>
 #include <Xinput.h>
+#include <shellapi.h> // ==== skate.Reel ==== My Replays deletes to the Recycle Bin (SHFileOperationW)
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -2150,6 +2152,19 @@ public:
     bool replay_active()const{return replay_editor_.active();}
     // The Replay Editor itself (its recording, screens, and the host's drawing of the other recorded systems: `extras`).
     replay::EditorHost& replay_editor(){return replay_editor_;}
+    // ==== skate.Reel ==== (main.cpp) the demos folder, and opening one of My Replays' items: "" = it opens (main.cpp puts it in the
+    // Replay Editor, or travels to its map first), "?question" = ask first (Yes: asked again with confirmed), "!why" = it cannot
+    std::function<std::filesystem::path()> reel_demos_folder;
+    std::function<std::string(const std::filesystem::path& file,bool demo,bool confirmed)> reel_open;
+    void open_reel_item(const std::filesystem::path& file,bool demo,bool confirmed){
+        const auto answer=reel_open?reel_open(file,demo,confirmed):std::string("!The Replay Editor is not available here");
+        std::cout<<"SKATE_REEL open "<<(demo?"demo ":"replay ")<<file.string()<<(answer.empty()?std::string(): ": "+answer)<<'\n';
+        if(answer.empty())return;
+        const bool ask=answer.front()=='?';
+        const auto text="#"+answer.substr(ask||answer.front()=='!'?1:0);
+        if(ask)show_park_popup(text,{"ID_COMMON_YES","ID_COMMON_NO"},0,[this,file,demo](int i){if(i==0)open_reel_item(file,demo,true);},"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
+        else show_park_popup(text,{"ID_COMMON_OK"},0,nullptr,"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
+    }
     void set_replay_show_prompt_hidden(bool hidden){if(replay_editor_.screen)replay_editor_.screen->set_show_prompt_hidden(hidden);} // the Clean Replays mod
     // ==== career story ==== the recording under a highlight reel's scenes (the game replays the run, main.cpp): its last
     // presentation time, and the presentation at a time (clamped to the recording)
@@ -3882,6 +3897,53 @@ private:
                         if(i!=1)return;
                         park_session::remove_saved(id);std::cout<<"MY_PARKS deleted item "<<id<<'\n';
                         show_park_popup("ID_COMMON_DELETE_DATA_FINISHED",{"ID_COMMON_OK"},0,[this](int){if(my_parks_&&my_parks_->is_open())my_parks_->refresh();},"");
+                    });
+                };
+                // ==== skate.Reel ==== My Replays (user, 2026-12-19: "make skate reel work have it show demos and replays with demos having a
+                // little icon next to them"): the demos and saved replays (reel.hpp), newest first; each thumbnail a card (reel_card_texture:
+                // name, map, length, a red dot for a demo) decoded into 8 reserved 320 x 180 UI slots on demand
+                for(std::size_t k=0;k<reel_thumb_bindings_.size();++k){
+                    reel_thumb_bindings_[k]={static_cast<std::uint32_t>(pause_textures.size()),320,180};
+                    assets::SkateTexture blank;blank.name="reel_thumb_"+std::to_string(k);blank.width=320;blank.height=180;blank.rgba.assign(320u*180u*4u,0);
+                    pause_textures.push_back(std::move(blank));
+                }
+                reel_thumb_ids_.fill(-1);
+                my_parks_->list_reel=[this]{
+                    for(std::size_t k=0;k<reel_thumb_ids_.size();++k)if(reel_thumb_ids_[k]>=0){fe_images.erase("memcard:reel:"+std::to_string(reel_thumb_ids_[k]));reel_thumb_ids_[k]=-1;}
+                    const auto demos=reel_demos_folder?reel_demos_folder():std::filesystem::absolute("local/demos");
+                    const auto edits=replay_editor_.studio?replay_editor_.studio->links.edits_dir:std::filesystem::path("local")/"replay-edits";
+                    std::vector<assets::CommonBrowserScreen::Reel> out;
+                    for(const auto& item:replay::studio::reel_list(demos,edits)){
+                        assets::CommonBrowserScreen::Reel r;r.name=item.name;r.map=item.map;r.length=replay::studio::reel_length_text(item.seconds);r.demo=item.demo;r.file=item.file;
+                        const auto written=std::chrono::clock_cast<std::chrono::system_clock>(item.written);
+                        const std::chrono::year_month_day day{std::chrono::floor<std::chrono::days>(written)};
+                        char date[32];std::snprintf(date,sizeof date,"%u/%u/%d",static_cast<unsigned>(day.month()),static_cast<unsigned>(day.day()),static_cast<int>(day.year()));
+                        r.date=date;out.push_back(std::move(r));}
+                    std::cout<<"SKATE_REEL My Replays: "<<out.size()<<" item(s) from "<<demos.string()<<" and "<<edits.string()<<'\n';
+                    for(std::size_t i=0;i<out.size()&&i<8;++i)std::cout<<"SKATE_REEL   "<<i<<": "<<(out[i].demo?"[demo] ":"[replay] ")<<out[i].name<<" ("<<out[i].map<<", "<<out[i].length<<", "<<out[i].date<<")\n";
+                    return out;
+                };
+                my_parks_->reel_texture=[this](int index,const assets::CommonBrowserScreen::Reel& r)->std::string{
+                    const auto name="memcard:reel:"+std::to_string(index);
+                    for(std::size_t k=0;k<reel_thumb_ids_.size();++k)if(reel_thumb_ids_[k]==index){fe_images[name]=reel_thumb_bindings_[k];return name;}
+                    const auto k=reel_thumb_next_++%reel_thumb_ids_.size();
+                    if(reel_thumb_ids_[k]>=0)fe_images.erase("memcard:reel:"+std::to_string(reel_thumb_ids_[k]));
+                    reel_thumb_ids_[k]=index;
+                    cas_thumb_uploads_.emplace_back(reel_thumb_bindings_[k].slot,assets::reel_card_texture(r.name,r.map,r.length,r.demo,320,180,"reel_thumb_"+std::to_string(k)));
+                    fe_images[name]=reel_thumb_bindings_[k];
+                    return name;
+                };
+                my_parks_->open_reel=[this](const assets::CommonBrowserScreen::Reel& r){open_reel_item(r.file,r.demo,false);};
+                my_parks_->delete_reel=[this](const assets::CommonBrowserScreen::Reel& r){ // 0x82626C18 -> RequestDelete(2): WARNING, [NO, YES]
+                    show_park_popup("ID_MEMCARD_PROMPT_DELETE_REPLAY",{"ID_COMMON_NO","ID_COMMON_YES"},0,[this,file=r.file](int i){
+                        if(i!=1)return;
+                        // HOST: to the Recycle Bin (the launcher's Reel tab does the same)
+                        std::wstring from=file.wstring();from.push_back(L'\0');
+                        SHFILEOPSTRUCTW op{};op.wFunc=FO_DELETE;op.pFrom=from.c_str();op.fFlags=FOF_ALLOWUNDO|FOF_NOCONFIRMATION|FOF_SILENT|FOF_NOERRORUI;
+                        const int failed=SHFileOperationW(&op);
+                        std::cout<<"SKATE_REEL deleted "<<file.string()<<(failed||op.fAnyOperationsAborted?" (failed, code "+std::to_string(failed)+")":std::string(" (to the Recycle Bin)"))<<'\n';
+                        if(failed||op.fAnyOperationsAborted)show_park_popup("#"+file.filename().string()+" could not be deleted.",{"ID_COMMON_OK"},0,nullptr,"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
+                        else if(my_parks_&&my_parks_->is_open())my_parks_->refresh();
                     });
                 };
             }catch(const std::exception& e){std::cerr<<"FE screen CommonBrowser unavailable: "<<e.what()<<'\n';}
@@ -5778,6 +5840,9 @@ private:
     std::array<assets::AptTextureBinding,8> park_thumb_bindings_{}; // My Parks thumbnails (memcard_texture)
     std::array<std::uint32_t,8> park_thumb_ids_{};
     std::size_t park_thumb_next_=0;
+    std::array<assets::AptTextureBinding,8> reel_thumb_bindings_{}; // ==== skate.Reel ==== My Replays' cards (reel_texture)
+    std::array<int,8> reel_thumb_ids_{};
+    std::size_t reel_thumb_next_=0;
     std::unique_ptr<assets::TextEntryPopup> save_park_;
     std::unique_ptr<assets::TextEntryPopup> cheat_entry_; // ==== cheat codes ==== owned here, opened and drawn by ExtrasScreen (code_popup)
     std::unique_ptr<assets::TextEntryPopup> settings_entry_; // ==== text entry ==== owned here, opened and drawn by OptionsScreen (text_popup)
