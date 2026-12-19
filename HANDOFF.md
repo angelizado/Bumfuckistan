@@ -64,7 +64,9 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCH
 - Main 22fef132 merged in (replay-names: Name Replay renames the .s3replay after Save Replay). My Replays and the launcher list a
   replay by its file's name (not the manifest's saved name), so a named replay shows that name (replay_reel_tests / test_reel.py
   already list a file whose manifest name differs). Save Replay's picture is written into the file on a worker; Name Replay's rename
-  now waits for it (main.cpp replay_picture), so the old name is not written back beside the renamed file.
+  now waits for it (main.cpp replay_picture), so the old name is not written back beside the renamed file. After this merge: build/game
+  Release clean, ctest -E world_query_candidate 263 / 263, launcher pytest 294 passed + test_the_builder_fits_the_window_at_full_size
+  (fails on main 22fef132 too). Not checked: a hidden or hand run of Save Replay > Name Replay with the picture.
 QUICK CHANGE: STYLE / POSTURE TAKE EFFECT IN PLACE (2026-12-19, branch `quick-change-style` from CE main e82bd1df, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "with the quick change shi it didnt update the style inplace, it works when going into edit skater but not in quick change"). MERGED into CE main 562e4c26 (user: "Merge it"; build clean, ctest 263 / 263), not pushed.
 - The riding style (the animation's skater name, read by IsProSkater on the graph's transitions) and the posture (latched at Play Begin)
