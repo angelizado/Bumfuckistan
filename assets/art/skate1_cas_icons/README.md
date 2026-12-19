@@ -10,4 +10,5 @@ case. The build packs every PNG here into the exe as an `RCDATA` resource named 
 (`tools/deck_viewer/CMakeLists.txt`), and `load_foreign_cosmetic_thumbnail` (`assets/src/foreign_cosmetics.cpp`) shows
 it in the Edit Skater grid. The pictures are only used when the player's own Skate 1 files are there: they are pictures
 of how the clothes look in game, not the game's files (user, 2026-12-01). Belts, wrist items, trucks and wheels keep the
-picture the game makes from their texture. See `research/CREATE_A_SKATER.md`.
+picture the game makes from their texture. A tee's tight and long cut and the cargo shorts' low cut have no picture:
+they are wear styles of the loose (hip) cut's tile, named alike (user, 2026-12-19). See `research/CREATE_A_SKATER.md`.

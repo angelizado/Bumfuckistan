@@ -332,9 +332,10 @@ std::size_t PartDb::add_foreign_parts(const CasDb& db, std::span<const std::uint
                         }
                         break;
                     case style_subcategory: {
-                        // a wear-style group of the part's own game; Skate 1 names the garment (StyleGroup) and the picture is the material
-                        const auto group = m.attribute("FE.StyleGroup");
-                        if (source == CosmeticSource::skate1) v = group.empty() ? std::string() : group + "/" + p.material;
+                        // a wear-style group of the part's own game. ==== Skate 1 cuts ==== (user 2026-12-19: "if the asset shares the same
+                        // texture make it just be different options") Skate 1's tops and pants group by the picture's name: its loose, tight
+                        // and long tee (cargo shorts' hip and low cut) give each picture a material and texture of their own, named alike
+                        if (source == CosmeticSource::skate1) v = m.slot == "OuterTorso" || m.slot == "Pants" ? variant : std::string();
                         if (v.empty() && m.slot == "Hat") v = variant; // hats group by their picture (GetWearStyleGroupID)
                         if (!v.empty()) v = prefix + v;
                         break;

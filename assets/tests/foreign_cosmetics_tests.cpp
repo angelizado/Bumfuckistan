@@ -132,6 +132,10 @@ constexpr const char* kSkate1Xml = R"(<?xml version="1.0" standalone="yes" ?>
         <ud n="FE"><FE.assetCost value="30.000000" /></ud>
         <sp id="0x0000000c03e3874b" chn="diffuse" />
     </mat>
+    <mat id="0x0000000603e3874a" type="normalMapSpecClothROPAClass">
+        <ud n="FE"><FE.assetCost value="20.000000" /><FE.sponsorshipID value="" /></ud>
+        <sp id="0x0000001003e3874b" chn="diffuse" />
+    </mat>
     <mat id="0x0000000403e3874a" type="HairCACafroMaterialClass">
         <ud n="FE"><FE.assetCost value="0.000000" /></ud>
         <sp id="0x0000000d03e3874b" chn="diffuse" /><sp id="0x0000000e03e3874b" chn="transparency" />
@@ -151,7 +155,7 @@ constexpr const char* kSkate1Xml = R"(<?xml version="1.0" standalone="yes" ?>
         </mod>
         <mod id="0xa5cf455ff0d839a6" n="tshirt_tight_slvs_nko_LOD">
             <ud n="FE"><FE.StyleGroup value="male_tshirt_slvs" /><FE.female value="0" /><FE.skinModel1 value="male_bicep_LOD" /></ud>
-            <lod idx="0" id="0x00000000000000d3" arenaid="0x00000c0d03e38744"><matinst><matvar id="0x0000000203e3874a" n="tshirt_loose_slvs_nko_4star_bk01_material" /></matinst></lod>
+            <lod idx="0" id="0x00000000000000d3" arenaid="0x00000c0d03e38744"><matinst><matvar id="0x0000000603e3874a" n="tshirt_loose_slvs_nko_4star_bk01_material" /></matinst></lod>
         </mod>
         <mod id="0xa5cf455ff0d839a7" n="male_full_torso_LOD">
             <ud n="FE"><FE.female value="0" /></ud>
@@ -387,8 +391,9 @@ void synthetic() {
     std::vector<const cac::Part*> tees;
     for (const auto& p : db.parts)
         if (p.source == CosmeticSource::skate1 && db.text(p, cac::top_type) == "tshirt") tees.push_back(&p);
-    check(tees.size() == 2 && tees[0]->fields[cac::style_subcategory] == tees[1]->fields[cac::style_subcategory] && db.text(*tees[0], cac::style_subcategory).starts_with("s1:male_tshirt_slvs/"),
-          "Skate 1: the loose and tight tee of one picture are one wear-style group (a shirt and its other fit)");
+    check(tees.size() == 2 && tees[0]->material != tees[1]->material && tees[0]->fields[cac::style_subcategory] == tees[1]->fields[cac::style_subcategory] &&
+              db.text(*tees[0], cac::style_subcategory) == "s1:tshirt_loose_slvs_nko_4star_bk01_material",
+          "Skate 1: the loose and tight tee of one picture (a material of each cut, named alike) are one wear-style group");
     check(tees.size() == 2 && db.wear_style_parts(*tees[0]).size() == 2, "and each lists both as its wear styles");
     for (const auto& p : db.parts)
         if (p.source == CosmeticSource::skate1 && db.text(p, cac::model_name) == "jacket_leather_fc")

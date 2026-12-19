@@ -529,7 +529,8 @@ other game's `createacharacter.big` is read in place (an extracted folder or the
 - H: the part rows (`PartDb::add_foreign_parts`, one per LOD 0 variant like `load(CasDb)`): `Part::source` (skate3 / skate2 / skate1 / custom, a pack's
   item is recognised by its marked ids in `PartDb::add`); never IsDefault (a slot's default part is Skate 3's), never locked or DLC, the compiled
   spellings (on -> 1, off / no -> 0), a wear-style group of their own game (`s2:` / `s1:` before StyleSubcategory, a hat's picture; Skate 1: its
-  StyleGroup + the material, so the loose and the tight tee of one picture are one entry with two wear styles), Skate 2 hairs' style `s2:` (a hair's
+  tops and pants by the picture's name, as each cut has a material and texture of its own: the loose, tight and long tee of one
+  picture are one entry with three wear styles; user 2026-12-19), Skate 2 hairs' style `s2:` (a hair's
   hat variant is found among its own game's). A skinned (bare torso) variant is left out. Skate 1's tees get no undershirt part (their UVs are their own).
 - H: the lists show Skate 3, Skate 2, Skate 1 items in that order, custom packs first (`sort_parts`). Names: `ID_CAC_PART_<MODEL>_<VARIANT>` through the
   text fallbacks (Skate 2's `_skate2ng.BIN` was already one), else the model and picture in words (`foreign_item_name`). Pictures: the movie asks for
