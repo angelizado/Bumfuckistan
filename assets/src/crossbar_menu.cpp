@@ -667,14 +667,22 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
             out.insert(quit, host);
         }
     // ==== PB Leaderboard ==== the PBs row: in "#Party Play"'s challenge column above Exit Party Play, in the online Multiplayer column
-    // under the Player List (else first; under End Challenge when that leads)
+    // under the Player List (else first; under End Challenge when that leads). HOST (user 2026-12-19: "make the pb leaderboard always be
+    // in the menu"): any other mode's column right under its Party Play row (free skate's Main), else at the end of its first column.
     const bool party_tab = mode_->key == "#Party Play" &&
                            std::any_of(tab.items.begin(), tab.items.end(), [](const std::string& n) { return n == "RestartChallenge" || n == "ExitPartyPlay"; });
-    if (facts.pbs_available && (party_tab || online_tab)) {
+    const bool party_mode = mode_->key == "#Party Play", online_mode = !mode_->variants.empty();
+    if (facts.pbs_available) {
         const auto named = [&](std::string_view n) { return std::find_if(out.begin(), out.end(), [n](const CrossbarItem* item) { return item->name == n; }); };
+        const auto has_party_row = [](const CrossbarTab& t) { return std::find(t.items.begin(), t.items.end(), "PartyPlay") != t.items.end(); };
         if (party_tab) out.insert(named("ExitPartyPlay"), &pbs_item_);
-        else if (const auto list = named("PlayerList"); list != out.end()) out.insert(list + 1, &pbs_item_);
-        else out.insert(out.begin() + (!out.empty() && out.front() == &end_challenge_item_ ? 1 : 0), &pbs_item_);
+        else if (online_tab) {
+            if (const auto list = named("PlayerList"); list != out.end()) out.insert(list + 1, &pbs_item_);
+            else out.insert(out.begin() + (!out.empty() && out.front() == &end_challenge_item_ ? 1 : 0), &pbs_item_);
+        } else if (!party_mode && !online_mode) {
+            if (const auto party = named("PartyPlay"); party != out.end()) out.insert(party + 1, &pbs_item_);
+            else if (menu == 0 && std::none_of(tabs.begin(), tabs.end(), [&](const CrossbarTab* t) { return has_party_row(*t); })) out.push_back(&pbs_item_);
+        }
     }
     // ==== online ==== HOST guard: the movie's eight row slots hold the quit rows whatever else is listed (rows just above
     // them go first).

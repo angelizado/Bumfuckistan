@@ -53,7 +53,12 @@ code/data), **I** INFERRED, **H** HOST (port-only), **M** MISSING. The base-XEX 
   attribute 830C6118 == 22) was not identified. `--replay-trace` refusals now print `[fe <what is open>; N recorded]`.
 - R Exit: menu / quit popup Yes -> Flow message 145 -> state 12 popped, `TransitionToExit`; StateReplay leave 0x8271BE40 restores
   the hulls, `PauseMan::Pull(DEACTIVATESIM)` and **`DataSysMan::ResetSystem`** (the recording is cleared). Port: the pause stack
-  closes (gameplay resumes where it was paused), the recording is cleared.
+  closes (gameplay resumes where it was paused). HOST (Community Edition, user 2026-12-19: "footage should go back in replays after
+  closing and reopening"): the recording is kept, so reopening shows the footage from before plus what was played since
+  (`Recorder::restore`); a demo / saved replay shown in place gives the game's own recording back. Such a demo also draws the
+  skater it was recorded with (its header's profile, built as a played demo builds him: `demo_skater_model`), swapped in place
+  (`DebugViewer::replace_character`, which needs the scene's live data: every game that can go online keeps it), and leaving the
+  editor puts the player's skater back. The board stays the player's.
 - R FE runs one tick per `GameModule::Update` at a fixed 60 Hz, `OnUpdate(dT = 16)` (FrontEndManager::Update 0x825D8B50, see
   notes `cas-input-timing.md`); pad buttons are 0.5-threshold records with a 3-poll debounce and 24 / 12 repeat (cInputPad::Update
   0x82966F30), sticks a radial dead zone 0.25 rescaled x1.4285715 (0x8296D5F8). Port: the same, `ReplayEditorScreen::tick`.
@@ -134,7 +139,10 @@ Selectors per interval (86 SPACE_EYE, 87 SPACE_LOOK, 88 / 89 / 90 AVATAR_EYE / L
   0x8302CCE0 to the row ids): up / down wrap; Speed -+10 % (10..100), Shake cycles; B applies speed / shake to the clip at the
   cursor (0x82507438) and returns. Footage length `CalculateFootageLengthInSeconds` 0x8250B590, valid <= 60 s.
 - Timeline keys (`ProcessEditTimeLineInput` 0x82612C28): RB play / pause, LT / RT scrub (`v += ((RT - LT) x 0.005 - v) x 0.25`,
-  clamp +-0.005 of the take per tick), LB held + left / right stick X moves the start / end head (min gap 0.1), D-pad left / right
+  clamp +-0.005 of the take per tick; HOST (user 2026-12-19: "based on tickspeed"): the 0.005 is at most 3 s of footage a second,
+  3 / 60 / length a tick, so a kept two-minute recording no longer scrubs 36 s a second; a take under 10 s scrubs as TU3. It was
+  never the frame rate: measured 0.295 of the take a second at 30 fps, 0.279 at 710 fps (the Advanced Editor's 1.5 s a second:
+  1.483 / 1.498), LB held + left / right stick X moves the start / end head (min gap 0.1), D-pad left / right
   previous / next marker, D-pad down insert clip marker (warning popup when the clip has keys), D-pad up delete clip / key (popups),
   A edit, B finished (quit popup), Start help (`replay_help`, FE state 13, `GetHelpMode` 0x82613FE8), L3 show / hide the UI.
 - Timeline overlay (custom control "CustomTimeline", `mCustomRender` at stage (228.5, 53); `sub_82509B80`): clip bands

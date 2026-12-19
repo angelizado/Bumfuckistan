@@ -2706,3 +2706,14 @@ to disable specific maps". HOST (retail has no Select Random).
     (glowing again), X deleted it. The real select-random(-presets).txt put back (the presets file did not exist).
 - NOT checked: the Party Play map's Custom Selection in a run (same builder, its keys are the list's challenge ids); a real pad;
   a real mouse (only the scripted pointer).
+
+## Spectate notice: off by default (2026-12-19, branch spectate-notice)
+
+User: "turn off "you are spectating" text by default add it as a config only edit" (the line when spectating starts). HOST.
+
+- `online_watch_notice` (main.cpp, free-skate spectating: Player List > Spectate and LB + B) put "Watching <name>: B to stop,
+  LB + B for the next" in the online notices (Player List > Spectate pushed the same line itself). Both now skip it unless
+  config.ini has `spectate_notice = on`
+  (playtest_config.hpp `spectate_notice`; the shipped file has it `off` with its comment; a file without the key: off). Config only:
+  no Mods > Other row, no session override. Spectating itself, B to stop and LB + B are unchanged, and so are the end lines
+  ("Stopped watching", "Your round started: no longer watching", "The player you watched is gone", "Nobody to watch right now").

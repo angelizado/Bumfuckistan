@@ -53,8 +53,11 @@ The mod page's switches are the mod's storage (`local\mod-data\pb-leaderboard\st
 - Auto Save PB Demos (user, 2026-12-11: "maybe a setting to auto demo a pb would be cool"): a run that is its session's new PB and has
   no demo yet saves itself once it ends (`pb_record` asks, `pb_after_frame` saves after the runs' watch): `save_clip` over the run's own
   ticks (at most five minutes, history on) into the demos folder's `PBs` subfolder as `<game> PB <score>.s3demo` (" (2)" and on when taken; a time's ":"
-  becomes "."), no Rename Demo prompt (the name is given), the notice "Saving your PB ..." then "Saved your PB: <name>". The clip's
-  ticks are the run's, so the run gets it (`pb_link`) with its `from` / `to`.
+  becomes "."), no Rename Demo prompt (the name is given). The clip's ticks are the run's, so the run gets it (`pb_link`) with its
+  `from` / `to`. Once the file is on disk, one line "Saved your PB: <name>" at the top left (user 2026-12-19: "make it show up like
+  where the old chat thing was"): the chat box (grey) in an online game, else the game's event log movie (hud2/hud_online_eventlog2,
+  its lines leave on their own after 20 s). Before, "Saving your PB ..." / "Saved ..." were central texts, and in Party Play (no
+  challenge host, so nothing hid central texts) they stayed on screen; demo notices now hide after 3 s there too.
 
 ## The PB ghost (tools/deck_viewer/pb_ghost.hpp)
 
@@ -116,8 +119,11 @@ User, 2026-12-11: "a compare against ghost would be sick".
 
 - Tab while you skate.
 - The **PBs** crossbar row (ce_pbs_icon.hpp: a trophy cut out of the Mods / Challenge Options tile so the row's accent shows through):
-  "#Party Play"'s challenge column right above Exit Party Play; the online Multiplayer column under the Player List (lobby and round).
-  The menu closes (PauseFrontEnd `pbs_requested_`) and the overlay opens on this session.
+  "#Party Play"'s challenge column right above Exit Party Play; the online Multiplayer column under the Player List (lobby and round);
+  (user 2026-12-19: "make the pb leaderboard always be in the menu") every other mode right under its Party Play row (free skate's
+  Career > Main: 8 rows, the movie's most), else at the end of its first column (crossbar_tests checks Career, CareerPark, FreePlay,
+  FreePlayPark). Not in a career challenge's own column (Restart / Objectives / Quit). Still only while the mod is on.
+  The menu closes (PauseFrontEnd `pbs_requested_`) and the overlay opens on this session (none, as in free skate: on all sessions).
 - The Party Play map's Versus list: a **PBs** type under 1-Up: All Sessions, then each Party Play session with a score (helper: PB,
   type, map, runs, demos); A opens the overlay on it (`party:pbs[:key]`, the menu closed a frame later).
 - Load Demo (the Replay Editor's menu) lists one folder at a time (user: "in the load demo have it click that folder then have the list

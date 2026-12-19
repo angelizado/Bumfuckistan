@@ -2197,7 +2197,7 @@ public:
         return true;
     }
     // ==== demo player ==== a demo's recorded frames (its track) in the editor in place of the game's recording: the editor (re)opens on
-    // them. Nothing else of the game changes: leaving the editor clears them (as it clears any recording) and the game goes on.
+    // them. Nothing else of the game changes: leaving the editor gives the game's own recording back (Recorder::restore) and the game goes on.
     bool show_in_editor(std::vector<replay::Sample> frames){
         if(!replay_editor_.screen||frames.size()<2)return false;
         replay_editor_.recorder.load(std::move(frames));

@@ -211,6 +211,7 @@ struct Config {
     std::optional<bool> no_board_magnetism;        // ==== no board magnetism ==== an on-foot jump is not bent onto the board
     std::optional<bool> online_free_roam;          // ==== online free roam ==== no play area in an online free skate
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
+    std::optional<bool> spectate_notice;           // ==== online ==== the "Watching <name>" line when spectating starts (config only; unset = off)
     std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
@@ -392,7 +393,7 @@ inline const char* default_text =
     "# challenges .sce in the launcher. Off: Party Play lists only the game's own challenges.\n"
     "custom_challenges = on\n"
     "# PB Leaderboard: every score of each Party Play and online session, the best first, with your runs' demos (Tab while\n"
-    "# you skate, or the PBs row of the Party Play and online pause menus); your PB skates beside you as a ghost and a new PB\n"
+    "# you skate, or the pause menu's PBs row); your PB skates beside you as a ghost and a new PB\n"
     "# saves its own demo (Game Settings > Mods > PB Leaderboard switches both).\n"
     "pb_leaderboard = on\n"
     "# Trick Packs: new flick tricks from the trick packs you install ; install a tricks .sce in the launcher\n"
@@ -453,6 +454,10 @@ inline const char* default_text =
     "# Online Replay Editor (on / off): the Replay Editor (Back, or Create > Replay Editor) in an online free skate, never in an\n"
     "# online challenge game or during a round. The others keep seeing your skater where it stood.\n"
     "online_replay_editor = on\n"
+    "\n"
+    "# Spectate notice (on / off): when you start watching another player online (Player List > Spectate, or LB + B), a line\n"
+    "# says who you are watching and that B stops. Off: no line; B and LB + B still work. Only here, not in the game's menus.\n"
+    "spectate_notice = off\n"
     "\n"
     "# Controllers. Xbox pads work as always. PlayStation pads (DualShock 4, DualSense, DualShock 3 with the DsHidMini\n"
     "# driver) work too, with RPCS3's default layout. To use your RPCS3 controller settings, copy what is inside RPCS3's\n"
@@ -676,6 +681,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "online_free_roam") { // ==== online free roam ====
             config.online_free_roam = parse_bool(value);
             if (!config.online_free_roam) std::cout << "CONFIG line " << number << ": online_free_roam needs on or off, got \"" << value << "\"\n";
+        } else if (key == "spectate_notice") { // ==== online ==== the "Watching <name>" line
+            config.spectate_notice = parse_bool(value);
+            if (!config.spectate_notice) std::cout << "CONFIG line " << number << ": spectate_notice needs on or off, got \"" << value << "\"\n";
         } else if (key == "online_replay_editor") { // ==== replay editor online ====
             config.online_replay_editor = parse_bool(value);
             if (!config.online_replay_editor) std::cout << "CONFIG line " << number << ": online_replay_editor needs on or off, got \"" << value << "\"\n";
