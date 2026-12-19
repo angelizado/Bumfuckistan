@@ -8,6 +8,8 @@
 //   vsync = on           ==== gpu load ==== on: FIFO (frames wait for the display refresh); off: IMMEDIATE / MAILBOX, the old
 //                        default. Unset = on; --vsync / --no-vsync override it; --hidden runs are always off.
 //   background_fps = 30  ==== gpu load ==== the frame cap while another program's window has the focus; 0 = off.
+//   fullscreen = off     ==== fullscreen ==== on: the game's window starts borderless over its whole monitor (windowed borderless,
+//                        as Alt+Enter makes it; Alt+Enter still switches). Unset = off. Hidden runs never.
 //   gpu_limit = 100      ==== gpu load ==== percent of the GPU's time the game may use (DebugViewer::set_gpu_limit: frame starts
 //                        held the last frame's GPU time x 100 / percent apart); 10..100, 100 = no limit.
 //   online_speed = on    on: the game's online speed: the game timer at 61.5 Hz while every tick still steps 1/60 s, 2.5% faster,
@@ -171,6 +173,7 @@ inline std::string format_msaa(int samples) { return samples <= 1 ? "off" : std:
 struct Config {
     std::optional<float> max_fps;
     std::optional<bool> vsync;                 // ==== gpu load ==== unset = on (main.cpp: never for --hidden runs)
+    std::optional<bool> fullscreen;            // ==== fullscreen ==== unset = off: the window starts borderless over its monitor
     std::optional<float> background_fps;       // ==== gpu load ==== unset = default_background_fps, 0 = off
     std::optional<float> gpu_limit;            // ==== gpu load ==== percent of the GPU's time the game may use; unset / 100 = no limit
     std::optional<bool> fps_counter;
@@ -214,6 +217,7 @@ struct Config {
     std::optional<bool> spectate_notice;           // ==== online ==== the "Watching <name>" line when spectating starts (config only; unset = off)
     std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
+    std::optional<bool> safe_mode;                 // [maps] ==== last position ==== on: a start resumes only in a Skate 3 map
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
     std::optional<float> input_delay_ms;           // [dev] ==== input delay ==== 0..input_delay_ms_max, unset = 0
@@ -264,6 +268,11 @@ inline constexpr const char* online_physics_description =
     "passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you pass through a "
     "loose board. Off = the offline physics there too. Also in Game Settings > Mods > Other.";
 
+// ==== fullscreen ==== the comment save_setting writes above fullscreen in a file that lacks it (the launcher lists it then).
+inline constexpr const char* fullscreen_description =
+    "Fullscreen (on / off): on = the game starts in windowed borderless fullscreen (its window covers the whole monitor, no "
+    "border); off = a normal window. Alt+Enter switches between them while playing.";
+
 // ==== vsync switch ==== the comment save_setting writes above vsync in a file that lacks it (and the Mods > Other row's).
 inline constexpr const char* vsync_description =
     "VSync (on / off): on = frames wait for the monitor's refresh, so the game never runs faster than the screen shows (a 240 Hz "
@@ -305,6 +314,10 @@ inline const char* default_text =
     "# Road camera (on / off): the real game's road camera. Going fast down a road, the camera drops low and to one side\n"
     "# and tilts as you lean. Off = the same camera on roads as everywhere else.\n"
     "road_camera = off\n"
+    "\n"
+    "# Fullscreen (on / off): on = the game starts in windowed borderless fullscreen (its window covers the whole monitor, no\n"
+    "# border); off = a normal window. Alt+Enter switches between them while playing.\n"
+    "fullscreen = off\n"
     "\n"
     "# Resolution the game draws at: native (the window's size) or WIDTHxHEIGHT, e.g. 1920x1080; the picture is scaled to the\n"
     "# window. Also in Game Settings > Video Settings.\n"
@@ -393,7 +406,7 @@ inline const char* default_text =
     "# challenges .sce in the launcher. Off: Party Play lists only the game's own challenges.\n"
     "custom_challenges = on\n"
     "# PB Leaderboard: every score of each Party Play and online session, the best first, with your runs' demos (Tab while\n"
-    "# you skate, or the PBs row of the Party Play and online pause menus); your PB skates beside you as a ghost and a new PB\n"
+    "# you skate, or the pause menu's PBs row); your PB skates beside you as a ghost and a new PB\n"
     "# saves its own demo (Game Settings > Mods > PB Leaderboard switches both).\n"
     "pb_leaderboard = on\n"
     "# Trick Packs: new flick tricks from the trick packs you install ; install a tricks .sce in the launcher\n"
@@ -428,6 +441,11 @@ inline const char* default_text =
     "# Your Skate 1: its disc image (the Xbox 360 .iso, read in place; Skate 1 had no DLC), or a folder holding\n"
     "# data\\content\\world\\stream\\BAM.xst. Adds San Vanelona as it was in Skate 1 to the map list. Empty = no Skate 1.\n"
     "skate1_data =\n"
+    "\n"
+    "# Safe mode (on / off): the game starts where you last skated, in any map (Skate 3's, a custom map, Skate 1's or Skate\n"
+    "# 2's San Vanelona). On = only a Skate 3 map is reloaded: a last spot in a custom, Skate 1 or Skate 2 map starts at\n"
+    "# University instead (use it when a map stops the game from starting). A map no longer installed always starts at University.\n"
+    "safe_mode = off\n"
     "\n"
     "# S.K.A.T.E. barrier break (on / off): Skate 2's rule. Skate 3 fails your attempt the moment you get off your board;\n"
     "# Skate 2 did not, so you could clear out of the S.K.A.T.E. area in the air, hop off your board before landing and\n"
@@ -551,6 +569,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "replay_editor") { // ==== replay studio ====
             if (value == "normal" || value == "advanced") config.advanced_replay_editor = value == "advanced";
             else std::cout << "CONFIG line " << number << ": replay_editor needs normal or advanced, got \"" << value << "\"\n";
+        } else if (key == "fullscreen") { // ==== fullscreen ====
+            config.fullscreen = parse_bool(value);
+            if (!config.fullscreen) std::cout << "CONFIG line " << number << ": fullscreen needs on or off, got \"" << value << "\"\n";
         } else if (key == "vsync") { // ==== gpu load ====
             config.vsync = parse_bool(value);
             if (!config.vsync) std::cout << "CONFIG line " << number << ": vsync needs on or off, got \"" << value << "\"\n";
@@ -662,6 +683,9 @@ inline Config load(const std::filesystem::path& path) {
             config.online_challenge = value;
         } else if (key == "skate2_data") { // ==== online ====
             config.skate2_data = value;
+        } else if (key == "safe_mode") { // ==== last position ====
+            config.safe_mode = parse_bool(value);
+            if (!config.safe_mode) std::cout << "CONFIG line " << number << ": safe_mode needs on or off, got \"" << value << "\"\n";
         } else if (key == "skate1_data") { // ==== skate 1 world ====
             config.skate1_data = value;
         } else if (key == "cosmetics_sources") { // ==== foreign cosmetics ==== written by Edit Skater's Y filter popup

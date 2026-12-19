@@ -23,7 +23,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCHER'S REEL PAGE (2026-12-19, branch `skate-reel` from CE main c59f59e4,
-  main baea7baa merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
+  main 22fef132 merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
   reel work have it show demos and replays with demos having a little icon next to them and then also show all replays in the
   launcher under a seperate tab, that also lets you export demo, delete rename or render from the launcher"). NOT merged, NOT pushed.
 - In game: Create > skate.Reel > My Replays (the retail browser) lists the demos (demos\ and its folders, PBs too) and the saved
@@ -61,10 +61,202 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCH
 - Open: older files have no picture (a hidden copy per map could make them: not done). Renaming or deleting a demo in demos\PBs
   from the launcher leaves its PB without the demo. One capture at a time: a capture another feature asks for in the same frame
   leaves that save without a picture.
+- Main 22fef132 merged in (replay-names: Name Replay renames the .s3replay after Save Replay). My Replays and the launcher list a
+  replay by its file's name (not the manifest's saved name), so a named replay shows that name (replay_reel_tests / test_reel.py
+  already list a file whose manifest name differs). Save Replay's picture is written into the file on a worker; Name Replay's rename
+  now waits for it (main.cpp replay_picture), so the old name is not written back beside the renamed file.
+QUICK CHANGE: STYLE / POSTURE TAKE EFFECT IN PLACE (2026-12-19, branch `quick-change-style` from CE main e82bd1df, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "with the quick change shi it didnt update the style inplace, it works when going into edit skater but not in quick change"). MERGED into CE main 562e4c26 (user: "Merge it"; build clean, ctest 263 / 263), not pushed.
+- The riding style (the animation's skater name, read by IsProSkater on the graph's transitions) and the posture (latched at Play Begin)
+  showed only after a spawn, which Edit Skater's return gives. A Quick Change that changed Style or Posture now puts the skater back on
+  its board in place once the menu closes. Style back to Normal also clears the old style now (GraphSkater::set_customisation).
+- Checked: skate3_deck_viewer Release clean; anim_skater_animation_smoke (new style 0 check) passes; hidden run: pause > Edit Skaters >
+  Quick Change > Style right (0 -> 1), out: "QUICK_CHANGE applied ... style 1", "WORLD location teleport to 308.615,74.15,-438.935 on board",
+  "back on its board in place" (private\cas record.txt put back after). Not checked: by hand, the look of each style.
+POP PARITY ON DRIIFTY'S RPCS3 CLIPS: FIXES MERGED, WORK INCOMPLETE (2026-12-19, side session of the CE main session; user: "merge
+  the fixes in, mark as incomplete tho in the notes theres still stuff off"). Notes + videos: side-session-notes/<CE main>/
+  pop-recordings-rpcs3.md (d3 / d4 side-by-sides). The three fix entries below are merged (ca4b8cb4); nothing left on `truck-drive-lag`.
+- Method (needed to compare at all): sample Driifty's logs at 60.94 ticks a second (Smokey's comp menu v4 online speed on RPCS3 =
+  16410 us, research/ONLINE_SPEED.md), not 62; try pad phases 0 and 8 ms; pin the skater (SKATE3_TEST_STYLE=0 standard style,
+  SKATE3_TEST_POSTURE=2): test scripts that copy the user's live save picked up their style change mid-session and looked like
+  nondeterminism. CE is deterministic (--state-hash bit-identical across runs, uncapped and capped).
+- Where it stands (his inputs, Skate School): his No Comply + 360 Flip Dark Catch Nate pop clip plays through in CE main and in
+  playtest 671478 (Nate pop 89 / 90 ticks); his N1 Nate pop happens only with the fixes (playtest 671478: an ordinary pop).
+- STILL OFF (open):
+  - N1: the landing tick into the nose manual (line 194) comes out of the step 0.3 deg flatter and 0.06 m/s faster than TU3's
+    (RestoreVelocity equal), carried into a nose manual ~1 deg steeper and a revert that loses 0.17-0.23 m/s less; the manual target's
+    noise term differs on a manual's entry tick (-0.019 rad, one tick). After the Nate pop CE does not do his second Nate pop.
+  - The new clip's Nate pop lands ~14 ticks later than Driifty's (CE 414 vs ~400).
+  - The TU3 recomp bails his No Comply where his console, CE and the playtest land it (54 vs 57 ticks): the recomp is not a reliable
+    reference for knife-edge pops.
+  - Scoring names: CE calls N1's dark-catch air "FS Shifty Tail Grab FS Half-Cab", his HUD "Dark Late Heelflip FS Half-Cab".
+  - Not checked: a feel check by hand, online, old demos / TAS files after the physics changes.
+
+GAME FILTER: CUSTOM CHALLENGES AND SMOKEY'S CHALLENGES (2026-12-19, branch `game-filter-packs` from CE main 7e07cb46, worktree
+  .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add the filter options on filtering by game for custom challenges and smokeys
+  challenges (only add that if its installed)"). MERGED into CE main cebd692f (user: "Yes, merge it"; build clean, ctest 262 / 262), not pushed. research/ONLINE.md (The Game filter), research/modding/CUSTOM_CHALLENGES.md.
+- The "Game: <name>" row of the Online Challenge Map (mission_host.hpp) and the Party Play map (pause_menu_host.hpp fill_party_map)
+  now also offers Custom Challenges (5: every challenge pack's games but Smokey's) and Smokey's Challenges (6: a pack group that
+  starts with "Smokey's Challenges"), each only while the map lists such games. A pack's game still shows under its world's game too.
+- Checked: build clean, ctest 261 / 261 (online_places_retail: Custom Challenges offered without Smokey's, Smokey's only with its
+  pack, each lists only its own, a Smokey's game still under Skate 2). Hidden online run (local 0.3.8 server, Custom Challenges mod
+  on): A on Versus > Spot Battle > Game goes All Games, Skate 2, Skate 3, Custom Maps, Smokey's Challenges, All Games (no other
+  pack installed: no Custom Challenges); Smokey's lists only "Smokey's Challenges: Skate 2 Custom Spots" (shared notes
+  game-filter-smokeys.png).
+- Not checked: the Party Play map's Game row in a run (no menu-input way there; the same logic); a real second pack in a run.
+TAKE-OFF KEEPS TU3'S LAST GROUND HEADING (A TICK OLDER) (2026-12-19, branch `truck-drive-lag`, worktree .CLAUDE WORKSPACES\
+  skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "keep going on the revert and dark
+  catch gap"). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md; proof: research/NOCOMPLY_SPEED.md (last Fix paragraph).
+- Driifty's revert into a dark catch: CE's board spun up 2.4 deg late on the first GroundAnimation 103 tick and 6 deg by the launch.
+  The animation (local board frame, heading alignment) was identical; the world hook target was 5.66 deg off on every 103 tick
+  because CE's frozen reckoning heading was the deck after the last ground tick's step, TU3's the one before it (TU3 runs the
+  ground reckoning in the state's Update on the previous PhysOut, so CE's last ground update is TU3's first 103 update, which keeps
+  the heading). `GraphSkater::undo_takeoff_heading_step` at the 103 selection (main.cpp root redo) and on the graph's first takeoff
+  tick (NPC leaders); `--host-reckoning-order` = old. Diagnostic lines KNOWN_AIR_EXIT / GROUND_ENTER (one per landing).
+- Checked (hidden, Skate School online speed): 103 targets within 0.33 deg (was 5.66), yaw through 228-232 within 0.06 deg (was up to
+  6.5); N3 equal to TU3; N4's last air 46 / 0.86 (TU3 47 / 0.88; was 45 / 0.84); University lines unchanged (loop 2 with its no
+  comply too). N1 phase 8 still bails the Nate pop (air 66 vs 68): next cause = the landing tick 194 into the nose manual (CE 0.3 deg
+  flatter, 0.06 m/s faster out of the step; RestoreVelocity equal), carried through the nose manual (1 deg steeper) and revert (+0.17
+  m/s), so the dark catch launches faster and its air drifts 1-4 deg in yaw. Also seen: the manual target differs on a manual's
+  entry tick (noise term, -0.019 rad at 204), one tick only.
+- NOT checked: ctest (graph_skater.cpp is only in the viewer), a playtest feel check, online. Old demos / TAS can play back differently.
+  Merged into CE main 2026-12-19 (user: "put the corrections youve made into main"); not pushed; the Driifty test build 707023 does NOT have this.
+
+TWO FLICKS IN ONE TICK: THE FIRST ONE'S GESTURESPEED STAYS, AS TU3 (2026-12-19, branch `truck-drive-lag`, worktree
+  .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, keep going"
+  on the pop out of the nose manual). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md.
+- Driifty's pop out of a nose manual launched 0.07 m/s higher in CE: its jump strength was 0.27 vs the real game's 0.1426415 (Processed
+  +2624) = the manual JumpHeightOverride (GestureSpeed x 0.27) with GestureSpeed 1.00 vs 0.528. That tick two right-stick patterns
+  completed: N_360InwardHeelflip (0.528, skater.pat) then Fingerflip (1.00, skater_fingerflip.pat).
+- TU3 listings: the manager 826962D8 posts every hit, the listener 8259B878 queues them, the Fill (8259B0B8..8259B7D4) inserts Trick /
+  name / GestureSpeed with 82455030 -> 82472CD0 = hash_map::insert, which leaves a present key alone. CE's IntentMap::insert overwrote.
+  Fix: animation/input/src/gesture.cpp keeps the first GestureSpeed; unit check "two flicks in one tick" (anim_input_unit PASS 817).
+- It is common (4-7 ticks a run in Driifty's lines: a flick plus a Fingerflip or late flip). Checked, Skate School, online speed: N1's
+  first air now equals the real game (41 ticks, rise 0.51, lands 194; was 42 / a tick late) and every state matches up to the Nate pop
+  at 296; N3 equals the real game in all three airs (was 48 / 0.69 and 0.47). University lines unchanged from the steering fix.
+- Still open: N1 phase 8 Nate pop air 64 vs 68 and bails (the revert from 215: deck 1 deg, speed -0.16 m/s; dark-catch takeoff yaw up to
+  +6 deg at 229-235); N4's last air 45 vs 47. Not changed: the Realistic Mod's flick-speed reader (graph_skater.cpp ~1730, last event).
+- NOT checked: full ctest, a playtest feel check, online. Old demos / TAS files can play back differently. Merged into CE main 2026-12-19 (user: "put the corrections youve made into main"); not pushed.
+- Test build for Driifty (user: "make a test build to send to driifty please"): main baea7baa merged into the branch (2592ac2a), test
+  folder `.TESTING BUILDS\Skate 3 Community Edition - Driifty Pop Fixes`, build 707023 (sce-release-707023.sig), clean gamedata (not
+  the user's save). Hidden smoke from the folder alone on Driifty's N1 line: nose-manual pop strength 0.142641 / vy 3.196 = TU3. Not zipped.
+
+STEERING ONE TICK EARLY: TRUCKS NOW DRIVEN BY THE PREVIOUS TICK'S TARGETS (2026-12-19, branch `truck-drive-lag` from CE main 6c1b4d0e,
+  worktree .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, dig in"
+  to why CE's Nate pop launches lower). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md.
+- Found with the real game (recomp trace mod, blocks) and CE on the same pad scripts: CE's truck targets are equal to TU3's value for
+  value and on the same tick, but CE's board yawed one tick earlier (onset and release; ~1.2 deg heading lead per turn, ~5 % on long
+  holds). TU3's truck drive frames are rebuilt after the engine step, so its step uses the previous tick's targets.
+- Fix: main.cpp hands the lab the previous tick's graph truck targets (`truck_targets_applied`), same in physical_leader.hpp;
+  `--host-truck-same-tick` = old. README (truck steering paragraph).
+- Checked (hidden, University default-save spot, posture 2): a held left stick now matches TU3's yaw rate tick for tick (0.06 0.21 0.41
+  0.62 0.79 0.92 vs 0.05 0.22 0.41 0.62 0.79 0.92; release decays on the same ticks); powerslide + carve, ollie into a nose manual,
+  pop out of a nose manual: 0 state differences; the friend's N1 line (60 Hz) 1 tick off on one landing (was 0), loop 2 unchanged (1).
+  Driifty's N1 at Skate School, online speed: phase 0 now gives TU3's ordinary pop (was a board-first pop + bail); phase 8 still bails the
+  Nate pop's landing: next cause = the board launch of the pop out of the nose manual (0.07 m/s more vy in CE, lands a tick late:
+  research/NATE_POP_TIMING.md 18.2).
+- NOT checked: ctest (no test runs the viewer; physical_leader.hpp is only in main.cpp), a playtest feel check, online sync.
+  Merged into CE main 2026-12-19 (user: "put the corrections youve made into main"); not pushed.
+
+ONLINE PHYSICS: THE 0.1 ANIMATION BLEND CUT-OFF (2026-12-19, branch `online-blend-cutoff` from CE main 13eb3300, worktree
+  .CLAUDE WORKSPACES\skate3-ce-random-select; user: "wispp has got some changes for online physics we should add"). MERGED into CE main
+  2d70bc11 (user: "Yes, merge it"; build clean, ctest 262 / 262), not pushed.
+  research/ONLINE_PHYSICS.md (row 5).
+- Wispp's Skate 2 Rust row "Online animation blend cut-off": TU3 drops a blend child under 0.1 weight for every skater in a network
+  game (0.01 for the local player offline), from the pose mix and from the tags. CE already had both uses (PhaseBlend) and the switch
+  (SkaterAnim bit 27, AnimationState::cull_threshold) but always set it to local. Now GraphSkater::set_online_blend (main.cpp, each
+  tick, from DeckLab::online(): Online Physics on and in an online game or Party Play) sets the bit before each advance. The
+  ONLINE_PHYSICS log line names it.
+- Demos (user: "make it mark new demos from this point on so old demos can still be verified and rendered"): a recording notes
+  `online_blend 1`; a playback (verify or render) takes the cut-off from that note only, so older online demos keep 0.01.
+- Checked: build clean, ctest 261 / 261. An online free skate on the local 0.3.8 server (research/demo/clip_long.txt, demo recorded):
+  `ONLINE_PHYSICS on at tick 10 ... the 0.1 animation blend cut-off`; the branch's demo verified bit for bit on the branch (2521 ticks)
+  and differed from tick 12 on the CE main build (13eb3300), so the cut-off changes the online run. Offline is unchanged by construction
+  (bit 27 set as before).
+- Old demos: an online demo recorded on CE main 13eb3300 (only `online_physics 1`) verifies bit for bit on this build (2521 ticks);
+  a new one carries `online_blend 1` and verifies too. The old one renders (--render 640x360, 15 s) with the 0.01 cut-off.
+- Not checked: by hand online; a fastplant / ground dismount on screen; Party Play.
+ONLINE SPECTATE: LB + X SPAWNS YOU ON THE PLAYER YOU WATCH; PLAYER LIST > SPAWN ON PLAYER (2026-12-19, branch `spectate-spawn` from CE main
+  632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "lb X to spawn on player when on spectate (add the button in the rb
+  menu too, when teleporting take the player out of the spectate too)"). MERGED into CE main 1b91b50e (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/ONLINE.md (LB + X).
+- LB + X while spectating in an online free skate: your skater goes to that player (on board, his camera's heading, the location
+  teleport's ground ray) and the spectating ends. Player List (Multiplayer column) > a player > "Spawn on Player" (under Spectate) does
+  the same. Refused during your own round.
+- Checked: skate3_deck_viewer Release clean; two hidden clients on a local 0.3.8 server: the client, spectating the host and moved 20 m
+  away, lands on the host's spot (169.72, 64.03, -199.12) after LB + X. Not checked: a real pad, the Player List row in the movie.
+NAME REPLAY AFTER SAVE REPLAY (2026-12-19, branch `replay-names` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "being able to name replays like you can demos"). MERGED into CE main dd7fe267 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/REPLAY_EDITOR.md (Name Replay).
+- The replay editor's Save Replay now opens "Name Replay" on the saved file's date name: A / Enter renames it, B / Esc keeps it, then
+  the "Saved <name>" line. Checks as a demo name (no \ / : * ? " < > |; an existing replay's name refused).
+- Checked: skate3_deck_viewer Release clean (built with pb-rollaway and fullscreen-launch merged in a local test branch); hidden run
+  (Skate.Create editor: X menu, Down, A): "REPLAY renamed replay-2026-12-19_15-45-26.s3replay to My Kickflip.s3replay", pictures of the
+  entry and of "Saved My Kickflip"; a second save left with B kept its date name. Not checked: by hand, the Advanced Editor's Ctrl+S.
+PB DEMOS OF SKATE 2 WORLDS AND CHALLENGE PACKS RUN 2 S PAST THE RUN (2026-12-19, branch `pb-rollaway` from CE main 632dd4ed, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make skate 2/ smokey demos extend demo into the 2s so you can see the rollaway when auto demos are recorded").
+  MERGED into CE main 10e727dd (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/modding/PB_LEADERBOARD.md (Rollaway tail).
+- Auto Save PB Demos: a run in San Vanelona (or a Skate 2 DLC world) or a challenge pack's game (Smokey's: cc_) saves its demo 2 s after
+  the run ends, so the rollaway is in it. A scene that ends first saves what it has.
+- Checked: skate3_deck_viewer Release clean; hidden runs with SKATE3_TEST_PB_DEMO: San Vanelona 4 s clip (1758 to 1998), University 2 s.
+  Not checked: a real PB run of a Smokey challenge or a Skate 2 challenge.
+CONFIG.INI FULLSCREEN: START IN WINDOWED BORDERLESS FULLSCREEN (2026-12-19, branch `fullscreen-launch` from CE main 632dd4ed, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "add fullscreen launch option in the launcher where the game always launchest windowed borderless").
+  MERGED into CE main 1fd79f11 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed.
+- `fullscreen = off` in config.ini (after resolution; the launcher's game settings page lists it as Fullscreen). On: the first window
+  (the loading screen's, carried into the game) starts borderless over its monitor, as Alt+Enter makes it; Alt+Enter still switches.
+  A config.ini without the key gets it written once at start. Hidden runs never.
+- Checked: skate3_deck_viewer Release clean; a hidden run's older config.ini gained `fullscreen = off` with its comment. Not checked: a
+  visible window with it on (hidden runs only here).
+LAST POSITION IN ANY MAP; SAFE MODE (2026-12-19, branch `resume-maps` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it save
+  position for like custom maps and skate 1/2 maps so closing the game puts you back in the map, add a safe mode in the launcher settings
+  thats off by default ..."). MERGED into CE main bbcffe85 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/SPAWN_FIXES.md (Last position in any map).
+- The game starts back where you last skated in custom maps and Skate 1 / Skate 2's San Vanelona too. config.ini [maps] safe_mode = off
+  (launcher: Safe mode): on = only Skate 3 maps are reloaded. A last map that is not installed any more starts at University's start.
+- Checked: ALL_BUILD Release clean with location-tabs, update-check and marker-through-cas merged (local test branch), ctest 262 / 262; hidden starts of University with a last-position.txt naming San Vanelona: "LAST_POSITION start map SanVanelona.skate", the skater at 786.14, -59.34, 882.69; with safe_mode = on: "not reloaded (safe mode: Skate 3 maps only)", the University start; naming C:\gone\Old Park.blend: "is not installed any more", the University start. Not checked: a real custom map or Skate 1 start, the launcher's page.
+CHALLENGE MAP: LOCATIONS IN ONE TAB PER GAME (2026-12-19, branch `location-tabs` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "split
+  map locations by game into different tabs (tell the skate it session about this too), only on normal challenge map not online").
+  MERGED into CE main 0e137627 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/CHALLENGE_MAP_PANEL.md (Locations split by game). The skate-it-maps session was told (its group
+  "Skate It" gets the Skate It tab).
+- Offline map only: tabs Skate 3 / Skate 2 / Skate 1 / Skate It / Custom Maps for the games that have locations; one game: the retail tab.
+- Checked: ALL_BUILD Release clean with the other batch branches merged (local test branch), ctest 262 / 262 (the mission_map_catalog test with its new tabs check is not built in this worktree: no private/missions/University.s3mission); a hidden free skate run (Skate 1 / Skate 2 data and Skater XL maps configured), pause > Challenge Map: tabs Skate 3 (districts and DLC parks) | Skate 2 (New San Van 37) | Skate 1 (San Van 34) | Custom Maps (Skater XL Maps 97), shared notes location-tabs.png. Not checked: a teleport from the new tabs (the rows are the same), the career map's Active / Completed tabs with them.
+OPTIONS > CHECK FOR UPDATES IN PLACE OF SIGN IN TO EA NATION (2026-12-19, branch `update-check` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "check updates in the game replace sign in/out of ea nation display the version number as the subtext, if there is a update ask
+  the user if they want to update with skate 3s yes/no modal then if they say yes restart and load back into the game"). MERGED into CE main 6a73aceb (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. tools/deck_viewer/update_check.hpp (header comment).
+- The Options row reads Check for Updates; subtext "Version <tag> (build N)" (or "Version: build N"). Picking it asks GitHub (the
+  launcher's release list) and answers in Skate 3's popup; Yes runs launcher.exe --update-and-play <pid> and closes the game: the launcher
+  waits, installs (no second question), starts the game again, which resumes at the last position. Online sign-in stays automatic.
+- NEEDS a launcher build with this branch's launcher/ changes for Yes to work (the game's side alone only checks).
+- Checked: skate3_deck_viewer Release clean (with marker-through-cas, local test branch); ALL_BUILD + ctest 262 / 262 with the batch's other branches, update_check unit test passes; launcher pytest test_updater + test_update_dialog 13 passed, main.update_and_play parses; a hidden run (SKATE3_TEST_UPDATE_CHECK=1, --build-id 123456) asked GitHub: "V.0.3.4 (build 372339) is out (this build is not a release). Update now? ..." in Skate 3's No / Yes popup (shared notes update-check-popup.png). Not checked: Yes end to end (a launcher build with this branch, a real update and the restart into the game), the row and its subtext in the Options tab by hand.
+SESSION MARKER KEPT THROUGH EDIT SKATER (2026-12-19, branch `marker-through-cas` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "going in
+  and out of edit skater gets rid of your marker btyw"). MERGED into CE main e82bd1df (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/SESSION_MARKER.md (Kept through Edit Skater).
+- The marker is carried across the map reload after Edit Skater (and Play Mode / Call Skater reloads of the same map).
+- Checked: skate3_deck_viewer Release clean (with update-check, local test branch); a hidden run: marker placed at 308.60, 74.29, -438.92 (--marker-test), pause > Edit Skaters > Edit Skater (SKATE3_SCENE_INPUT), Finish, back on University: "MARKER kept from the last run of this map at 308.603,74.2875,-438.923 on board" (private\cas put back after). Not checked: by hand, Play Mode / Call Skater reloads, Go To Marker after the return.
+PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
+- The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free
+  skate's Career > Main, 8 rows: the movie's most), else at the end of the first column. Party Play / online placement unchanged.
+  With no session going (free skate) it opens on the list of all sessions. Mod page, config.ini comment and docs/MODDING.md say so.
+- Checked: skate3_asset_tests + skate3_deck_viewer Release clean; asset_loading passes with the crossbar retail flow run (Career 8
+  rows, CareerPark 7, FreePlay 6, FreePlayPark 6, PBs under Party Play); a hidden free skate run's pause menu shows "PBs" under Party
+  Play with its trophy icon (shared notes pbs-row-free-skate.png). To run the crossbar retail flow in this worktree: work\retail-ui
+  (a junction to skate 3 cpp\work\retail-ui) and build\game\generated\tu3\tu3-mapped.bin (from skate 3 cpp\build-main).
+- Not checked: by hand; picking the row in free skate (the same request the Party Play row sends).
+REPLAY EDITOR: TRIGGER SCRUB AT MOST 3 S OF FOOTAGE A SECOND (2026-12-19, branch `replay-scrub-speed` from CE main baea7baa, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the triggers scrubbing in replay editor is based on tickspeed as if you
+  on higher fps the the scrubbing is really fast"). MERGED into CE main f77a478c (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/REPLAY_EDITOR.md (Timeline keys).
+- Not the frame rate (measured, hidden runs holding LT with the editor's rpad= test pad): the normal editor 0.295 of the take a second
+  at 30 fps, 0.279 at 710 fps; the Advanced Editor 1.483 / 1.498 s a second. TU3's scrub is 0.005 of the TAKE a tick whatever its
+  length, so the kept recordings (replay-keep-footage: up to the 2-minute buffer) scrubbed up to 36 s of footage a second.
+- Now the normal editor's LT / RT go at most 3 s of footage a second at full pull (3 / 60 / length a tick, editor_screen.cpp tick):
+  a take under 10 s scrubs as TU3. The heads' stick moves (LB + sticks) keep TU3's 0.005 of the take (not asked).
+- Checked: skate3_replay_editor_camera_tests (new check_trigger_scrub: 120 s take 5.87 s in 2 s at 30 fps, 5.81 at 240; 5 s take
+  2.94 / 2.91) and skate3_deck_viewer Release clean; hidden run (a 20.8 s take, 30 fps): 0.1418 of the take a second = 2.95 s a
+  second (0.2952 = 6.1 s before). Not checked: by hand with a pad.
 
 "SAVED YOUR PB" AT THE TOP LEFT; DEMO NOTICES NO LONGER STICK IN PARTY PLAY (2026-12-19, branch `pb-notice` from CE main 4b18645a,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "saved your pb sometimes gets stuck on the screen and can we make it show
-  up like where the old chat thing was"). NOT merged, NOT pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
+  up like where the old chat thing was"). MERGED into CE main baea7baa (fast-forward, user: "Merge it"; build clean, ctest 262 / 262), not
+  pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
+  up like where the old chat thing was"). Merged into CE main (fast-forward to baea7baa), not pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
 - Stuck: Party Play has no challenge host (main.cpp `if(!party_play_arg.empty())mission_entries_enabled=false`), and the central
   text's 3 s hide lived in the challenge block, so a demo notice (PB, F9 / F10, Rename Demo, the HUD tape's) never left there. A
   scene without a challenge host now hides it itself at central_hide_at (not over a Party Play message: party_central_hide).
@@ -92,7 +284,8 @@ SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-n
   builds ran in the same tree; the rebuild was clean), ctest 262/262; not pushed; playtest not rebuilt.
 REPLAY EDITOR KEEPS ITS FOOTAGE; LOADED REPLAYS SHOW THEIR SKATER (2026-12-19, branch `replay-keep-footage` from CE main c59f59e4,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "footage should go back in replays after closing and reopening not like
-  clear the line so to speak", "make replays save skaters", "the skater gets swapped in demos tho"). NOT merged, NOT pushed.
+  clear the line so to speak", "make replays save skaters", "the skater gets swapped in demos tho"). MERGED into CE main 6c1b4d0e
+  (user: "Merge it"; build clean, ctest 262 / 262), not pushed.
 - Leaving the editor no longer clears the recording (TU3: DataSysMan::ResetSystem): reopening shows the footage from before plus what
   was played since. A demo / saved replay shown in place (Load Demo, Load Replay, the Advanced Editor's projects) now puts the game's
   own recording aside and leaving the editor gives it back (Recorder::load / restore, capture.hpp; EditorHost's two exits).
@@ -121,7 +314,8 @@ FIRST VISIT TO A MAP: THE QUICK SET BEHIND THE WHOLE BASE SET (2026-12-19, branc
   Skate 1 and University; full build exit 0, ctest -E world_query_candidate 261 / 261 (this worktree; CE main's own tree counts 262).
 - Not checked: travel between maps in one run, a Skate 2 map, the quick set in motion, AMD / Intel. Open: an NVIDIA driver thread
   busy for the first 17 minutes of their run (SHADER_LEAN.md 33, "seen on the way").
-- State: committed on `shader-groups` (68f7fe83, then main c66b9530 merged in: 261 / 261 again), NOT merged, not pushed: waits for
+- State: MERGED into CE main 4b18645a (user: "Merge it"; build clean, ctest 262 / 262), not pushed. Before: committed on
+  `shader-groups` (68f7fe83, then main c66b9530 merged in: 261 / 261 again), waited for
   the user's word. Test folder `.TESTING BUILDS\Skate 3 Community Edition - First Visit Fix`, build 373761 (2026-12-19, user:
   "Build it"): the user's game data copied in, launcher repointed, updates off; smoke SHUTDOWN clean presented=900, validation 0.
   Their copied shader cache already holds Industrial's and Skate 1's sets: the change shows on a map not visited since 671478.

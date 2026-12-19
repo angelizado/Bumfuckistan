@@ -667,14 +667,22 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
             out.insert(quit, host);
         }
     // ==== PB Leaderboard ==== the PBs row: in "#Party Play"'s challenge column above Exit Party Play, in the online Multiplayer column
-    // under the Player List (else first; under End Challenge when that leads)
+    // under the Player List (else first; under End Challenge when that leads). HOST (user 2026-12-19: "make the pb leaderboard always be
+    // in the menu"): any other mode's column right under its Party Play row (free skate's Main), else at the end of its first column.
     const bool party_tab = mode_->key == "#Party Play" &&
                            std::any_of(tab.items.begin(), tab.items.end(), [](const std::string& n) { return n == "RestartChallenge" || n == "ExitPartyPlay"; });
-    if (facts.pbs_available && (party_tab || online_tab)) {
+    const bool party_mode = mode_->key == "#Party Play", online_mode = !mode_->variants.empty();
+    if (facts.pbs_available) {
         const auto named = [&](std::string_view n) { return std::find_if(out.begin(), out.end(), [n](const CrossbarItem* item) { return item->name == n; }); };
+        const auto has_party_row = [](const CrossbarTab& t) { return std::find(t.items.begin(), t.items.end(), "PartyPlay") != t.items.end(); };
         if (party_tab) out.insert(named("ExitPartyPlay"), &pbs_item_);
-        else if (const auto list = named("PlayerList"); list != out.end()) out.insert(list + 1, &pbs_item_);
-        else out.insert(out.begin() + (!out.empty() && out.front() == &end_challenge_item_ ? 1 : 0), &pbs_item_);
+        else if (online_tab) {
+            if (const auto list = named("PlayerList"); list != out.end()) out.insert(list + 1, &pbs_item_);
+            else out.insert(out.begin() + (!out.empty() && out.front() == &end_challenge_item_ ? 1 : 0), &pbs_item_);
+        } else if (!party_mode && !online_mode) {
+            if (const auto party = named("PartyPlay"); party != out.end()) out.insert(party + 1, &pbs_item_);
+            else if (menu == 0 && std::none_of(tabs.begin(), tabs.end(), [&](const CrossbarTab* t) { return has_party_row(*t); })) out.push_back(&pbs_item_);
+        }
     }
     // ==== online ==== HOST guard: the movie's eight row slots hold the quit rows whatever else is listed (rows just above
     // them go first).
@@ -768,10 +776,10 @@ std::u16string CrossbarMenuModel::option_name(int option, int menu) const {
     const auto r = rows(menu);
     if (option < 0 || static_cast<std::size_t>(option) >= r.size()) return {};
     const auto* item = r[static_cast<std::size_t>(option)];
-    // ==== EA Nation sign-out ==== the Options tab's SignIn row while signed in: TU3's "Sign out of EA Nation"
-    // (ID_GAMESETTINGS_SIGNOUT; its helper text ID_CROSSBAR_SIGN_IN_OUT_HELPER_TEXT "Sign In or Out of EA Nation" is the
-    // row's either way). INFERRED: which label TU3's row getter shows when; the strings are the game's own.
-    if (item->name == "SignIn" && facts.online_signed_in) return localize("ID_GAMESETTINGS_SIGNOUT");
+    // ==== update check ==== (user 2026-12-19: "check updates in the game replace sign in/out of ea nation display the version number
+    // as the subtext") HOST: the Options tab's SignIn row (TU3's Sign in / Sign out of EA Nation: picking anything online signs in)
+    // is Check for Updates; its subtext is the version (option_helper_description)
+    if (item->name == "SignIn") return localize("##Check for Updates");
     return localize(item->label);
 }
 const CrossbarItem* CrossbarMenuModel::option_item(int option, int menu) const {
@@ -806,6 +814,7 @@ std::u16string CrossbarMenuModel::option_helper_description() const { // 0x8261E
             return localize(tables_->sub_option_helpers[static_cast<std::size_t>(kind)][static_cast<std::size_t>(sub_option_)]);
         return {};
     }
+    if (item && item->name == "SignIn" && !facts.version_text.empty()) return localize("##" + facts.version_text); // ==== update check ====
     return item ? localize(item->help) : std::u16string();
 }
 int CrossbarMenuModel::sub_option_kind() const {

@@ -3799,7 +3799,7 @@ const std::vector<Entry>& entries() {
         add("pb-leaderboard", "pb_leaderboard", "PB Leaderboard", "1.0.0",
             "Every score you get in Party Play and online, kept for each session (a challenge on a map), the best first, with the demos "
             "of your runs: F10 right after a run saves its demo beside its score, and A on it plays the run. Tab opens it while you skate "
-            "(B or Esc closes it; the pad is the list's while it is up), as the PBs row of the Party Play and online pause menus and the "
+            "(B or Esc closes it; the pad is the list's while it is up), as the pause menu's PBs row (in free skate under Party Play) and the "
             "Party Play map's PBs list do. PB Ghost: your best run skates beside you, see-through, in Party Play and on your online turns "
             "(only you see it). Auto Save PB Demos: a new PB saves its own demo (Load Demo > PBs folder). Both switch on the mod's page.",
             make_mod<PbLeaderboard>);

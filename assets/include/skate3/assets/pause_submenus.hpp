@@ -108,7 +108,7 @@ public:
     // ==== online ==== HOST: Spectate (the Skate 2 Rust port's Player List > Spectate; code 20, "#Spectate"), listed for a player this
     // returns true for (the game can show his view: he is not in a round of this game, his frames are arriving). Unset: not offered.
     std::function<bool(const Player&)> can_spectate;
-    // What the player chose to do to someone (TU3's action codes: 5 Kick, 9 Make Host; HOST: 20 Spectate). The host takes it and closes the menu.
+    // What the player chose to do to someone (TU3's action codes: 5 Kick, 9 Make Host; HOST: 20 Spectate, 21 Spawn on Player, listed with Spectate). The host takes it and closes the menu.
     struct Action { int code = 0; std::uint64_t id = 0; std::string name; };
     std::optional<Action> take_action() { return std::exchange(action_, std::nullopt); }
     AptValue global(std::string_view) override;

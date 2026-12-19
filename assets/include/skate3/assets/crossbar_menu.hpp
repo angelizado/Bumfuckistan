@@ -92,9 +92,12 @@ struct CrossbarFacts {
     // ==== Better Party Play ==== an Infinite Rounds Spot Battle in play: "#Party Play"'s End Challenge row (user 2026-12-04: "add
     // infinite rounds ... in party play")
     bool party_end = false;
-    // ==== EA Nation sign-out ==== signed in to the online server: the Options tab's SignIn row reads "Sign out of EA Nation"
+    // ==== EA Nation sign-out ==== signed in to the online server (the Options tab's SignIn row is Check for Updates now)
     bool online_signed_in = false;
-    // ==== PB Leaderboard ==== the mod is on: the PBs row in "#Party Play"'s challenge column and the online Multiplayer column
+    // ==== update check ==== the Options tab's SignIn row's subtext: this build's version (main.cpp, update_check.hpp)
+    std::string version_text;
+    // ==== PB Leaderboard ==== the mod is on: the PBs row in "#Party Play"'s challenge column, the online Multiplayer column and every
+    // other mode (under Party Play)
     bool pbs_available = false;
 };
 

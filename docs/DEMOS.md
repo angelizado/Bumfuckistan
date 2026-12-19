@@ -158,7 +158,8 @@ moment an auto-saved PB is saved, and the Replay Editor's picture when you Save 
 kept in the file (a demo's `thumb` line, a saved replay's manifest), 320 x 180, about 15 KB. The panel
 under them shows the map (Location), the date it was saved (Uploaded) and "Demo" or "Replay" with the length (Tags). **A** opens
 it: a demo as Load Demo does (this map's in the Replay Editor at once; another map's after "Go there and watch it?"), a saved
-replay as Load Replay does (this map's only). **Y** deletes it after the game's question (to the Recycle Bin).
+replay as Load Replay does (this map's only). **Y** deletes it after the game's question (to the Recycle Bin). Each one is listed
+by its file's name, so a replay named in Name Replay (after Save Replay) or renamed in the launcher shows that name, as Load Replay does.
 
 **In the launcher**: the **Reel** page (sidebar) lists the same demos and saved replays with their pictures (the red dot in the
 corner of a demo's), map, length and date. For the one picked:

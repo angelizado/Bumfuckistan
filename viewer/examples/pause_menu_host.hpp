@@ -1175,7 +1175,7 @@ public:
     // the one taking keys now (null: none); the host feeds it the window's key queue (TextEntryPopup::key). A new typed entry
     // goes in this list, not into its own key handling.
     assets::TextEntryPopup* typing()const{
-        for(auto* entry:{cheat_entry_.get(),name_entry_.get(),save_park_.get(),swap_name_.get(),settings_entry_.get(),search_entry_.get(),mods_entry_.get(),cas_hex_entry_.get(),party_entry_.get(),demo_name_entry_.get()})if(entry&&entry->entering())return entry; // ==== skater setups ==== a setup's name; a settings row's text; ==== demo names ====
+        for(auto* entry:{cheat_entry_.get(),name_entry_.get(),save_park_.get(),swap_name_.get(),settings_entry_.get(),search_entry_.get(),mods_entry_.get(),cas_hex_entry_.get(),party_entry_.get(),demo_name_entry_.get(),replay_name_entry_.get()})if(entry&&entry->entering())return entry; // ==== skater setups ==== a setup's name; a settings row's text; ==== demo names ====
         return nullptr;}
     // Extras > Enter Cheat Code: the accepted text reaches extras_screen()->on_code.
     assets::ExtrasScreen* extras_screen()const{return extras_;}
@@ -1287,6 +1287,9 @@ public:
     bool demo_name_typing()const{return demo_name_entry_&&demo_name_entry_->entering();}
     void demo_name_input(assets::FeInput in){if(demo_name_typing()&&demo_name_entry_->input(in))demo_name_entry_->close();}
     void close_demo_name(){if(demo_name_typing()){demo_name_entry_->cancel();demo_name_entry_->close();}}
+    // ==== replay names ==== Name Replay over the replay editor (main.cpp gives it Enter / Esc; the pad's A / B: EditorScreen::pad)
+    bool replay_naming()const{return replay_name_entry_&&replay_name_entry_->entering();}
+    void replay_name_input(assets::FeInput in){if(replay_naming()&&replay_name_entry_->input(in))replay_name_entry_->close();}
     // Edit Skaters: the UI slot of the player card's portrait (kPortraitWidth x kPortraitHeight RGBA), filled by the host.
     static constexpr std::uint32_t kPortraitWidth=128,kPortraitHeight=256;
     std::optional<std::uint32_t> portrait_slot()const{return portrait_slot_;}
@@ -1568,16 +1571,20 @@ public:
         model.items.clear();model.super_categories.clear();model.listings.clear();
         std::size_t total=0,customs=0;
         // ==== game filter ==== (as the Online Challenge Map's, mission_host.hpp online_game_filter) the games of these lists: 1 Skate 1
-        // (San Van), 2 Skate 2 (New San Van), 3 Skate 3, 4 custom maps; the Game row lists one of them (party_game_filter_)
+        // (San Van), 2 Skate 2 (New San Van), 3 Skate 3, 4 custom maps, 5 / 6 the challenge packs' but Smokey's / Smokey's Challenges'
+        // (a group "Smokey's Challenges...": 6, as MissionHost::pack_filter; a pack's game is in its world's game too); the Game row lists one of them (party_game_filter_)
         const auto game_of=[&](const assets::PartyPlaySetupScreen::Location& at){const auto k=kind_of(at);
             if(k==Kind::pack)return skate2_world(at.world)?2:3; // ==== custom challenges ==== the game of its world
             return k==Kind::custom?4:k==Kind::skate2?2:k==Kind::skate1?1:3;};
+        const auto in_game=[&](const assets::PartyPlaySetupScreen::Location& at,int game){
+            return game_of(at)==game||(kind_of(at)==Kind::pack&&(at.world_title.starts_with("Smokey's Challenges")?6:5)==game);}; // (world_title: the pack's group)
         party_filter_games_={0};
-        for(const int game:{1,2,3,4})
-            if(std::any_of(lists.begin(),lists.end(),[&](const auto& l){return std::any_of(l.begin(),l.end(),[&](const auto& at){return game_of(at)==game;});}))party_filter_games_.push_back(game);
+        for(const int game:{1,2,3,4,5,6})
+            if(std::any_of(lists.begin(),lists.end(),[&](const auto& l){return std::any_of(l.begin(),l.end(),[&](const auto& at){return in_game(at,game);});}))party_filter_games_.push_back(game);
         const int filter=std::find(party_filter_games_.begin(),party_filter_games_.end(),party_game_filter_)!=party_filter_games_.end()?party_game_filter_:0;
         const bool filtering=party_filter_games_.size()>2;
-        const auto game_name=[](int game){static constexpr std::array<std::string_view,5> names{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps"};return std::string(names[static_cast<std::size_t>(std::clamp(game,0,4))]);};
+        const auto game_name=[](int game){static constexpr std::array<std::string_view,7> names{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Custom Challenges","Smokey's Challenges"};
+            return std::string(names[static_cast<std::size_t>(std::clamp(game,0,6))]);};
         { // ---- Versus ----
             Listing listing;
             listing.items.push_back(header("ID_MAP_COMMAND_UNRANKED_VERSUS"));
@@ -1601,7 +1608,7 @@ public:
                 std::vector<std::pair<std::string,std::vector<Row>>> pack_rows; // ==== custom challenges ==== a pack group's header: its rows (file order)
                 const auto& list=lists[static_cast<std::size_t>(type.event)];
                 for(std::size_t i=0;i<list.size();++i){
-                    if(filter!=0&&game_of(list[i])!=filter)continue;
+                    if(filter!=0&&!in_game(list[i],filter))continue;
                     switch(kind_of(list[i])){
                     case Kind::custom:{ // ==== custom maps ==== in its type's list under its map's title (user 2026-12-09: no tab of their own)
                         ++customs;const std::string map=list[i].world_title.empty()?std::filesystem::path(list[i].world.substr(7)).stem().string():list[i].world_title;
@@ -2405,6 +2412,7 @@ public:
         if(cheat_entry_)report(*cheat_entry_);
         if(name_entry_)report(*name_entry_);
         if(demo_name_entry_)report(*demo_name_entry_);
+        if(replay_name_entry_)report(*replay_name_entry_);
         if(import_skater_)report(*import_skater_);
         if(create_skater_)report(*create_skater_);
     }
@@ -2533,6 +2541,12 @@ public:
     void set_online_signed_in(bool on){
         if(crossbar_model->facts.online_signed_in==on)return;
         crossbar_model->facts.online_signed_in=on;
+        if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
+    }
+    // ==== update check ==== the Options tab's Check for Updates row's subtext (the version, or "Checking ..."), drawn again in place
+    void set_version_text(std::string text){
+        if(crossbar_model->facts.version_text==text)return;
+        crossbar_model->facts.version_text=std::move(text);
         if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
     }
     // ==== Better Party Play ==== the built-in mod's switch for the Party Play setup screen (1 player, The Legend)
@@ -3664,6 +3678,10 @@ private:
             }catch(const std::exception& e){std::cerr<<"FE screen ReplayHelp unavailable: "<<e.what()<<'\n';}
             if(const auto popup=load_movie("source/screens/popup/sk8popup"))try{
                 replay_editor_.popup=std::make_unique<assets::ConfirmPopup>(popup);configure_screen(*replay_editor_.popup);editor->popup_screen=replay_editor_.popup.get();
+                // ==== replay names ==== Name Replay after Save Replay (EditorScreen::name_popup): the characters a file name may hold
+                replay_name_entry_=std::make_unique<assets::TextEntryPopup>(popup);configure_screen(*replay_name_entry_);editor->name_popup=replay_name_entry_.get();
+                replay_name_entry_->title_id="#Name Replay";
+                for(char c=0x20;c<0x7f;++c)if(std::string_view("\\/:*?\"<>|").find(c)==std::string_view::npos)replay_name_entry_->valid_characters+=c;
             }catch(const std::exception& e){std::cerr<<"Replay popup unavailable: "<<e.what()<<'\n';}
             if(o.game_big_dir)editor->shake_takes=replay::load_shake_takes(*o.game_big_dir/"scene.big"); // ICELite.bin context 1000
             {std::size_t takes=0,frames=0;for(const auto& s:editor->shake_takes)if(!s.frames.empty()){++takes;frames+=s.frames.size();}
@@ -5854,6 +5872,7 @@ private:
     bool search_is_code_=false;                            // ==== lobby codes ==== it takes a lobby code (open_lobby_code)
     assets::MenuSearch* search_target_=nullptr;            // the screen it was opened over
     ChatBox chat_;  // ==== chat box ==== the online chat at the top left (open_chat)
+    std::unique_ptr<assets::TextEntryPopup> replay_name_entry_; // ==== replay names ==== Name Replay (EditorScreen::name_popup)
     std::unique_ptr<assets::TextEntryPopup> demo_name_entry_; // ==== demo names ==== Rename Demo over the running game (open_demo_name)
     std::unique_ptr<assets::ChoicePopup> park_popup_;     // ==== skate.Park ==== the TU3 option popups of the park flows
     std::unique_ptr<assets::ChoicePopup> end_popup_;      // ==== Party Play ==== 0xD5 / 0xD9 over the end options (open_end_popup)

@@ -306,7 +306,23 @@ class MainWindow(QMainWindow):
         if dialog.choice == "skip": self.updater.skip(result.latest); self.update_status.setText(f"Skipped: {result.latest.label()}")
         elif dialog.choice == "update": self.run_update(result)
 
-    def run_update(self, result: object) -> None:
+    def update_and_play(self, game_pid: int = 0) -> None:
+        """==== update check ==== The game's Options > Check for Updates > Yes (main.py --update-and-play PID; the game closes itself): once
+        it has ended, the update with no second question (the player said yes in the game), then the game again, which starts where the
+        player was (its last-position.txt). Nothing newer: the game again as it is."""
+        self.show_and_raise(); self.update_status.setText("Waiting for Skate 3 to close ...")
+        def work() -> object:
+            from backend.updater import wait_for_process
+            if game_pid > 0: wait_for_process(game_pid, timeout=60.0)
+            return self.updater.check(force=True)
+        def done(result: object) -> None:
+            if result.status in ("update", "unknown", "skipped"): self.run_update(result, play=True); return
+            self.update_status.setText(f"Up to date: {result.latest.label()}" if result.latest else "No releases on GitHub yet"); self.launch_game()
+        def failed(exc: Exception) -> None:
+            self.update_status.setText(f"Could not update: {exc}"); QMessageBox.warning(self, "Updates", str(exc)); self.launch_game()
+        self._work(work, done, failed)
+
+    def run_update(self, result: object, play: bool = False) -> None:
         from backend.updater import UpdateCancelled
         from .update_dialog import UpdateProgressDialog, UpdateSignals
         if self.services.launcher.running:
@@ -318,7 +334,8 @@ class MainWindow(QMainWindow):
             return self.updater.install(result, staged, self.services.launcher.running)
         def done(restart: object) -> None:
             progress.done(0)
-            if restart: self._restart_launcher(); return
+            if restart: self._restart_launcher(play); return
+            if play: self.verify_async(); self._refresh_update_rows(); self.launch_game(); return  # ==== update check ==== back into the game
             QMessageBox.information(self, "Updated", f"Skate 3 is now {result.latest.label()}.")
             self.verify_async(); self._refresh_update_rows(); self.update_status.setText(f"Up to date: {result.latest.label()}")
         def failed(exc: Exception) -> None:
@@ -331,9 +348,9 @@ class MainWindow(QMainWindow):
         open_page = box.addButton("Open release page", QMessageBox.ActionRole); box.exec_()
         if box.clickedButton() is open_page: QDesktopServices.openUrl(QUrl(page))
 
-    def _restart_launcher(self) -> None:
-        """The new launcher.exe is in place: start it (it waits for this one to end) and quit."""
-        try: self.updater.relaunch()
+    def _restart_launcher(self, play: bool = False) -> None:
+        """The new launcher.exe is in place: start it (it waits for this one to end; `play`: it starts the game) and quit."""
+        try: self.updater.relaunch(("--play",) if play else ())
         except OSError as exc:
             QMessageBox.warning(self, "Updated", f"The launcher was updated but could not restart itself ({exc}). Start launcher.exe again."); return
         # The normal close first (settings saved, the controllers page stopped), then end the process at once: Qt's teardown after

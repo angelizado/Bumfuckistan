@@ -139,7 +139,10 @@ Selectors per interval (86 SPACE_EYE, 87 SPACE_LOOK, 88 / 89 / 90 AVATAR_EYE / L
   0x8302CCE0 to the row ids): up / down wrap; Speed -+10 % (10..100), Shake cycles; B applies speed / shake to the clip at the
   cursor (0x82507438) and returns. Footage length `CalculateFootageLengthInSeconds` 0x8250B590, valid <= 60 s.
 - Timeline keys (`ProcessEditTimeLineInput` 0x82612C28): RB play / pause, LT / RT scrub (`v += ((RT - LT) x 0.005 - v) x 0.25`,
-  clamp +-0.005 of the take per tick), LB held + left / right stick X moves the start / end head (min gap 0.1), D-pad left / right
+  clamp +-0.005 of the take per tick; HOST (user 2026-12-19: "based on tickspeed"): the 0.005 is at most 3 s of footage a second,
+  3 / 60 / length a tick, so a kept two-minute recording no longer scrubs 36 s a second; a take under 10 s scrubs as TU3. It was
+  never the frame rate: measured 0.295 of the take a second at 30 fps, 0.279 at 710 fps (the Advanced Editor's 1.5 s a second:
+  1.483 / 1.498), LB held + left / right stick X moves the start / end head (min gap 0.1), D-pad left / right
   previous / next marker, D-pad down insert clip marker (warning popup when the clip has keys), D-pad up delete clip / key (popups),
   A edit, B finished (quit popup), Start help (`replay_help`, FE state 13, `GetHelpMode` 0x82613FE8), L3 show / hide the UI.
 - Timeline overlay (custom control "CustomTimeline", `mCustomRender` at stage (228.5, 53); `sub_82509B80`): clip bands
@@ -315,6 +318,11 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   rounded whole seconds alone). `footage_seconds` (whole, for IsEncodedLengthValid <= 60) is unchanged.
 - Save Replay / Load Replay (the editor menu, after Advanced Editor): .s3replay files with the ride, this take (take.txt) and the
   Advanced Editor's edit; Load Replay reopens one with its take (heads, cameras) as the edit timeline. Section 6 "saved replays".
+- Name Replay (2026-12-19, user: "being able to name replays like you can demos"): Save Replay writes replay-<date>_<time>.s3replay,
+  then "Name Replay" opens over the editor on that name (popup/sk8popup's keyboard stand-in, as Rename Demo; EditorScreen::name_popup).
+  A / Enter renames the file to the name typed (History::clean_name; a name another replay has is refused), B / Esc keeps the date
+  name; the saved line shows after, with the file's name. The editor reads the pad itself: its pad branch gives the entry A / B,
+  main.cpp gives it Enter / Esc (PauseMenuHost::replay_name_input). The Advanced Editor's Ctrl+S is unchanged (no prompt).
 
 ## 8. Where the editor opens: online free skate too (Community Edition, 2026-12-11)
 
