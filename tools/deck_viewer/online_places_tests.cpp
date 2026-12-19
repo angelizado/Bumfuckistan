@@ -91,6 +91,18 @@ int main(int argc, char** argv) try {
         op::each_location([&](const op::District&, std::string_view name) { left += name.starts_with(op::custom_free_prefix); });
         check(left == 0 && !op::custom_free_skate("custom_free_exampleplaza"), "no custom map free skates once the maps are gone");
     }
+    { // ==== skate it world ==== each Skate It level's one free skate: on its map, a key of this port's own, the level's title, its world
+        op::set_skate_it_free_skates({{"skateit_free_sk8it_paris", "Paris", "sk8it_paris", {}}, {"skateit_free_sk8it_london", "London", "sk8it_london", {}}});
+        std::vector<std::pair<std::string, std::uint64_t>> levels;
+        op::each_location([&](const op::District& district, std::string_view name) {
+            if (name.starts_with(op::skate_it_free_prefix)) levels.push_back({std::string(district.map_stem), op::free_skate_key(district, name, &assets::attrib_hash64)});
+        });
+        check(levels.size() == 2 && levels[0].first == "sk8it_paris" && levels[0].second == assets::attrib_hash64("skate3-native/skateit_free_sk8it_paris"),
+              "each Skate It level is one free skate, on its map, a key of this port's own");
+        check(op::free_skate_title("skateit_free_sk8it_london") == "London" && op::world_of("sk8it_paris") == "DIST_Sk8it_Paris" &&
+                  op::world_of("sk8it_london") == "DIST_sk8it_London", "a Skate It free skate: the level's title, its world (travel finds the level)");
+        op::set_skate_it_free_skates({});
+    }
     { // ==== custom challenges online ==== a challenge pack's world no other online place has (a Skate 3 DLC park): travel finds it
         op::pack_worlds() = {{"agpark", "DIST_AGPark", "ID_DISTRICT_AGPARK"}};
         check(op::world_of("agpark") == "DIST_AGPark" && op::pack_world("agpark") && !op::pack_world("university"), "a pack's DLC park is a world online");
@@ -175,6 +187,41 @@ int main(int argc, char** argv) try {
                   "the packs' Session Spots are listed under their groups, sorted");
         else check(at(u"Charlie") < n && at(u"Alpha") == n && at(u"# Pack: Skate 3 Spots") == n, "the Game filter's Skate 2 lists only the Skate 2 pack games");
     }
+    { // (user 2026-12-19) the Game filter's Custom Challenges (the packs but Smokey's) and Smokey's Challenges, offered only with such games
+        assets::ChallengeMapModel model;
+        host.online_game_filter = 0;
+        host.populate_online_map(model, online);
+        check(std::find(host.online_filter_games_.begin(), host.online_filter_games_.end(), 5) != host.online_filter_games_.end() &&
+                  std::find(host.online_filter_games_.begin(), host.online_filter_games_.end(), 6) == host.online_filter_games_.end(),
+              "Custom Challenges offered, Smokey's Challenges not without its pack");
+        online.packs.push_back({"cc_s", "Smokey One", "Smokey's Challenges: Skate 2 Custom Spots", op::net::challenge::OWN_THE_SPOT, 2, true});
+        for (const int game : {5, 6}) {
+            host.online_game_filter = game;
+            host.populate_online_map(model, online);
+            const auto rows = pack_rows(model);
+            const auto has = [&](const std::u16string& v) { return std::find(rows.begin(), rows.end(), v) != rows.end(); };
+            if (game == 5) check(has(u"Alpha") && has(u"Charlie") && !has(u"Smokey One"), "the Game filter's Custom Challenges lists the packs but Smokey's");
+            else check(has(u"Smokey One") && !has(u"Alpha") && !has(u"Charlie"), "the Game filter's Smokey's Challenges lists only Smokey's");
+        }
+        host.online_game_filter = 2;
+        host.populate_online_map(model, online);
+        check([&] { const auto r = pack_rows(model); return std::count(r.begin(), r.end(), std::u16string(u"Smokey One")); }() == 1, "a Smokey's game is in its world's game too");
+    }
+    { // ==== skate it world ==== the Game filter's Skate It (game 7): the Skate It pack's games alone, in no other game's list
+        assets::ChallengeMapModel model;
+        online.packs.push_back({"cc_skateit_paris_besttrick01", "Flying High", "Skate It: Best Trick", op::net::challenge::OWN_THE_SPOT, 7, true});
+        host.online_game_filter = 0;
+        host.populate_online_map(model, online);
+        check(std::find(host.online_filter_games_.begin(), host.online_filter_games_.end(), 7) != host.online_filter_games_.end(), "Skate It offered with its pack's games");
+        for (const int game : {7, 5, 3}) {
+            host.online_game_filter = game;
+            host.populate_online_map(model, online);
+            const auto rows = pack_rows(model);
+            const auto has = [&](const std::u16string& v) { return std::find(rows.begin(), rows.end(), v) != rows.end(); };
+            if (game == 7) check(has(u"Flying High") && !has(u"Alpha") && !has(u"Smokey One"), "the Game filter's Skate It lists only the Skate It games");
+            else check(!has(u"Flying High"), game == 5 ? "Custom Challenges does not list Skate It's games" : "Skate 3 does not list Skate It's games");
+        }
+    }
     host.online_game_filter = 0;
     online.packs.clear();
     // ==== skate 3 dlc ==== (user 2026-12-16: "skate 3 dlc maps are not on online") a DLC pack's online game (The Art Gallery's first
@@ -198,6 +245,21 @@ int main(int argc, char** argv) try {
     // "Skate 3 DLC" list (user 2026-12-12); worlds the Challenge Map does not list by their places' titles
     online.skate3_dlc_free = {{"freeskate_dlc_zenplaza_empty", "Zen Plaza - Empty", "DIST_ZenPlazaPark", "dist_zenplazapark_empty"},
                               {"freeskate_dlc_maloof", "Maloof Money Cup", "DIST_MaloofMoneyCup", "dist_maloofmoneycup"}};
+    online.skate_it_free = {{"skateit_free_sk8it_paris", "Paris"}, {"skateit_free_sk8it_barcelona", "Barcelona"}}; // ==== skate it world ====
+    {
+        assets::ChallengeMapModel model;
+        for (const int game : {0, 7, 3}) {
+            host.online_game_filter = game;
+            host.populate_online_map(model, online);
+            const assets::ChallengeMapModel::Item* skate_it = nullptr;
+            for (const auto& row : model.listings.at(0).items) if (row.text == u"Skate It") skate_it = &row;
+            if (game == 3) check(!skate_it, "the Game filter's Skate 3 has no Skate It free skates");
+            else check(skate_it && skate_it->children.size() == 2 && skate_it->children[0].text == u"Barcelona" &&
+                           skate_it->children[1].mission_id == "online:free:skateit_free_sk8it_paris",
+                       "the Freeskate tab lists the Skate It levels, one row each, by title");
+        }
+        host.online_game_filter = 0;
+    }
     for (const bool in_session : {false, true}) {
         online.in_session = in_session;
         online.host = in_session;

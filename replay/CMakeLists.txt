@@ -57,8 +57,9 @@ add_library(skate3_replay_studio_model STATIC studio/src/camera_rig.cpp studio/s
 target_include_directories(skate3_replay_studio_model PUBLIC studio/include)
 target_compile_features(skate3_replay_studio_model PUBLIC cxx_std_20)
 # skate3_replay_studio: the editor's screen (no retail movie): the timeline, inspector, popups, drawn with ui.hpp in the front end's font
-add_library(skate3_replay_studio STATIC studio/src/ui.cpp studio/src/studio_screen.cpp studio/src/studio_view.cpp studio/src/pictures.cpp)
-target_link_libraries(skate3_replay_studio PUBLIC skate3_replay_studio_model skate3_assets)
+add_library(skate3_replay_studio STATIC studio/src/ui.cpp studio/src/studio_screen.cpp studio/src/studio_view.cpp studio/src/pictures.cpp
+            studio/src/reel.cpp) # ==== skate.Reel ==== the demos and saved replays My Replays lists
+target_link_libraries(skate3_replay_studio PUBLIC skate3_replay_studio_model skate3_assets skate3_replay_demo)
 if(WIN32)
   target_link_libraries(skate3_replay_studio PUBLIC windowscodecs ole32) # pictures.cpp: FX packs' LUT / overlay pictures through WIC
 endif()
@@ -114,8 +115,12 @@ if(BUILD_TESTING)
   add_executable(skate3_replay_studio_tests tests/studio_tests.cpp)
   target_link_libraries(skate3_replay_studio_tests PRIVATE skate3_replay_studio_model)
   add_test(NAME replay_studio_tests COMMAND skate3_replay_studio_tests "${CMAKE_CURRENT_BINARY_DIR}/studio_tests_scratch")
+  # ==== skate.Reel ==== demos (subfolders too) and saved replays in one list, newest first; unreadable files left out
+  add_executable(skate3_replay_reel_tests tests/reel_tests.cpp)
+  target_link_libraries(skate3_replay_reel_tests PRIVATE skate3_replay_studio)
+  add_test(NAME replay_reel_tests COMMAND skate3_replay_reel_tests "${CMAKE_CURRENT_BINARY_DIR}/reel_tests_scratch")
   if(MSVC)
-    foreach(_replay_test skate3_replay_take_tests skate3_demo_file_tests skate3_video_writer_tests skate3_demo_render_settings_tests skate3_controller_cam_tests skate3_replay_studio_tests)
+    foreach(_replay_test skate3_replay_take_tests skate3_demo_file_tests skate3_video_writer_tests skate3_demo_render_settings_tests skate3_controller_cam_tests skate3_replay_studio_tests skate3_replay_reel_tests)
       target_compile_options(${_replay_test} PRIVATE /W4 /WX /permissive-)
     endforeach()
   endif()

@@ -21,6 +21,7 @@
 #include "skate1_free_skate.hpp" // ==== Skate 1 free skates ==== location_available
 #include "custom_free_skate.hpp" // ==== custom map free skates ==== each_location's custom maps
 #include "skate3/assets/skate2_world.hpp" // ==== skate 2 world ==== location_available
+#include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== world_of
 #include "online_hud_record.hpp"
 #include "online_items.hpp" // ==== online ==== custom items between players
 #include "skate3/render/camera.hpp"
@@ -106,7 +107,7 @@ struct ChallengeInfo {
     // ==== custom challenges ==== a challenge pack's game (challenge_packs.hpp, "cc_<id>"; user 2026-12-10: "the smokey challenges, make
     // em work online"): `map` its world's map stem (lower case), `game_type` its Skate 3 type, `title_id` its title as "#" text, `group`
     // its pack group's header ("Smokey's Challenges: Skate 2 Custom Spots"), `game` the Game filter's game of its world (1 Skate 1, 2
-    // Skate 2, 3 Skate 3). Its key is this port's own and holds the pack (id, version) and the challenge's data: only Community Edition
+    // Skate 2, 3 Skate 3, 7 Skate It). Its key is this port's own and holds the pack (id, version) and the challenge's data: only Community Edition
     // players with the same pack meet. The round host runs it as a custom map's box (online_challenge.hpp load_custom).
     bool pack = false;
     std::string group;
@@ -669,6 +670,38 @@ inline void set_custom_free_skates(std::vector<CustomFreeSkate> places) {
         custom_free_districts().push_back(district);
     }
 }
+// ==== skate it world ==== (user 2026-12-19: Skate It's levels in the online Freeskate tab, "only have 1 spawn per map it dont need
+// more") each Skate It level the player's data has: a district of one free skate place, "skateit_free_<map stem>", at the level's own
+// free-skate start (its freeskate_spawn_locator; the other slots on free ground round it, skate1_free_spawn), a key of this port's own
+inline constexpr std::string_view skate_it_free_prefix = "skateit_free_";
+struct SkateItFreeSkate {
+    std::string name, title, stem;    // "skateit_free_sk8it_paris", "Paris", "sk8it_paris" (the level's map stem, lower case)
+    std::array<float, 16> transform{}; // the locator's row-major matrix
+};
+inline std::vector<SkateItFreeSkate>& skate_it_free_list() {
+    static std::vector<SkateItFreeSkate> list;
+    return list;
+}
+inline std::vector<District>& skate_it_free_districts() {
+    static std::vector<District> list;
+    return list;
+}
+inline void set_skate_it_free_skates(std::vector<SkateItFreeSkate> places) {
+    skate_it_free_districts().clear();
+    skate_it_free_list() = std::move(places);
+    for (const auto& place : skate_it_free_list()) {
+        District district{};
+        district.map_stem = place.stem;
+        district.locations[0] = place.name;
+        district.own_key = true;
+        skate_it_free_districts().push_back(district);
+    }
+}
+inline const SkateItFreeSkate* skate_it_free_skate(std::string_view name) {
+    for (const auto& place : skate_it_free_list())
+        if (place.name == name) return &place;
+    return nullptr;
+}
 // ==== skate 2 dlc ==== each Skate 2 DLC world's online free skate places (net type 8 collections of its pack's vault: the
 // collection key, as the Rust port's, so its players meet in them) as a district of the world, with its whole-map place
 // ("whole_<map stem>", this port's own key). main.cpp sets them from the Skate 2 places catalog (skate2_online_places.hpp).
@@ -758,6 +791,7 @@ void each_location(Visit&& visit) {
     for (const District& district : skate2_dlc_districts()) one(district); // ==== skate 2 dlc ====
     for (const District& district : skate3_dlc_districts()) one(district); // ==== skate 3 dlc free skates ====
     for (const District& district : custom_free_districts()) visit(district, district.locations[0]); // ==== custom map free skates ====
+    for (const District& district : skate_it_free_districts()) visit(district, district.locations[0]); // ==== skate it world ====
 }
 // ==== whole-map free skates ==== the district a whole-map place covers; nullptr when the name is not one
 inline const District* whole_district(std::string_view name) {
@@ -780,6 +814,7 @@ inline std::string free_skate_title(std::string_view name) {
     if (name == "freeskate_sksc_hub") return "Skate School";
     if (const auto* place = skate1_free_skate(name)) return place->title;
     if (const auto* place = custom_free_skate(name)) return place->title; // ==== custom map free skates ==== the map's title
+    if (const auto* place = skate_it_free_skate(name)) return place->title; // ==== skate it world ==== the level's title
     if (const auto* place = skate3_dlc_free_skate(name)) return place->title; // ==== skate 3 dlc free skates ==== the world's title
     if (name == "whole_university") return "All of University"; // ==== whole-map free skates ====
     if (name == "whole_downtown") return "All of Downtown";
@@ -817,6 +852,7 @@ inline std::string world_of(std::string_view map_stem) {
     if (map_stem == "sanvanelonaskate1") return std::string(skate3::assets::kSkate1WorldStem);
     if (const auto* dlc = skate3::assets::find_skate2_dlc_world(map_stem)) return dlc->stream; // ==== skate 2 dlc ====
     if (const auto* place = skate3_dlc_world(map_stem)) return place->world; // ==== skate 3 dlc free skates ====
+    if (const auto* level = skate3::assets::find_skate_it_world(map_stem)) return std::string(level->stream); // ==== skate it world ====
     if (const auto* pack = pack_world(map_stem)) return pack->world; // ==== custom challenges ====
     return {};
 }

@@ -776,10 +776,10 @@ std::u16string CrossbarMenuModel::option_name(int option, int menu) const {
     const auto r = rows(menu);
     if (option < 0 || static_cast<std::size_t>(option) >= r.size()) return {};
     const auto* item = r[static_cast<std::size_t>(option)];
-    // ==== EA Nation sign-out ==== the Options tab's SignIn row while signed in: TU3's "Sign out of EA Nation"
-    // (ID_GAMESETTINGS_SIGNOUT; its helper text ID_CROSSBAR_SIGN_IN_OUT_HELPER_TEXT "Sign In or Out of EA Nation" is the
-    // row's either way). INFERRED: which label TU3's row getter shows when; the strings are the game's own.
-    if (item->name == "SignIn" && facts.online_signed_in) return localize("ID_GAMESETTINGS_SIGNOUT");
+    // ==== update check ==== (user 2026-12-19: "check updates in the game replace sign in/out of ea nation display the version number
+    // as the subtext") HOST: the Options tab's SignIn row (TU3's Sign in / Sign out of EA Nation: picking anything online signs in)
+    // is Check for Updates; its subtext is the version (option_helper_description)
+    if (item->name == "SignIn") return localize("##Check for Updates");
     return localize(item->label);
 }
 const CrossbarItem* CrossbarMenuModel::option_item(int option, int menu) const {
@@ -814,6 +814,7 @@ std::u16string CrossbarMenuModel::option_helper_description() const { // 0x8261E
             return localize(tables_->sub_option_helpers[static_cast<std::size_t>(kind)][static_cast<std::size_t>(sub_option_)]);
         return {};
     }
+    if (item && item->name == "SignIn" && !facts.version_text.empty()) return localize("##" + facts.version_text); // ==== update check ====
     return item ? localize(item->help) : std::u16string();
 }
 int CrossbarMenuModel::sub_option_kind() const {

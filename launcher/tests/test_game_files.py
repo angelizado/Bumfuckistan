@@ -91,6 +91,13 @@ def user_files(tmp_path: Path) -> Path:
     return folder
 
 
+def test_every_row_button_opens_a_chooser(game: Path) -> None:
+    # a row's pick with no first-launch chooser raised KeyError on its button (the Skate It row, build 609845)
+    from gui.first_launch import CHOOSERS
+    actions = [action for item in GameFiles(game).items() for _, action in item.picks]
+    assert "skate_it_iso" in actions and all(action in CHOOSERS for action in actions)
+
+
 def test_iso_found_in_gamedata(game: Path) -> None:
     skate3_iso(game / "gamedata" / "skate3.iso")
     iso, where = GameFiles(game).skate3_iso()
@@ -219,6 +226,46 @@ def test_skate1_data_folder_is_accepted(game: Path, user_files: Path) -> None:
     (nested / "data" / "content" / "world" / "stream" / "BAM.xst").write_bytes(b"x")
     files.pick_skate1(nested)
     assert files.skate1_value() == str(nested)
+
+
+def wii_image(path: Path, game: bytes = b"RVSP69", decrypted: bool = True) -> Path:
+    """A fake Wii disc header: the game id, the Wii magic at +0x18, +0x61 = 1 when its partitions are unencrypted."""
+    head = bytearray(0x400)
+    head[:len(game)] = game
+    struct.pack_into(">I", head, 0x18, 0x5D1C9EA3)
+    head[0x61] = 1 if decrypted else 0
+    path.write_bytes(bytes(head))
+    return path
+
+
+def test_skate_it_takes_a_decrypted_image_or_a_dolphin_folder(game: Path, user_files: Path) -> None:
+    """Skate It (Wii): its maps from a decrypted disc image or Dolphin's "Extract Entire Disc" folder; an encrypted image is refused
+    (the game holds no Wii key), with what to do instead."""
+    files = GameFiles(game)
+    rows = [i for i in files.items() if i.game == "Skate It"]
+    assert len(rows) == 1 and rows[0].status == "optional" and rows[0].picks == (("ISO...", "skate_it_iso"), ("Folder...", "skate_it_folder"))
+    assert files.skate_it_state() == (False, "missing")
+    with pytest.raises(GameFileError, match="Extract Entire Disc"):
+        files.pick_skate_it(wii_image(user_files / "SkateIt.iso", decrypted=False))
+    with pytest.raises(GameFileError, match="not Skate It"):
+        files.pick_skate_it(wii_image(user_files / "other.iso", game=b"RMGE01"))
+    with pytest.raises(GameFileError, match="not a Wii"):
+        files.pick_skate_it(skate3_iso(user_files / "skate3.iso"))
+    folder = user_files / "Skate It"
+    level = folder / "DATA" / "files" / "data" / "level" / "DIST_Sk8it_Xgames"
+    level.mkdir(parents=True)
+    with pytest.raises(GameFileError, match="no Skate It maps"):
+        files.pick_skate_it(folder)
+    (level / "DIST_Sk8it_Xgames_Pres.wst").write_bytes(b"ATOC")
+    result = files.pick("skate_it_folder", [folder])
+    assert result.added == [folder] and "not copied" in result.message
+    assert files.skate_it_state() == (True, str(folder))
+    text = (game / "gamedata" / "config.ini").read_bytes().decode()
+    assert f"skate_it_data = {folder}\r\n" in text and text.index("skate2_data") < text.index("skate_it_data")  # an older file: added under skate2_data
+    iso = wii_image(user_files / "skate_it_decrypted.iso")
+    files.pick("skate_it_iso", [iso])
+    assert files.skate_it_state() == (True, str(iso)) and not (game / "gamedata" / iso.name).exists()  # read in place, never copied
+    assert [i.status for i in files.items() if i.game == "Skate It"] == ["ok"]
 
 
 def test_no_gamedata_means_no_files(tmp_path: Path) -> None:

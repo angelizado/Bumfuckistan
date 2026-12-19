@@ -5,6 +5,7 @@
 #include "skate3/assets/challenge_map.hpp"
 #include "skate3/assets/hud_central.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
+#include "skate3/assets/skate2_world.hpp" // ==== location tabs ==== a Skate 2 DLC world's districts
 #include "skate3/viewer/debug_viewer.hpp"
 #include "world_directory.hpp"
 #include <windows.h>
@@ -667,7 +668,20 @@ public:
         const auto lower=[](std::string v){for(auto& c:v)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return v;};
         // ==== Skater XL maps ==== districts with a group (MapDistrict::group) are listed under one category of that name at the end
         // of the tab, in title order; a map whose only row is its Start is that row itself (one press less: the list is the maps)
-        std::vector<std::pair<std::string,assets::ChallengeMapModel::Item>> groups;
+        // ==== location tabs ==== (user 2026-12-19: "split map locations by game into different tabs ..., only on normal challenge map not
+        // online") HOST: the Locations are split into one tab per game that has any (Skate 3, Skate 2, Skate 1, Skate It, Custom Maps:
+        // custom and Skater XL maps); with one game only, the retail Locations tab as it was. The game of a district: its rows' ids
+        // (fe:skate2_ / fe:skate1_ / fe:skateit_ / fe:cm_), its world, or its group (Skater XL Maps, "Skate It").
+        static constexpr std::array<const char16_t*,5> kGameTabs{u"Skate 3",u"Skate 2",u"Skate 1",u"Skate It",u"Custom Maps"};
+        const auto game_of=[](const missions::MapDistrict& d)->std::size_t{
+            const std::string id=d.locations.empty()?std::string():d.locations.front().id;
+            if(id.starts_with("fe:skateit_")||d.group=="Skate It"||(d.world.size()>11&&iequals(std::string_view(d.world).substr(0,11),"DIST_Sk8it_")))return 3;
+            if(id.starts_with("fe:cm_")||!d.group.empty())return 4;
+            if(id.starts_with("fe:skate1_")||iequals(d.world,"SanVanelonaSkate1"))return 2;
+            if(id.starts_with("fe:skate2_")||assets::is_skate2_world(d.world)||assets::find_skate2_dlc_world(d.world))return 1;
+            return 0;};
+        std::array<std::vector<assets::ChallengeMapModel::Item>,kGameTabs.size()> games;
+        std::vector<std::pair<std::string,assets::ChallengeMapModel::Item>> groups;std::vector<std::size_t> group_game;
         for(const auto& d:catalog_.map_districts){ // retail listing order; destinations in another district need cross-district travel (not wired for locations yet)
             assets::ChallengeMapModel::Item district;district.text=text(d.title);district.helper=text(d.helper);
             // A location row has no helper text (HasHelper 826485A0: map_filter / map_listing only); its description and photo
@@ -700,16 +714,19 @@ public:
             if(district.children.empty())continue;
             if(!d.group.empty()){
                 auto group=std::find_if(groups.begin(),groups.end(),[&](const auto& g){return g.first==d.group;});
-                if(group==groups.end()){groups.push_back({d.group,{}});group=std::prev(groups.end());group->second.text=text(d.group);}
+                if(group==groups.end()){groups.push_back({d.group,{}});group_game.push_back(game_of(d));group=std::prev(groups.end());group->second.text=text(d.group);}
                 if(district.children.size()==1){auto row=std::move(district.children.front());row.text=district.text;group->second.children.push_back(std::move(row));}
                 else group->second.children.push_back(std::move(district));
                 continue;}
-            model.listings[2].items.push_back(std::move(district));
+            games[game_of(d)].push_back(std::move(district));
         }
-        for(auto& entry:groups){auto& group=entry.second;
+        for(std::size_t g=0;g<groups.size();++g){auto& group=groups[g].second;
             const auto folded=[](std::u16string v){for(auto& c:v)if(c<128)c=static_cast<char16_t>(std::tolower(static_cast<int>(c)));return v;};
             std::stable_sort(group.children.begin(),group.children.end(),[&](const auto& a,const auto& b){return folded(a.text)<folded(b.text);});
-            model.listings[2].items.push_back(std::move(group));}
+            games[group_game[g]].push_back(std::move(group));}
+        if(std::count_if(games.begin(),games.end(),[](const auto& g){return !g.empty();})<=1){for(auto& g:games)for(auto& item:g)model.listings[2].items.push_back(std::move(item));}
+        else{model.super_categories.pop_back();model.listings.pop_back(); // the Locations tab: one per game, in kGameTabs' order
+            for(std::size_t g=0;g<games.size();++g)if(!games[g].empty()){model.super_categories.push_back(kGameTabs[g]);model.listings.push_back({std::move(games[g]),0});}}
         // Original map_listing progression_active/completed predicates reject
         // NoProfileFreeSkate and ProfileFreeSkate. Completed also needs genuine
         // completed challenges. Content inspection deliberately shows all data.
@@ -773,6 +790,9 @@ public:
         // "online:free:<name>" under Freeskate Locations' Custom Maps
         struct CustomFree{std::string name,title;};
         std::vector<CustomFree> custom_free;
+        // ==== skate it world ==== each Skate It level's one free skate (online_play.hpp skate_it_free_skate): rows "online:free:<name>"
+        // under Freeskate Locations' Skate It, titled with the level's name
+        std::vector<CustomFree> skate_it_free;
         // ==== skate 3 dlc free skates ==== TU3's own free skate places in its DLC worlds (online_play.hpp Skate3DlcFreeSkate): `title` the
         // world's ("Zen Plaza - Empty": a park's variants say which). Rows "online:free:<name>", each world a list of its own (as the
         // Challenge Map's Locations); `world` its stream (DIST_ZenPlazaPark), `variant` its world record (dist_zenplazapark_empty).
@@ -791,16 +811,20 @@ public:
     };
     // ==== game filter ==== (user 2026-12-09: "allow on the online challenge map/spot battle to do filter by game like eg filter by
     // like skate 1 skate 2 skate 3 or custom maps") which game's places the Online Challenge Map lists: 0 every game, 1 Skate 1 (San
-    // Van), 2 Skate 2 (New San Van), 3 Skate 3 (its districts, Skate School, the DLC challenges), 4 the player's custom maps. The
+    // Van), 2 Skate 2 (New San Van), 3 Skate 3 (its districts, Skate School, the DLC challenges), 4 the player's custom maps, 5 the
+    // challenge packs' games but Smokey's, 6 Smokey's Challenges' (user 2026-12-19: "add the filter options on filtering by game for
+    // custom challenges and smokeys challenges (only add that if its installed)"; a pack's game is in its world's game too). The
     // Freeskate and Versus tabs share it (a "Game" row in their Options: A goes to the next game, "online:filter"); populate_online_map
     // offers the games it has places of (online_filter_games_) and lists every game while the chosen one has none.
-    static constexpr std::array<std::string_view,5> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps"};
+    // ==== skate it world ==== 7: Skate It (the Skate It pack's score attacks, as the Party Play map's Game row; user 2026-12-19: "add the filter there")
+    static constexpr std::array<std::string_view,8> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Custom Challenges","Smokey's Challenges","Skate It"};
+    static int pack_filter(std::string_view group){return group.starts_with("Smokey's Challenges")?6:group.starts_with("Skate It")?7:5;} // a pack place's own game (its group "<pack>: <title>")
     int online_game_filter=0;
     mutable std::vector<int> online_filter_games_{0};
     // ==== Select Random ==== (user 2026-12-12: "the random shi should also be online challenge map too") each Versus type's places,
     // every game's whatever the Game filter lists (populate_online_map, by type id): the Select Random popup's choices
     // (PauseMenuHost::open_online_random). `name` the row's place ("online:<name>"), `kind` a Spot Battle list's "Spot Battles" /
-    // "Session Spots" (empty in the other types), `game` "Skate 3" / "Skate 2" / "Skate 1" / "Custom Maps" / "Challenge Packs"
+    // "Session Spots" (empty in the other types), `game` "Skate 3" / "Skate 2" / "Skate 1" / "Skate It" / "Custom Maps" / "Challenge Packs"
     // (the Party Play popup's names), `title` its row's title (Custom Selection's rows).
     struct OnlineRandomPlace{std::string name,kind,game,title;};
     mutable std::map<std::string,std::vector<OnlineRandomPlace>,std::less<>> online_random_places_;
@@ -883,7 +907,8 @@ public:
              const bool skate2=(online.skate2_available&&!online.skate2.empty())||pack_in(2);
              const bool skate3=!online.free_skate.empty()||!online.skate3_dlc_free.empty()||std::any_of(online.types.begin(),online.types.end(),[](const auto& t){return !t.challenges.empty();})||pack_in(3);
              const bool custom=!online.custom.empty()||!online.custom_free.empty();
-             for(const auto& [game,has]:std::array<std::pair<int,bool>,4>{{{1,skate1},{2,skate2},{3,skate3},{4,custom}}})if(has)online_filter_games_.push_back(game);}
+             const auto pack_of=[&](int game){return std::any_of(online.packs.begin(),online.packs.end(),[&](const auto& p){return pack_filter(p.group)==game;});};
+             for(const auto& [game,has]:std::array<std::pair<int,bool>,7>{{{1,skate1},{2,skate2},{3,skate3},{7,pack_of(7)||!online.skate_it_free.empty()},{4,custom},{5,pack_of(5)},{6,pack_of(6)}}})if(has)online_filter_games_.push_back(game);}
             const int filter=std::find(online_filter_games_.begin(),online_filter_games_.end(),online_game_filter)!=online_filter_games_.end()?online_game_filter:0;
             const bool filtering=online_filter_games_.size()>2; // two games or more: the Game row
             const auto shown=[&](int game){return filter==0||filter==game;};
@@ -1006,6 +1031,17 @@ public:
                     if(auto whole=whole_row("whole_sanvanelonaskate1","map");whole&&!district.children.empty())district.children.insert(district.children.begin(),std::move(*whole));
                     if(!district.children.empty())listing.items.push_back(std::move(district));
                 }
+                if(shown(7)&&!online.skate_it_free.empty()){ // ==== skate it world ==== the Skate It levels, one free skate each, after San Van's
+                    Item district;district.text=text("Skate It");district.helper=text("Skate It's levels: free skate with Community Edition players who have Skate It");
+                    for(const auto& p:online.skate_it_free){
+                        Item row;row.mission_id="online:free:"+p.name;row.text=text(p.title);
+                        row.description=text(p.title+" (Skate It). An online free skate of the level, from its own start: only Community Edition players with Skate It can join.");
+                        row.map_icon="teleport";place(row);
+                        district.children.push_back(std::move(row));
+                    }
+                    std::stable_sort(district.children.begin(),district.children.end(),[&](const Item& a,const Item& b){return by_title(a.text,b.text);});
+                    listing.items.push_back(std::move(district));
+                }
                 if(shown(4)){ // ==== custom map free skates ==== each custom map, the whole of it (user 2026-12-09), after San Van's
                     Item district;district.text=text("Custom Maps");district.helper=text("Your custom maps: free skate on the whole map with Community Edition players who have the same map");
                     for(const auto& p:online.custom_free){
@@ -1053,7 +1089,7 @@ public:
                      if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2",p.title});
                      if(spot)for(const auto& p:online.skate1)random_places.push_back({p.name,kind(false),"Skate 1",p.title});
                      for(const auto& p:online.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps",p.title.empty()?p.name:p.title});
-                     for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Challenge Packs",p.title.empty()?p.name:p.title});}
+                     for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),pack_filter(p.group)==7?"Skate It":"Challenge Packs",p.title.empty()?p.name:p.title});}
                     const bool random_row=!random_places.empty()&&(!online.in_session||online.host);
                     if(!online.in_session||random_row||filtering){
                         category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
@@ -1146,7 +1182,7 @@ public:
                         for(const auto& p:online.packs){
                             if(p.net_type!=type.net_type)continue;
                             ++places_all;
-                            if(!shown(p.game))continue;
+                            if(!shown(p.game)&&filter!=pack_filter(p.group))continue;
                             Item row;row.mission_id="online:"+p.name;row.text=text(p.title.empty()?p.name:p.title);
                             row.description=text(std::string(p.session?"A Session Spot":"A challenge")+" from a challenge pack ("+p.group+")"+(p.session?": every line of the turn adds up.":", played on the game's own rules at its spot.")
                                 +" Only Community Edition players with the same pack can join.");

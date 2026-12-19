@@ -174,6 +174,7 @@ struct DebugViewerOptions {
     bool hidden = false;
     bool print_fps = false; // diagnostic: print the half-second fps with the camera position / forward (perf checks)
     std::uintptr_t embed_parent_window{}; // Existing host HWND; render this viewer as a child covering its client area.
+    bool start_borderless = false; // a window made here starts borderless over its monitor (Alt+Enter's state; config.ini fullscreen)
     int width = 1600, height = 900;
     render::RenderResolution resolution{};
     std::uint32_t msaa_samples = 1; // scene MSAA (1 = off), clamped to the device
@@ -242,6 +243,9 @@ struct DistrictStream {
     // map stem SanVanelona, pack = its content/worldbam.big, directory BAM; data_dir stays Skate 3's game data for db.big).
     std::filesystem::path skate2;
     std::filesystem::path skate1{};
+    // ==== skate it world ==== the Skate It data folder (assets/skate_it_world.hpp find_skate_it_data) when the map is one of its worlds
+    // (stem Sk8it_<World>); `directory` is then the world's stream (DIST_Sk8it_<World>)
+    std::filesystem::path skate_it{};
     bool skate2_dlc = false; // ==== skate 2 dlc ==== a Skate 2 DLC world (pack = its DLC .big, directory = its stream): no city hulls or proxy
     std::string describe() const;     // the archive (and directory) for logs
 };

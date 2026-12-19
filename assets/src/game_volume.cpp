@@ -312,10 +312,95 @@ void read_disc_directory(Volume& v, const RandomFile& file, std::uint64_t partit
     }
 }
 
+// ---------------------------------------------------------------- Wii disc, decrypted (==== skate it world ====)
+
+// A Wii disc image whose game partition is stored decrypted and without its hash blocks, as Dolphin reads an image marked unencrypted
+// (research/SKATE_IT_WORLD.md 1, RECOVERED on the user's disc): the Wii magic 0x5D1C9EA3 at +0x18 and +0x61 = 1; the partition table at
+// 0x40000 (group 0: u32 count, u32 table offset >> 2; entries {u32 offset >> 2, u32 type}, type 0 = the game); the partition's data
+// offset >> 2 at +0x2B8; its boot.bin at that data start (the FST offset >> 2 at +0x424, its size >> 2 at +0x428); FST entries 12 bytes
+// {u8 folder, u24 name offset, u32 file offset >> 2 (folder: parent), u32 size (folder: the index after its last entry)}, names after
+// the entries. A file is one run of bytes at the data start + its offset << 2. An encrypted image (+0x61 = 0) is not read: CE holds
+// no Wii key.
+struct WiiVolume { std::uint64_t base = 0, fst = 0, fst_size = 0; };
+std::optional<WiiVolume> wii_partition(const RandomFile& file) {
+    if (file.size() < 0x50000) return std::nullopt;
+    std::array<std::uint8_t, 0x64> head{};
+    if (file.read(0, head.data(), head.size()) != head.size() || u32be(head.data() + 0x18) != 0x5D1C9EA3u || head[0x61] == 0) return std::nullopt;
+    std::array<std::uint8_t, 8> group{};
+    if (file.read(0x40000, group.data(), group.size()) != group.size()) return std::nullopt;
+    const std::uint32_t count = u32be(group.data());
+    const std::uint64_t table = std::uint64_t(u32be(group.data() + 4)) << 2;
+    if (count == 0 || count > 64 || table + 8ull * count > file.size()) return std::nullopt;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::array<std::uint8_t, 8> e{};
+        if (file.read(table + 8ull * i, e.data(), e.size()) != e.size() || u32be(e.data() + 4) != 0) continue;
+        const std::uint64_t partition = std::uint64_t(u32be(e.data())) << 2;
+        std::array<std::uint8_t, 4> data_offset{};
+        if (file.read(partition + 0x2B8, data_offset.data(), 4) != 4) return std::nullopt;
+        WiiVolume w;
+        w.base = partition + (std::uint64_t(u32be(data_offset.data())) << 2);
+        std::array<std::uint8_t, 0x430> boot{};
+        if (file.read(w.base, boot.data(), boot.size()) != boot.size() || u32be(boot.data() + 0x18) != 0x5D1C9EA3u) return std::nullopt;
+        w.fst = std::uint64_t(u32be(boot.data() + 0x424)) << 2;
+        w.fst_size = std::uint64_t(u32be(boot.data() + 0x428)) << 2;
+        if (w.fst_size < 12 || w.fst_size > (64u << 20) || w.base + w.fst + w.fst_size > file.size()) return std::nullopt;
+        return w;
+    }
+    return std::nullopt;
+}
+
+void mount_wii(Volume& v, const RandomFile& file, const WiiVolume& w) {
+    v.info.kind = ContainerKind::disc_image;
+    v.info.partition = w.base;
+    const auto fst = file.bytes(w.base + w.fst, static_cast<std::size_t>(w.fst_size));
+    const std::uint32_t entries = u32be(fst.data() + 8);
+    const std::uint64_t names = 12ull * entries;
+    if (entries == 0 || names > fst.size()) fail(v.path, "Wii disc: the file table's size does not hold its entries");
+    const auto name_of = [&](std::uint32_t i) {
+        const std::uint64_t at = names + (u32be(fst.data() + 12ull * i) & 0xFFFFFFu);
+        std::uint64_t end = at;
+        while (end < fst.size() && fst[end]) ++end;
+        if (at >= fst.size() || end >= fst.size()) fail(v.path, "Wii disc: a name runs past the file table");
+        const std::wstring name = latin1(fst.data() + at, static_cast<std::size_t>(end - at));
+        if (unsafe_name(name)) fail(v.path, "Wii disc: an unsafe or empty name in the file table");
+        return name;
+    };
+    // entries (first, end) of a folder go under `parent`; a folder entry's size word is the index after its last entry
+    const auto walk = [&](auto&& self, std::uint32_t first, std::uint32_t end, std::uint32_t parent, int depth) -> void {
+        if (depth > 32) fail(v.path, "Wii disc: folders nested too deep");
+        for (std::uint32_t i = first; i < end;) {
+            const std::uint8_t* e = fst.data() + 12ull * i;
+            Node node;
+            node.name = name_of(i);
+            node.dir = e[0] != 0;
+            const auto index = static_cast<std::uint32_t>(v.nodes.size());
+            if (node.dir) {
+                const std::uint32_t next = u32be(e + 8);
+                if (next <= i || next > end) fail(v.path, "Wii disc: a folder's entries run outside its parent");
+                v.nodes.push_back(std::move(node));
+                v.nodes[parent].children.push_back(index);
+                self(self, i + 1, next, index, depth + 1);
+                i = next;
+            } else {
+                node.offset = w.base + (std::uint64_t(u32be(e + 4)) << 2);
+                node.size = u32be(e + 8);
+                if (node.offset + node.size > file.size()) fail(v.path, "Wii disc: a file runs past the end of the image");
+                v.nodes.push_back(std::move(node));
+                v.nodes[parent].children.push_back(index);
+                ++i;
+            }
+        }
+    };
+    walk(walk, 1, entries, 0, 0);
+}
+
 void mount_disc(Volume& v, const RandomFile& file) {
     std::uint32_t root_sector = 0, root_size = 0;
     const auto partition = disc_partition(file, &root_sector, &root_size);
-    if (!partition) fail(v.path, "not an Xbox 360 game disc image (no XDVDFS volume found)");
+    if (!partition) {
+        if (const auto wii = wii_partition(file)) return mount_wii(v, file, *wii); // ==== skate it world ====
+        fail(v.path, "not an Xbox 360 game disc image (no XDVDFS volume found) nor a decrypted Wii disc image");
+    }
     v.info.kind = ContainerKind::disc_image;
     v.info.partition = *partition;
     read_disc_directory(v, file, *partition, root_sector, root_size, 0, 0);
@@ -659,7 +744,7 @@ ContainerKind identify_container(const std::filesystem::path& path) {
         std::array<std::uint8_t, 0x380> head{};
         if (file.read(0, head.data(), head.size()) == head.size() && is_package_header(head.data(), head.size()))
             return ContainerKind::package;
-        if (disc_partition(file)) return ContainerKind::disc_image;
+        if (disc_partition(file) || wii_partition(file)) return ContainerKind::disc_image; // (a decrypted Wii disc: ==== skate it world ====)
     } catch (const std::exception&) {
     }
     return ContainerKind::none;

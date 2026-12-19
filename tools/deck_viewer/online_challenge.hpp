@@ -530,7 +530,9 @@ public:
             // user 2026-12-04: "custom maps need the infinite rounds thing too", "add infinite rounds to skate 3 maps too"): the
             // same end and join, the Rust port's sources over TU3's handlers of the same keys (sm::spot_battle_online_graph).
             if (!skate2_graph_ && challenge_.type == 53) {
-                const bool cut_at_timer = challenge_.name.starts_with("cc_"); // ==== challenge packs end at the timer ====
+                // ==== challenge packs end at the timer ==== (Smokey's sessions); Skate It's score attacks keep Skate 3's 2 s after it (user
+                // 2026-12-19: "add the 2 second thing skate 3 has at the end of challenges")
+                const bool cut_at_timer = challenge_.name.starts_with("cc_") && !challenge_.name.starts_with("cc_skateit_");
                 if (auto joined = sm::spot_battle_online_graph(graph_, cut_at_timer)) {
                     runtime_graph = std::move(*joined);
                     spot_battle_join_ = true;

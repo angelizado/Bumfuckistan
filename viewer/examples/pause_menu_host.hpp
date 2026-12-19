@@ -25,6 +25,7 @@
 #include "menu_mouse.hpp"  // ==== mouse ==== the game's own menus by the mouse
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
+#include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== the Game row's Skate It (find_skate_it_world)
 #include "skate3/assets/crossbar_menu.hpp"
 #include "skate3/assets/challenge_map.hpp"
 #include "skate3/assets/mission_entry.hpp"
@@ -71,10 +72,12 @@
 #include "skate3/assets/object_dropper.hpp"
 #include "skate3/replay/editor_host.hpp" // ==== replay ==== the Replay Editor (replay/: take, capture, editor)
 #include "skate3/replay/controller_cam.hpp" // ==== controller cam ==== the controller over the replay
+#include "skate3/replay/studio/reel.hpp" // ==== skate.Reel ==== My Replays: the demos and saved replays
 #include "skate3/camera_sweep.hpp"
 #include "../src/startup_fe_sound.hpp"
 #include <windows.h>
 #include <Xinput.h>
+#include <shellapi.h> // ==== skate.Reel ==== My Replays deletes to the Recycle Bin (SHFileOperationW)
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -1173,7 +1176,7 @@ public:
     // the one taking keys now (null: none); the host feeds it the window's key queue (TextEntryPopup::key). A new typed entry
     // goes in this list, not into its own key handling.
     assets::TextEntryPopup* typing()const{
-        for(auto* entry:{cheat_entry_.get(),name_entry_.get(),save_park_.get(),swap_name_.get(),settings_entry_.get(),search_entry_.get(),mods_entry_.get(),cas_hex_entry_.get(),party_entry_.get(),demo_name_entry_.get()})if(entry&&entry->entering())return entry; // ==== skater setups ==== a setup's name; a settings row's text; ==== demo names ====
+        for(auto* entry:{cheat_entry_.get(),name_entry_.get(),save_park_.get(),swap_name_.get(),settings_entry_.get(),search_entry_.get(),mods_entry_.get(),cas_hex_entry_.get(),party_entry_.get(),demo_name_entry_.get(),replay_name_entry_.get()})if(entry&&entry->entering())return entry; // ==== skater setups ==== a setup's name; a settings row's text; ==== demo names ====
         return nullptr;}
     // Extras > Enter Cheat Code: the accepted text reaches extras_screen()->on_code.
     assets::ExtrasScreen* extras_screen()const{return extras_;}
@@ -1285,6 +1288,9 @@ public:
     bool demo_name_typing()const{return demo_name_entry_&&demo_name_entry_->entering();}
     void demo_name_input(assets::FeInput in){if(demo_name_typing()&&demo_name_entry_->input(in))demo_name_entry_->close();}
     void close_demo_name(){if(demo_name_typing()){demo_name_entry_->cancel();demo_name_entry_->close();}}
+    // ==== replay names ==== Name Replay over the replay editor (main.cpp gives it Enter / Esc; the pad's A / B: EditorScreen::pad)
+    bool replay_naming()const{return replay_name_entry_&&replay_name_entry_->entering();}
+    void replay_name_input(assets::FeInput in){if(replay_naming()&&replay_name_entry_->input(in))replay_name_entry_->close();}
     // Edit Skaters: the UI slot of the player card's portrait (kPortraitWidth x kPortraitHeight RGBA), filled by the host.
     static constexpr std::uint32_t kPortraitWidth=128,kPortraitHeight=256;
     std::optional<std::uint32_t> portrait_slot()const{return portrait_slot_;}
@@ -1566,16 +1572,22 @@ public:
         model.items.clear();model.super_categories.clear();model.listings.clear();
         std::size_t total=0,customs=0;
         // ==== game filter ==== (as the Online Challenge Map's, mission_host.hpp online_game_filter) the games of these lists: 1 Skate 1
-        // (San Van), 2 Skate 2 (New San Van), 3 Skate 3, 4 custom maps; the Game row lists one of them (party_game_filter_)
+        // (San Van), 2 Skate 2 (New San Van), 3 Skate 3, 4 custom maps, 5 / 6 the challenge packs' but Smokey's / Smokey's Challenges'
+        // (a group "Smokey's Challenges...": 6, as MissionHost::pack_filter; a pack's game is in its world's game too), 7 Skate It (the
+        // Skate It pack's score attacks, in its levels; user 2026-12-19: "add the filter for skate it challenges so i dont have to scroll
+        // for eternity"); the Game row lists one of them (party_game_filter_)
         const auto game_of=[&](const assets::PartyPlaySetupScreen::Location& at){const auto k=kind_of(at);
-            if(k==Kind::pack)return skate2_world(at.world)?2:3; // ==== custom challenges ==== the game of its world
+            if(k==Kind::pack)return skate2_world(at.world)?2:assets::find_skate_it_world(at.world)?7:3; // ==== custom challenges ==== the game of its world
             return k==Kind::custom?4:k==Kind::skate2?2:k==Kind::skate1?1:3;};
+        const auto in_game=[&](const assets::PartyPlaySetupScreen::Location& at,int game){
+            return game_of(at)==game||(kind_of(at)==Kind::pack&&(at.world_title.starts_with("Smokey's Challenges")?6:at.world_title.starts_with("Skate It")?7:5)==game);}; // (world_title: the pack's group; as MissionHost::pack_filter)
         party_filter_games_={0};
-        for(const int game:{1,2,3,4})
-            if(std::any_of(lists.begin(),lists.end(),[&](const auto& l){return std::any_of(l.begin(),l.end(),[&](const auto& at){return game_of(at)==game;});}))party_filter_games_.push_back(game);
+        for(const int game:{1,2,3,7,4,5,6})
+            if(std::any_of(lists.begin(),lists.end(),[&](const auto& l){return std::any_of(l.begin(),l.end(),[&](const auto& at){return in_game(at,game);});}))party_filter_games_.push_back(game);
         const int filter=std::find(party_filter_games_.begin(),party_filter_games_.end(),party_game_filter_)!=party_filter_games_.end()?party_game_filter_:0;
         const bool filtering=party_filter_games_.size()>2;
-        const auto game_name=[](int game){static constexpr std::array<std::string_view,5> names{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps"};return std::string(names[static_cast<std::size_t>(std::clamp(game,0,4))]);};
+        const auto game_name=[](int game){static constexpr std::array<std::string_view,8> names{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Custom Challenges","Smokey's Challenges","Skate It"};
+            return std::string(names[static_cast<std::size_t>(std::clamp(game,0,7))]);};
         { // ---- Versus ----
             Listing listing;
             listing.items.push_back(header("ID_MAP_COMMAND_UNRANKED_VERSUS"));
@@ -1599,7 +1611,7 @@ public:
                 std::vector<std::pair<std::string,std::vector<Row>>> pack_rows; // ==== custom challenges ==== a pack group's header: its rows (file order)
                 const auto& list=lists[static_cast<std::size_t>(type.event)];
                 for(std::size_t i=0;i<list.size();++i){
-                    if(filter!=0&&game_of(list[i])!=filter)continue;
+                    if(filter!=0&&!in_game(list[i],filter))continue;
                     switch(kind_of(list[i])){
                     case Kind::custom:{ // ==== custom maps ==== in its type's list under its map's title (user 2026-12-09: no tab of their own)
                         ++customs;const std::string map=list[i].world_title.empty()?std::filesystem::path(list[i].world.substr(7)).stem().string():list[i].world_title;
@@ -1714,11 +1726,12 @@ public:
     // selection menu where it lets you select like session spot or spot battle, game thing like skate 1/2/3/custom") Each type's list
     // on the Party Play map opens with Select Random ("party:random:<event>"); A on it opens Game Settings' own screen on the host screen
     // core:party/random as a popup over the map (PauseFrontEnd::push_map_popup, the CAS Filter's pattern): Pick Random, then an On / Off
-    // row for each kind (a Spot Battle list's Spot Battles / Session Spots) and each game (Skate 3, Skate 2, Skate 1, Custom Maps,
-    // Challenge Packs) that type's list has, and how many challenges they leave. Pick Random takes one of those at random as A on its
+    // row for each kind (a Spot Battle list's Spot Battles / Session Spots) and each game (Skate 3, Skate 2, Skate 1, Skate It, Custom
+    // Maps, Challenge Packs) that type's list has, and how many challenges they leave. Pick Random takes one of those at random as A on its
     // row would (party_map_row_, so B on the setup page comes back to that row); B closes the popup. The last kind / game left on
     // stays on. The choices are kept between sessions (random_choices) and are the same for every type (a game switched off is off in every list).
     static std::string party_random_game(const assets::PartyPlaySetupScreen::Location& at){
+        if(at.challenge.starts_with("cc_skateit_"))return "Skate It"; // ==== skate it world ==== the Skate It pack's score attacks
         if(at.challenge.starts_with("cc_"))return "Challenge Packs"; // ==== custom challenges ====
         if(at.world.starts_with("custom:"))return "Custom Maps";
         if(at.world=="SanVanelona"||assets::find_skate2_dlc_world(at.world)!=nullptr)return "Skate 2";
@@ -1734,7 +1747,7 @@ public:
         const auto& list=party_setup_->locations()[static_cast<std::size_t>(party_random_event_)];
         for(const char* k:{"Spot Battles","Session Spots"})
             if(std::any_of(list.begin(),list.end(),[&](const auto& at){return party_random_kind(party_random_event_,at)==k;}))kinds.push_back(k);
-        for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})
+        for(const char* g:{"Skate 3","Skate 2","Skate 1","Skate It","Custom Maps","Challenge Packs"})
             if(std::any_of(list.begin(),list.end(),[&](const auto& at){return party_random_game(at)==g;}))games.push_back(g);
         return {kinds,games};}
     // the indexes into the type's list the choices leave
@@ -1832,7 +1845,7 @@ public:
                 screen.rows.push_back(std::move(row));}}
         random_picker_={};
         if(maps.size()>1){ // ==== Custom Selection ====
-            constexpr std::array<std::string_view,5> order{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"};
+            constexpr std::array<std::string_view,6> order{"Skate 3","Skate 2","Skate 1","Skate It","Custom Maps","Challenge Packs"};
             const auto rank=[&](const RandomMap& m){return std::find(order.begin(),order.end(),m.game)-order.begin();};
             const auto lower=[](std::string s){for(char& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;};
             std::stable_sort(maps.begin(),maps.end(),[&](const RandomMap& a,const RandomMap& b){
@@ -2033,7 +2046,7 @@ public:
         const auto has=[this](std::string RandomPlace::*field,std::string_view value){
             return std::any_of(online_random_places_.begin(),online_random_places_.end(),[&](const RandomPlace& p){return p.*field==value;});};
         for(const char* k:{"Spot Battles","Session Spots"})if(has(&RandomPlace::kind,k))kinds.push_back(k);
-        for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})if(has(&RandomPlace::game,g))games.push_back(g);
+        for(const char* g:{"Skate 3","Skate 2","Skate 1","Skate It","Custom Maps","Challenge Packs"})if(has(&RandomPlace::game,g))games.push_back(g);
         std::vector<std::pair<std::string,std::function<void()>>> rows;
         for(const auto& [key,option]:actions)rows.push_back({localize_utf8(key),[this,option]{online_random_pick(option);}});
         std::vector<RandomMap> maps;
@@ -2150,6 +2163,19 @@ public:
     bool replay_active()const{return replay_editor_.active();}
     // The Replay Editor itself (its recording, screens, and the host's drawing of the other recorded systems: `extras`).
     replay::EditorHost& replay_editor(){return replay_editor_;}
+    // ==== skate.Reel ==== (main.cpp) the demos folder, and opening one of My Replays' items: "" = it opens (main.cpp puts it in the
+    // Replay Editor, or travels to its map first), "?question" = ask first (Yes: asked again with confirmed), "!why" = it cannot
+    std::function<std::filesystem::path()> reel_demos_folder;
+    std::function<std::string(const std::filesystem::path& file,bool demo,bool confirmed)> reel_open;
+    void open_reel_item(const std::filesystem::path& file,bool demo,bool confirmed){
+        const auto answer=reel_open?reel_open(file,demo,confirmed):std::string("!The Replay Editor is not available here");
+        std::cout<<"SKATE_REEL open "<<(demo?"demo ":"replay ")<<file.string()<<(answer.empty()?std::string(): ": "+answer)<<'\n';
+        if(answer.empty()){if(pause_fe->active())pause_fe->toggle();return;} // the pause stack leaves (Start's way); the editor opens alone
+        const bool ask=answer.front()=='?';
+        const auto text="#"+answer.substr(ask||answer.front()=='!'?1:0);
+        if(ask)show_park_popup(text,{"ID_COMMON_YES","ID_COMMON_NO"},0,[this,file,demo](int i){if(i==0)open_reel_item(file,demo,true);},"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
+        else show_park_popup(text,{"ID_COMMON_OK"},0,nullptr,"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
+    }
     void set_replay_show_prompt_hidden(bool hidden){if(replay_editor_.screen)replay_editor_.screen->set_show_prompt_hidden(hidden);} // the Clean Replays mod
     // ==== career story ==== the recording under a highlight reel's scenes (the game replays the run, main.cpp): its last
     // presentation time, and the presentation at a time (clamped to the recording)
@@ -2390,6 +2416,7 @@ public:
         if(cheat_entry_)report(*cheat_entry_);
         if(name_entry_)report(*name_entry_);
         if(demo_name_entry_)report(*demo_name_entry_);
+        if(replay_name_entry_)report(*replay_name_entry_);
         if(import_skater_)report(*import_skater_);
         if(create_skater_)report(*create_skater_);
     }
@@ -2518,6 +2545,12 @@ public:
     void set_online_signed_in(bool on){
         if(crossbar_model->facts.online_signed_in==on)return;
         crossbar_model->facts.online_signed_in=on;
+        if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
+    }
+    // ==== update check ==== the Options tab's Check for Updates row's subtext (the version, or "Checking ..."), drawn again in place
+    void set_version_text(std::string text){
+        if(crossbar_model->facts.version_text==text)return;
+        crossbar_model->facts.version_text=std::move(text);
         if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
     }
     // ==== Better Party Play ==== the built-in mod's switch for the Party Play setup screen (1 player, The Legend)
@@ -3649,6 +3682,10 @@ private:
             }catch(const std::exception& e){std::cerr<<"FE screen ReplayHelp unavailable: "<<e.what()<<'\n';}
             if(const auto popup=load_movie("source/screens/popup/sk8popup"))try{
                 replay_editor_.popup=std::make_unique<assets::ConfirmPopup>(popup);configure_screen(*replay_editor_.popup);editor->popup_screen=replay_editor_.popup.get();
+                // ==== replay names ==== Name Replay after Save Replay (EditorScreen::name_popup): the characters a file name may hold
+                replay_name_entry_=std::make_unique<assets::TextEntryPopup>(popup);configure_screen(*replay_name_entry_);editor->name_popup=replay_name_entry_.get();
+                replay_name_entry_->title_id="#Name Replay";
+                for(char c=0x20;c<0x7f;++c)if(std::string_view("\\/:*?\"<>|").find(c)==std::string_view::npos)replay_name_entry_->valid_characters+=c;
             }catch(const std::exception& e){std::cerr<<"Replay popup unavailable: "<<e.what()<<'\n';}
             if(o.game_big_dir)editor->shake_takes=replay::load_shake_takes(*o.game_big_dir/"scene.big"); // ICELite.bin context 1000
             {std::size_t takes=0,frames=0;for(const auto& s:editor->shake_takes)if(!s.frames.empty()){++takes;frames+=s.frames.size();}
@@ -3882,6 +3919,53 @@ private:
                         if(i!=1)return;
                         park_session::remove_saved(id);std::cout<<"MY_PARKS deleted item "<<id<<'\n';
                         show_park_popup("ID_COMMON_DELETE_DATA_FINISHED",{"ID_COMMON_OK"},0,[this](int){if(my_parks_&&my_parks_->is_open())my_parks_->refresh();},"");
+                    });
+                };
+                // ==== skate.Reel ==== My Replays (user, 2026-12-19: "make skate reel work have it show demos and replays with demos having a
+                // little icon next to them"): the demos and saved replays (reel.hpp), newest first; each thumbnail a card (reel_card_texture:
+                // name, map, length, a red dot for a demo) decoded into 8 reserved 320 x 180 UI slots on demand
+                for(std::size_t k=0;k<reel_thumb_bindings_.size();++k){
+                    reel_thumb_bindings_[k]={static_cast<std::uint32_t>(pause_textures.size()),320,180};
+                    assets::SkateTexture blank;blank.name="reel_thumb_"+std::to_string(k);blank.width=320;blank.height=180;blank.rgba.assign(320u*180u*4u,0);
+                    pause_textures.push_back(std::move(blank));
+                }
+                reel_thumb_ids_.fill(-1);
+                my_parks_->list_reel=[this]{
+                    for(std::size_t k=0;k<reel_thumb_ids_.size();++k)if(reel_thumb_ids_[k]>=0){fe_images.erase("memcard:reel:"+std::to_string(reel_thumb_ids_[k]));reel_thumb_ids_[k]=-1;}
+                    const auto demos=reel_demos_folder?reel_demos_folder():std::filesystem::absolute("local/demos");
+                    const auto edits=replay_editor_.studio?replay_editor_.studio->links.edits_dir:std::filesystem::path("local")/"replay-edits";
+                    std::vector<assets::CommonBrowserScreen::Reel> out;
+                    for(const auto& item:replay::studio::reel_list(demos,edits)){
+                        assets::CommonBrowserScreen::Reel r;r.name=item.name;r.map=item.map;r.length=replay::studio::reel_length_text(item.seconds);r.demo=item.demo;r.file=item.file;r.thumb=item.thumb;
+                        const auto written=std::chrono::clock_cast<std::chrono::system_clock>(item.written);
+                        const std::chrono::year_month_day day{std::chrono::floor<std::chrono::days>(written)};
+                        char date[32];std::snprintf(date,sizeof date,"%u/%u/%d",static_cast<unsigned>(day.month()),static_cast<unsigned>(day.day()),static_cast<int>(day.year()));
+                        r.date=date;out.push_back(std::move(r));}
+                    std::cout<<"SKATE_REEL My Replays: "<<out.size()<<" item(s) from "<<demos.string()<<" and "<<edits.string()<<'\n';
+                    for(std::size_t i=0;i<out.size()&&i<8;++i)std::cout<<"SKATE_REEL   "<<i<<": "<<(out[i].demo?"[demo] ":"[replay] ")<<out[i].name<<" ("<<out[i].map<<", "<<out[i].length<<", "<<out[i].date<<")\n";
+                    return out;
+                };
+                my_parks_->reel_texture=[this](int index,const assets::CommonBrowserScreen::Reel& r)->std::string{
+                    const auto name="memcard:reel:"+std::to_string(index);
+                    for(std::size_t k=0;k<reel_thumb_ids_.size();++k)if(reel_thumb_ids_[k]==index){fe_images[name]=reel_thumb_bindings_[k];return name;}
+                    const auto k=reel_thumb_next_++%reel_thumb_ids_.size();
+                    if(reel_thumb_ids_[k]>=0)fe_images.erase("memcard:reel:"+std::to_string(reel_thumb_ids_[k]));
+                    reel_thumb_ids_[k]=index;
+                    cas_thumb_uploads_.emplace_back(reel_thumb_bindings_[k].slot,assets::reel_card_texture(r.name,r.map,r.length,r.demo,320,180,"reel_thumb_"+std::to_string(k),r.thumb));
+                    fe_images[name]=reel_thumb_bindings_[k];
+                    return name;
+                };
+                my_parks_->open_reel=[this](const assets::CommonBrowserScreen::Reel& r){open_reel_item(r.file,r.demo,false);};
+                my_parks_->delete_reel=[this](const assets::CommonBrowserScreen::Reel& r){ // 0x82626C18 -> RequestDelete(2): WARNING, [NO, YES]
+                    show_park_popup("ID_MEMCARD_PROMPT_DELETE_REPLAY",{"ID_COMMON_NO","ID_COMMON_YES"},0,[this,file=r.file](int i){
+                        if(i!=1)return;
+                        // HOST: to the Recycle Bin (the launcher's Reel tab does the same)
+                        std::wstring from=file.wstring();from.push_back(L'\0');
+                        SHFILEOPSTRUCTW op{};op.wFunc=FO_DELETE;op.pFrom=from.c_str();op.fFlags=FOF_ALLOWUNDO|FOF_NOCONFIRMATION|FOF_SILENT|FOF_NOERRORUI;
+                        const int failed=SHFileOperationW(&op);
+                        std::cout<<"SKATE_REEL deleted "<<file.string()<<(failed||op.fAnyOperationsAborted?" (failed, code "+std::to_string(failed)+")":std::string(" (to the Recycle Bin)"))<<'\n';
+                        if(failed||op.fAnyOperationsAborted)show_park_popup("#"+file.filename().string()+" could not be deleted.",{"ID_COMMON_OK"},0,nullptr,"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
+                        else if(my_parks_&&my_parks_->is_open())my_parks_->refresh();
                     });
                 };
             }catch(const std::exception& e){std::cerr<<"FE screen CommonBrowser unavailable: "<<e.what()<<'\n';}
@@ -5778,6 +5862,9 @@ private:
     std::array<assets::AptTextureBinding,8> park_thumb_bindings_{}; // My Parks thumbnails (memcard_texture)
     std::array<std::uint32_t,8> park_thumb_ids_{};
     std::size_t park_thumb_next_=0;
+    std::array<assets::AptTextureBinding,8> reel_thumb_bindings_{}; // ==== skate.Reel ==== My Replays' cards (reel_texture)
+    std::array<int,8> reel_thumb_ids_{};
+    std::size_t reel_thumb_next_=0;
     std::unique_ptr<assets::TextEntryPopup> save_park_;
     std::unique_ptr<assets::TextEntryPopup> cheat_entry_; // ==== cheat codes ==== owned here, opened and drawn by ExtrasScreen (code_popup)
     std::unique_ptr<assets::TextEntryPopup> settings_entry_; // ==== text entry ==== owned here, opened and drawn by OptionsScreen (text_popup)
@@ -5789,6 +5876,7 @@ private:
     bool search_is_code_=false;                            // ==== lobby codes ==== it takes a lobby code (open_lobby_code)
     assets::MenuSearch* search_target_=nullptr;            // the screen it was opened over
     ChatBox chat_;  // ==== chat box ==== the online chat at the top left (open_chat)
+    std::unique_ptr<assets::TextEntryPopup> replay_name_entry_; // ==== replay names ==== Name Replay (EditorScreen::name_popup)
     std::unique_ptr<assets::TextEntryPopup> demo_name_entry_; // ==== demo names ==== Rename Demo over the running game (open_demo_name)
     std::unique_ptr<assets::ChoicePopup> park_popup_;     // ==== skate.Park ==== the TU3 option popups of the park flows
     std::unique_ptr<assets::ChoicePopup> end_popup_;      // ==== Party Play ==== 0xD5 / 0xD9 over the end options (open_end_popup)

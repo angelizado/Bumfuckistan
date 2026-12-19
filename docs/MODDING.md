@@ -822,9 +822,16 @@ round, the pack's waiting spot for the players not skating, and the pack's turn 
 community's): its 1-Up Replacer's 97 sessions (Skate 2 Custom, Skate 3 Custom, Skate 2 Custom Vert and Skate 3 Custom Vert), each a
 Session Spot at its spot with its turn time: every line of the turn adds up, scored wherever it is landed (they were 1-Ups, which have no
 spot). Left out: its Skate 2
-Official sessions (Skate 2's own spots are in Party Play), its Skate It sessions (Skate It's maps are not in the game) and its Round
+Official sessions (Skate 2's own spots are in Party Play), its Skate It sessions (left out when the pack was made, before Skate It's maps were in the game) and its Round
 Loader's rounds of the retail 1-Ups. The Skate 2 sessions need your Skate 2 game files and its DLC worlds (the launcher's settings); the Danny Way, Sanitarium and Art
 Gallery spots need those Skate 3 packs.
+
+**Skate It's score attacks** join the list by themselves when the game has your Skate It disc (config.ini `skate_it_data`): a pack "Skate
+It" read from the disc each time the game starts (nothing is copied out of it), with Skate It's 19 Best Trick and 13 Best Line challenges
+as Session Spots and its 7 Hall of Meat challenges as Hall of Meats, under "Skate It: Best Trick" / "Best Line" / "Hall of Meat", with
+their own titles, starts and round times (15 to 45 s); the Game row's "Skate It" lists only them (in Party Play's map and the Online Challenge Map). They are scored anywhere, as Smokey's sessions are; the
+players waiting their turn stand at the level's nearest sign-up, observer or crowd spot (Skate It has no waiting spot for these),
+and, unlike the other packs' games, a run keeps Skate 3's 2 seconds after the timer.
 
 ## Challenge packs (`challenges`)
 

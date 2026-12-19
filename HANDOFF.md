@@ -22,6 +22,197 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GO TO MARKER AFTER A HAND PLANT LAUNCH NO LONGER FLINGS YOU BACK (2026-12-19, branch `handplant-teleport` from CE main b6ce297c, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "he handplants then goes to his marker then it like spawns him back to the hand plant"). MERGED into CE main 51a029dc (user: "Merge both"; build clean, ctest 265 / 265), not pushed.
+- A hand plant launched on the ground kept its launch bit and anchor through a bail (the HandPlant state never entered, so its exit reset
+  never ran); the first ground tick after Go To Marker's teleport entered HandPlant toward the old coping. Teleporting's Enter now drops it.
+- Checked: the user's "Hand Plant bug" demo (Skate It test folder 276649) replays bit for bit on its own commit f496a831; with the fix on
+  that commit the respawn at the marker stays put and the run departs from the recording at tick 51867 (where it used to enter HandPlant).
+  skate3_deck_viewer Release builds on this branch (CE main). Not checked: by hand, other plant types (FootPlant / Boneless) through a teleport.
+SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DOLPHIN EXTRACT (2026-12-19, branch `skate-it-maps` from
+  CE main c59f59e4, worktree .CLAUDE WORKSPACES\skate3-ce-skate-it, side session of the CE main session; user: "were gonna add skate it
+  support i manged to get a copy off my Wii so we can add the maps", "add just the maps from the game"). MERGED into CE main 2fad43ae, 2a5e13c1 (main.cpp LF again) and 7ec4e2be (user: "right make sure everything is in main"; build clean, ctest 265 / 265 with skate-reel), not pushed.
+- CE main 22fef132 merged into the branch (2026-12-19, for the CE main session: "right make sure everything is in main"): conflicts in
+  main.cpp, playtest_config.hpp (both: skate_it_data + main's safe_mode), mission_host.hpp / pause_menu_host.hpp (main's Game row
+  now sorts pack games by pack, 5 Custom Challenges / 6 Smokey's Challenges, keyed on the pack group: Skate It is game 7 the same way,
+  group "Skate It", after Skate 3), HANDOFF.md (every entry kept). Main's location tabs already give Skate It its own Locations tab
+  (fe:skateit_ ids / group "Skate It" / DIST_Sk8it_). Main's PB rollaway tail (2 s more demo for cc_ games, which end at the timer)
+  skips cc_skateit_ (they have the 2 s window). Checked: build/game Release clean, ctest -E world_query_candidate 263 / 263 (+ an
+  online_places_tests case: Game 7 lists only Skate It's games, not under Custom Challenges or Skate 3); hidden runs: Party Play map
+  Game row All -> Skate 2 -> Skate 3 -> Skate It -> Smokey's Challenges; online the same; the offline map's tabs Skate 3 / Skate 2 /
+  Skate It (14) / Custom Maps. Open: main's last position does not keep a Skate It level (last_position_map).
+- config.ini [maps] `skate_it_data` (env SKATE_IT_DATA): a decrypted Skate It Wii disc image or the folder Dolphin's "Extract Entire
+  Disc" writes (the user picked "Decrypted ISO or folder"). CE holds no Wii key and decrypts nothing; an encrypted image is refused
+  with a Dolphin hint (game, launcher). The 14 levels (Skate It's own names: Barcelona, Community Center, DIY Park, Library, London,
+  Matrix Plaza, Danny Way's Mega Park, Paris, Plan B Warehouse, Rio, Elementary School, Shanghai, Spillway, X Games) join the world
+  directory and the Challenge Map's Locations list as a category "Skate It" (one entry a level, one row at its own
+  freeskate_spawn_locator, MapDistrict::group as the Skater XL maps); a row travels there. Formats, TEV findings and what is drawn:
+  research/SKATE_IT_WORLD.md; the TEV notes with code addresses: CE side-session notes skate-it/tev.md.
+- Code: assets/skate_it_world.{hpp,cpp} (new: data lookup, world table, stream reader, GX meshes / textures / materials, collision
+  header move, DMO objects), game_volume.cpp (a decrypted Wii image mounts as a disc image), world_district.cpp
+  load_skate_it_district (+ process_sim: the Wii collision header, 132-byte rail segments; rails kept once), viewer
+  DistrictStream::skate_it / find_district_stream / load_native_district (+ the start put on the ground by TU3's arrival ray),
+  world_directory.hpp, deck viewer playtest_config + env + Locations, renderer visual_map.cpp (the cull flag of a material without a
+  retail block), launcher Skate It row and pickers, tools/installer_manifest.json, tests/rendering/skate_it_world_tests.cpp.
+- Made for the user, outside the repo: `ISOs\skate_it_decrypted.iso`, renamed `ISOs\skate_it.iso` by the user (the encrypted dump
+  is no longer in ISOs; the test folder's config follows the new name) (the user's own DolphinTool `extract -g` + a script putting the files back
+  at their FST offsets; Dolphin reads all 4,029 files back byte-identical). Temporary: `.CLAUDE WORKSPACES\skate-it-extract` (the
+  extract; can be deleted).
+- Checked: build/game Release clean (`cmake --build build\game --config Release -- /m:8`, BelowNormal); `ctest -E
+  world_query_candidate` 262 / 262 pass; skate3_skate_it_world_tests 36 checks (synthetic) and 78 with SKATE_IT_DATA = the decrypted
+  ISO (all 14 levels read whole, 0..1 of 52..227 diffuse / lightmap references unresolved); launcher pytest 289 pass. Hidden runs
+  (--hidden --mute-audio, scratch profile and config, the decrypted ISO): every level loads at its spawn (contact sheet in the CE
+  side-session notes, skate-it/skate-it-14-levels-spawns.jpg) and a 360-tick scripted ride (3 pushes, turns, an ollie) rides with no
+  bail and no fall on 13; Shanghai's ollie lands against the rock ledge 7 m ahead of its spawn (no ollie: clean). University ->
+  Paris by its Locations row travels and arrives.
+- Shading (2026-12-19, second commit; user: "make a test build then do the shading so i can play this"): Skate It's TEV colour,
+  clamp(map7[lightmap] x diffuse x 2), with map7 the level's own lightmap colour table: RECOVERED from main.dol (512 x 4, the CPU fill
+  0x802810C4 from colours B / C / D and a level read from the level's collection of db/skater.vlt) and read at run time
+  (assets/skate_it_world read_skate_it_lightmap_lut / texels, SkateMaterial::host_lightmap_ramp, visual_map.cpp, map.frag's foreign-
+  lightmap ramp path: a 512-wide ramp = Skate It, one lightmap tap, blue byte v -> texel 2v, x 2, / 1.41). The sunlit ground no
+  longer washes out and each level carries its own tint (CE notes skate-it/shading-before-after.jpg). research/SKATE_IT_WORLD.md 5.
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Skate It`, build 525244 = 55c8ad28 (+ CE main, Select Random's Skate It, online Skate It free skates; 276649 = 58b5e4f5 the 2 s and waiting spots; 721643 = b1c15ea7 the first-launch buttons; 609845 = e8db3b5a the Game rows; 458685 = d68e9744; 973699 = 82ddc165 score attacks; before: 104236 = 03c72c79 water + screens, 790407 = a604cf8f)
+  (tools/make_test_folder.py, the user's
+  game data copied from My version, its config.ini skate_it_data = ISOs\skate_it.iso, launcher updates off). Its exe,
+  hidden on scratch copies of that config and profile: University start -> the Rio row -> Rio drawn through dist_sk8it_rio's table.
+  After the shading: build/game Release clean, ctest -E world_query_candidate 262 / 262, skate3_skate_it_world_tests 43 (synthetic) /
+  98 (the ISO: every level's table read), all 14 spawns re-shot (CE notes skate-it/skate-it-14-levels-shaded.jpg).
+- Water and video screens (2026-12-19, third commit; user: "add the water and the video screens"): RECOVERED from main.dol (CE
+  notes skate-it/tev.md "Water, jumbotron, flash"; research/SKATE_IT_WORLD.md 5 "Water and video screens"). Water (waterfx: Rio's
+  sea; waterfx_lm: Shanghai, London): common.rg2's water.Texture / water_light1.Texture (GX RGBA8, now decoded) read by name, the
+  level's water inputs (C0..C2, the screen-projection scale, scroll scales and speeds: class 0xE1C7D7C8FE27D9DF, the level's
+  collection) in the colour table's second row; HOST family 44, map.frag skate_it_water runs the three TEV stages (screen-projected
+  highlight, indirect-warped scrolling ripples). Jumbotrons (X Games, Plan B, Rio): the frame before, as the Wii's EFB copy (the map
+  texture "__video_screen" that record_video_screen refills; HOST family 45 takes bloom's gain back). `flash` stays out: not a class
+  main.dol knows, it is the X Games mission arrows.
+- Checked (water / screens): build/game Release clean; ctest -E world_query_candidate 262 / 262; skate3_skate_it_world_tests 46 (synthetic, + RGBA8, the water row) / 124 (the
+  ISO: every level's water inputs, common.rg2's two textures, London's own river colour); hidden shots one at a time (CE notes
+  skate-it/water-and-screens.jpg): Rio's sea drawn blue with moving ripples, the Rio / X Games / Plan B screens show the live frame the
+  right way up. NOT seen in a shot: London's and Shanghai's water (waterfx_lm: the same stages + the dif_lm lightmap path; every
+  spawn tried was walled off or off the map).
+- Challenges (user: "are there any challenges that are in skate it that we can port", then "just do the score attacks do them as
+  session spots"): CE notes skate-it/challenges.md (169 playable). Ported: the 39 score attacks, read from the disc at run time
+  (assets/skate_it_world read_skate_it_score_attacks) into an in-memory pack "Skate It" (challenge_packs.hpp skate_it_pack, added by
+  load: Party Play lists, games, online): 19 Best Trick + 13 Best Line as Session Spots, 7 Hall of Meat as Hall of Meats, their own
+  titles / starts / round times, scored anywhere, waiting at the start. research/SKATE_IT_WORLD.md 5; docs/MODDING.md. Checked:
+  skate3_skate_it_world_tests 127 with the disc (39 read, each placed / timed / titled); hidden Party Play runs: Paris "Flying High"
+  on ots_dwtn_02_ol with TimeLimit 20 + CumulativeScoring (Round 1 ready in Paris), Rio "A Real Treat" on hom_univ_03 (Round 1 ready).
+  ctest -E world_query_candidate 262 / 262. The Party Play map's Game row has "Skate It" (user: "add the filter for skate it challenges so
+  i dont have to scroll for eternity"; pause_menu_host.hpp fill_party_map: a pack row in a Skate It world; hidden run: All Games -> Skate 2
+  -> Skate 3 -> Skate It lists only the Skate It rows); the Online Challenge Map's Game row too (mission_host.hpp kOnlineGames 5, main.cpp
+  the pack's game; hidden run on the local server: 136 pack games, Skate 2 -> Skate 3 -> Skate It -> All Games). Not played through a turn; photo / film / race challenges not ported (need ~25 objective functions or new mechanics).
+- Waiting spot + 2 s (user: "add the 2 second thing skate 3 has at the end of challenges", "the other players in a online
+  session ... start the spawn move them out the way"): Skate It games keep Skate 3's 2 s after the timer (Party Play and online
+  cut_at_timer off for cc_skateit_); the waiting players stand at the level's nearest sign-up / observer / crowd locator 4 m+ from
+  the start. Checked hidden: Party Play (2 players) and online (local server): RUN_END 2.03 s, waiting skater 21 m off in Paris.
+- Select Random + online free skate (user: "select random needs skate it", then the Skate It levels in the online Freeskate tab,
+  "only have 1 spawn per map"): the Select Random popups (Party Play and online) have a Skate It game (cc_skateit_ / the Skate It
+  pack group); the online map's Freeskate tab lists the 14 levels under "Skate It", one free skate each (online_play.hpp
+  skate_it_free_skate: "skateit_free_<map stem>", a key of this port's own, players at the level's freeskate_spawn_locator and round
+  it), in the Game row's Skate It too. Checked: online_places tests (+ the free skate's key / title / world and its row by filter);
+  hidden runs: both popups list Skate It; on the local server a Paris free skate travels there, makes a game, arrives at its start.
+- Last position keeps Skate It levels (user: "make last position keep skate it levels too"): main.cpp last_position_map takes
+  assets::find_skate_it_world of the map's stem; the shipped safe_mode text names Skate It. Checked: hidden University start with a
+  last-position.txt naming Sk8it_Paris.skate: "LAST_POSITION start map Sk8it_Paris.skate", started at the saved spot.
+- Launcher fix (4cdac23a, a tester's launcher.log on build 609845: KeyError 'skate_it_iso' / 'skate_it_folder'): the first-launch
+  window's CHOOSERS had no Skate It entries; added, and test_every_row_button_opens_a_chooser checks every row button has one
+  (launcher pytest 290 pass). Testers need a build made after it.
+- PROVISIONAL / open: the TEV clamp sits before CE's tone chain; the unlit classes (dif, skybox) use CE's stand-in at exposure 1; the
+  specular / environment / detail terms and the shadow variant are not drawn; the water's scroll speed assumes 30 frames a second
+  (the game's cadence not traced) and its indirect component order is INFERRED; the DMO objects (player-placed in Skate It) are left
+  out; no location photos for the rows; not hand-played with a pad. Two hidden games at once lost the GPU device twice
+  (vkQueueSubmit2 -4): one at a time they pass.
+
+SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCHER'S REEL PAGE (2026-12-19, branch `skate-reel` from CE main c59f59e4,
+  main 22fef132 merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
+  reel work have it show demos and replays with demos having a little icon next to them and then also show all replays in the
+  launcher under a seperate tab, that also lets you export demo, delete rename or render from the launcher"). MERGED into CE main b6ce297c (user: "right make sure everything is in main"; build clean, ctest 265 / 265), not pushed.
+- In game: Create > skate.Reel > My Replays (the retail browser) lists the demos (demos\ and its folders, PBs too) and the saved
+  replays (.s3replay, replay-edits\), newest first (replay/studio reel.hpp). Each thumbnail is a card
+  (mod_icons reel_card_texture: name, map, length; a red dot in a white ring before a demo's name; the UI grain). The panel shows
+  Uploaded = date, Location = map, Tags = Demo / Replay + length (retail leaves a local replay's panel "-": research/PAUSE_SUBMENUS.md).
+  A opens it: a demo as the PB list does (main.cpp watch_demo, now shared: this map's in the editor at once, another map's after
+  "Go there and watch it?"), a replay as Load Replay (StudioScreen::open_project_file, this map's only); the pause stack closes first.
+  Y: ID_MEMCARD_PROMPT_DELETE_REPLAY [No, Yes], then to the Recycle Bin. Fixed on the way: CommonBrowserScreen::refresh() set the
+  window index 8x too large past 8 items (My Parks' delete too).
+- Launcher: a Reel page (sidebar, after Saved Skaters; gui/reel_page.py, backend/reel.py): the same list with the same dot, map,
+  length, date; Export Demo (a replay's ride as .s3demo), Rename (the game's Rename Demo rule), Delete (asked, Recycle Bin), Render
+  (skate 3.exe --hidden --audio-out null --demo-child --demo-play ... --render 1920x1080 --fps 60 into gamedata\videos; progress
+  from its lines, Cancel Render writes "cancel"; a replay's ride unpacked, with its Advanced edit + trim or its take + trim).
+  docs/DEMOS.md "skate.Reel and the launcher's Reel page".
+- Checked: build/game Release clean (merged tree); ctest -E world_query_candidate 262 / 262 (replay_reel_tests new); launcher pytest
+  294 passed, 1 failed: test_the_builder_fits_the_window_at_full_size, which fails on CE main too. Hidden runs (University, scratch
+  folder, crossbar route Create > skate.Reel > My Replays): 3-4 items listed with the dots, the panel filled, A on a demo -> the
+  Replay Editor alone on it (944 recorded frames), A on a replay -> its ride in the editor, Y -> the question, Yes -> deleted and the
+  list re-read. The launcher's render command run for real (dev viewer in place of skate 3.exe, 640x360): a 32 s mp4 in
+  gamedata\videos, progress lines read; cancel -> "nothing was kept". Screenshots in the shared notes folder (skate-reel-*.png).
+- NOT checked: by hand with a pad / in the playtest exe; the launcher page by hand (its tests + an offscreen screenshot only; a
+  render from the page itself); a demo of another map (the travel question) from My Replays; more than 8 items (the window step).
+- Pictures (user: "Add thumbnails"): a frame drawn without the HUD (request_capture; that one frame shows no HUD) as a 320 x 180 JPEG
+  (main.cpp reel_thumbnail, ~15 KB): F9's first frame (kept until the clip saves), F10 / a challenge's last run / an auto-saved PB at
+  the moment they save (the writing worker waits for it, 3 s at most), Save Replay's editor frame (put into the manifest on a worker,
+  the file written again). Kept in the file: demo header line "thumb <hex>" (older builds skip it; the seal covers it), project
+  manifest "thumb". My Replays draws it behind the card's text (darkened under it, a 1 px shadow); the launcher's rows show it 96 x 54
+  with the dot in the corner. Files from before keep the plain card / a dark tile. Checked (hidden): F9 and F10 demos saved with
+  their pictures (no HUD), My Replays showing them, the F9 one opened in the editor; Ctrl+S in the Advanced Editor (SKATE3_STUDIO_INPUT)
+  saved a replay whose manifest picture is the scene without the editor's panels; ctest 262 / 262, launcher pytest 294 (+ the same
+  pre-existing failure). After merging main baea7baa (pb-notice: save_clip's top_left): build clean, hidden F9 / F10 / auto PB
+  (SKATE3_TEST_PB_DEMO) all saved with pictures (~15 KB). Not checked: by hand (the one-frame HUD blink at F9 / F10 / Save Replay); a seal on a file with a picture
+  (dev builds cannot seal: by construction it covers the line).
+- Open: older files have no picture (a hidden copy per map could make them: not done). Renaming or deleting a demo in demos\PBs
+  from the launcher leaves its PB without the demo. One capture at a time: a capture another feature asks for in the same frame
+  leaves that save without a picture.
+- Main 22fef132 merged in (replay-names: Name Replay renames the .s3replay after Save Replay). My Replays and the launcher list a
+  replay by its file's name (not the manifest's saved name), so a named replay shows that name (replay_reel_tests / test_reel.py
+  already list a file whose manifest name differs). Save Replay's picture is written into the file on a worker; Name Replay's rename
+  now waits for it (main.cpp replay_picture), so the old name is not written back beside the renamed file. After this merge: build/game
+  Release clean, ctest -E world_query_candidate 263 / 263, launcher pytest 294 passed + test_the_builder_fits_the_window_at_full_size
+  (fails on main 22fef132 too). Not checked: a hidden or hand run of Save Replay > Name Replay with the picture.
+PB DEMO WATCHED DURING PARTY PLAY SHOWS ITS OWN SCORE (2026-12-19, branch `pb-demo-score` from CE main 22fef132, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "when a demo is played back from the pb leaderboard the score doest show up on the party play it works in normal replay editor"). MERGED into CE main ad2abae0 (user: "Merge both"; build clean, ctest 265 / 265), not pushed.
+- The Replay Editor kept a live Party Play round's HUD (Score 0 / 0, its leaderboard) over a demo file; now the demo's HUD notes play
+  and the round's HUD waits until the editor is left. The Back replay of the live run keeps the live HUD as before.
+- Checked: skate3_deck_viewer Release clean; hidden Party Play run (The Kink), Back, Load Demo of a test PB demo whose leaderboard note
+  says 5,672: the editor shows "S4M 5,672" (shared notes pb-demo-score.png). Not checked: by hand from the PB list, an online round.
+QUICK CHANGE: STYLE / POSTURE TAKE EFFECT IN PLACE (2026-12-19, branch `quick-change-style` from CE main e82bd1df, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "with the quick change shi it didnt update the style inplace, it works when going into edit skater but not in quick change"). MERGED into CE main 562e4c26 (user: "Merge it"; build clean, ctest 263 / 263), not pushed.
+- The riding style (the animation's skater name, read by IsProSkater on the graph's transitions) and the posture (latched at Play Begin)
+  showed only after a spawn, which Edit Skater's return gives. A Quick Change that changed Style or Posture now puts the skater back on
+  its board in place once the menu closes. Style back to Normal also clears the old style now (GraphSkater::set_customisation).
+- Checked: skate3_deck_viewer Release clean; anim_skater_animation_smoke (new style 0 check) passes; hidden run: pause > Edit Skaters >
+  Quick Change > Style right (0 -> 1), out: "QUICK_CHANGE applied ... style 1", "WORLD location teleport to 308.615,74.15,-438.935 on board",
+  "back on its board in place" (private\cas record.txt put back after). Not checked: by hand, the look of each style.
+POP PARITY ON DRIIFTY'S RPCS3 CLIPS: FIXES MERGED, WORK INCOMPLETE (2026-12-19, side session of the CE main session; user: "merge
+  the fixes in, mark as incomplete tho in the notes theres still stuff off"). Notes + videos: side-session-notes/<CE main>/
+  pop-recordings-rpcs3.md (d3 / d4 side-by-sides). The three fix entries below are merged (ca4b8cb4); nothing left on `truck-drive-lag`.
+- Method (needed to compare at all): sample Driifty's logs at 60.94 ticks a second (Smokey's comp menu v4 online speed on RPCS3 =
+  16410 us, research/ONLINE_SPEED.md), not 62; try pad phases 0 and 8 ms; pin the skater (SKATE3_TEST_STYLE=0 standard style,
+  SKATE3_TEST_POSTURE=2): test scripts that copy the user's live save picked up their style change mid-session and looked like
+  nondeterminism. CE is deterministic (--state-hash bit-identical across runs, uncapped and capped).
+- Where it stands (his inputs, Skate School): his No Comply + 360 Flip Dark Catch Nate pop clip plays through in CE main and in
+  playtest 671478 (Nate pop 89 / 90 ticks); his N1 Nate pop happens only with the fixes (playtest 671478: an ordinary pop).
+- STILL OFF (open):
+  - N1: the landing tick into the nose manual (line 194) comes out of the step 0.3 deg flatter and 0.06 m/s faster than TU3's
+    (RestoreVelocity equal), carried into a nose manual ~1 deg steeper and a revert that loses 0.17-0.23 m/s less; the manual target's
+    noise term differs on a manual's entry tick (-0.019 rad, one tick). After the Nate pop CE does not do his second Nate pop.
+  - The new clip's Nate pop lands ~14 ticks later than Driifty's (CE 414 vs ~400).
+  - The TU3 recomp bails his No Comply where his console, CE and the playtest land it (54 vs 57 ticks): the recomp is not a reliable
+    reference for knife-edge pops.
+  - Scoring names: CE calls N1's dark-catch air "FS Shifty Tail Grab FS Half-Cab", his HUD "Dark Late Heelflip FS Half-Cab".
+  - Not checked: a feel check by hand, online, old demos / TAS files after the physics changes.
+
+GAME FILTER: CUSTOM CHALLENGES AND SMOKEY'S CHALLENGES (2026-12-19, branch `game-filter-packs` from CE main 7e07cb46, worktree
+  .CLAUDE WORKSPACES\skate3-ce-random-select; user: "add the filter options on filtering by game for custom challenges and smokeys
+  challenges (only add that if its installed)"). MERGED into CE main cebd692f (user: "Yes, merge it"; build clean, ctest 262 / 262), not pushed. research/ONLINE.md (The Game filter), research/modding/CUSTOM_CHALLENGES.md.
+- The "Game: <name>" row of the Online Challenge Map (mission_host.hpp) and the Party Play map (pause_menu_host.hpp fill_party_map)
+  now also offers Custom Challenges (5: every challenge pack's games but Smokey's) and Smokey's Challenges (6: a pack group that
+  starts with "Smokey's Challenges"), each only while the map lists such games. A pack's game still shows under its world's game too.
+- Checked: build clean, ctest 261 / 261 (online_places_retail: Custom Challenges offered without Smokey's, Smokey's only with its
+  pack, each lists only its own, a Smokey's game still under Skate 2). Hidden online run (local 0.3.8 server, Custom Challenges mod
+  on): A on Versus > Spot Battle > Game goes All Games, Skate 2, Skate 3, Custom Maps, Smokey's Challenges, All Games (no other
+  pack installed: no Custom Challenges); Smokey's lists only "Smokey's Challenges: Skate 2 Custom Spots" (shared notes
+  game-filter-smokeys.png).
+- Not checked: the Party Play map's Game row in a run (no menu-input way there; the same logic); a real second pack in a run.
 TAKE-OFF KEEPS TU3'S LAST GROUND HEADING (A TICK OLDER) (2026-12-19, branch `truck-drive-lag`, worktree .CLAUDE WORKSPACES\
   skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "keep going on the revert and dark
   catch gap"). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md; proof: research/NOCOMPLY_SPEED.md (last Fix paragraph).
@@ -94,6 +285,60 @@ ONLINE PHYSICS: THE 0.1 ANIMATION BLEND CUT-OFF (2026-12-19, branch `online-blen
 - Old demos: an online demo recorded on CE main 13eb3300 (only `online_physics 1`) verifies bit for bit on this build (2521 ticks);
   a new one carries `online_blend 1` and verifies too. The old one renders (--render 640x360, 15 s) with the 0.01 cut-off.
 - Not checked: by hand online; a fastplant / ground dismount on screen; Party Play.
+ONLINE SPECTATE: LB + X SPAWNS YOU ON THE PLAYER YOU WATCH; PLAYER LIST > SPAWN ON PLAYER (2026-12-19, branch `spectate-spawn` from CE main
+  632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "lb X to spawn on player when on spectate (add the button in the rb
+  menu too, when teleporting take the player out of the spectate too)"). MERGED into CE main 1b91b50e (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/ONLINE.md (LB + X).
+- LB + X while spectating in an online free skate: your skater goes to that player (on board, his camera's heading, the location
+  teleport's ground ray) and the spectating ends. Player List (Multiplayer column) > a player > "Spawn on Player" (under Spectate) does
+  the same. Refused during your own round.
+- Checked: skate3_deck_viewer Release clean; two hidden clients on a local 0.3.8 server: the client, spectating the host and moved 20 m
+  away, lands on the host's spot (169.72, 64.03, -199.12) after LB + X. Not checked: a real pad, the Player List row in the movie.
+NAME REPLAY AFTER SAVE REPLAY (2026-12-19, branch `replay-names` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "being able to name replays like you can demos"). MERGED into CE main dd7fe267 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/REPLAY_EDITOR.md (Name Replay).
+- The replay editor's Save Replay now opens "Name Replay" on the saved file's date name: A / Enter renames it, B / Esc keeps it, then
+  the "Saved <name>" line. Checks as a demo name (no \ / : * ? " < > |; an existing replay's name refused).
+- Checked: skate3_deck_viewer Release clean (built with pb-rollaway and fullscreen-launch merged in a local test branch); hidden run
+  (Skate.Create editor: X menu, Down, A): "REPLAY renamed replay-2026-12-19_15-45-26.s3replay to My Kickflip.s3replay", pictures of the
+  entry and of "Saved My Kickflip"; a second save left with B kept its date name. Not checked: by hand, the Advanced Editor's Ctrl+S.
+PB DEMOS OF SKATE 2 WORLDS AND CHALLENGE PACKS RUN 2 S PAST THE RUN (2026-12-19, branch `pb-rollaway` from CE main 632dd4ed, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make skate 2/ smokey demos extend demo into the 2s so you can see the rollaway when auto demos are recorded").
+  MERGED into CE main 10e727dd (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/modding/PB_LEADERBOARD.md (Rollaway tail).
+- Auto Save PB Demos: a run in San Vanelona (or a Skate 2 DLC world) or a challenge pack's game (Smokey's: cc_) saves its demo 2 s after
+  the run ends, so the rollaway is in it. A scene that ends first saves what it has.
+- Checked: skate3_deck_viewer Release clean; hidden runs with SKATE3_TEST_PB_DEMO: San Vanelona 4 s clip (1758 to 1998), University 2 s.
+  Not checked: a real PB run of a Smokey challenge or a Skate 2 challenge.
+CONFIG.INI FULLSCREEN: START IN WINDOWED BORDERLESS FULLSCREEN (2026-12-19, branch `fullscreen-launch` from CE main 632dd4ed, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "add fullscreen launch option in the launcher where the game always launchest windowed borderless").
+  MERGED into CE main 1fd79f11 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed.
+- `fullscreen = off` in config.ini (after resolution; the launcher's game settings page lists it as Fullscreen). On: the first window
+  (the loading screen's, carried into the game) starts borderless over its monitor, as Alt+Enter makes it; Alt+Enter still switches.
+  A config.ini without the key gets it written once at start. Hidden runs never.
+- Checked: skate3_deck_viewer Release clean; a hidden run's older config.ini gained `fullscreen = off` with its comment. Not checked: a
+  visible window with it on (hidden runs only here).
+LAST POSITION IN ANY MAP; SAFE MODE (2026-12-19, branch `resume-maps` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it save
+  position for like custom maps and skate 1/2 maps so closing the game puts you back in the map, add a safe mode in the launcher settings
+  thats off by default ..."). MERGED into CE main bbcffe85 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/SPAWN_FIXES.md (Last position in any map).
+- The game starts back where you last skated in custom maps and Skate 1 / Skate 2's San Vanelona too. config.ini [maps] safe_mode = off
+  (launcher: Safe mode): on = only Skate 3 maps are reloaded. A last map that is not installed any more starts at University's start.
+- Checked: ALL_BUILD Release clean with location-tabs, update-check and marker-through-cas merged (local test branch), ctest 262 / 262; hidden starts of University with a last-position.txt naming San Vanelona: "LAST_POSITION start map SanVanelona.skate", the skater at 786.14, -59.34, 882.69; with safe_mode = on: "not reloaded (safe mode: Skate 3 maps only)", the University start; naming C:\gone\Old Park.blend: "is not installed any more", the University start. Not checked: a real custom map or Skate 1 start, the launcher's page.
+CHALLENGE MAP: LOCATIONS IN ONE TAB PER GAME (2026-12-19, branch `location-tabs` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "split
+  map locations by game into different tabs (tell the skate it session about this too), only on normal challenge map not online").
+  MERGED into CE main 0e137627 (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/CHALLENGE_MAP_PANEL.md (Locations split by game). The skate-it-maps session was told (its group
+  "Skate It" gets the Skate It tab).
+- Offline map only: tabs Skate 3 / Skate 2 / Skate 1 / Skate It / Custom Maps for the games that have locations; one game: the retail tab.
+- Checked: ALL_BUILD Release clean with the other batch branches merged (local test branch), ctest 262 / 262 (the mission_map_catalog test with its new tabs check is not built in this worktree: no private/missions/University.s3mission); a hidden free skate run (Skate 1 / Skate 2 data and Skater XL maps configured), pause > Challenge Map: tabs Skate 3 (districts and DLC parks) | Skate 2 (New San Van 37) | Skate 1 (San Van 34) | Custom Maps (Skater XL Maps 97), shared notes location-tabs.png. Not checked: a teleport from the new tabs (the rows are the same), the career map's Active / Completed tabs with them.
+OPTIONS > CHECK FOR UPDATES IN PLACE OF SIGN IN TO EA NATION (2026-12-19, branch `update-check` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "check updates in the game replace sign in/out of ea nation display the version number as the subtext, if there is a update ask
+  the user if they want to update with skate 3s yes/no modal then if they say yes restart and load back into the game"). MERGED into CE main 6a73aceb (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. tools/deck_viewer/update_check.hpp (header comment).
+- The Options row reads Check for Updates; subtext "Version <tag> (build N)" (or "Version: build N"). Picking it asks GitHub (the
+  launcher's release list) and answers in Skate 3's popup; Yes runs launcher.exe --update-and-play <pid> and closes the game: the launcher
+  waits, installs (no second question), starts the game again, which resumes at the last position. Online sign-in stays automatic.
+- NEEDS a launcher build with this branch's launcher/ changes for Yes to work (the game's side alone only checks).
+- Checked: skate3_deck_viewer Release clean (with marker-through-cas, local test branch); ALL_BUILD + ctest 262 / 262 with the batch's other branches, update_check unit test passes; launcher pytest test_updater + test_update_dialog 13 passed, main.update_and_play parses; a hidden run (SKATE3_TEST_UPDATE_CHECK=1, --build-id 123456) asked GitHub: "V.0.3.4 (build 372339) is out (this build is not a release). Update now? ..." in Skate 3's No / Yes popup (shared notes update-check-popup.png). Not checked: Yes end to end (a launcher build with this branch, a real update and the restart into the game), the row and its subtext in the Options tab by hand.
+SESSION MARKER KEPT THROUGH EDIT SKATER (2026-12-19, branch `marker-through-cas` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "going in
+  and out of edit skater gets rid of your marker btyw"). MERGED into CE main e82bd1df (user: "Merge all eight"; build clean, ctest 263 / 263), not pushed. research/SESSION_MARKER.md (Kept through Edit Skater).
+- The marker is carried across the map reload after Edit Skater (and Play Mode / Call Skater reloads of the same map).
+- Checked: skate3_deck_viewer Release clean (with update-check, local test branch); a hidden run: marker placed at 308.60, 74.29, -438.92 (--marker-test), pause > Edit Skaters > Edit Skater (SKATE3_SCENE_INPUT), Finish, back on University: "MARKER kept from the last run of this map at 308.603,74.2875,-438.923 on board" (private\cas put back after). Not checked: by hand, Play Mode / Call Skater reloads, Go To Marker after the return.
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
 - The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free

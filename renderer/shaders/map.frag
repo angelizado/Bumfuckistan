@@ -1518,6 +1518,15 @@ vec3 host_foreign_lightmap(uint lightmap_id, uint word, vec2 lightmap_uv) {
     const uint channel = word >> 30;
     const float selected = channel == 0u ? lm4.r : channel == 1u ? lm4.g : channel == 2u ? lm4.b : dot(lm4.rgb, vec3(0.33, 0.34, 0.33));
     if ((word & SKATE1_RAMP_BIT) != 0u) {
+        // ==== skate it world ==== a 512-texel ramp is a Skate It level's lightmap colour table, GX map7 (research/SKATE_IT_WORLD.md 5,
+        // RECOVERED from main.dol: 512 x 4 RGBA8 filled on the CPU; the lightmapped TEV programs' indirect stage reads the lightmap ONCE,
+        // its T component = the texel's blue byte v (8-bit format, no bias), through the matrix s = 0.5 x 2^2 = 2v texels: u = v / 256;
+        // then CPREV x diffuse x 2, clamped). The texel 2v as fetched: map7's sampler filter is not read (INFERRED: the texel itself).
+        if (textureSize(sampler2D(textures[nonuniformEXT(word & 0x1FFFFFFFu)], samplers[1]), 0).x == 512) {
+            const int v = int(round(clamp(lm4.b, 0.0, 1.0) * 255.0));
+            const vec3 lut = texelFetch(sampler2D(textures[nonuniformEXT(word & 0x1FFFFFFFu)], samplers[1]), ivec2(2 * v, 0), 0).rgb;
+            return lut * 2.0 / uintBitsToFloat(0x3fb47ae1u); // the Skate 3 postfx gain (1.41) bloom.frag adds, taken back as for Skate 1
+        }
         // GetLightMap's four fetches (tfetch2D OffsetX / OffsetY = +-0.5 texel, each filtered) averaged: a 2 x 2 box over the
         // bilinear lightmap, which softens the baked shadows' texel steps (the Community Centre pyramid's stair-stepped edge)
         const vec2 half_texel = 0.5 / vec2(textureSize(sampler2D(textures[nonuniformEXT(lightmap_id)], samplers[1]), 0));
@@ -1547,6 +1556,49 @@ vec3 host_foreign_lightmap(uint lightmap_id, uint word, vec2 lightmap_uv) {
         return selected * sqrt(chroma * 4.5);
     }
 }
+#ifdef SKATE3_NATIVE_WORLD
+// ==== skate it world ==== the water (HOST family 44, renderer/src/visual_map.cpp): Skate It's waterfx TEV stages as main.dol sets them
+// (draws 0x80283C5C / 0x802830AC, side-session notes skate-it/tev.md "Water"; RECOVERED unless marked). Inputs: the level's table row 1
+// (SkateItLightmapLut::water_texels): C0..C2, s, k1, k2 and the two scrolls. GX's t runs down a texture and this map's rows are stored
+// bottom-up, so a GX coordinate (s, t) is sampled at (s, 1 - t). Returns the TEV's output colour (alpha C0.a: 1 in every collection).
+float skate_it_water_word(uint table, int i) {
+    const uvec4 b = uvec4(round(texelFetch(sampler2D(textures[nonuniformEXT(table)], samplers[1]), ivec2(i, 1), 0) * 255.0));
+    return uintBitsToFloat(b.r << 24 | b.g << 16 | b.b << 8 | b.a);
+}
+vec3 skate_it_water(uint map1, uint map0, uint table, bool lightmapped, vec2 uv_dx, vec2 uv_dy) {
+    const vec3 c0 = texelFetch(sampler2D(textures[nonuniformEXT(table)], samplers[1]), ivec2(0, 1), 0).rgb;
+    const vec3 c1 = texelFetch(sampler2D(textures[nonuniformEXT(table)], samplers[1]), ivec2(1, 1), 0).rgb;
+    const vec3 c2 = texelFetch(sampler2D(textures[nonuniformEXT(table)], samplers[1]), ivec2(2, 1), 0).rgb;
+    const float s = skate_it_water_word(table, 3), k1 = skate_it_water_word(table, 4), k2 = skate_it_water_word(table, 5);
+    const vec2 v1 = vec2(skate_it_water_word(table, 6), skate_it_water_word(table, 7));
+    const vec2 v2 = vec2(skate_it_water_word(table, 8), skate_it_water_word(table, 9));
+    // TEXMTX1 / 2 = k (TEX0 + scroll x frames): the scroll moves once a drawn frame, no dt. shortcut: 30 frames a second (INFERRED, the
+    // game's frame cadence was not traced), from the world clock; read the VI cadence to pin it.
+    const float frames = s3_frame.water_time.x * 30.0;
+    const vec2 tex0 = vec2(uv.x, 1.0 - uv.y);
+    const vec2 coord1 = k1 * tex0 + fract(k1 * v1 * frames), coord2 = k2 * tex0 + fract(k2 * v2 * frames);
+    // indirect stage 0: map1 at coord1, ITF_8, bias -128, matrix 0.04 x 2^1: (0.08 (s - 128), 0.08 (t - 128)) texels of the stage's
+    // texture, s = alpha, t = blue (GX's indirect component order; INFERRED)
+    const vec2 map1_size = vec2(textureSize(sampler2D(textures[nonuniformEXT(map1)], samplers[0]), 0));
+    const vec2 map0_size = vec2(textureSize(sampler2D(textures[nonuniformEXT(map0)], samplers[0]), 0));
+    const vec4 ind = textureGrad(sampler2D(textures[nonuniformEXT(map1)], samplers[0]), vec2(coord1.x, 1.0 - coord1.y), k1 * uv_dx, k1 * uv_dy);
+    const vec2 offset = 0.08 * (round(ind.ab * 255.0) - 128.0);
+    // TEXMTX0 = ViewProj x (scale s, translate 0.5), Q = clip w: (s, t) = 0.5 + s NDC with NDC's y up; this view's clip y runs down
+    const vec4 clip = pc.view_projection * vec4(world_position, 1.0);
+    const vec2 ndc = clip.xy / max(abs(clip.w), 1e-4);
+    const vec2 coord0 = vec2(0.5 + s * ndc.x, 0.5 - s * ndc.y);
+    const vec4 t0 = textureLod(sampler2D(textures[nonuniformEXT(map0)], samplers[0]), vec2(coord0.x, 1.0 - coord0.y) + vec2(offset.x, -offset.y) / map0_size, 0.0);
+    const vec3 p0 = clamp(mix(c2, c1, t0.rgb), 0.0, 1.0);
+    const float p0a = clamp(t0.a * t0.a + 0.125, 0.0, 1.0);
+    const vec4 t1 = textureGrad(sampler2D(textures[nonuniformEXT(map1)], samplers[0]), vec2(coord2.x, 1.0 - coord2.y) + vec2(offset.x, -offset.y) / map1_size,
+                                k2 * uv_dx, k2 * uv_dy);
+    const vec3 p1 = clamp(p0 + p0 * t1.rgb - 0.5, 0.0, 1.0);
+    const vec3 water = clamp(c0 + t1.a * p0a * p1, 0.0, 1.0);
+    // waterfx_lm's last stage, clamp(2 x water x LUT(lightmap)), is the lightmap path's (host_foreign_lightmap: the 1.41 taken back
+    // there); waterfx writes the colour itself: the post gain bloom.frag puts on every frame taken back here, as there
+    return lightmapped ? water : water / uintBitsToFloat(0x3fb47ae1u);
+}
+#endif
 // ==== weather ==== the cloud cover on the live light: the sun dimmed (host_weather_light.x), the sky's light greyer and scaled
 // (.w, .y): an overcast day's light comes from the whole sky, softly, so the sun's shadows all but go.
 void host_weather_overcast(inout vec3 direct, inout vec3 indirect) {
@@ -2232,6 +2284,14 @@ void main() {
     masks = texture(sampler2D(textures[nonuniformEXT(m2.z)], samplers[0]), uv).rgb;
     // Skater/board maps (dynamic path): slot 0 is white, so absence is handled by the ids.
     normal_texel = texture(sampler2D(textures[nonuniformEXT(m2.y)], samplers[0]), uv).rgb;
+#ifdef SKATE3_NATIVE_WORLD
+    { // ==== skate it world ==== the water's TEV colour as its albedo (family 44); a video screen's frame (45), as its `dif` TEV shows
+      // it: the frame before was written after bloom.frag's gain, which takes it back
+        const vec2 water_dx = dFdx(uv), water_dy = dFdy(uv); // (before the material test: in this block's flow)
+        if (m3.x == 44u) albedo = vec4(skate_it_water(m.x, m2.x, m3.z & 0x1FFFFFFFu, (m2.w & FLAG_SKATE2_LIGHTMAP) != 0u, water_dx, water_dy), 1.0);
+        if (m3.x == 45u) albedo.rgb /= uintBitsToFloat(0x3fb47ae1u);
+    }
+#endif
     // Derivative normal basis of the existing retail character port
     // (retail_character_common.wgsl character_normal), evaluated in uniform flow.
     {
@@ -2457,7 +2517,7 @@ void main() {
     // defaultenvironment_defaultPS ucode 62-64: lightmap^2 = min(lightmap^2, s + (0.05, 0.09, 0.13)).
     if (stand_in_inputs && world_receiver && m.y != 0u && s3_frame.flags.x != 0u && !host_dynamic)
         lightmap = sqrt(min(lightmap * lightmap, vec3(s3_environment_csm(world_position)) + vec3(0.05, 0.09, 0.13)));
-    bool has_decal = m2.x != 0u;
+    bool has_decal = m2.x != 0u && m3.x != 44u; // (a Skate It water's m2.x is its map0)
     // RECOVERED from the original decalenvironment_defaultPS (translated disassembly):
     // base = lerp(diffuse.rgb^2, decal.rgb^2, decal.a), i.e. the blend happens in
     // squared ("linear") space with the decal's own alpha. The rest of this shader is

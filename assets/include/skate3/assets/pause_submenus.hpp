@@ -108,7 +108,7 @@ public:
     // ==== online ==== HOST: Spectate (the Skate 2 Rust port's Player List > Spectate; code 20, "#Spectate"), listed for a player this
     // returns true for (the game can show his view: he is not in a round of this game, his frames are arriving). Unset: not offered.
     std::function<bool(const Player&)> can_spectate;
-    // What the player chose to do to someone (TU3's action codes: 5 Kick, 9 Make Host; HOST: 20 Spectate). The host takes it and closes the menu.
+    // What the player chose to do to someone (TU3's action codes: 5 Kick, 9 Make Host; HOST: 20 Spectate, 21 Spawn on Player, listed with Spectate). The host takes it and closes the menu.
     struct Action { int code = 0; std::uint64_t id = 0; std::string name; };
     std::optional<Action> take_action() { return std::exchange(action_, std::nullopt); }
     AptValue global(std::string_view) override;
@@ -552,8 +552,11 @@ private:
 // The local browsers on browser/browser (CommonBrowser, screen 1; FE state 59, vtable 0x82304260; natives 825B75C0), one row of
 // 8 thumbnails: Create > skate.Park > My Parks (content type 2, mode LocalSkateParkDataReady) and skate.Reel > My Replays (type
 // 1, LocalVideoDataReady) / My Photos (type 0, LocalPhotoDataReady). HOST items: the parks you have placed objects in or saved
-// (private/parks/<park>.layout / .name, the port's park save), A loads one; no replays or photos (the Replay Editor's saving and
-// photos are not ported), so those two lists are empty.
+// (private/parks/<park>.layout / .name, the port's park save), A loads one. My Replays (==== skate.Reel ====, user 2026-12-19): the
+// player's demos and saved replays (replay/studio reel.hpp), newest first, each a card picture (no screenshot: its name, map and
+// length, a red dot before a demo's name) and retail's info panel filled (TU3 0x826265F8 leaves a local replay's blank: its [16]
+// true skips UpdateItemInfo's fields; here Uploaded = the date, Location = the map, Tags = Demo / Replay and the length); A opens
+// it (TU3: LoadReplay, no question), Y deletes it (ID_MEMCARD_PROMPT_DELETE_REPLAY [NO, YES]). My Photos stays empty (no photos).
 class CommonBrowserScreen final : public RetailScreen {
 public:
     explicit CommonBrowserScreen(std::shared_ptr<const AptMovieContext>);
@@ -566,6 +569,11 @@ public:
     void refresh();                               // the list again (after a delete), selection kept in range
     std::function<std::string(std::uint32_t id)> memcard_texture; // a saved item's thumbnail as an FE image name ("" = none)
     std::filesystem::path parks_dir = "private/parks";
+    // ==== skate.Reel ==== My Replays' items (the host lists them on every open), opened / deleted by the host, and each one's card
+    struct Reel { std::string name, map, length, date; bool demo = true; std::filesystem::path file; std::vector<std::uint8_t> thumb; }; // thumb: a JPEG
+    std::function<std::vector<Reel>()> list_reel;
+    std::function<void(const Reel&)> open_reel, delete_reel;
+    std::function<std::string(int index, const Reel&)> reel_texture; // its card as an FE image name ("" = none)
     AptValue global(std::string_view) override; // _global.FECommonBrowserMode_* (table 0x8302792C, value = index)
 protected:
     void on_prepare() override;
@@ -574,8 +582,10 @@ protected:
     std::optional<AptValue> native(std::string_view object, std::string_view method, std::span<const AptValue> args) override;
 private:
     int data_ready_mode() const; // LocalPhotoDataReady 2 / LocalVideoDataReady 3 / LocalSkateParkDataReady 4
+    int item_count() const { return static_cast<int>(content_ == Content::videos ? reel_.size() : parks_.size()); }
     Content content_ = Content::parks;
     std::vector<Park> parks_;
+    std::vector<Reel> reel_;
     int index_ = 0, window_ = 0; // +80 selected item, +96 window of 8
 };
 

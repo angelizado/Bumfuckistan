@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 
@@ -43,6 +44,7 @@ const char* kDoc = R"({"format": 1, "groups": [
 } // namespace
 
 int main(int argc, char** argv) {
+    _putenv_s("SKATE_IT_DATA", ""); // the packs here are the folders' alone (load adds Skate It's score attacks when the disc is set)
     { // ---- the format ----
         std::vector<std::string> problems;
         const auto list = cp::parse(kDoc, "Pack", problems);

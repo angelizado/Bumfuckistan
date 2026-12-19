@@ -119,6 +119,14 @@ struct SkateMaterial {
     // HOST, not a wire field (custom maps): a Principled emission material: keeps its own light (map.frag: no sky tint, no Dynamic
     // Lighting, no lamp light on it), so it stays bright at night and blooms (visual_material_flags::host_emissive).
     bool host_emissive = false;
+    // HOST, not a wire field (==== skate it world ====, research/SKATE_IT_WORLD.md 5): a Skate It lightmapped material is lit as its TEV
+    // does, clamp(map7[lightmap] x diffuse x 2): the one-based id of the level's 512 x 1 lightmap colour table (map7), drawn by map.frag's
+    // foreign-lightmap ramp path (renderer/src/visual_map.cpp). 0 = none.
+    std::uint32_t host_lightmap_ramp = 0;
+    // HOST, not a wire field (==== skate it world ====): a Skate It water material (waterfx / waterfx_lm), drawn by its TEV stages
+    // (map.frag skate_it_water): the one-based id of water_light1.Texture (GX map0, screen-projected); textures[0] is water.Texture (map1,
+    // scrolled, and the indirect offsets' source) and host_lightmap_ramp's table holds the level's water inputs in its second row. 0 = none.
+    std::uint32_t host_skate_it_water = 0;
     // HOST, not wire fields (custom maps' surface detail, custom_map::Material): one-based texture ids of a normal map, a mask map
     // and a height map, the height's depth in metres and the mask's layout, drawn only with the Graphics Overhaul's Surface Detail
     // (render::visual_material_flags::host_detail, map.frag).
