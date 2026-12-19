@@ -12452,7 +12452,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             {static bool online_physics_shown=false;
              if(lab.online()!=online_physics_shown){online_physics_shown=lab.online();
                 std::cout<<"ONLINE_PHYSICS "<<(online_physics_shown?"on":"off")<<" at tick "<<lab.ticks()<<": "<<lab.solver_passes()<<" solver passes"
-                         <<(online_physics_shown?", no self-collision, the online group table, at most 80 ground contacts":"")<<'\n';}}
+                         <<(online_physics_shown?", no self-collision, the online group table, at most 80 ground contacts, the 0.1 animation blend cut-off":"")<<'\n';}}
             {const skate3::viewer::frame_profile::Scope tick_scope(skate3::viewer::frame_profile::lab_tick);lab.tick(world);}
 #if defined(SKATE3_HAS_MISSIONS)&&defined(SKATE3_HAS_SKATER_DRIVES)
             if(!party_ghosts.empty()&&wipeout&&lab.skater()){ // ==== Party Play ==== a hit knocks a waiting player over; the knocked ones fall (party_ghost_body.hpp)

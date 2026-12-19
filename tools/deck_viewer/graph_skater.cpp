@@ -1802,6 +1802,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // own tricks only, not an AI controller's)
     if (I.random_flips && !I.intent_override) skater.action.host_random_flip = I.random_flip_rng();
     else skater.action.host_random_flip.reset();
+    // ==== online physics ==== SkaterAnim bit 27 (82B975F4) picks the blend cut-off (82B98078): 0.01 for the local player offline,
+    // 0.1 for every skater in a network game; the pose mix and the tags read it (PhaseBlend). Wispp's "Online animation blend cut-off"
+    skater.state.flags = lab.online() ? skater.state.flags & ~0x0800'0000u : skater.state.flags | 0x0800'0000u;
     if (I.force_brake) { // ==== Party Play ==== the pinned player's ForceBrake action intent (set_force_brake)
         auto action_intents = action_intents_in;
         action_intents.insert("ForceBrake", 1.0f);
