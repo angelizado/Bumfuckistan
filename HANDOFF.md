@@ -99,6 +99,12 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   session ... start the spawn move them out the way"): Skate It games keep Skate 3's 2 s after the timer (Party Play and online
   cut_at_timer off for cc_skateit_); the waiting players stand at the level's nearest sign-up / observer / crowd locator 4 m+ from
   the start. Checked hidden: Party Play (2 players) and online (local server): RUN_END 2.03 s, waiting skater 21 m off in Paris.
+- Select Random + online free skate (user: "select random needs skate it", then the Skate It levels in the online Freeskate tab,
+  "only have 1 spawn per map"): the Select Random popups (Party Play and online) have a Skate It game (cc_skateit_ / the Skate It
+  pack group); the online map's Freeskate tab lists the 14 levels under "Skate It", one free skate each (online_play.hpp
+  skate_it_free_skate: "skateit_free_<map stem>", a key of this port's own, players at the level's freeskate_spawn_locator and round
+  it), in the Game row's Skate It too. Checked: online_places tests (+ the free skate's key / title / world and its row by filter);
+  hidden runs: both popups list Skate It; on the local server a Paris free skate travels there, makes a game, arrives at its start.
 - Launcher fix (4cdac23a, a tester's launcher.log on build 609845: KeyError 'skate_it_iso' / 'skate_it_folder'): the first-launch
   window's CHOOSERS had no Skate It entries; added, and test_every_row_button_opens_a_chooser checks every row button has one
   (launcher pytest 290 pass). Testers need a build made after it.
