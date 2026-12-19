@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+LAST POSITION IN ANY MAP; SAFE MODE (2026-12-19, branch `resume-maps` from CE main 632dd4ed, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it save
+  position for like custom maps and skate 1/2 maps so closing the game puts you back in the map, add a safe mode in the launcher settings
+  thats off by default ..."). Committed, not merged. research/SPAWN_FIXES.md (Last position in any map).
+- The game starts back where you last skated in custom maps and Skate 1 / Skate 2's San Vanelona too. config.ini [maps] safe_mode = off
+  (launcher: Safe mode): on = only Skate 3 maps are reloaded. A last map that is not installed any more starts at University's start.
+- Checked: ALL_BUILD Release clean with location-tabs, update-check and marker-through-cas merged (local test branch), ctest 262 / 262; hidden starts of University with a last-position.txt naming San Vanelona: "LAST_POSITION start map SanVanelona.skate", the skater at 786.14, -59.34, 882.69; with safe_mode = on: "not reloaded (safe mode: Skate 3 maps only)", the University start; naming C:\gone\Old Park.blend: "is not installed any more", the University start. Not checked: a real custom map or Skate 1 start, the launcher's page.
 PBs ROW IN EVERY PAUSE MENU (2026-12-19, branch `pbs-row-always` from CE main baea7baa, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "make the pb leaderboard always be in the menu"). MERGED into CE main 9f28fb18 (user: "Merge both"; build clean, ctest 262 / 262), not pushed. research/modding/PB_LEADERBOARD.md (Opening it).
 - The crossbar's PBs row (while the PB Leaderboard mod is on) now also in every offline mode: right under the Party Play row (free
