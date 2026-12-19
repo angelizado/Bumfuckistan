@@ -90,12 +90,13 @@ using namespace skate3::render;
 
 namespace {
 // ==== CE billboards ==== (HOST, user 2026-12-18: "swap some billboard to show our skate 3 community edition logo and text on this with a
-// black bg, do it randomly across skate 1/2/3") Each load, a random half (at least one) of the world's ad textures show the Community
-// Edition logo on black (assets/art/world, built into the exe), at the ad's shape. The ads are the games' own ad slots: Skate 3's
-// content/world/AssetList_AdInventory.bin (DownTown's two are in no district), Skate 2's and Skate 1's "massive_ad" / billboard
-// textures. Skate 1 and 2 ids share one numbering, so each game has its own list. A pick is by name, so a district's copy and its
-// proxy world's copy agree; the picked texture is renamed so the Tex stream never puts the ad back. SKATE3_CE_BILLBOARDS=all (test
-// aid): every one, with where it is drawn.
+// black bg, do it randomly across skate 1/2/3", then "i only want it to show up sometimes") Each load, about one ad board in ten (no
+// minimum) shows the Community Edition logo on black (assets/art/world, built into the exe) at the ad's shape; the rest keep their ad.
+// The ads are the games' own ad slots: Skate 3's content/world/AssetList_AdInventory.bin (DownTown's two are in no district), Skate 2's
+// and Skate 1's "massive_ad" textures. Skate 1 and 2 ids share one numbering, so each game has its own list. A board is an ad's
+// triangles within 6 m of each other facing the same way (its proxy world copy included, so far and near agree); a picked board's
+// triangles take a copy of their material whose ad slot is the logo (a texture of its own: the Tex stream keeps streaming the ad's).
+// A board sharing corners with one not picked is left as it is. SKATE3_CE_BILLBOARDS=all (test aid): every board, with where it is.
 void ce_billboards(assets::SkateMap& map, bool skate1, bool skate2) {
     static constexpr std::array<std::string_view, 7> skate3_ads{"0x2c70170a000700aa", "0x2c70170a000700ac", "0x2c70170a000700ad",
         "0x2c70170a001d0175", "0x2c70170a001d0176", "0x2c70170a001d0178", "0x2c70170a001d0179"};
@@ -106,54 +107,98 @@ void ce_billboards(assets::SkateMap& map, bool skate1, bool skate2) {
     static constexpr std::array<std::string_view, 2> skate1_ads{"0x00003c2503e3870a", "0x00003c2603e3870a"}; // massive_ad_records / _regs
     const std::span<const std::string_view> ads = skate1 ? std::span<const std::string_view>(skate1_ads)
                                                 : skate2 ? std::span<const std::string_view>(skate2_ads) : std::span<const std::string_view>(skate3_ads);
-    std::vector<std::string> here;
-    for (const auto& t : map.textures)
-        if (std::find(ads.begin(), ads.end(), t.name) != ads.end() && std::find(here.begin(), here.end(), t.name) == here.end()) here.push_back(t.name);
-    if (here.empty()) return;
+    std::vector<int> ad_of_texture(map.textures.size() + 1, -1); // one-based texture -> its place in `ads`
+    for (std::size_t i = 0; i < map.textures.size(); ++i)
+        if (const auto at = std::find(ads.begin(), ads.end(), map.textures[i].name); at != ads.end()) ad_of_texture[i + 1] = static_cast<int>(at - ads.begin());
+    std::vector<int> ad_of_material(map.materials.size() + 1, -1); // one-based material -> the ad it shows
+    for (std::size_t m = 0; m < map.materials.size(); ++m)
+        for (const auto slot : map.materials[m].textures)
+            if (slot && slot < ad_of_texture.size() && ad_of_texture[slot] >= 0) ad_of_material[m + 1] = ad_of_texture[slot];
+    struct Board { int ad; std::array<double, 4> at{}; std::array<double, 3> facing{}; std::vector<std::pair<std::size_t, std::uint32_t>> triangles; bool shared = false; };
+    std::vector<Board> boards;
+    std::vector<std::int32_t> owner;
+    const auto& g = map.geometry;
+    for (std::size_t t = 0; t + 2 < g.indices.size(); t += 3) {
+        const auto material = g.vertices[g.indices[t]].material; // (all three corners share it)
+        if (material >= ad_of_material.size() || ad_of_material[material] < 0) continue;
+        if (owner.empty()) owner.assign(g.vertices.size(), -1);
+        std::array<double, 3> centre{}, normal{};
+        for (int c = 0; c < 3; ++c)
+            for (int a = 0; a < 3; ++a) centre[a] += g.vertices[g.indices[t + c]].position[a] / 3, normal[a] += g.vertices[g.indices[t + c]].normal[a];
+        const int ad = ad_of_material[material];
+        auto board = std::find_if(boards.begin(), boards.end(), [&](const Board& b) {
+            double d = 0, dot = 0;
+            for (int a = 0; a < 3; ++a) d += std::pow(b.at[a] / b.at[3] - centre[a], 2), dot += b.facing[a] * normal[a];
+            return b.ad == ad && d < 36 && dot > 0;
+        });
+        if (board == boards.end()) board = boards.insert(boards.end(), Board{ad});
+        for (int a = 0; a < 3; ++a) board->at[a] += centre[a], board->facing[a] += normal[a];
+        board->at[3] += 1;
+        board->triangles.emplace_back(t, material); // (its material as loaded: a corner it shares may be re-pointed first)
+        const auto id = static_cast<std::int32_t>(board - boards.begin());
+        for (int c = 0; c < 3; ++c) {
+            auto& o = owner[g.indices[t + c]];
+            if (o >= 0 && o != id) boards[o].shared = boards[id].shared = true;
+            o = id;
+        }
+    }
+    if (boards.empty()) return;
     static const auto wide = assets::decode_image_memory(assets::world_art_file("ce_billboard_wide.png"));
     static const auto tall = assets::decode_image_memory(assets::world_art_file("ce_billboard_tall.png"));
     if (!wide || !tall) { std::cout << "CE_BILLBOARD the built-in pictures do not decode\n"; return; }
     static const bool every = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_CE_BILLBOARDS") == 0 && e && std::string_view(e) == "all"; std::free(e); return on; }();
     std::mt19937 random(std::random_device{}());
-    const std::size_t sure = random() % here.size();
-    for (std::size_t k = 0; k < here.size(); ++k) {
-        if (!every && k != sure && random() % 2) continue;
-        for (std::size_t i = 0; i < map.textures.size(); ++i) {
-            auto& t = map.textures[i];
-            if (t.name != here[k] || !t.width || !t.height) continue;
-            auto ce = assets::letterboxed(t.width >= t.height ? *wide : *tall, t.width, t.height);
-            ce.name = t.name + "@ce";
-            ce.colour_space = t.colour_space;
-            std::cout << "CE_BILLBOARD " << t.name << ' ' << t.width << 'x' << t.height;
-            if (every) { // where it is drawn: each face (its triangles within 6 m, facing the same way): the middle and the facing
-                std::vector<std::array<double, 7>> faces; // summed x y z, nx ny nz, corners
-                const auto& g = map.geometry;
-                for (std::size_t f = 0; f + 2 < g.indices.size(); f += 3)
-                    for (int c = 0; c < 3; ++c) {
-                        const auto& v = g.vertices[g.indices[f + c]];
-                        if (!v.material || v.material > map.materials.size()) break;
-                        const auto& slots = map.materials[v.material - 1].textures;
-                        if (std::find(std::begin(slots), std::end(slots), i + 1) == std::end(slots)) break;
-                        auto face = std::find_if(faces.begin(), faces.end(), [&](const auto& s) {
-                            double d = 0, dot = 0;
-                            for (int a = 0; a < 3; ++a) d += std::pow(s[a] / s[6] - v.position[a], 2), dot += s[3 + a] * v.normal[a];
-                            return d < 36 && dot > 0;
-                        });
-                        if (face == faces.end()) face = faces.insert(faces.end(), std::array<double, 7>{});
-                        for (int a = 0; a < 3; ++a) (*face)[a] += v.position[a], (*face)[3 + a] += v.normal[a];
-                        (*face)[6] += 1;
+    std::vector<std::uint32_t> logo(ads.size(), 0);      // an ad's logo texture (one-based), made on first use
+    std::map<std::uint32_t, std::uint32_t> copies;       // material -> its copy showing the logo
+    std::size_t picked = 0;
+    for (const auto& b : boards) {
+        if (b.shared || (!every && random() % 10)) continue;
+        ++picked;
+        if (!logo[b.ad]) {
+            const auto ad = std::find_if(map.textures.begin(), map.textures.end(), [&](const auto& t) { return t.name == ads[b.ad]; });
+            const std::uint32_t w = ad->width ? ad->width : 512, h = ad->height ? ad->height : 256;
+            auto ce = assets::letterboxed(w >= h ? *wide : *tall, w, h);
+            ce.name = std::string(ads[b.ad]) + "@ce";
+            ce.colour_space = ad->colour_space;
+            map.textures.push_back(std::move(ce));
+            logo[b.ad] = static_cast<std::uint32_t>(map.textures.size());
+        }
+        for (const auto& [t, material] : b.triangles) {
+            auto [copy, first] = copies.try_emplace(material, 0);
+            if (first) {
+                auto shown = map.materials[material - 1];
+                const auto swap = [&](std::uint32_t& slot) { if (slot && slot < ad_of_texture.size() && ad_of_texture[slot] >= 0) slot = logo[ad_of_texture[slot]] ? logo[ad_of_texture[slot]] : slot; };
+                for (auto& slot : shown.textures) swap(slot);
+                if (shown.retail) for (auto& binding : shown.retail->bindings) swap(binding.texture);
+                map.materials.push_back(std::move(shown));
+                copy->second = static_cast<std::uint32_t>(map.materials.size());
+                // the world input bank (retail_world.cpp __native_world_inputs, 96 words a material by number): the copy's row is the original's
+                if (const auto bank_id = map.materials.back().native_world_params;
+                    bank_id && bank_id <= map.textures.size() && map.textures[bank_id - 1].name == "__native_world_inputs" && map.textures[bank_id - 1].width) {
+                    auto& bank = map.textures[bank_id - 1];
+                    constexpr std::size_t words = 96;
+                    if (const std::size_t need = std::size_t(copy->second) * words * 4; bank.rgba.size() < need) {
+                        bank.height = static_cast<std::uint32_t>((need / 4 + bank.width - 1) / bank.width);
+                        bank.rgba.resize(std::size_t(bank.width) * bank.height * 4);
                     }
-                for (std::size_t n = 0; n < faces.size() && n < 6; ++n) {
-                    const auto& s = faces[n];
-                    const double len = std::max(1e-9, std::hypot(s[3], s[4], s[5]));
-                    std::cout << " | at " << s[0] / s[6] << ',' << s[1] / s[6] << ',' << s[2] / s[6] << " facing " << s[3] / len << ',' << s[4] / len << ',' << s[5] / len;
+                    std::copy_n(bank.rgba.begin() + std::ptrdiff_t(material - 1) * words * 4, words * 4, bank.rgba.begin() + std::ptrdiff_t(copy->second - 1) * words * 4);
+                    for (std::size_t k = 32; k < 48; ++k) { // words 32..: the row's textures (retail_world.cpp: diffuse, lightmap ...), the native programs read these
+                        auto* p = bank.rgba.data() + ((std::size_t(copy->second) - 1) * words + k) * 4;
+                        std::uint32_t texture = std::uint32_t(p[0]) | std::uint32_t(p[1]) << 8 | std::uint32_t(p[2]) << 16 | std::uint32_t(p[3]) << 24;
+                        swap(texture);
+                        for (int j = 0; j < 4; ++j) p[j] = static_cast<std::uint8_t>(texture >> (8 * j));
+                    }
                 }
-                if (faces.size() > 6) std::cout << " | +" << faces.size() - 6 << " more";
             }
-            std::cout << '\n';
-            t = std::move(ce);
+            for (int c = 0; c < 3; ++c) map.geometry.vertices[g.indices[t + c]].material = copy->second;
+        }
+        if (every) {
+            const double len = std::max(1e-9, std::hypot(b.facing[0], b.facing[1], b.facing[2]));
+            std::cout << "CE_BILLBOARD " << ads[b.ad] << " at " << b.at[0] / b.at[3] << ',' << b.at[1] / b.at[3] << ',' << b.at[2] / b.at[3] << " facing "
+                      << b.facing[0] / len << ',' << b.facing[1] / len << ',' << b.facing[2] / len << '\n';
         }
     }
+    std::cout << "CE_BILLBOARD " << picked << " of " << boards.size() << " ad boards show the logo this time\n";
 }
 GlowPaintLayers enhance_all_mart_signs(assets::SkateMap& map, assets::WorldTextureStream& stream) {
     // The All Mart storefront atlas, the shop's Open neon, two supplementary sign atlases, and the mall banners.
@@ -3321,6 +3366,7 @@ struct DebugViewer::Impl {
             assets::merge_skate_object(*skate, shell, {0.f, 0.f, 0.f}, 0.f, object->name);
         }
         if (!options.dropper_palette.empty()) std::cout << "DROPPER palette " << dropper_material_bases.size() << " objects registered with the visual map\n";
+        if (skate) ce_billboards(*skate, skate1_world, skate2_world); // ==== CE billboards ==== (materials and corners: before the visual map)
         // Visual map data is pure CPU too; build it before the renderer exists so the loading screen keeps animating through it.
         std::optional<VisualMapData> prepared_visual;
         assets::SkateMap empty_visual_map;
@@ -3481,7 +3527,6 @@ struct DebugViewer::Impl {
             // Ownership transfers to the upload; copying a district's decoded
             // pixels here otherwise blocks presentation while duplicating >1 GB.
             std::vector<assets::SkateTexture> textures;
-            if (skate) ce_billboards(*skate, skate1_world, skate2_world); // ==== CE billboards ==== (before the live copy: a skater swap keeps them)
             if(keeps_live()&&live_board&&skate)live_map=*skate; // the set as loaded (replace_character rebuilds this upload)
             world_texture_ids.clear();
             if (skate && world_textures) // map texture ids are one-based in upload order: the map's own textures come first
