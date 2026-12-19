@@ -7902,6 +7902,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // changes were applied (the history notes it at its start) and whether the rider is the player's own skater (not a demo's, the
         // set's or a party's pro: the record's stance / style / posture / gestures are theirs only, as at spawn)
         std::uint64_t quick_change_seen=0,quick_change_applied=0;bool quick_change_own=false;
+        bool quick_change_respawn=false; // a Style / Posture change: the skater is put back on its board in place once the menu closes
         // ==== demo files ==== the set-up this run applies, in one place: a played demo brings its own (the header's "set" lines:
         // what the recording applied) and takes nothing of the local profile's; a recording writes it into its header. MEASURED:
         // without it a demo recorded with a saved skater differed from tick 130 on a PC with another profile.
@@ -11864,6 +11865,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(graph&&menu&&quick_change_own&&menu->quick_change_revision()!=quick_change_seen){ // ==== quick change ==== as at spawn (ApplyPlayerAttributes)
                 quick_change_seen=menu->quick_change_revision();++quick_change_applied;
                 const auto& r=viewer::host::PauseMenuHost::cas_session().record;
+                // (user 2026-12-19: Quick Change "didnt update the style inplace, it works when going into edit skater") the riding style and the
+                // posture are read as an animation begins (IsProSkater on the graph's transitions, the posture latch at each Play Begin):
+                // Edit Skater's return spawns the skater, so they showed at once there; here the skater is put back on its board in place
+                quick_change_respawn=quick_change_respawn||r.style!=skater_setup.style||r.posture!=skater_setup.posture;
                 skater_setup.record=skater_setup.custom=true;skater_setup.truck=r.truck;skater_setup.wheel=r.wheel;skater_setup.regular=r.stance==1;
                 skater_setup.style=skater_setup.animation_style=r.style;skater_setup.posture=r.posture;
                 std::array<std::uint32_t,4> gestures{};for(std::size_t k=0;k<4;++k)gestures[k]=static_cast<std::uint32_t>(skater_setup.gestures[k]=std::clamp(r.gestures[k],0,36));
@@ -25735,6 +25740,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             viewer.set_neon_paths(std::exchange(neon_paths,{})); // ==== neon paths ==== this frame's (the follow trails')
             viewer.set_replay_stream_focus(std::exchange(render_stream_focus,std::nullopt)); // ==== demo render ==== the editor's camera of a render (else none)
+            if(quick_change_respawn&&menu&&!menu->active()&&lab.skater()){ // ==== quick change ==== (quick_change_respawn) where it is, facing along its deck
+                quick_change_respawn=false;
+                const auto& d=lab.body();const float fx=f(d[24]),fz=f(d[26]),fl=std::sqrt(fx*fx+fz*fz),sn=fl>1e-4f?fx/fl:0.f,cs=fl>1e-4f?fz/fl:1.f;
+                const bool qc_done=location_teleport({cs,0.f,-sn,0.f, 0.f,1.f,0.f,0.f, sn,0.f,cs,0.f, f(d[4]),f(d[5]),f(d[6]),1.f},true);
+                std::cout<<"QUICK_CHANGE style / posture: the skater back on its board in place"<<(qc_done?"":" (refused: no game owner systems)")<<'\n';}
             if(menu&&menu->replay_active()){ // ==== replay editor ==== the editor's pad, then the take at the playhead replaces this frame's presentation
                 const bool test=replay_test_frames>0;if(test)--replay_test_frames;
                 if(lw_system)menu->replay_editor().extras=[&](skate3::viewer::DebugViewer& v,const replay::Sample& s,const FreeFlyCamera& c){ // ==== living world ==== the population at the playhead

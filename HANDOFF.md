@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+QUICK CHANGE: STYLE / POSTURE TAKE EFFECT IN PLACE (2026-12-19, branch `quick-change-style` from CE main e82bd1df, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "with the quick change shi it didnt update the style inplace, it works when going into edit skater but not in quick change"). Committed, not merged.
+- The riding style (the animation's skater name, read by IsProSkater on the graph's transitions) and the posture (latched at Play Begin)
+  showed only after a spawn, which Edit Skater's return gives. A Quick Change that changed Style or Posture now puts the skater back on
+  its board in place once the menu closes. Style back to Normal also clears the old style now (GraphSkater::set_customisation).
+- Checked: skate3_deck_viewer Release clean; anim_skater_animation_smoke (new style 0 check) passes; hidden run: pause > Edit Skaters >
+  Quick Change > Style right (0 -> 1), out: "QUICK_CHANGE applied ... style 1", "WORLD location teleport to 308.615,74.15,-438.935 on board",
+  "back on its board in place" (private\cas record.txt put back after). Not checked: by hand, the look of each style.
 POP PARITY ON DRIIFTY'S RPCS3 CLIPS: FIXES MERGED, WORK INCOMPLETE (2026-12-19, side session of the CE main session; user: "merge
   the fixes in, mark as incomplete tho in the notes theres still stuff off"). Notes + videos: side-session-notes/<CE main>/
   pop-recordings-rpcs3.md (d3 / d4 side-by-sides). The three fix entries below are merged (ca4b8cb4); nothing left on `truck-drive-lag`.

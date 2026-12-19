@@ -586,8 +586,9 @@ void GraphSkater::set_natural_stance(bool regular) { impl_->skater->set_natural_
 // SkaterAnim::Initialize 0x82B97E38): NaturalStance 0 regular / 1 goofy; style 1 Loose, 2 Gonzo, 3 and above Aggressive, and
 // style 0 (a null name) makes no style call, so the default stays.
 void GraphSkater::set_customisation(bool regular, int style) {
-    if (style <= 0) impl_->skater->set_natural_stance(regular ? 0u : 1u);
-    else impl_->skater->set_customisation(regular ? 0u : 1u, static_cast<std::uint32_t>(std::min(style, 3)));
+    // style 0 (Normal) too: its null name replaces a Loose / Gonzo / Aggressive one set before (user 2026-12-19: Quick Change's Style
+    // "didnt update the style inplace"); the skater is made with the null name, so a spawn is as before
+    impl_->skater->set_customisation(regular ? 0u : 1u, static_cast<std::uint32_t>(std::clamp(style, 0, 3)));
 }
 void GraphSkater::set_posture(int posture) { impl_->skater->set_posture(static_cast<std::uint32_t>(posture < 0 ? 0 : posture)); }
 void GraphSkater::set_truck_tightness(float tightness) { impl_->truck_tightness_2760 = tightness; }
