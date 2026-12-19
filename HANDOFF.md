@@ -54,6 +54,21 @@ STEERING ONE TICK EARLY: TRUCKS NOW DRIVEN BY THE PREVIOUS TICK'S TARGETS (2026-
   research/NATE_POP_TIMING.md 18.2).
 - NOT checked: ctest (no test runs the viewer; physical_leader.hpp is only in main.cpp), a playtest feel check, online sync.
   Committed on the branch only; not merged.
+
+"SAVED YOUR PB" AT THE TOP LEFT; DEMO NOTICES NO LONGER STICK IN PARTY PLAY (2026-12-19, branch `pb-notice` from CE main 4b18645a,
+  worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "saved your pb sometimes gets stuck on the screen and can we make it show
+  up like where the old chat thing was"). NOT merged, NOT pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).
+- Stuck: Party Play has no challenge host (main.cpp `if(!party_play_arg.empty())mission_entries_enabled=false`), and the central
+  text's 3 s hide lived in the challenge block, so a demo notice (PB, F9 / F10, Rename Demo, the HUD tape's) never left there. A
+  scene without a challenge host now hides it itself at central_hide_at (not over a Party Play message: party_central_hide).
+- Auto Save PB Demos: one line "Saved your PB: <name>" once the file is on disk (no "Saving your PB ..."), at the top left where
+  the online event log was: the chat box (grey) in an online game, else the event log movie (hud2/hud_online_eventlog2, 20 s).
+  save_clip / PendingSave `top_left`. Test hook SKATE3_TEST_PB_DEMO=<presented frame> (Auto Save PB Demos over the last 2 s).
+- Checked: skate3_deck_viewer Release clean; hidden Party Play runs (University Spot Battle, --party-play ots_univ_01_ol:player):
+  F10's notice "HUD_CENTRAL hidden (no challenge host)"; the test PB's line at the top left, still there after the round reset.
+  Pictures: shared notes pb-notice-top-left.png. ctest not run (only main.cpp changed).
+- Not checked: online (the chat box line); by hand with a real PB; the line under the Movable HUD's moved event log.
+
 SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-notice` from CE main c59f59e4, worktree
   .CLAUDE WORKSPACES\skate3-ce-random-select; user: "turn off "you are spectating" text by default add it as a config only edit";
   the text: "when you start spectating someone, it says summit like you are spectating PERSON"). Details: research/ONLINE.md
@@ -66,7 +81,8 @@ SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-n
   "on" reads).
 - Also checked: two hidden games on a local server, A pressing LB + B: "watching RandomUiB", A's shots after it show no line.
 - NOT checked: Player List > Spectate in a run (same flag); spectate_notice = on in a run.
-- State: merged into CE main 2026-12-19 (user: "Yes, merge it"); not pushed.
+- State: merged into CE main 84ad58ce (user: "Yes, merge it"); main builds clean (a first try hit a missing .obj while other
+  builds ran in the same tree; the rebuild was clean), ctest 262/262; not pushed; playtest not rebuilt.
 REPLAY EDITOR KEEPS ITS FOOTAGE; LOADED REPLAYS SHOW THEIR SKATER (2026-12-19, branch `replay-keep-footage` from CE main c59f59e4,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "footage should go back in replays after closing and reopening not like
   clear the line so to speak", "make replays save skaters", "the skater gets swapped in demos tho"). NOT merged, NOT pushed.
@@ -85,6 +101,23 @@ REPLAY EDITOR KEEPS ITS FOOTAGE; LOADED REPLAYS SHOW THEIR SKATER (2026-12-19, b
 - Not checked: by hand; Load Replay of a .s3replay (same path as Load Demo in place); a demo of another map (travel, then the same
   path); Skate 1 / 2 worlds. Seen, not from this change: the movie's "Estimated Video Length" shows the value of the previous query.
 
+FIRST VISIT TO A MAP: THE QUICK SET BEHIND THE WHOLE BASE SET (2026-12-19, branch `shader-groups`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user 2026-12-18: "loading into map, like skate 1 the fps is
+  horrible, and then you reload the map in some kinda way and it like almost doubles the frame rate")
+- Cause (their log): since the program census each map compiles its own set on its first visit, and the whole base set (every
+  block in) drew for that long: 52.5 s in Skate 1. They went through Edit Skater and came back to the finished set.
+- Change, `renderer/src/vk_renderer.cpp` only: the quick set also behind the whole base set and drawn in its place (or an earlier
+  map's set of the mask that holds the quick programs); the "Compiling shaders" notice then too; the character library shared
+  across the game bits. research/SHADER_LEAN.md 33.
+- Checked: Skate 1 with the base set cached and the mask's sets cold: the base set draws 12.7 s instead of 45.1 s (GPU 5.72 ms
+  a frame on it, 3.5 to 3.8 on the quick set, 3.5 to 4.3 on the own set); final stills the same file as CE main's dev exe at
+  Skate 1 and University; full build exit 0, ctest -E world_query_candidate 261 / 261 (this worktree; CE main's own tree counts 262).
+- Not checked: travel between maps in one run, a Skate 2 map, the quick set in motion, AMD / Intel. Open: an NVIDIA driver thread
+  busy for the first 17 minutes of their run (SHADER_LEAN.md 33, "seen on the way").
+- State: committed on `shader-groups` (68f7fe83, then main c66b9530 merged in: 261 / 261 again), NOT merged, not pushed: waits for
+  the user's word. Test folder `.TESTING BUILDS\Skate 3 Community Edition - First Visit Fix`, build 373761 (2026-12-19, user:
+  "Build it"): the user's game data copied in, launcher repointed, updates off; smoke SHUTDOWN clean presented=900, validation 0.
+  Their copied shader cache already holds Industrial's and Skate 1's sets: the change shows on a map not visited since 671478.
 REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the
   character looks low res"). Merged into CE main (c66b9530, user: "Ye merge ir"), not pushed.

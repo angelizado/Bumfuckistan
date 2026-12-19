@@ -16827,7 +16827,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
         };
         // The file is written on a worker (packing the clip's recorded frames takes seconds): `done` is the notice once it is on disk.
-        struct PendingSave{std::future<replay::demo::History::Saved> written;std::filesystem::path file;std::uint64_t from=0,to=0;std::string done;bool rename=false;};
+        struct PendingSave{std::future<replay::demo::History::Saved> written;std::filesystem::path file;std::uint64_t from=0,to=0;std::string done;bool rename=false;bool top_left=false;};
         std::vector<PendingSave> pending_saves; // (a run that ends waits for them: the futures' destructors)
         // ==== demo names ==== (user, 2026-12-09: "after a demo is saved allow the user popup the text input thing to type where it has the
         // default text that a demo gets set too and allow the user to change it ... Saving Run.... saved run (wait like half a second so they
@@ -16842,10 +16842,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::cout<<"DEMO "<<(saved.ok?"saved ":"not saved ")<<it->file.string()<<": the clip "<<replay::demo::length_text(it->to-it->from)<<" ("<<it->from<<" to "<<it->to<<") of a run of "
                          <<replay::demo::length_text(it->to)<<", "<<(saved.ok?std::to_string(saved.bytes)+" bytes":saved.error)<<", written in "<<saved.milliseconds<<" ms"
                          <<(saved.unverifiable.empty()?std::string():"; NOT VERIFIABLE: "+saved.unverifiable)<<(saved.sealed?", sealed":", not sealed")<<std::endl;
-                if(!it->done.empty())demo_notice_text=saved.ok?it->done:std::string("The demo could not be saved");
+                if(!it->done.empty()){std::string text=saved.ok?it->done:std::string("The demo could not be saved");
+                    // ==== PB Leaderboard ==== (user 2026-12-19: "make it show up like where the old chat thing was") a `top_left` save's line
+                    // goes where the online event log was: the chat box (grey) in an online game, else the event log movie itself
+                    auto* event_log=menu?menu->hud_eventlog_screen():nullptr;
+                    if(it->top_left&&menu&&online_play::Session::instance().in_game())menu->chat_box().add({},std::move(text),-1,true);
+                    else if(it->top_left&&event_log)event_log->add("#"+text);
+                    else demo_notice_text=std::move(text);}
                 if(saved.ok&&it->rename&&!wait){demo_rename_file=it->file;demo_rename_at=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);} // ==== demo names ====
                 it=pending_saves.erase(it);}};
-        const auto save_clip=[&](std::uint64_t from,std::uint64_t to,std::filesystem::path file,const char* suffix,std::string done={})->std::optional<std::filesystem::path>{
+        const auto save_clip=[&](std::uint64_t from,std::uint64_t to,std::filesystem::path file,const char* suffix,std::string done={},bool top_left=false)->std::optional<std::filesystem::path>{
             if(!history.on())return std::nullopt;
             const bool named_here=file.empty(); // ==== demo names ==== the game's own name: Rename Demo offers to change it
             if(file.empty())file=replay::demo::History::clip_file(demos_folder(),options.map.stem().string(),suffix);
@@ -16872,18 +16878,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for(const auto& r:pb_scene_runs)linked=pb_link(r,g_pb_scene_demos.back())||linked;
                 if(linked)viewer::pb::book().save();}
             std::cout<<"DEMO track: "<<track_frames<<" recorded frame(s) of the clip's "<<(to-from)<<" ticks, "<<track.size()<<" bytes before packing; writing "<<file.string()<<'\n';
-            pending_saves.push_back({std::async(std::launch::async,[copy=std::move(*copy),file,track=std::move(track)]{return replay::demo::History::write_clip(copy,file,track);}),file,from,to,std::move(done),named_here});
+            pending_saves.push_back({std::async(std::launch::async,[copy=std::move(*copy),file,track=std::move(track)]{return replay::demo::History::write_clip(copy,file,track);}),file,from,to,std::move(done),named_here,top_left});
             return file;};
         // ==== PB Leaderboard ==== once a frame after the runs' watch: Auto Save PB Demos' clip, and the PB ghost's track (the session played
         // now: its best run with a demo, read on a worker once its file is written; the mod page's switch read twice a second)
         const auto pb_after_frame=[&]{
+            { // test hook (hidden runs): SKATE3_TEST_PB_DEMO=<presented frame> asks Auto Save PB Demos for the last two seconds there
+                static const std::uint64_t test_at=[]{char* e=nullptr;std::size_t n=0;std::uint64_t v=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_PB_DEMO")==0&&e)v=std::strtoull(e,nullptr,10);std::free(e);return v;}();
+                if(test_at&&viewer.presented_frames()==test_at&&history.ticks()>120)pb_auto_demo=PbAutoDemo{history.ticks()-120,history.ticks(),"Test PB"};}
             if(auto a=std::exchange(pb_auto_demo,std::nullopt);a&&!demo_file&&!tas_run){
                 std::string why;const auto name=replay::demo::History::clean_name(a->name,&why);
                 const auto pbs_folder=demos_folder()/"PBs"; // (user, 2026-12-11: "put them in a subfolder in the demos thing": Load Demo's PBs folder row)
                 auto file=pbs_folder/((name?*name:std::string("PB"))+".s3demo");
                 for(int n=2;skate3::io::exists(file)&&n<100;++n)file=pbs_folder/((name?*name:std::string("PB"))+" ("+std::to_string(n)+").s3demo");
                 std::error_code ec;skate3::io::create_directories(pbs_folder,ec);
-                if(save_clip(a->from,a->to,file,"","Saved your PB: "+file.stem().string())){demo_notice_text="Saving your PB ...";std::cout<<"PB_LEADERBOARD auto demo: "<<file.string()<<'\n';}
+                if(save_clip(a->from,a->to,file,"","Saved your PB: "+file.stem().string(),true))std::cout<<"PB_LEADERBOARD auto demo: "<<file.string()<<'\n'; // (one line, top left, once on disk)
                 else std::cout<<"PB_LEADERBOARD auto demo not saved (no such clip in this run's history)\n";}
             auto& g=pb_ghost_state;
             if(g.loading.valid()&&g.loading.wait_for(std::chrono::seconds(0))==std::future_status::ready){
@@ -18125,6 +18134,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(demo_render)demo_notice_text.clear(); // nothing of the demo's own over the video
                     if(!demo_notice_text.empty()&&menu&&menu->hud_central_screen()&&!menu_up){ // the game's own central HUD text
                         menu->hud_central_screen()->show({demo_notice_text,0,"kAUDIOHOOK_NONE"},false);central_hide_at=hud_clock+3.0;demo_notice_text.clear();}
+                    // (user 2026-12-19: "sometimes gets stuck on the screen") the challenge block hides it at central_hide_at; a scene without
+                    // a challenge host (Party Play) never did. Not over a Party Play message: its own hide (party_central_hide) takes it.
+#if defined(SKATE3_HAS_MISSIONS)
+                    const bool central_hides_here=!mission_host&&party_central_hide<=0.0;
+#else
+                    const bool central_hides_here=true;
+#endif
+                    if(central_hides_here&&central_hide_at>0.0&&hud_clock>=central_hide_at&&menu&&menu->hud_central_screen()){
+                        if(menu->hud_central_screen()->showing()){menu->hud_central_screen()->hide();std::cout<<"HUD_CENTRAL hidden (no challenge host)\n";}
+                        central_hide_at=0.0;}
                     // ==== demo files v2 ==== the recording marker: a red dot and the recording's time (its ticks) while a demo records
                     if(menu)menu->set_recording_marker(history.clip_from()&&!demo_render?std::optional<double>(static_cast<double>(history.ticks()-*history.clip_from())/60.0):std::nullopt);
                     // ==== demo player ==== the recording keeps what a clip's track needs: F10's two minutes, or all of an open F9 clip (up to
