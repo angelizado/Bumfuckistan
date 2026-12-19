@@ -114,4 +114,18 @@ Bundle read_bundle(const std::filesystem::path& file) {
     return bundle_from_bytes(std::vector<std::uint8_t>(text.begin(), text.end()));
 }
 
+json::Value read_bundle_manifest(const std::filesystem::path& file) {
+    skate3::io::ifstream in(file, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot open " + file.filename().string());
+    std::string magic(kMagic.size(), '\0'), line;
+    if (!in.read(magic.data(), static_cast<std::streamsize>(magic.size())) || magic != kMagic) throw std::runtime_error("not a replay project");
+    if (!std::getline(in, line) || line.substr(0, 9) != "manifest ") throw std::runtime_error("replay project cut short");
+    std::uint64_t n = 0;
+    const auto [p, ec] = std::from_chars(line.data() + 9, line.data() + line.size(), n);
+    if (ec != std::errc{} || p != line.data() + line.size() || n > kMaxFile) throw std::runtime_error("replay project: a bad size");
+    std::string body(static_cast<std::size_t>(n), '\0');
+    if (!in.read(body.data(), static_cast<std::streamsize>(n))) throw std::runtime_error("replay project cut short");
+    try { return json::parse(body); } catch (const std::exception& e) { throw std::runtime_error(std::string("replay project manifest: ") + e.what()); }
+}
+
 } // namespace skate3::replay::studio

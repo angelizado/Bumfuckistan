@@ -4,7 +4,7 @@
 // Advanced Editor's edit and the FX pack files the edit uses, so it opens anywhere and renders through the demo renderer. HOST.
 //
 //   S3REPLAY 1
-//   manifest <bytes>          then the bytes (JSON: "format", "name", "map", "edit", "packs"), a newline
+//   manifest <bytes>          then the bytes (JSON: "format", "name", "map", "edit", "packs", "thumb": a JPEG in hex), a newline
 //   file <name> <bytes>       then the bytes, a newline (names: "clip.s3demo", "fx/<pack>/<file>", "thumb.png")
 //   end
 #pragma once
@@ -35,6 +35,8 @@ struct Bundle {
 void write_bundle(const std::filesystem::path&, const Bundle&);
 // Throws std::runtime_error ("not a replay project", "cut short", ...).
 Bundle read_bundle(const std::filesystem::path&);
+// Only the manifest (the start of the file: skate.Reel lists projects without reading their rides). Throws as read_bundle.
+json::Value read_bundle_manifest(const std::filesystem::path&);
 Bundle bundle_from_bytes(const std::vector<std::uint8_t>&);
 std::vector<std::uint8_t> bundle_bytes(const Bundle&);
 // A file name a bundle may hold: relative, '/' separated, no "..", no drive (checked on read too).

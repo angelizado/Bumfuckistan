@@ -24,8 +24,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DOLPHIN EXTRACT (2026-12-19, branch `skate-it-maps` from
   CE main c59f59e4, worktree .CLAUDE WORKSPACES\skate3-ce-skate-it, side session of the CE main session; user: "were gonna add skate it
-  support i manged to get a copy off my Wii so we can add the maps", "add just the maps from the game"). Committed on the branch, NOT
-  merged, NOT pushed.
+  support i manged to get a copy off my Wii so we can add the maps", "add just the maps from the game"). MERGED into CE main 2fad43ae, 2a5e13c1 (main.cpp LF again) and 7ec4e2be (user: "right make sure everything is in main"; build clean, ctest 265 / 265 with skate-reel), not pushed.
 - CE main 22fef132 merged into the branch (2026-12-19, for the CE main session: "right make sure everything is in main"): conflicts in
   main.cpp, playtest_config.hpp (both: skate_it_data + main's safe_mode), mission_host.hpp / pause_menu_host.hpp (main's Game row
   now sorts pack games by pack, 5 Custom Challenges / 6 Smokey's Challenges, keyed on the pack group: Skate It is game 7 the same way,
@@ -117,6 +116,51 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   out; no location photos for the rows; not hand-played with a pad. Two hidden games at once lost the GPU device twice
   (vkQueueSubmit2 -4): one at a time they pass.
 
+SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCHER'S REEL PAGE (2026-12-19, branch `skate-reel` from CE main c59f59e4,
+  main 22fef132 merged in; worktree .CLAUDE WORKSPACES\skate3-ce-skate-reel; side session of the CE main session; user: "make skate
+  reel work have it show demos and replays with demos having a little icon next to them and then also show all replays in the
+  launcher under a seperate tab, that also lets you export demo, delete rename or render from the launcher"). MERGED into CE main b6ce297c (user: "right make sure everything is in main"; build clean, ctest 265 / 265), not pushed.
+- In game: Create > skate.Reel > My Replays (the retail browser) lists the demos (demos\ and its folders, PBs too) and the saved
+  replays (.s3replay, replay-edits\), newest first (replay/studio reel.hpp). Each thumbnail is a card
+  (mod_icons reel_card_texture: name, map, length; a red dot in a white ring before a demo's name; the UI grain). The panel shows
+  Uploaded = date, Location = map, Tags = Demo / Replay + length (retail leaves a local replay's panel "-": research/PAUSE_SUBMENUS.md).
+  A opens it: a demo as the PB list does (main.cpp watch_demo, now shared: this map's in the editor at once, another map's after
+  "Go there and watch it?"), a replay as Load Replay (StudioScreen::open_project_file, this map's only); the pause stack closes first.
+  Y: ID_MEMCARD_PROMPT_DELETE_REPLAY [No, Yes], then to the Recycle Bin. Fixed on the way: CommonBrowserScreen::refresh() set the
+  window index 8x too large past 8 items (My Parks' delete too).
+- Launcher: a Reel page (sidebar, after Saved Skaters; gui/reel_page.py, backend/reel.py): the same list with the same dot, map,
+  length, date; Export Demo (a replay's ride as .s3demo), Rename (the game's Rename Demo rule), Delete (asked, Recycle Bin), Render
+  (skate 3.exe --hidden --audio-out null --demo-child --demo-play ... --render 1920x1080 --fps 60 into gamedata\videos; progress
+  from its lines, Cancel Render writes "cancel"; a replay's ride unpacked, with its Advanced edit + trim or its take + trim).
+  docs/DEMOS.md "skate.Reel and the launcher's Reel page".
+- Checked: build/game Release clean (merged tree); ctest -E world_query_candidate 262 / 262 (replay_reel_tests new); launcher pytest
+  294 passed, 1 failed: test_the_builder_fits_the_window_at_full_size, which fails on CE main too. Hidden runs (University, scratch
+  folder, crossbar route Create > skate.Reel > My Replays): 3-4 items listed with the dots, the panel filled, A on a demo -> the
+  Replay Editor alone on it (944 recorded frames), A on a replay -> its ride in the editor, Y -> the question, Yes -> deleted and the
+  list re-read. The launcher's render command run for real (dev viewer in place of skate 3.exe, 640x360): a 32 s mp4 in
+  gamedata\videos, progress lines read; cancel -> "nothing was kept". Screenshots in the shared notes folder (skate-reel-*.png).
+- NOT checked: by hand with a pad / in the playtest exe; the launcher page by hand (its tests + an offscreen screenshot only; a
+  render from the page itself); a demo of another map (the travel question) from My Replays; more than 8 items (the window step).
+- Pictures (user: "Add thumbnails"): a frame drawn without the HUD (request_capture; that one frame shows no HUD) as a 320 x 180 JPEG
+  (main.cpp reel_thumbnail, ~15 KB): F9's first frame (kept until the clip saves), F10 / a challenge's last run / an auto-saved PB at
+  the moment they save (the writing worker waits for it, 3 s at most), Save Replay's editor frame (put into the manifest on a worker,
+  the file written again). Kept in the file: demo header line "thumb <hex>" (older builds skip it; the seal covers it), project
+  manifest "thumb". My Replays draws it behind the card's text (darkened under it, a 1 px shadow); the launcher's rows show it 96 x 54
+  with the dot in the corner. Files from before keep the plain card / a dark tile. Checked (hidden): F9 and F10 demos saved with
+  their pictures (no HUD), My Replays showing them, the F9 one opened in the editor; Ctrl+S in the Advanced Editor (SKATE3_STUDIO_INPUT)
+  saved a replay whose manifest picture is the scene without the editor's panels; ctest 262 / 262, launcher pytest 294 (+ the same
+  pre-existing failure). After merging main baea7baa (pb-notice: save_clip's top_left): build clean, hidden F9 / F10 / auto PB
+  (SKATE3_TEST_PB_DEMO) all saved with pictures (~15 KB). Not checked: by hand (the one-frame HUD blink at F9 / F10 / Save Replay); a seal on a file with a picture
+  (dev builds cannot seal: by construction it covers the line).
+- Open: older files have no picture (a hidden copy per map could make them: not done). Renaming or deleting a demo in demos\PBs
+  from the launcher leaves its PB without the demo. One capture at a time: a capture another feature asks for in the same frame
+  leaves that save without a picture.
+- Main 22fef132 merged in (replay-names: Name Replay renames the .s3replay after Save Replay). My Replays and the launcher list a
+  replay by its file's name (not the manifest's saved name), so a named replay shows that name (replay_reel_tests / test_reel.py
+  already list a file whose manifest name differs). Save Replay's picture is written into the file on a worker; Name Replay's rename
+  now waits for it (main.cpp replay_picture), so the old name is not written back beside the renamed file. After this merge: build/game
+  Release clean, ctest -E world_query_candidate 263 / 263, launcher pytest 294 passed + test_the_builder_fits_the_window_at_full_size
+  (fails on main 22fef132 too). Not checked: a hidden or hand run of Save Replay > Name Replay with the picture.
 QUICK CHANGE: STYLE / POSTURE TAKE EFFECT IN PLACE (2026-12-19, branch `quick-change-style` from CE main e82bd1df, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "with the quick change shi it didnt update the style inplace, it works when going into edit skater but not in quick change"). MERGED into CE main 562e4c26 (user: "Merge it"; build clean, ctest 263 / 263), not pushed.
 - The riding style (the animation's skater name, read by IsProSkater on the graph's transitions) and the posture (latched at Play Begin)
