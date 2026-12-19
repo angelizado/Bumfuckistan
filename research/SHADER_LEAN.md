@@ -1235,3 +1235,66 @@ what a set compiles by what a frame can run, without touching a draw loop; the p
     shows 93 % of the world at 16 s). The cost is the world and character draw loops, the hair passes included.
 - **Not checked**: AMD / Intel; Skate 1's maps; a world whose park flag changes while it is played (the mask changes: a new set
   compiles, the nearest one draws meanwhile); the quick set's look in motion.
+
+## 33. A map's first visit: the quick set behind the whole base set too (built 2026-12-19)
+
+User (2026-12-18, playtest 671478): "loading into map, like skate 1 the fps is horrible, and then you reload the map in some kinda
+way and it like almost doubles the frame rate".
+
+- **Their run** (its `last_run.log`, copied the moment the game closed: the game holds it without read sharing, and the next
+  start empties it). The game booted with the whole base set from the cache; Industrial's own set came after 12 s. Travel to
+  Skate 1, first frame 41.8 s after the start: `MAP_VARIANT using off=0x0 (the base set)`, and Skate 1's own set (45 programs,
+  mask 0x8423faa9) compiled for 52.5 s (libraries character 14.2 / world 50.6 / lean 45.2 s). At 90.7 s they went into Edit
+  Skater; the set finished while they were there; back at 97.8 s on the finished set: the "reload" that "doubles" it.
+- **Cause.** Since the program census (section 31) a set belongs to one map, so every map's first visit (for each build and
+  mask) compiles one, and the frame draws the whole base set meanwhile: every block in, the slowest set there is. The quick set
+  (section 32) and the nearest set (section 30) only stood in for the stand-in set, that is in a new build's very first
+  minutes; once the whole base set is in the cache they never ran. No notice showed either: it was tied to the stand-in.
+- **Change** (`vk_renderer.cpp`, `select_map_variant`; nothing in the shaders):
+  1. The quick set starts behind the whole base set too. Not when a kept set covers the frame, nor when a kept set of the mask
+     already holds the map's quick programs.
+  2. With the whole base set as the base, a kept set of the frame's very mask that holds the map's quick programs draws in its
+     place until the map's own set is ready: the quick set, or an earlier map's set (two Skate 3 maps with the same settings
+     share most programs, so the second can be fast from its first frame). Its missing programs draw on the plain path, as
+     behind the stand-in. Log: `(a kept set with the map's quick programs: its own set compiles)`.
+  3. A finished set against a kept one of its mask: one that holds the quick programs beats one that does not, then fewer
+     missing programs, then the larger set. (Before, a quick set that finished while the player was in another scene could
+     replace its own whole set: both missed the same programs of that scene.)
+  4. The "Compiling shaders" notice also shows while the whole base set draws for a compile of this mask, and the bar's
+     estimate no longer comes from a quick set (the whole set behind it stood at the bar's end for half a minute).
+  5. `map_shaders_final()` is false on such a set behind either base (the reflection bake waits on it).
+  6. The character library's mask always has both game bits (map.frag S3_NO_SKATE1_PROGRAMS / S3_NO_SKATE2_PROGRAMS are read
+     by the world shader alone, inside its generated switch and the S3_SKATE1_SKY / S3_SKATE2_SKY blocks): the first map of
+     another game links the character library the cache already holds, where it compiled one again (14.2 s in their run, and
+     12.9 s more for that map's next mask).
+  - `SKATE3_QUICK_SET=0` gives the old order (the whole base set until the own set), for a test that takes a picture in a cold
+    run's first minute; `SKATE3_NEAREST_SET=0` keeps the quick set from drawing.
+- **Measured** (2026-12-19, nothing else running; a copy of the dev exe under a new name, because the NVIDIA driver keeps its
+  own shader cache by exe name, and an emptied scratch cache; 1440p hidden, the pinned config, standing at the spawn; GPU ms =
+  the `GPU_PASSES` total). A first run with the mods off filled the cache: stand-in 10.7 s, quick set 16.3 s, own set 36.7 s,
+  the whole base set with Skate 1's programs 259 s of one thread. Then Skate 1 with Graphics Overhaul on (mask 0x84380139: the
+  base set from the cache, this mask's sets cold), the case of their run:
+
+  | | before | now |
+  |---|---|---|
+  | the whole base set draws for | 45.1 s here (the own set's compile: 12.5 / 44.9 / 39.7 s); 52.5 s in their run | 12.7 s (the quick set: 12.5 / 9.3 / 8.5 s) |
+  | GPU ms a frame meanwhile | 5.72 (the base set) | 5.72, then 3.5 to 3.8 (the quick set) |
+  | GPU ms on the own set | 3.5 to 4.3 | the same |
+
+  - University after it (mask 0x86380139): the character library came from the cache in 13.6 ms, the one Skate 1's set had
+    compiled under the other game bits; quick set 9.7 s, own set 13.8 s (there the base was the stand-in: the Skate 3-only base
+    set was not in that cache). So after a Skate 3 map with the same settings Skate 1's quick set should take the world
+    library's 9 s, not the character's 12.5 s: not run in that order.
+  - A second Skate 1 mask (skin off, 0x8438013d): quick set 18.1 s, its character library cold (17.6 s). A mask no map has had
+    yet still pays for the character library first.
+- **Picture.** Tick-paced stills with each exe on its own whole set, this build against CE main's dev exe (92bd61fb's code), at
+  Skate 1 and University: the PNG files are the same file in both. The three stages of a first visit and the notice in the
+  first two: `first-visit-stages.jpg` in the session notes folder (the quick set shows the library's glass plain).
+- **Seen on the way, not resolved.** In their run one NVIDIA driver thread (start address in nvoglv64.dll, priority below
+  normal) ran at a full core from the start for 17 minutes, long after our compiles had ended (their driver cache for
+  `skate 3.exe` is 560 MB). In the cache-filling run above it ran for 90 s and the frame's GPU ms went from about 3.6 to 2.8
+  when it stopped, but the user's game shared the GPU in that run; in the three later runs it stayed idle and the times were
+  level. Probably the driver writing its own shader cache; whether frames are slower meanwhile needs a quiet A / B.
+- **Not checked**: travel between maps in one run (every run here booted straight into its map; the travel case is their log
+  and the code path is the same); the quick set's look in Skate 1 in motion; a Skate 2 map; AMD / Intel; the remaining 9 to
+  13 s on the base set (the world library's host code, about 8 s, bounds any set: the per-group pipelines of section 32).
