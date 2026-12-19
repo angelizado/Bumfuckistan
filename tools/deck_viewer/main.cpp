@@ -4513,6 +4513,19 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(online_custom)std::cout<<"ONLINE "<<online_custom<<" custom map challenges (Community Edition players with the same map)\n";
                 if(!online_custom_free.empty())std::cout<<"ONLINE "<<online_custom_free.size()<<" custom map free skate(s), the whole map each\n";
                 online_play::set_custom_free_skates(std::move(online_custom_free));
+                try{ // ==== skate it world ==== each Skate It level's one free skate place, at its own start (online_play.hpp skate_it_free_skate)
+                    std::vector<online_play::SkateItFreeSkate> online_si_free;
+                    if(const auto online_si_data=assets::find_skate_it_data())
+                        for(const auto& online_si_w:assets::skate_it_worlds(*online_si_data)){
+                            const auto online_si_locs=assets::read_skate_it_locations(*online_si_data,online_si_w.stream);
+                            const auto* online_si_l=assets::find_skate2_location(online_si_locs,"freeskate_spawn_locator");
+                            if(!online_si_l)continue;
+                            std::string online_si_stem=viewer::host::WorldDirectory::map_stem(online_si_w.stream);
+                            for(char& online_ch:online_si_stem)online_ch=static_cast<char>(std::tolower(static_cast<unsigned char>(online_ch)));
+                            online_si_free.push_back({std::string(online_play::skate_it_free_prefix)+online_si_stem,std::string(online_si_w.title),online_si_stem,online_si_l->transform});}
+                    if(!online_si_free.empty())std::cout<<"ONLINE "<<online_si_free.size()<<" Skate It free skates, one spawn a level\n";
+                    online_play::set_skate_it_free_skates(std::move(online_si_free));
+                }catch(const std::exception& online_e){std::cout<<"ONLINE Skate It free skates unavailable: "<<online_e.what()<<'\n';}
                 online_play::Session::instance().refresh_locations();} // (configure read this map's places before the custom maps were known)
             // ==== Skate 1 Spot Battles ==== San Van (user 2026-12-04: "skate 2 /1 challenges moved to there respective san van and new
             // san van parts"): Skate 1's own Spot Battles, the ones Party Play runs (skate1_party_play.hpp: its spot, volumes, rounds and
@@ -23216,6 +23229,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(online_l==online_d.whole)online_data.whole.push_back({std::string(online_l),online_play::world_of(online_d.map_stem),online_play::free_skate_title(online_l)}); // ==== whole-map free skates ====
                             else if(online_l.starts_with(online_play::skate1_free_prefix))online_data.skate1_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== Skate 1 free skates ==== a Freeskate Locations row of their own
                             else if(online_l.starts_with(online_play::custom_free_prefix))online_data.custom_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== custom map free skates ====
+                            else if(online_l.starts_with(online_play::skate_it_free_prefix))online_data.skate_it_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== skate it world ====
                             else if(const auto* online_d3=online_play::skate3_dlc_free_skate(online_l)) // ==== skate 3 dlc free skates ==== the Skate 3 DLC list
                                 online_data.skate3_dlc_free.push_back({std::string(online_l),online_d3->title,online_d3->world,online_d3->variant});
                             else online_data.free_skate.push_back({std::string(online_l),online_play::world_of(online_d.map_stem)});});
@@ -23602,6 +23616,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             for(std::size_t online_n=0;online_n<online_play::net::MAX_PLAYERS;++online_n){const auto online_m=online_play::skate1_free_spawn(viewer.collision(),online_s1->transform,online_n);
                                 std::cout<<(online_n?" | ":"ONLINE San Van slots, metres from the locator: ")<<online_m[12]-online_s1->transform[12]<<' '<<online_m[13]-online_s1->transform[13]<<' '<<online_m[14]-online_s1->transform[14];}
                             std::cout<<'\n';}
+                        else if(const auto* online_si=online_play::skate_it_free_skate(online_at_name)) // ==== skate it world ==== the level's start, the others round it
+                            online_place=online_play::skate1_free_spawn(viewer.collision(),online_si->transform,online_arrival->second);
                         else if(online_play::custom_free_skate(online_at_name)){ // ==== custom map free skates ==== the map's default spawn
                             // marker, the other slots on free ground around it (skate1_free_spawn's rule); no marker: where the map put the skater
                             if(const auto* online_sp=custom_map?custom_map->file.default_spawn():nullptr)

@@ -1724,11 +1724,12 @@ public:
     // selection menu where it lets you select like session spot or spot battle, game thing like skate 1/2/3/custom") Each type's list
     // on the Party Play map opens with Select Random ("party:random:<event>"); A on it opens Game Settings' own screen on the host screen
     // core:party/random as a popup over the map (PauseFrontEnd::push_map_popup, the CAS Filter's pattern): Pick Random, then an On / Off
-    // row for each kind (a Spot Battle list's Spot Battles / Session Spots) and each game (Skate 3, Skate 2, Skate 1, Custom Maps,
-    // Challenge Packs) that type's list has, and how many challenges they leave. Pick Random takes one of those at random as A on its
+    // row for each kind (a Spot Battle list's Spot Battles / Session Spots) and each game (Skate 3, Skate 2, Skate 1, Skate It, Custom
+    // Maps, Challenge Packs) that type's list has, and how many challenges they leave. Pick Random takes one of those at random as A on its
     // row would (party_map_row_, so B on the setup page comes back to that row); B closes the popup. The last kind / game left on
     // stays on. The choices are kept between sessions (random_choices) and are the same for every type (a game switched off is off in every list).
     static std::string party_random_game(const assets::PartyPlaySetupScreen::Location& at){
+        if(at.challenge.starts_with("cc_skateit_"))return "Skate It"; // ==== skate it world ==== the Skate It pack's score attacks
         if(at.challenge.starts_with("cc_"))return "Challenge Packs"; // ==== custom challenges ====
         if(at.world.starts_with("custom:"))return "Custom Maps";
         if(at.world=="SanVanelona"||assets::find_skate2_dlc_world(at.world)!=nullptr)return "Skate 2";
@@ -1744,7 +1745,7 @@ public:
         const auto& list=party_setup_->locations()[static_cast<std::size_t>(party_random_event_)];
         for(const char* k:{"Spot Battles","Session Spots"})
             if(std::any_of(list.begin(),list.end(),[&](const auto& at){return party_random_kind(party_random_event_,at)==k;}))kinds.push_back(k);
-        for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})
+        for(const char* g:{"Skate 3","Skate 2","Skate 1","Skate It","Custom Maps","Challenge Packs"})
             if(std::any_of(list.begin(),list.end(),[&](const auto& at){return party_random_game(at)==g;}))games.push_back(g);
         return {kinds,games};}
     // the indexes into the type's list the choices leave
@@ -1842,7 +1843,7 @@ public:
                 screen.rows.push_back(std::move(row));}}
         random_picker_={};
         if(maps.size()>1){ // ==== Custom Selection ====
-            constexpr std::array<std::string_view,5> order{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"};
+            constexpr std::array<std::string_view,6> order{"Skate 3","Skate 2","Skate 1","Skate It","Custom Maps","Challenge Packs"};
             const auto rank=[&](const RandomMap& m){return std::find(order.begin(),order.end(),m.game)-order.begin();};
             const auto lower=[](std::string s){for(char& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;};
             std::stable_sort(maps.begin(),maps.end(),[&](const RandomMap& a,const RandomMap& b){
@@ -2043,7 +2044,7 @@ public:
         const auto has=[this](std::string RandomPlace::*field,std::string_view value){
             return std::any_of(online_random_places_.begin(),online_random_places_.end(),[&](const RandomPlace& p){return p.*field==value;});};
         for(const char* k:{"Spot Battles","Session Spots"})if(has(&RandomPlace::kind,k))kinds.push_back(k);
-        for(const char* g:{"Skate 3","Skate 2","Skate 1","Custom Maps","Challenge Packs"})if(has(&RandomPlace::game,g))games.push_back(g);
+        for(const char* g:{"Skate 3","Skate 2","Skate 1","Skate It","Custom Maps","Challenge Packs"})if(has(&RandomPlace::game,g))games.push_back(g);
         std::vector<std::pair<std::string,std::function<void()>>> rows;
         for(const auto& [key,option]:actions)rows.push_back({localize_utf8(key),[this,option]{online_random_pick(option);}});
         std::vector<RandomMap> maps;
