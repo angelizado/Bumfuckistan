@@ -34,7 +34,8 @@ SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-n
   "on" reads).
 - Also checked: two hidden games on a local server, A pressing LB + B: "watching RandomUiB", A's shots after it show no line.
 - NOT checked: Player List > Spectate in a run (same flag); spectate_notice = on in a run.
-- State: merged into CE main 2026-12-19 (user: "Yes, merge it"); not pushed.
+- State: merged into CE main 84ad58ce (user: "Yes, merge it"); main builds clean (a first try hit a missing .obj while other
+  builds ran in the same tree; the rebuild was clean), ctest 262/262; not pushed; playtest not rebuilt.
 REPLAY EDITOR KEEPS ITS FOOTAGE; LOADED REPLAYS SHOW THEIR SKATER (2026-12-19, branch `replay-keep-footage` from CE main c59f59e4,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "footage should go back in replays after closing and reopening not like
   clear the line so to speak", "make replays save skaters", "the skater gets swapped in demos tho"). NOT merged, NOT pushed.
