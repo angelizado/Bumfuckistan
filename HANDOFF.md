@@ -22,6 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+TWO FLICKS IN ONE TICK: THE FIRST ONE'S GESTURESPEED STAYS, AS TU3 (2026-12-19, branch `truck-drive-lag`, worktree
+  .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, keep going"
+  on the pop out of the nose manual). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md.
+- Driifty's pop out of a nose manual launched 0.07 m/s higher in CE: its jump strength was 0.27 vs the real game's 0.1426415 (Processed
+  +2624) = the manual JumpHeightOverride (GestureSpeed x 0.27) with GestureSpeed 1.00 vs 0.528. That tick two right-stick patterns
+  completed: N_360InwardHeelflip (0.528, skater.pat) then Fingerflip (1.00, skater_fingerflip.pat).
+- TU3 listings: the manager 826962D8 posts every hit, the listener 8259B878 queues them, the Fill (8259B0B8..8259B7D4) inserts Trick /
+  name / GestureSpeed with 82455030 -> 82472CD0 = hash_map::insert, which leaves a present key alone. CE's IntentMap::insert overwrote.
+  Fix: animation/input/src/gesture.cpp keeps the first GestureSpeed; unit check "two flicks in one tick" (anim_input_unit PASS 817).
+- It is common (4-7 ticks a run in Driifty's lines: a flick plus a Fingerflip or late flip). Checked, Skate School, online speed: N1's
+  first air now equals the real game (41 ticks, rise 0.51, lands 194; was 42 / a tick late) and every state matches up to the Nate pop
+  at 296; N3 equals the real game in all three airs (was 48 / 0.69 and 0.47). University lines unchanged from the steering fix.
+- Still open: N1 phase 8 Nate pop air 64 vs 68 and bails (the revert from 215: deck 1 deg, speed -0.16 m/s; dark-catch takeoff yaw up to
+  +6 deg at 229-235); N4's last air 45 vs 47. Not changed: the Realistic Mod's flick-speed reader (graph_skater.cpp ~1730, last event).
+- NOT checked: full ctest, a playtest feel check, online. Old demos / TAS files can play back differently. Committed on the branch only.
+
 STEERING ONE TICK EARLY: TRUCKS NOW DRIVEN BY THE PREVIOUS TICK'S TARGETS (2026-12-19, branch `truck-drive-lag` from CE main 6c1b4d0e,
   worktree .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, dig in"
   to why CE's Nate pop launches lower). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md.
