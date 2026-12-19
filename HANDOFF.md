@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-notice` from CE main c59f59e4, worktree
+  .CLAUDE WORKSPACES\skate3-ce-random-select; user: "turn off "you are spectating" text by default add it as a config only edit";
+  the text: "when you start spectating someone, it says summit like you are spectating PERSON"). Details: research/ONLINE.md
+  "Spectate notice: off by default".
+- The "Watching <name>: B to stop, LB + B for the next" line when online spectating starts (Player List > Spectate, LB + B) is
+  off unless config.ini says `spectate_notice = on` (playtest_config.hpp: the key, its comment in the shipped file, the reader;
+  main.cpp: online_watch_notice returns early, and Player List > Spectate's own push of the line checks it too). No menu row. The end lines ("Stopped watching", "The player you watched is gone",
+  "Nobody to watch right now") are unchanged.
+- Checked: build/game Release clean; ctest -E world_query_candidate 261/261 (playtest_config_tests: the default file has it off,
+  "on" reads).
+- Also checked: two hidden games on a local server, A pressing LB + B: "watching RandomUiB", A's shots after it show no line.
+- NOT checked: Player List > Spectate in a run (same flag); spectate_notice = on in a run.
+- State: committed on the branch; NOT merged (waiting for the user's word); not pushed.
+
 REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the
   character looks low res"). NOT merged, NOT pushed.

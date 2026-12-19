@@ -69,6 +69,14 @@ int main() {
             const auto r = pc::load(off);
             require(r.online_replay_editor && !*r.online_replay_editor, "online_replay_editor = off reads");
         }
+        // ==== online ==== spectate_notice: off in the default file; on reads
+        require(config.spectate_notice && !*config.spectate_notice, "default file has spectate_notice = off");
+        {
+            const auto on = dir / "spectate.ini";
+            write_bytes(on, "spectate_notice = on\n");
+            const auto r = pc::load(on);
+            require(r.spectate_notice && *r.spectate_notice, "spectate_notice = on reads");
+        }
         // ==== road camera ==== off in the default file; on reads; a bad value is ignored; an older file without the key leaves it
         // unset (main.cpp: off)
         require(config.road_camera && !*config.road_camera, "default file has road_camera = off");
