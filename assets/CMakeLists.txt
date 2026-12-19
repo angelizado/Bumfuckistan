@@ -155,6 +155,17 @@ add_custom_command(
   COMMENT "Effect art -> fx_art.cpp"
   VERBATIM)
 target_sources(skate3_assets PRIVATE "${SKATE3_FX_ART_SOURCE}")
+# The worlds' art (art/world/*.png: the Community Edition billboard, wide and tall), built in the same way (world_art_file() in world_art.hpp).
+set(SKATE3_WORLD_ART_DIR "${CMAKE_CURRENT_LIST_DIR}/art/world")
+set(SKATE3_WORLD_ART_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/world_art.cpp")
+add_custom_command(
+  OUTPUT "${SKATE3_WORLD_ART_SOURCE}"
+  COMMAND "${CMAKE_COMMAND}" "-DDIR=${SKATE3_WORLD_ART_DIR}" "-DGLOB=*.png" "-DOUTPUT=${SKATE3_WORLD_ART_SOURCE}"
+          -DNAMESPACE=skate3::assets -DFUNCTION=world_art_file -P "${CMAKE_CURRENT_LIST_DIR}/../cmake/embed_files.cmake"
+  DEPENDS "${SKATE3_WORLD_ART_DIR}/ce_billboard_wide.png" "${SKATE3_WORLD_ART_DIR}/ce_billboard_tall.png" "${CMAKE_CURRENT_LIST_DIR}/../cmake/embed_files.cmake"
+  COMMENT "World art -> world_art.cpp"
+  VERBATIM)
+target_sources(skate3_assets PRIVATE "${SKATE3_WORLD_ART_SOURCE}")
 # Unity's crunch transcoder (third_party/crunch, zlib licence): Skater XL maps' Crunched textures (src/unity_crunch.cpp only)
 set_source_files_properties(src/unity_crunch.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/crunch")
 # The Replay Editor's take (replay/take: keys, channels, the ICE camera): the trick guide reads the retail game's takes into it.

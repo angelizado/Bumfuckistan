@@ -4,6 +4,7 @@
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/hud_timer.hpp"
 #include "skate3/assets/hud_party.hpp"
+#include "skate3/assets/world_art.hpp"
 #include "skate3/render/animation_time.hpp"
 #include "skate3/render/camera.hpp"
 #include "skate3/render/collision_mesh.hpp"
@@ -723,6 +724,21 @@ void test_uv_scroll_material() {
             !(data.materials[1].flags&visual_material_flags::native_world),"A UV scroll material carries its bank without selecting a native program");
     require(!(data.materials[2].flags&visual_material_flags::uv_scroll),"Other world materials do not scroll");
 }
+void test_ce_billboard_letterbox() { // ==== CE billboards ==== (assets/world_art.hpp)
+    assets::SkateTexture picture;
+    picture.width = 4, picture.height = 2;
+    picture.rgba.assign(4 * 2 * 4, 200);
+    picture.rgba[0] = 7; // the top left texel's red
+    const auto tall = assets::letterboxed(picture, 512, 512); // a square face: black bands above and below
+    require(tall.width == 4 && tall.height == 4 && tall.rgba.size() == 4 * 4 * 4, "A square face keeps the picture's width, taller");
+    require(tall.rgba[0] == 0 && tall.rgba[3] == 255, "The bands are opaque black");
+    require(tall.rgba[(2 * 4 + 0) * 4] == 7, "Rows are flipped: the picture's top row is the stored row 2 of 4");
+    const auto wide = assets::letterboxed(picture, 256, 64); // 4:1: bands left and right
+    require(wide.width == 8 && wide.height == 2 && wide.rgba[(1 * 8 + 2) * 4] == 7, "A wider face: the picture centred, 2 texels in");
+    const auto same = assets::letterboxed(picture, 512, 256);
+    require(same.width == 4 && same.height == 2, "The picture's own shape: no bands");
+}
+
 // Skate 1's wall decals (billboards, banners) take Skate 1's own pull toward the eye (skate1_decal; map.vert), Skate 2's decals
 // keep their small bias. The pull: decal.vsh z -= 0.0001 z in [0, 1] depth at Skate 1's near 0.11 m, against map.vert's reverse-Z factor.
 void test_skate1_decal_pull() {
@@ -1993,6 +2009,7 @@ int main() {
         test_uv_scroll_material();
         test_incandescent_keeps_own_light();
         test_skate1_decal_pull();
+        test_ce_billboard_letterbox();
         test_glow_cards_drawn_last();
         test_blend_sort_matches_comparison();
         test_world_presentation_step();

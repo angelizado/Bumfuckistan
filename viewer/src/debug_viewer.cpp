@@ -29,6 +29,9 @@
 #include "skate3/assets/park_models.hpp"
 #include "skate3/assets/world_texture_stream.hpp"
 #include "skate3/assets/world_district.hpp"
+#include "skate3/assets/world_art.hpp"
+#include "skate3/assets/custom_cosmetics.hpp" // (decode_image_memory)
+#include <random>
 #include "skate3/assets/cas_originals.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/host_lamps.hpp" // HOST mod Street Lamps
@@ -86,6 +89,72 @@ namespace skate3::viewer {
 using namespace skate3::render;
 
 namespace {
+// ==== CE billboards ==== (HOST, user 2026-12-18: "swap some billboard to show our skate 3 community edition logo and text on this with a
+// black bg, do it randomly across skate 1/2/3") Each load, a random half (at least one) of the world's ad textures show the Community
+// Edition logo on black (assets/art/world, built into the exe), at the ad's shape. The ads are the games' own ad slots: Skate 3's
+// content/world/AssetList_AdInventory.bin (DownTown's two are in no district), Skate 2's and Skate 1's "massive_ad" / billboard
+// textures. Skate 1 and 2 ids share one numbering, so each game has its own list. A pick is by name, so a district's copy and its
+// proxy world's copy agree; the picked texture is renamed so the Tex stream never puts the ad back. SKATE3_CE_BILLBOARDS=all (test
+// aid): every one, with where it is drawn.
+void ce_billboards(assets::SkateMap& map, bool skate1, bool skate2) {
+    static constexpr std::array<std::string_view, 7> skate3_ads{"0x2c70170a000700aa", "0x2c70170a000700ac", "0x2c70170a000700ad",
+        "0x2c70170a001d0175", "0x2c70170a001d0176", "0x2c70170a001d0178", "0x2c70170a001d0179"};
+    // (not obj_sign_ad_tmobileall_01_d 0x000072d803e3870a: an atlas, its posters sample parts of it; nor
+    // obj_other_massbillboard_01_ad_d 0x000064f003e3870a: 32 x 64, the boards' frames)
+    static constexpr std::array<std::string_view, 4> skate2_ads{"0x000072a203e3870a", "0x000072a303e3870a", "0x000072a403e3870a",
+        "0x000072a503e3870a"}; // ad_massive_ad_h_01, v_01 .. v_03
+    static constexpr std::array<std::string_view, 2> skate1_ads{"0x00003c2503e3870a", "0x00003c2603e3870a"}; // massive_ad_records / _regs
+    const std::span<const std::string_view> ads = skate1 ? std::span<const std::string_view>(skate1_ads)
+                                                : skate2 ? std::span<const std::string_view>(skate2_ads) : std::span<const std::string_view>(skate3_ads);
+    std::vector<std::string> here;
+    for (const auto& t : map.textures)
+        if (std::find(ads.begin(), ads.end(), t.name) != ads.end() && std::find(here.begin(), here.end(), t.name) == here.end()) here.push_back(t.name);
+    if (here.empty()) return;
+    static const auto wide = assets::decode_image_memory(assets::world_art_file("ce_billboard_wide.png"));
+    static const auto tall = assets::decode_image_memory(assets::world_art_file("ce_billboard_tall.png"));
+    if (!wide || !tall) { std::cout << "CE_BILLBOARD the built-in pictures do not decode\n"; return; }
+    static const bool every = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_CE_BILLBOARDS") == 0 && e && std::string_view(e) == "all"; std::free(e); return on; }();
+    std::mt19937 random(std::random_device{}());
+    const std::size_t sure = random() % here.size();
+    for (std::size_t k = 0; k < here.size(); ++k) {
+        if (!every && k != sure && random() % 2) continue;
+        for (std::size_t i = 0; i < map.textures.size(); ++i) {
+            auto& t = map.textures[i];
+            if (t.name != here[k] || !t.width || !t.height) continue;
+            auto ce = assets::letterboxed(t.width >= t.height ? *wide : *tall, t.width, t.height);
+            ce.name = t.name + "@ce";
+            ce.colour_space = t.colour_space;
+            std::cout << "CE_BILLBOARD " << t.name << ' ' << t.width << 'x' << t.height;
+            if (every) { // where it is drawn: each face (its triangles within 6 m, facing the same way): the middle and the facing
+                std::vector<std::array<double, 7>> faces; // summed x y z, nx ny nz, corners
+                const auto& g = map.geometry;
+                for (std::size_t f = 0; f + 2 < g.indices.size(); f += 3)
+                    for (int c = 0; c < 3; ++c) {
+                        const auto& v = g.vertices[g.indices[f + c]];
+                        if (!v.material || v.material > map.materials.size()) break;
+                        const auto& slots = map.materials[v.material - 1].textures;
+                        if (std::find(std::begin(slots), std::end(slots), i + 1) == std::end(slots)) break;
+                        auto face = std::find_if(faces.begin(), faces.end(), [&](const auto& s) {
+                            double d = 0, dot = 0;
+                            for (int a = 0; a < 3; ++a) d += std::pow(s[a] / s[6] - v.position[a], 2), dot += s[3 + a] * v.normal[a];
+                            return d < 36 && dot > 0;
+                        });
+                        if (face == faces.end()) face = faces.insert(faces.end(), std::array<double, 7>{});
+                        for (int a = 0; a < 3; ++a) (*face)[a] += v.position[a], (*face)[3 + a] += v.normal[a];
+                        (*face)[6] += 1;
+                    }
+                for (std::size_t n = 0; n < faces.size() && n < 6; ++n) {
+                    const auto& s = faces[n];
+                    const double len = std::max(1e-9, std::hypot(s[3], s[4], s[5]));
+                    std::cout << " | at " << s[0] / s[6] << ',' << s[1] / s[6] << ',' << s[2] / s[6] << " facing " << s[3] / len << ',' << s[4] / len << ',' << s[5] / len;
+                }
+                if (faces.size() > 6) std::cout << " | +" << faces.size() - 6 << " more";
+            }
+            std::cout << '\n';
+            t = std::move(ce);
+        }
+    }
+}
 GlowPaintLayers enhance_all_mart_signs(assets::SkateMap& map, assets::WorldTextureStream& stream) {
     // The All Mart storefront atlas, the shop's Open neon, two supplementary sign atlases, and the mall banners.
     constexpr std::array<std::pair<std::string_view,float>,5> signs{{
@@ -3412,6 +3481,7 @@ struct DebugViewer::Impl {
             // Ownership transfers to the upload; copying a district's decoded
             // pixels here otherwise blocks presentation while duplicating >1 GB.
             std::vector<assets::SkateTexture> textures;
+            if (skate) ce_billboards(*skate, skate1_world, skate2_world); // ==== CE billboards ==== (before the live copy: a skater swap keeps them)
             if(keeps_live()&&live_board&&skate)live_map=*skate; // the set as loaded (replace_character rebuilds this upload)
             world_texture_ids.clear();
             if (skate && world_textures) // map texture ids are one-based in upload order: the map's own textures come first
