@@ -147,8 +147,28 @@ stage's scale), / 1.41 (the Skate 3 frame gain, taken back as for Skate 1: displ
 sunlit ground no longer washes out, each level carries its own tint (CE notes skate-it/shading-before-after.jpg).
 PROVISIONAL / not ported: the TEV's clamp happens before CE's tone chain, not exactly as the Wii writes it; the unlit classes (dif,
 skybox) go through CE's stand-in (no lightmap) at exposure 1; the specular, environment and detail terms; the shadow variant (program 9:
-a projected-shadow factor and the K3 tint, attribute 0x9DB926BAA5699F38); the flag-set A colour. Not drawn: waterfx / waterfx_lm (Rio's
-sea, Shanghai's and London's water), flash (X Games camera flashes), jumbotron.
+a projected-shadow factor and the K3 tint, attribute 0x9DB926BAA5699F38); the flag-set A colour. Not drawn: flash (not a class main.dol
+knows; the X Games mission arrows, `xgames_missions_V5` with an `arrow` texture: challenge markers).
+
+### Water and video screens (main.dol, CE notes skate-it/tev.md "Water, jumbotron, flash"; RECOVERED unless marked)
+
+- waterfx (Rio's sea; program 23, draw 0x80283C5C) and waterfx_lm (Shanghai, London; program 24, draw 0x802830AC): no vertex colour.
+  map0 = `water_light1.Texture`, map1 = `water.Texture`, both in content/textures/common.rg2 (RGBA8, GX format 6: 64 x 64 / 128 x 128),
+  looked up by FNV-1a name hashes (0x80372430); waterfx_lm adds map2 = the lightmap and map7 = the level's colour table.
+  coord0 = POS x TEXMTX0 (3 x 4, projective): ViewProj x [s, translate 0.5], Q = clip w, so (s, t) = 0.5 + s NDC (screen space).
+  coord1 / coord2 = k1 / k2 x (TEX0 + a scroll accumulated once a drawn frame, no dt; 30 or 60 a second not traced, CE takes 30).
+  Indirect stage 0 = map1 at coord1, ITF_8, bias -128, matrix 0.04 x 2^1 on stages 0 and 1: 0.08 (component - 128) texels (s = alpha,
+  t = blue: GX's component order, INFERRED). Stage 0: P0 = clamp(lerp(C2, C1, map0)), P0a = clamp(T0.a^2 + 1/8); stage 1 (map1 at
+  coord2): P1 = clamp(P0 + P0 x T1 - 0.5), P1a = T1.a x P0a; stage 2: clamp(C0 + P1a x P1), alpha C0.a; waterfx_lm: clamp(2 x that x
+  map7[lightmap]). Cull none, SRC_ALPHA / INV_SRC_ALPHA (C0.a is 1 in every collection on the disc: opaque).
+  Inputs: vec4 / float attributes of the level's collection (dist_sk8it_<world>) of the class 0xE1C7D7C8FE27D9DF (not the colour table's
+  class): C0 0xA1ABF632902FCD7D, C1 0x7C0B3FA7A8939690, C2 0x0DE4C1E2CE3BD796 (sent as (int)(255 c)), s 0x96C2D730BC669900, k1
+  0xFD55788753FD635A, k2 0x142D3688A1EAA118, scroll1 0xF42A1FC998B152A2, scroll2 0xA2F106797C15CD01. Default: C0 (0.051, 0.263, 0.478),
+  C1 (0.686, 0.737, 0.745), C2 (0.282, 0.584, 0.694), s 0.03, k 15 / 10, scrolls (0, 0.0002) / (0.0002, 0); London's own C0 (0.336,
+  0.311, 0.286), C1 (0.894, 0.933, 0.658), C2 (0.106, 0.155, 0.170); Paris s 1.
+- jumbotron (X Games, Plan B, Rio): drawn as `dif` (out = the texel, cull 1); the dispatcher (0x80280540) fills its diffuse slot with
+  the 640 x 480 EFB copy of the main view the frame loop makes after each world flush (0x80369E04): the frame before (INFERRED), the
+  screen showing itself. No link to the VP6 movie player was found.
 
 ## 6. What CE does (branch skate-it-maps)
 
@@ -169,6 +189,12 @@ sea, Shanghai's and London's water), flash (X Games camera flashes), jumbotron.
   Skate It's titles). Deck viewer: config.ini `skate_it_data` -> SKATE_IT_DATA; the Challenge Map's Locations list gets a category
   "Skate It" (MapDistrict::group, as the Skater XL maps) with one entry per level, one row at its freeskate_spawn_locator.
 - Launcher: the Skate It row (ISO... / Folder...), Settings > Game pickers, refusal messages for encrypted / other Wii / non-Wii images.
+- Water: `load_skate_it_district` adds common.rg2's two textures (`read_skate_it_common_texture`, by the reference table's names) and
+  the level's water inputs as the colour table's second row (`SkateItLightmapLut::water_texels`); the materials become HOST family 44
+  (renderer visual_map.cpp) and map.frag `skate_it_water` runs the three stages above as the albedo; waterfx_lm's last stage is the
+  lightmap path's. Drawn opaque (C0.a = 1). Video screens: the jumbotron's albedo is the map texture "__video_screen" (640 x 480), which
+  the renderer refills with the frame before (vk_renderer.cpp record_video_screen, as Skate 2's / 3's screens); HOST family 45 takes the
+  frame's post gain back.
 
 ## 7. Checks (2026-12-19, build/game Release, the decrypted ISO through `skate_it_data`)
 

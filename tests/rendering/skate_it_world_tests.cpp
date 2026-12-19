@@ -7,6 +7,7 @@
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -88,9 +89,19 @@ void texture_tests() {
         check(p[11] == 0, "RGB5A3: alpha 0");
         check(p[12] == 255 && p[14] == 0 && p[15] == 255, "RGB5A3: opaque blue");
     }
+    // RGBA8 4 x 4: the tile's 16 (A, R) pairs, then its 16 (G, B) pairs; texel 0 = A 0x11 R 0x22 G 0x33 B 0x44, texel 15 = A 0xF0 R 0xE1 G 0xD2 B 0xC3
+    Be q = texture_header(6, 32, 4, 4, 1);
+    for (int k = 0; k < 16; ++k) { q.u8(k == 0 ? 0x11 : k == 15 ? 0xF0 : 0); q.u8(k == 0 ? 0x22 : k == 15 ? 0xE1 : 0); }
+    for (int k = 0; k < 16; ++k) { q.u8(k == 0 ? 0x33 : k == 15 ? 0xD2 : 0); q.u8(k == 0 ? 0x44 : k == 15 ? 0xC3 : 0); }
+    const GpuTexture qq = decode_skate_it_texture(q.b);
+    check(qq.format == GpuTextureFormat::b8g8r8a8 && qq.data.size() >= 64, "RGBA8 4x4: BGRA8");
+    if (qq.data.size() >= 64) {
+        check(qq.data[0] == 0x44 && qq.data[1] == 0x33 && qq.data[2] == 0x22 && qq.data[3] == 0x11, "RGBA8: texel 0 from the AR and GB halves");
+        check(qq.data[60] == 0xC3 && qq.data[61] == 0xD2 && qq.data[62] == 0xE1 && qq.data[63] == 0xF0, "RGBA8: texel 15");
+    }
     bool threw = false;
-    try { (void)decode_skate_it_texture(texture_header(6, 32, 4, 4, 1).b); } catch (const std::runtime_error&) { threw = true; }
-    check(threw, "an unread GX format (RGBA8) is refused, not guessed");
+    try { (void)decode_skate_it_texture(texture_header(1, 8, 8, 4, 1).b); } catch (const std::runtime_error&) { threw = true; }
+    check(threw, "an unread GX format (I8) is refused, not guessed");
 }
 
 // The lightmap colour table's fill (main.dol 0x802810C4): level 0 = b1 = b2 = 255, A -> B over 0..255 then C -> D from 255 (loop 3
@@ -113,6 +124,15 @@ void lightmap_table_tests() {
     check(rgb(u[126]) == std::array<unsigned, 4>{183, 78, 42, 255}, "table: level 1, texel 126 on A -> B (t = 126 / 127.5)");
     check(rgb(u[127]) == std::array<unsigned, 4>{186, 79, 42, 255}, "table: level 1, texel 127 = loop 2's first, t = -0.5 / 255 (just past B)");
     check(rgb(u[383]) == std::array<unsigned, 4>{1, 0, 255, 255}, "table: level 1, texel 383 on C -> D (t = 0.5 / 128.5; G -0.496 truncates to 0)");
+    // the water row: the colours as the game sends them ((int)(255 c)), then the floats' bits
+    check(lut.water_texels()[0] == 0 && lut.water_texels()[9] == 0, "water row: all 0 without water");
+    lut.water = SkateItLightmapLut::Water{{0.051f, 0.2627f, 0.4784f, 1.f}, {0.6863f, 0.7373f, 0.7451f, 1.f}, {0.2824f, 0.5843f, 0.6941f, 1.f},
+                                          0.03f, 15.f, 10.f, {0.f, 0.0002f}, {0.0002f, 0.f}, "default"};
+    const auto wt = lut.water_texels();
+    check(rgb(wt[0]) == std::array<unsigned, 4>{13, 66, 121, 255}, "water row: C0 truncated (13.0, 66.99, 121.99)");
+    check(rgb(wt[2]) == std::array<unsigned, 4>{72, 148, 176, 255}, "water row: C2");
+    check(std::bit_cast<float>(wt[3]) == 0.03f && std::bit_cast<float>(wt[4]) == 15.f && std::bit_cast<float>(wt[7]) == 0.0002f && wt[10] == 0,
+          "water row: s, k1, then the scrolls' bits; nothing after");
 }
 
 void collision_tests() {
@@ -208,7 +228,17 @@ void retail_tests() {
         check(lut.has_value(), std::string(w.stream) + ": its lightmap colour table");
         if (lut) std::printf("   lighting %s: B %.3f %.3f %.3f C %.3f %.3f %.3f D %.3f %.3f %.3f level %.3f\n", lut->collection.c_str(), lut->b[0], lut->b[1],
                              lut->b[2], lut->c[0], lut->c[1], lut->c[2], lut->d[0], lut->d[1], lut->d[2], lut->level);
+        check(lut && lut->water.has_value(), std::string(w.stream) + ": the water's inputs (its collection or default's)");
+        if (lut && lut->water) std::printf("   water %s: C0 %.3f %.3f %.3f s %.3f k %.0f / %.0f\n", lut->water->collection.c_str(), lut->water->c0[0], lut->water->c0[1],
+                                           lut->water->c0[2], lut->water->s, lut->water->k1, lut->water->k2);
     }
+    const auto water = read_skate_it_common_texture(*data, "water.Texture"), light = read_skate_it_common_texture(*data, "water_light1.Texture");
+    check(water && water->width == 128 && water->height == 128 && water->format == GpuTextureFormat::b8g8r8a8, "common.rg2: water.Texture, 128 x 128 RGBA8");
+    check(light && light->width == 64 && light->height == 64, "common.rg2: water_light1.Texture, 64 x 64");
+    check(!read_skate_it_common_texture(*data, "no_such.Texture"), "common.rg2: an unknown name is nullopt");
+    const auto london = read_skate_it_lightmap_lut(*data, "DIST_sk8it_London");
+    check(london && london->water && london->water->collection == "dist_sk8it_london" && std::abs(london->water->c0[0] - 0.336f) < 0.001f,
+          "London's water: its own collection's C0 (0.336, the river's brown)");
 }
 
 } // namespace

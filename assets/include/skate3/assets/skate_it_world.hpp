@@ -73,6 +73,21 @@ struct SkateItLightmapLut {
     // texels 0..b1 A -> B, (int)b1..b2 B -> C, (int)b2..511 C -> D, each inclusive and overwriting the last; a channel byte is
     // (int)(255 c) & 0xFF (truncated, wrapping, not clamped). R << 24 | G << 16 | B << 8 | 0xFF.
     std::array<std::uint32_t, 512> texels() const;
+    // The water's TEV inputs from the level's collection of the class that holds them (its `default` when the level has none: Rio and
+    // Shanghai; London and Paris have their own), read by the waterfx /
+    // waterfx_lm draws 0x80283C5C / 0x802830AC (side-session notes skate-it/tev.md "Water"): colour registers C0..C2 (vec4s, sent as
+    // (int)(255 c) bytes), the screen-projection scale s (TEXMTX0: u = 0.5 + s NDC.x), the two scroll matrices' scales k1 / k2 and
+    // their scroll per frame (TEXMTX1 / 2 = k (TEX0 + accumulated scroll)). nullopt when a field is missing.
+    struct Water {
+        std::array<float, 4> c0{}, c1{}, c2{};
+        float s = 0.f, k1 = 0.f, k2 = 0.f;
+        std::array<float, 2> scroll1{}, scroll2{};
+        std::string collection; // "dist_sk8it_london" or "default"
+    };
+    std::optional<Water> water;
+    // The table's second row for the renderer (map.frag skate_it_water): texels 0..2 C0..C2 as the game sends them, R << 24 | G << 16 |
+    // B << 8 | A; texels 3..9 the floats' bits s, k1, k2, scroll1.xy, scroll2.xy; the rest 0. All 0 without water.
+    std::array<std::uint32_t, 512> water_texels() const;
 };
 // nullopt when the database or the fields are missing; throws std::runtime_error on a damaged database.
 std::optional<SkateItLightmapLut> read_skate_it_lightmap_lut(const std::filesystem::path& data_dir, std::string_view stream);
@@ -116,8 +131,13 @@ std::vector<SkateItMesh> read_skate_it_meshes(std::span<const std::uint8_t> aren
 // The textures of an arena that a reference names (Pres assets and the world's content/textures/<stream>.rg2).
 std::vector<SkateItTexture> read_skate_it_textures(std::span<const std::uint8_t> arena);
 // One GX texture object (0x000200E8): {u32 1, u32 (bits per texel << 8) | GX format, u16 width, u16 height, u8 mips, ...}, texels at
-// +0x20. Formats: 14 CMPR, 5 RGB5A3. Throws std::runtime_error for another format or a short object.
+// +0x20. Formats: 14 CMPR, 5 RGB5A3, 6 RGBA8. Throws std::runtime_error for another format or a short object.
 GpuTexture decode_skate_it_texture(std::span<const std::uint8_t> object);
+// The texture an arena's reference table (0x00EB000B) names `name` (entries 24 bytes {name offset from the table, -, u64 GUID, type,
+// object}): the water's water.Texture / water_light1.Texture in content/textures/common.rg2. nullopt when no entry has that name.
+std::optional<GpuTexture> read_skate_it_texture_named(std::span<const std::uint8_t> arena, std::string_view name);
+// common.rg2's textures by name, read from the player's data (nullopt when the file or the name is missing).
+std::optional<GpuTexture> read_skate_it_common_texture(const std::filesystem::path& data_dir, std::string_view name);
 // A Wii ClusteredMesh (0x00080006) with its header moved to Skate 3's places, so CE's collision decoder reads it unchanged (its clusters
 // are Skate 3's format): triangle count -> +40, cluster table -> +52, granularity -> +56, flags / id widths -> +60..63, cluster count ->
 // +64, size -> +80. Throws std::runtime_error on a header that does not hold.
@@ -136,9 +156,10 @@ struct SkateItDmo {
     std::size_t instances = 0;
 };
 SkateItDmo skate_it_dmo_objects(std::span<const std::uint8_t> arena);
-// Material classes drawn as part of the level (the rest are left out with a note): the TEV classes of world surfaces and the sky. Left
-// out: dmo (above), dmo_region (the invisible placement area), flash (the X Games camera flashes), jumbotron (a video screen, no
-// texture), waterfx / waterfx_lm (water effects without a diffuse texture), invalid. PROVISIONAL until their TEV setups are read.
+// Material classes drawn as part of the level (the rest are left out with a note): the TEV classes of world surfaces, the sky, the water
+// (waterfx / waterfx_lm) and the video screens (jumbotron: the frame before, an EFB copy of the main view). Left out: dmo (above),
+// dmo_region (the invisible placement area), flash (not a class main.dol knows: the X Games mission arrows, drawn as `dif` by the
+// fallback; challenge markers), invalid.
 bool skate_it_class_drawn(std::string_view material_class);
 
 } // namespace skate3::assets

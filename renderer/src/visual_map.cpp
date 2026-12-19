@@ -190,6 +190,13 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             v.reserved[0] = m.host_lightmap_ramp | 1u << 29 | 2u << 30;
             v.flags |= visual_material_flags::skate2_lightmap;
         }
+        if (!m.retail && m.host_skate_it_water && m.host_lightmap_ramp && m.host_lightmap_ramp < (1u << 29)) {
+            v.family = host_family_skate_it_water;
+            v.decal = m.host_skate_it_water;
+            if (!(v.flags & visual_material_flags::skate2_lightmap)) v.reserved[0] = m.host_lightmap_ramp; // (waterfx: the table alone)
+        }
+        if (!m.retail && m.textures[0] && m.textures[0] <= map.textures.size() && map.textures[m.textures[0] - 1].name == "__video_screen")
+            v.family = host_family_skate_it_screen;
         // HOST surface detail (custom maps): set again after the retail bindings below (which have no normal / specular roles here)
         const auto apply_detail = [&] {
             if (!m.host_detail_normal && !m.host_detail_mask && !m.host_detail_height) return;

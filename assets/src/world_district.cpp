@@ -975,9 +975,9 @@ static std::map<std::pair<int, int>, MeshOut> split_skate1_proxy_mesh(const Mesh
 }
 
 // ==== skate it world ==== one Skate It material as the map takes it: no retail block (the Wii draws with TEV stages, no programs):
-// albedo = the diffuse (else the `transparent` texture), indirect = the lightmap; alpha and cull from the class (below). PROVISIONAL:
-// the stand-in shading (diffuse x lightmap) in place of Skate It's TEV colour, clamp(LUT(lightmap) x diffuse x 2), whose LUT (GX map7, set
-// per frame) is not read (research/SKATE_IT_WORLD.md 5).
+// albedo = the diffuse (else the `transparent` texture), indirect = the lightmap; alpha and cull from the class (below). The lightmap is
+// lit through the level's colour table (load_skate_it_district, research/SKATE_IT_WORLD.md 5). The water's two textures (common.rg2) are
+// set by load_skate_it_district too (host_skate_it_water); a video screen (jumbotron) shows "__video_screen", the frame before.
 static ModelOut skate_it_model(std::span<const std::uint8_t> data, const std::set<std::uint32_t>& dmo_meshes,
                                std::map<std::string, std::size_t>& left_out) {
     ModelOut out;
@@ -1000,13 +1000,18 @@ static ModelOut skate_it_model(std::span<const std::uint8_t> data, const std::se
         const std::uint64_t light = cls.find("lm") != std::string::npos ? texture("lightmap") : 0;
         if (albedo) { md.texture_names[0] = name(albedo); md.texture_guids[0] = albedo; }
         if (light) { md.texture_names[1] = name(light); md.texture_guids[1] = light; }
+        // RECOVERED (tev.md "Water, jumbotron"): the jumbotron draws as `dif` with its diffuse slot pre-filled by the 640 x 480 EFB copy
+        // of the main view (0x80280540 / 0x80369E04); waterfx / waterfx_lm: cull none, SRC_ALPHA / INV_SRC_ALPHA with alpha C0.a.
+        if (cls == "jumbotron") { md.texture_names[0] = "__video_screen"; md.texture_guids[0] = 0; m.host_emissive = true; }
+        const bool water = cls == "waterfx" || cls == "waterfx_lm";
+        if (water) m.host_skate_it_water = ~0u; // (the ids: load_skate_it_district)
         // RECOVERED (main.dol draw functions, side-session notes skate-it/tev.md): *_bld = BlendMode(SRC_ALPHA, INV_SRC_ALPHA) without Z
         // writes, cull none; *_at* = AlphaCompare(GEQUAL 100), cull none; dif / dif_lm = SetCullMode(1): the screen-space clockwise
         // triangles removed, as Skate 1's culls_back; the sky cull none. The specular / environment / detail classes' cull is INFERRED to
         // be dif_lm's (their draw functions were not read for it).
         if (cls.find("_bld") != std::string::npos || cls == "dif_bld") m.alpha_mode = 2;
         else if (cls.find("_at") != std::string::npos) { m.alpha_mode = 1; m.alpha_cutoff = 100.f / 255.f; }
-        else if (!cls.starts_with("skybox")) m.skate2_culls_back = true;
+        else if (!cls.starts_with("skybox") && !water) m.skate2_culls_back = true;
         out.meshes.push_back(std::move(md));
     }
     return out;
@@ -1277,6 +1282,15 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
     const auto tex = [&](const std::string& name, std::uint64_t guid, const std::string& where) -> std::uint32_t {
         if (name.empty() && !guid) return 0;
         if (const auto it = texture_id.find(name); it != texture_id.end()) return it->second;
+        if (name == "__video_screen") { // ==== skate it world ==== the renderer refills it each frame (vk_renderer.cpp record_video_screen)
+            SkateTexture t;
+            t.name = name;
+            t.width = 640; // the jumbotron's EFB copy size (RECOVERED)
+            t.height = 480;
+            t.rgba.assign(640u * 480u * 4u, 0);
+            map.textures.push_back(std::move(t));
+            return texture_id[name] = static_cast<std::uint32_t>(map.textures.size());
+        }
         if (const auto g = guid ? guid_name.find(guid) : guid_name.end(); g != guid_name.end()) // by the material's texture reference
             if (const auto it = texture_id.find(g->second); it != texture_id.end()) return it->second;
         if (name.empty()) return 0;
@@ -1434,6 +1448,55 @@ District load_skate_it_district(const std::filesystem::path& data_dir, std::stri
         } else district.notes.push_back("skate it lighting: no lightmap colour table in db/skater.vlt: the lightmap drawn as it is");
     } catch (const std::exception& e) {
         district.notes.push_back(std::string("skate it lighting: the lightmap colour table did not read: ") + e.what());
+    }
+    // ==== skate it world ==== the water (waterfx / waterfx_lm): common.rg2's water.Texture (GX map1) and water_light1.Texture (map0), and
+    // the level's water inputs in the colour table's second row. Without them the water is left out (its material has nothing to draw).
+    if (options.models && std::any_of(district.map.materials.begin(), district.map.materials.end(), [](const SkateMaterial& m) { return m.host_skate_it_water; })) {
+        std::uint32_t table = 0, ids[2] = {};
+        for (std::size_t t = 0; t < district.map.textures.size(); ++t) if (district.map.textures[t].name == "__skate_it_lightmap_table") table = static_cast<std::uint32_t>(t + 1);
+        std::string problem;
+        try {
+            const auto lut = read_skate_it_lightmap_lut(data_dir, stream);
+            if (!table || !lut || !lut->water) problem = "no water inputs in the level's collection";
+            const char* names[2] = {"water.Texture", "water_light1.Texture"};
+            for (int k = 0; k < 2 && problem.empty(); ++k) {
+                auto g = read_skate_it_common_texture(data_dir, names[k]);
+                if (!g) { problem = std::string("content/textures/common.rg2 has no ") + names[k]; break; }
+                if (options.flip_rows) flip_texture_rows(*g);
+                SkateTexture t;
+                t.name = std::string("skate_it_") + names[k];
+                t.width = g->width;
+                t.height = g->height;
+                t.colour_space = 1;
+                t.original = std::make_shared<GpuTexture>(std::move(*g));
+                district.map.textures.push_back(std::move(t));
+                ids[k] = static_cast<std::uint32_t>(district.map.textures.size());
+            }
+            if (problem.empty()) {
+                auto& rgba = district.map.textures[table - 1].rgba; // the second row: the water inputs (SkateItLightmapLut::water_texels)
+                district.map.textures[table - 1].height = 2;
+                for (const auto texel : lut->water_texels())
+                    for (const unsigned shift : {24u, 16u, 8u, 0u}) rgba.push_back(static_cast<std::uint8_t>(texel >> shift));
+                const auto& w = *lut->water;
+                char line[320];
+                std::snprintf(line, sizeof line, "skate it water: C0 %.3f %.3f %.3f C1 %.3f %.3f %.3f C2 %.3f %.3f %.3f, s %.3f, k %.1f / %.1f (collection %s)",
+                              w.c0[0], w.c0[1], w.c0[2], w.c1[0], w.c1[1], w.c1[2], w.c2[0], w.c2[1], w.c2[2], w.s, w.k1, w.k2, w.collection.c_str());
+                district.notes.push_back(line);
+            }
+        } catch (const std::exception& e) {
+            problem = e.what();
+        }
+        std::size_t water = 0;
+        for (auto& m : district.map.materials) {
+            if (!m.host_skate_it_water) continue;
+            ++water;
+            if (!problem.empty()) { m.host_skate_it_water = 0; m.textures = {}; m.alpha_mode = 1; m.alpha_cutoff = 2.f; continue; } // (cut whole)
+            m.textures[0] = ids[0];
+            m.host_skate_it_water = ids[1];
+            m.host_lightmap_ramp = table;
+        }
+        district.notes.push_back(problem.empty() ? "skate it water: " + std::to_string(water) + " materials drawn by the waterfx stages"
+                                                 : "skate it water: left out (" + problem + ")");
     }
     return district;
 }

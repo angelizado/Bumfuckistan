@@ -60,10 +60,27 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   hidden on scratch copies of that config and profile: University start -> the Rio row -> Rio drawn through dist_sk8it_rio's table.
   After the shading: build/game Release clean, ctest -E world_query_candidate 262 / 262, skate3_skate_it_world_tests 43 (synthetic) /
   98 (the ISO: every level's table read), all 14 spawns re-shot (CE notes skate-it/skate-it-14-levels-shaded.jpg).
+- Water and video screens (2026-12-19, third commit; user: "add the water and the video screens"): RECOVERED from main.dol (CE
+  notes skate-it/tev.md "Water, jumbotron, flash"; research/SKATE_IT_WORLD.md 5 "Water and video screens"). Water (waterfx: Rio's
+  sea; waterfx_lm: Shanghai, London): common.rg2's water.Texture / water_light1.Texture (GX RGBA8, now decoded) read by name, the
+  level's water inputs (C0..C2, the screen-projection scale, scroll scales and speeds: class 0xE1C7D7C8FE27D9DF, the level's
+  collection) in the colour table's second row; HOST family 44, map.frag skate_it_water runs the three TEV stages (screen-projected
+  highlight, indirect-warped scrolling ripples). Jumbotrons (X Games, Plan B, Rio): the frame before, as the Wii's EFB copy (the map
+  texture "__video_screen" that record_video_screen refills; HOST family 45 takes bloom's gain back). `flash` stays out: not a class
+  main.dol knows, it is the X Games mission arrows.
+- Checked (water / screens): build/game Release clean; ctest -E world_query_candidate 262 / 262; skate3_skate_it_world_tests 46 (synthetic, + RGBA8, the water row) / 124 (the
+  ISO: every level's water inputs, common.rg2's two textures, London's own river colour); hidden shots one at a time (CE notes
+  skate-it/water-and-screens.jpg): Rio's sea drawn blue with moving ripples, the Rio / X Games / Plan B screens show the live frame the
+  right way up. NOT seen in a shot: London's and Shanghai's water (waterfx_lm: the same stages + the dif_lm lightmap path; every
+  spawn tried was walled off or off the map).
+- Challenges (research only, user: "are there any challenges that are in skate it that we can port"): CE notes skate-it/challenges.md
+  (169 playable in db/skater.vlt; Best Trick / Best Line / Hall of Meat score attacks map onto CE's custom boxes; photo / film ones
+  need ~25 Skate It objective functions bound). Nothing ported.
 - PROVISIONAL / open: the TEV clamp sits before CE's tone chain; the unlit classes (dif, skybox) use CE's stand-in at exposure 1; the
-  specular / environment / detail terms and the shadow variant are not drawn; water (Rio, Shanghai, London), the X Games camera
-  flashes and the jumbotrons are not drawn; the DMO objects (player-placed in Skate It) are left out; no location photos for the rows;
-  not hand-played with a pad. Two hidden games at once lost the GPU device twice (vkQueueSubmit2 -4): one at a time they pass.
+  specular / environment / detail terms and the shadow variant are not drawn; the water's scroll speed assumes 30 frames a second
+  (the game's cadence not traced) and its indirect component order is INFERRED; the DMO objects (player-placed in Skate It) are left
+  out; no location photos for the rows; not hand-played with a pad. Two hidden games at once lost the GPU device twice
+  (vkQueueSubmit2 -4): one at a time they pass.
 
 REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the

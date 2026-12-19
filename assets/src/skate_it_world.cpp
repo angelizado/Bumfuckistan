@@ -189,6 +189,22 @@ void rgb5a3_level(const Be& r, std::uint64_t at, std::uint32_t w, std::uint32_t 
 }
 std::uint64_t rgb5a3_level_bytes(std::uint32_t w, std::uint32_t h) { return std::uint64_t((w + 3) / 4) * ((h + 3) / 4) * 32; }
 
+// RGBA8 (GX 6): 4 x 4 tiles of 64 bytes, the 16 texels' (A, R) pairs, then their (G, B) pairs, texels row-major. Written as B8G8R8A8.
+void rgba8_level(const Be& r, std::uint64_t at, std::uint32_t w, std::uint32_t h, std::uint8_t* out) {
+    const std::uint32_t tw = (w + 3) / 4, th = (h + 3) / 4;
+    for (std::uint32_t ty = 0; ty < th; ++ty)
+        for (std::uint32_t tx = 0; tx < tw; ++tx)
+            for (std::uint32_t i = 0; i < 16; ++i) {
+                const std::uint32_t x = tx * 4 + (i & 3), y = ty * 4 + (i >> 2);
+                const std::uint64_t tile = at + (std::uint64_t(ty) * tw + tx) * 64;
+                const std::uint8_t a = r.u8(tile + 2 * i), rr = r.u8(tile + 2 * i + 1), g = r.u8(tile + 32 + 2 * i), b = r.u8(tile + 33 + 2 * i);
+                if (x >= w || y >= h) continue;
+                std::uint8_t* d = out + (std::size_t(y) * w + x) * 4;
+                d[0] = b; d[1] = g; d[2] = rr; d[3] = a;
+            }
+}
+std::uint64_t rgba8_level_bytes(std::uint32_t w, std::uint32_t h) { return std::uint64_t((w + 3) / 4) * ((h + 3) / 4) * 64; }
+
 // ---------------------------------------------------------------- arena
 
 struct Arena {
@@ -446,7 +462,42 @@ std::optional<SkateItLightmapLut> read_skate_it_lightmap_lut(const std::filesyst
     lut.d = *d;
     lut.level = Be{level->value->raw, "lightmap table"}.f32(0);
     lut.collection = own ? lower(stream) : std::string("default");
+    // the water's fields sit in another class's collections of the same names (dist_sk8it_london, else that class's `default`)
+    constexpr std::uint64_t kWaterC0 = 0xA1ABF632902FCD7Dull;
+    const AttribCollection* water_own = nullptr;
+    const AttribCollection* water_default = nullptr;
+    for (const auto& wc : db.collections()) {
+        if (wc.key != level_key && wc.key != default_key) continue;
+        if (!db.resolve_field(wc, kWaterC0)) continue;
+        (wc.key == level_key ? water_own : water_default) = &wc;
+    }
+    const AttribCollection* wcol = water_own ? water_own : water_default;
+    const auto floats = [&](std::uint64_t key, std::size_t count, float* out) {
+        if (!wcol) return false;
+        const auto f = db.resolve_field(*wcol, key);
+        if (!f || !f->value || f->value->raw.size() < 4 * count) return false;
+        for (std::size_t k = 0; k < count; ++k) out[k] = Be{f->value->raw, "water"}.f32(4 * k);
+        return true;
+    };
+    SkateItLightmapLut::Water w; // field keys: the (r5, r6) pairs of the water draws' attribute reads (tev.md "Water")
+    if (floats(kWaterC0, 4, w.c0.data()) && floats(0x7C0B3FA7A8939690ull, 4, w.c1.data()) && floats(0x0DE4C1E2CE3BD796ull, 4, w.c2.data()) &&
+        floats(0x96C2D730BC669900ull, 1, &w.s) && floats(0xFD55788753FD635Aull, 1, &w.k1) && floats(0x142D3688A1EAA118ull, 1, &w.k2) &&
+        floats(0xF42A1FC998B152A2ull, 2, w.scroll1.data()) && floats(0xA2F106797C15CD01ull, 2, w.scroll2.data())) {
+        w.collection = water_own ? lower(stream) : std::string("default");
+        lut.water = w;
+    }
     return lut;
+}
+
+std::array<std::uint32_t, 512> SkateItLightmapLut::water_texels() const {
+    std::array<std::uint32_t, 512> out{};
+    if (!water) return out;
+    const auto byte = [](float c) { return static_cast<std::uint32_t>(static_cast<int>(255.f * c)) & 0xFFu; }; // (int)(255 f), as sent
+    const std::array<float, 4>* colours[3] = {&water->c0, &water->c1, &water->c2};
+    for (int i = 0; i < 3; ++i) out[i] = byte((*colours[i])[0]) << 24 | byte((*colours[i])[1]) << 16 | byte((*colours[i])[2]) << 8 | byte((*colours[i])[3]);
+    const float f[7] = {water->s, water->k1, water->k2, water->scroll1[0], water->scroll1[1], water->scroll2[0], water->scroll2[1]};
+    for (int i = 0; i < 7; ++i) out[3 + i] = std::bit_cast<std::uint32_t>(f[i]);
+    return out;
 }
 
 std::vector<SkateItWorld> available_skate_it_worlds() {
@@ -546,7 +597,7 @@ GpuTexture decode_skate_it_texture(std::span<const std::uint8_t> object) {
     const std::uint32_t width = r.u16(8), height = r.u16(10);
     const std::uint32_t mips = std::max<std::uint32_t>(1, r.u8(12));
     if (!width || !height || width > 4096 || height > 4096) fail("GX texture size");
-    if (format != 14 && format != 5) fail("GX texture format " + std::to_string(format));
+    if (format != 14 && format != 5 && format != 6) fail("GX texture format " + std::to_string(format));
     GpuTexture t;
     t.format = format == 14 ? GpuTextureFormat::bc1 : GpuTextureFormat::b8g8r8a8;
     t.width = width;
@@ -554,7 +605,7 @@ GpuTexture decode_skate_it_texture(std::span<const std::uint8_t> object) {
     std::uint64_t src = 0x20;
     for (std::uint32_t level = 0; level < mips; ++level) {
         const std::uint32_t w = std::max<std::uint32_t>(1, width >> level), h = std::max<std::uint32_t>(1, height >> level);
-        const std::uint64_t stored = format == 14 ? cmpr_level_bytes(w, h) : rgb5a3_level_bytes(w, h);
+        const std::uint64_t stored = format == 14 ? cmpr_level_bytes(w, h) : format == 6 ? rgba8_level_bytes(w, h) : rgb5a3_level_bytes(w, h);
         if (src + stored > object.size()) {
             if (level == 0) fail("GX texture data short");
             break; // a short mip chain: keep the levels that are there
@@ -566,6 +617,7 @@ GpuTexture decode_skate_it_texture(std::span<const std::uint8_t> object) {
         l.face_size = format == 14 ? std::size_t((w + 3) / 4) * ((h + 3) / 4) * 8 : std::size_t(w) * h * 4;
         t.data.resize(l.offset + l.face_size);
         if (format == 14) cmpr_level_to_bc1(r, src, w, h, t.data.data() + l.offset);
+        else if (format == 6) rgba8_level(r, src, w, h, t.data.data() + l.offset);
         else rgb5a3_level(r, src, w, h, t.data.data() + l.offset);
         t.levels.push_back(l);
         src += stored;
@@ -583,6 +635,32 @@ std::vector<SkateItTexture> read_skate_it_textures(std::span<const std::uint8_t>
         out.push_back({guid, decode_skate_it_texture(data.subspan(e.ptr, e.size))});
     }
     return out;
+}
+
+std::optional<GpuTexture> read_skate_it_texture_named(std::span<const std::uint8_t> data, std::string_view name) {
+    const Arena a = open_arena(data);
+    for (const auto& e : a.dict) {
+        if (e.type != kReferences) continue;
+        const auto n = a.r.u32(e.ptr), entries = a.r.u32(e.ptr + 4);
+        if (std::uint64_t(entries) + 24ull * n > e.size) fail("reference table out of range");
+        for (std::uint32_t k = 0; k < n; ++k) {
+            const std::uint64_t o = e.ptr + entries + 24ull * k;
+            const auto at = a.r.u32(o), type = a.r.u32(o + 16), handle = a.r.u32(o + 20);
+            if (type != kTextureReference || handle >= a.dict.size() || a.dict[handle].type != kTexture || at >= e.size) continue;
+            const auto* text = reinterpret_cast<const char*>(data.data() + e.ptr + at);
+            if (std::string_view(text, strnlen(text, e.size - at)) != name) continue;
+            return decode_skate_it_texture(data.subspan(a.dict[handle].ptr, a.dict[handle].size));
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<GpuTexture> read_skate_it_common_texture(const std::filesystem::path& data_dir, std::string_view name) {
+    std::error_code ec;
+    const auto path = data_dir / "content" / "textures" / "common.rg2";
+    if (!skate3::io::is_regular_file(path, ec)) return std::nullopt;
+    const auto bytes = read_file(path);
+    return read_skate_it_texture_named(bytes, name);
 }
 
 std::vector<SkateItMesh> read_skate_it_meshes(std::span<const std::uint8_t> data, std::vector<std::string>* notes) {
@@ -736,7 +814,7 @@ SkateItDmo skate_it_dmo_objects(std::span<const std::uint8_t> data) {
 }
 
 bool skate_it_class_drawn(std::string_view c) {
-    return !(c == "dmo" || c == "dmo_region" || c == "flash" || c == "jumbotron" || c == "waterfx" || c == "waterfx_lm" || c == "invalid" || c.empty());
+    return !(c == "dmo" || c == "dmo_region" || c == "flash" || c == "invalid" || c.empty());
 }
 
 std::vector<std::uint8_t> skate_it_clustered_mesh(std::span<const std::uint8_t> object) {
