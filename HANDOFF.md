@@ -23,7 +23,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 GO TO MARKER AFTER A HAND PLANT LAUNCH NO LONGER FLINGS YOU BACK (2026-12-19, branch `handplant-teleport` from CE main b6ce297c, worktree
-  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "he handplants then goes to his marker then it like spawns him back to the hand plant"). Committed, not merged.
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "he handplants then goes to his marker then it like spawns him back to the hand plant"). MERGED into CE main 51a029dc (user: "Merge both"; build clean, ctest 265 / 265), not pushed.
 - A hand plant launched on the ground kept its launch bit and anchor through a bail (the HandPlant state never entered, so its exit reset
   never ran); the first ground tick after Go To Marker's teleport entered HandPlant toward the old coping. Teleporting's Enter now drops it.
 - Checked: the user's "Hand Plant bug" demo (Skate It test folder 276649) replays bit for bit on its own commit f496a831; with the fix on
@@ -169,7 +169,7 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCH
   Release clean, ctest -E world_query_candidate 263 / 263, launcher pytest 294 passed + test_the_builder_fits_the_window_at_full_size
   (fails on main 22fef132 too). Not checked: a hidden or hand run of Save Replay > Name Replay with the picture.
 PB DEMO WATCHED DURING PARTY PLAY SHOWS ITS OWN SCORE (2026-12-19, branch `pb-demo-score` from CE main 22fef132, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
-  user: "when a demo is played back from the pb leaderboard the score doest show up on the party play it works in normal replay editor"). Committed, not merged.
+  user: "when a demo is played back from the pb leaderboard the score doest show up on the party play it works in normal replay editor"). MERGED into CE main ad2abae0 (user: "Merge both"; build clean, ctest 265 / 265), not pushed.
 - The Replay Editor kept a live Party Play round's HUD (Score 0 / 0, its leaderboard) over a demo file; now the demo's HUD notes play
   and the round's HUD waits until the editor is left. The Back replay of the live run keeps the live HUD as before.
 - Checked: skate3_deck_viewer Release clean; hidden Party Play run (The Kink), Back, Load Demo of a test PB demo whose leaderboard note
