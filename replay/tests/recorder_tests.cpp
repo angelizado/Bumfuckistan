@@ -50,6 +50,24 @@ int main() {
     rec.capture(5.0 + step, false, snapshot, joints, camera, {401.f, 0.f, 0.f});
     check(std::fabs(rec.first() - 5.0) < 1e-9 && std::fabs(rec.seconds() - step) < 1e-9, "clear() drops the offset");
 
+    // HOST: a loaded recording (a demo's track) puts the game's own aside; restore() (leaving the editor) gives it back with its clock,
+    // and the game records on after it; restore() without a load changes nothing.
+    {
+        Recorder own;
+        for (int t = 0; t <= 200; ++t) own.capture(t * step, t == 0, snapshot, joints, camera, {static_cast<float>(t), 0.f, 0.f});
+        own.capture(-0.5 * step, true, snapshot, joints, camera, {201.f, 0.f, 0.f}); // a reset: the clock now has an offset
+        const double seconds = own.seconds();
+        check(!own.restore() && own.size() == 202, "restore() without a load keeps the recording");
+        std::vector<skate3::replay::Sample> demo(2);
+        demo[0].time = 0.0; demo[1].time = step; demo[1].hips.x = 999.f;
+        own.load(demo);
+        check(own.holds_loaded() && own.size() == 2 && own.sample(own.first() + own.seconds()).hips.x == 999.f, "load() shows the demo's frames");
+        own.load(demo); // a second demo over the first: the game's recording stays the one aside
+        check(own.restore() && !own.holds_loaded() && own.size() == 202 && std::fabs(own.seconds() - seconds) < 1e-9, "restore() gives the game's recording back");
+        own.capture(0.5 * step, false, snapshot, joints, camera, {202.f, 0.f, 0.f}); // the game goes on (its clock is past the reset)
+        check(own.size() == 203 && own.ordered() && own.sample(own.first() + own.seconds()).hips.x == 202.f, "the game records on after the restore");
+    }
+
     // Frames closer than one step apart are still dropped (one frame per sim tick), a non-cut backwards frame too.
     Recorder dense;
     dense.capture(0.0, true, snapshot, joints, camera, {});

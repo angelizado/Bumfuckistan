@@ -1928,6 +1928,7 @@ static void cached_skater_moving_grip(const std::string& text,const std::optiona
 // put them on this game's skater, whose table differs when it is another skater (DebugViewer::set_character_joint_poses_named maps
 // them by name). The header's "set skater_joints" (demos since 2026-12-06), else the demo's skater as a playback builds it from the
 // header's profile (local/cache/skaters/demo-<id>.s3skater, built here when missing), else none (this game's own order).
+static std::filesystem::path demo_skater_model(const std::string& profile,std::optional<std::filesystem::path> game_big_dir,std::string& why);
 static std::vector<std::string> demo_recorded_joint_names(const replay::demo::Header& header,const std::optional<std::filesystem::path>& game_big_dir){
     if(const auto* listed=header.setting("skater_joints")){
         std::vector<std::string> out;std::istringstream in(*listed);
@@ -1935,17 +1936,8 @@ static std::vector<std::string> demo_recorded_joint_names(const replay::demo::He
         return out;}
     if(header.profile.empty())return {};
     try{
-        char id[24];std::snprintf(id,sizeof id,"%016llx",static_cast<unsigned long long>(replay::demo::text_identity(header.profile)));
-        const std::filesystem::path out=std::filesystem::path("local/cache/skaters")/(std::string("demo-")+id+".s3skater");
-        auto built_from=out;built_from.replace_extension(".profile.txt");
-        std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
-        std::error_code ec;
-        if(have.str()!=header.profile||!skate3::io::exists(out,ec)){
-            std::cout<<"DEMO_EDITOR building the demo's skater for its joint table ...\n"<<std::flush;
-            if(!open_cas_live(game_big_dir?game_big_dir:default_game_big_dir())){std::cout<<"DEMO_EDITOR no Create-A-Skater data: the skater's joints as they are\n";return {};}
-            skate3::io::create_directories(out.parent_path(),ec);
-            if(!cas_live_skater().save(viewer::host::CasLiveSkater::parse(header.profile),out)){std::cout<<"DEMO_EDITOR the demo's skater did not build: the skater's joints as they are\n";return {};}
-            skate3::io::ofstream text(built_from);text<<header.profile;}
+        std::string why;const auto out=demo_skater_model(header.profile,game_big_dir,why);
+        if(out.empty()){std::cout<<"DEMO_EDITOR the demo's skater: "<<why<<": the skater's joints as they are\n";return {};}
         const auto model=assets::load_skater_model(out);
         return model.skin?model.skin->joint_names:std::vector<std::string>{};
     }catch(const std::exception& e){std::cout<<"DEMO_EDITOR the demo's skater: "<<e.what()<<'\n';return {};}
@@ -2840,6 +2832,24 @@ static bool cas_banks_current(std::filesystem::path skater){
     }
     return static_cast<bool>(in);
 }
+// ==== demo files ==== the skater a demo was recorded with (his profile text is in its header: the look and the stats), built like a
+// saved skater into local/cache/skaters/demo-<id>.s3skater when missing or stale. Empty when there is none (`why` says).
+static std::filesystem::path demo_skater_model(const std::string& profile,std::optional<std::filesystem::path> game_big_dir,std::string& why){
+    if(profile.empty()){why="the demo holds no skater profile";return {};}
+    if(!game_big_dir)game_big_dir=default_game_big_dir();
+    char id[24];std::snprintf(id,sizeof id,"%016llx",static_cast<unsigned long long>(replay::demo::text_identity(profile)));
+    const std::filesystem::path out=std::filesystem::path("local/cache/skaters")/(std::string("demo-")+id+".s3skater");
+    auto built_from=out;built_from.replace_extension(".profile.txt");
+    std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
+    std::error_code ec;
+    if(have.str()==profile&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(profile,game_big_dir);return out;}
+    std::cout<<"DEMO skater: building the demo's skater ...\n"<<std::flush;
+    if(!open_cas_live(game_big_dir)){why="no Create-A-Skater data";return {};}
+    skate3::io::create_directories(out.parent_path(),ec);
+    if(!cas_live_skater().save(viewer::host::CasLiveSkater::parse(profile),out)){why="the build failed";return {};}
+    {skate3::io::ofstream text(built_from);text<<profile;}
+    return out;
+}
 // ==== Call Skater ==== the model a Call Skater row shows in the set and plays as when called (research/CALL_SKATER.md): a pro as the
 // Free Play picker names him (freeplay_row_model: built from marquee.big when loaded), or a teammate's skater built at run time from its CAC record in the
 // profile (TU3 8255A038 loads "Teammate%d" from record 0x8309A800 + 23904 x slot: CasSession::slot_profile_text, the live builder),
@@ -3297,6 +3307,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         unsigned actor_test_copies=0; // --actor-test N: diagnostic copies of the posed character (living world actor pool render check)
         static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool no_invisible_walls=false; /* ==== no invisible walls ==== config.ini no_invisible_walls / --no-invisible-walls: the undrawn slabs at the map edges do not collide */ static bool no_board_magnetism=false; /* ==== no board magnetism ==== config.ini no_board_magnetism / --no-board-magnetism: an on-foot jump is not bent onto the board */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
         static bool online_replay_editor=true; // ==== replay editor online ==== config.ini online_replay_editor / Mods > Other (default on)
+        // ==== online ==== (user 2026-12-19: "turn off "you are spectating" text by default add it as a config only edit") the "Watching
+        // <name>: B to stop, LB + B for the next" line when spectating starts: config.ini spectate_notice, off when unset
+        static bool spectate_notice=false;
         static bool online_free_roam=false; // ==== online free roam ==== (config.ini online_free_roam) no play area in online free skate
         static bool road_camera=false; // ==== road camera ==== config.ini road_camera only (default off): TU3's Low graph Road states on a road
         std::size_t lw_policy_peds=40,lw_policy_ai=3; // --lw-peds N / --lw-ai N: pedestrian pool cap / ambient AI skaters (TU3 40 / 3)
@@ -3958,6 +3971,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.no_board_magnetism)no_board_magnetism=*config.no_board_magnetism; // ==== no board magnetism ====
                 if(config.online_free_roam)online_free_roam=*config.online_free_roam; // ==== online free roam ====
                 if(config.online_replay_editor)online_replay_editor=*config.online_replay_editor; // ==== replay editor online ====
+                spectate_notice=config.spectate_notice.value_or(false); // ==== online ==== config only (no menu row)
                 road_camera=config.road_camera.value_or(false); // ==== road camera ==== an older file without the key: off
                 if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str()); // ==== online ==== where online_facts::Skate2Tricks::find_db_big looks first
                 if(config.skate1_data&&!config.skate1_data->empty())_putenv_s("SKATE1_DATA",config.skate1_data->c_str()); // ==== skate 1 world ==== the Skate 1 disc image / data folder assets::find_skate1_data reads
@@ -17027,6 +17041,19 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         struct EditorDemoPending{std::filesystem::path file;std::vector<replay::Sample> frames;replay::demo::Header header;std::uint64_t rows=0;std::vector<replay::demo::Row> inputs;std::vector<replay::demo::Note> notes;};
         std::vector<replay::demo::Note> editor_demo_notes; // ==== the HUD a demo keeps ==== the notes of the demo in the editor (its HUD)
         std::optional<EditorDemoPending> editor_demo_pending; // taken by the frame loop (not inside the editor's own input)
+        std::string editor_demo_skater; // ==== saved replays ==== the profile of the demo's skater drawn in place of the player's ("": the player's)
+        // ==== saved replays ==== a skater's model in place of the drawn one, as the picker swaps (DebugViewer::replace_character: the scene
+        // keeps its live data only with the online slots or Party Play); false when it could not
+        const auto swap_drawn_skater=[&](const std::filesystem::path& model)->bool{
+            try{const auto maps=skater_material_maps(model,shared_material_maps,shared_native_maps);
+                auto loaded=viewer.load_character_swap(model,std::nullopt,maps.first,maps.second);
+                if(auto& skin=loaded.character.skin;skin&&skin->joint_parents.size()==skin->joint_names.size()){
+                    const auto& pres=presentation_skeleton(anim_assets);
+                    skin->joint_parents=helpers::presentation_skin_parents(skin->joint_names,skin->joint_parents,pres.names,pres.parents,nullptr);}
+                if(viewer.replace_character(std::move(loaded.character),std::move(loaded.maps)))return true;
+                std::cout<<"DEMO_EDITOR skater not swapped: "<<viewer.replace_refusal()<<'\n';
+            }catch(const std::exception& e){std::cout<<"DEMO_EDITOR skater not swapped: "<<e.what()<<'\n';}
+            return false;};
         std::deque<std::string> editor_messages;              // lines the editor shows in its popup (EditorModel::take_message)
         // ==== demo render / validate ==== a headless copy of the game (start_headless_game): Validate re-runs the demo there and says
         // what it found while this game goes on; Render Video draws the video there while this game waits as it is, behind a black
@@ -21998,6 +22025,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     editor_demo_file=pending.file;editor_demo_clip=pending.header.clip;editor_demo_rows=pending.rows;editor_demo_inputs_rows=std::move(pending.inputs);editor_demo_notes=std::move(pending.notes);
                     auto& model=menu->replay_editor().model;model.render_video=[&]{menu->open_render_settings();};model.validate=editor_demo_validate;model.view_inputs=editor_demo_inputs;
                     model.export_blend=editor_export_blend; // ==== blend export ====
+                    { // ==== saved replays ==== (user 2026-12-19: "make replays save skaters") the skater it was recorded with (its header's profile),
+                      // as a played demo shows him (demo_skater_model), while the editor shows it; leaving the editor puts this game's back (below)
+                        const auto& want=pending.header.profile;
+                        std::string own;{auto text=character_model;text.replace_extension(".profile.txt");skate3::io::ifstream in(text);std::ostringstream s;s<<in.rdbuf();own=s.str();}
+                        if(party_play_arg.empty()&&!want.empty()&&want!=(editor_demo_skater.empty()?own:editor_demo_skater)){
+                            std::string why;const auto skater=want==own?character_model:demo_skater_model(want,options.game_big_dir,why);
+                            if(skater.empty())std::cout<<"DEMO_EDITOR the demo's skater: "<<why<<": this skater shows\n";
+                            else if(swap_drawn_skater(skater)){editor_demo_skater=want==own?std::string():want;std::cout<<"DEMO_EDITOR showing the skater "<<skater.string()<<'\n';}}}
                     { // ==== demo files ==== the recorded skater's joint table, when it is not this skater's (demo_recorded_joint_names)
                         auto recorded=demo_recorded_joint_names(pending.header,options.game_big_dir);
                         const auto live=viewer.character_joint_names();
@@ -22034,6 +22069,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 editor_demo_file.reset();auto& model=menu->replay_editor().model;model.render_video=nullptr;model.validate=nullptr;model.view_inputs=nullptr;
                 model.export_blend=nullptr; // ==== blend export ====
                 menu->replay_editor().joint_names.clear();}
+            if(menu&&!editor_demo_skater.empty()&&!menu->replay_active()&&!menu->render_settings_open()){ // ==== saved replays ==== this game's skater again
+                if(swap_drawn_skater(character_model))std::cout<<"DEMO_EDITOR this game's skater again\n";
+                editor_demo_skater.clear();}
             if(menu&&!demo_verify&&!demo_render){ // test hooks (hidden runs; once a process): SKATE3_TEST_LOAD_DEMO=N picks the Nth demo of Load Demo as soon as
                 // an editor is open; with a demo in the editor (some frames after): SKATE3_TEST_VALIDATE=1 checks it, SKATE3_TEST_DEMO_RENDER="WxH,FPS,FROM,TO"
                 // renders it (FROM / TO: the trim as fractions of the clip), SKATE3_TEST_LEAVE_EDITOR=1 leaves the editor once both are done
@@ -23453,6 +23491,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             std::cout<<"ONLINE spectate (free skate): test aid, watching the first player\n";}}
                     // one "Watching" line at a time: a new one drops those still waiting and cuts the one on screen short
                     const auto online_watch_notice=[&](const std::string& name){
+                        if(!spectate_notice)return; // config.ini spectate_notice (off unless on)
                         std::erase_if(online_notices,[](const std::string& line){return line.starts_with("Watching ");});
                         online_notices.push_front("Watching "+name+": B to stop, LB + B for the next");
                         if(online_notice_shown&&online_notice_shown_text.starts_with("Watching "))online_notice_at=hud_clock;};
@@ -24138,7 +24177,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(online_act->code==5){online_menu_state->kick_id=online_act->id;online_menu_state->kick_name=online_act->name;online_menu_state->stage=3;online_menu_state->show=true;}
                             else if(online_act->code==9){if(online.make_host(online_act->id))online_notices.push_back(online_act->name+" is the new host");}
                             else if(online_act->code==20){online_free_watch=online_act->id;online_free_lost=0; // ==== online ==== Spectate (Player List): the view goes to him next frame
-                                online_notices.push_back("Watching "+online_act->name+": B to stop, LB + B for the next");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
+                                if(spectate_notice)online_notices.push_back("Watching "+online_act->name+": B to stop, LB + B for the next");std::cout<<"ONLINE spectate (free skate): watching "<<online_act->name<<'\n';}
                         }
                         if(std::exchange(online_menu_state->kick,false)){if(online.kick(online_menu_state->kick_id))online_notices.push_back(online_menu_state->kick_name+" was kicked");}
                         // (user 2026-12-12: "when you leave a online session, have like 1/2 second fake loading screen ... will make online feel
@@ -25814,21 +25853,8 @@ static std::optional<std::filesystem::path> launch_player_skater(const std::vect
     // look and the stats), built like a saved skater into the caches. A demo without one plays the local skater.
     for(std::size_t i=1;i+1<arguments.size();++i)if(arguments[i]=="--demo-play"||arguments[i]=="--demo-verify")try{
         const auto header=replay::demo::read(arguments[i+1],true).header;
-        if(header.profile.empty()){std::cout<<"DEMO skater: the demo holds no skater profile, the local skater plays\n";break;}
-        if(!game_big_dir)game_big_dir=default_game_big_dir();
-        char id[24];std::snprintf(id,sizeof id,"%016llx",static_cast<unsigned long long>(replay::demo::text_identity(header.profile)));
-        const std::filesystem::path out=std::filesystem::path("local/cache/skaters")/(std::string("demo-")+id+".s3skater");
-        auto built_from=out;built_from.replace_extension(".profile.txt");
-        std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
-        std::error_code ec;
-        if(have.str()==header.profile&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){
-            cached_skater_moving_grip(header.profile,game_big_dir);
-            std::cout<<"DEMO skater: playing the demo's skater ("<<out.string()<<")\n";return std::filesystem::absolute(out);}
-        std::cout<<"DEMO skater: building the demo's skater ...\n"<<std::flush;
-        if(!open_cas_live(game_big_dir)){std::cout<<"DEMO skater: no Create-A-Skater data, the local skater plays\n";break;}
-        skate3::io::create_directories(out.parent_path(),ec);
-        if(!cas_live_skater().save(viewer::host::CasLiveSkater::parse(header.profile),out)){std::cout<<"DEMO skater: the build failed, the local skater plays\n";break;}
-        {skate3::io::ofstream text(built_from);text<<header.profile;}
+        std::string why;const auto out=demo_skater_model(header.profile,game_big_dir,why);
+        if(out.empty()){std::cout<<"DEMO skater: "<<why<<", the local skater plays\n";break;}
         std::cout<<"DEMO skater: playing the demo's skater ("<<out.string()<<")\n";
         return std::filesystem::absolute(out);
     }catch(const std::exception& e){std::cout<<"DEMO skater: "<<e.what()<<"; the local skater plays\n";break;}

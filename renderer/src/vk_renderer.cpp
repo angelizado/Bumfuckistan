@@ -9651,7 +9651,9 @@ struct VulkanRenderer::Impl {
             try {
                 const auto pipelines = done.result.get();
                 const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - done.started).count();
-                if (took > 5000.0) map_compile_estimate_ms[done.base ? 1 : 0] = took; // ==== shader notice ==== (a real compile, not the cache's)
+                // ==== shader notice ==== (a real compile, not the cache's; not a quick set's: the whole set behind it takes longer,
+                // and its bar stood at the end for half a minute)
+                if (took > 5000.0 && (done.base || programs_cover(done.programs, programs_for(done.off)))) map_compile_estimate_ms[done.base ? 1 : 0] = took;
                 if (done.base && (done.off & ~map_base_want_off)) {
                     // ==== per-game programs ==== a map loaded meanwhile needs a game this set lacks: the stand-in stays, again below
                     for (const auto pipeline : pipelines) destroy_map_pipeline(pipeline);
@@ -9671,12 +9673,17 @@ struct VulkanRenderer::Impl {
                 } else {
                     // ==== program census ==== ==== quick set ==== a kept set of this mask (an earlier map's programs, or the quick
                     // set): the one that holds more of this map's programs stays. The whole set replaces the quick one; a quick
-                    // set that finishes after the whole one is dropped.
+                    // set that finishes after the whole one is dropped. ==== first visit ==== A set that holds the map's quick
+                    // programs (it may draw in the base set's place: below) beats one that does not, and of two that miss the same
+                    // programs (the player is in another scene when it finishes) the larger stays.
                     const ProgramBits& wanted = programs_for(done.off);
+                    const auto rank = [&](const ProgramBits& p) { // (lower: the better set for this map)
+                        return std::pair{(programs_missing(p, quick_programs_for(done.off)) ? 4096 : 0) + programs_missing(p, wanted), -programs_missing(ProgramBits{}, p)};
+                    };
                     bool beaten = false;
                     for (auto it = map_variants.begin(); it != map_variants.end();)
                         if (it->off != done.off) ++it;
-                        else if (programs_missing(it->programs, wanted) < programs_missing(done.programs, wanted)) beaten = true, ++it;
+                        else if (rank(it->programs) < rank(done.programs)) beaten = true, ++it;
                         else {
                             vkDeviceWaitIdle(device);
                             for (const auto pipeline : it->pipelines) destroy_map_pipeline(pipeline);
@@ -9799,18 +9806,36 @@ struct VulkanRenderer::Impl {
                 }
             }
         }
+        // ==== first visit ==== (user 2026-12-18: "loading into map, like skate 1 the fps is horrible, and then you reload the map in
+        // some kinda way and it like almost doubles the frame rate"; their run: Skate 1's own set, 45 programs, compiled for 52 s and
+        // the whole base set drew meanwhile, every block in, until they went through Edit Skater and came back to a finished set).
+        // The base is the whole set: a kept set of this very mask that holds the map's quick programs (the quick set, started below
+        // as behind the stand-in, or an earlier map's set) draws in its place until the map's own set is ready. The programs it
+        // lacks draw on the plain path meanwhile (map.frag): a tenth or so of the static triangles on the maps measured.
+        if (nearest_on && !found && !covering && frame_off != 0 && !map_base_stand_in && (frame_off & 262144u) == 0u) {
+            MapVariant* best = nullptr;
+            const ProgramBits& census_now = programs_for(frame_off);
+            for (auto& v : map_variants)
+                if (v.off == frame_off && programs_missing(v.programs, quick_programs_for(frame_off)) == 0 &&
+                    (!best || programs_missing(v.programs, census_now) < programs_missing(best->programs, census_now))) best = &v;
+            if (best) best->used = map_variant_clock, using_off = best->off, nearest = &best->pipelines;
+        }
         use_map_set(found ? *found : covering ? *covering : nearest ? *nearest : map_base);
         if (using_off != map_variant_in_use || (using_off == frame_off) != map_variant_in_use_exact || (nearest != nullptr) != map_variant_in_use_nearest) {
             map_variant_in_use = using_off;
             map_variant_in_use_exact = using_off == frame_off;
             map_variant_in_use_nearest = nearest != nullptr;
             std::cout << "MAP_VARIANT using off=0x" << std::hex << using_off << std::dec
-                      << (!using_off ? " (the base set)" : nearest ? " (the nearest kept set: the base is the stand-in)"
+                      << (!using_off ? " (the base set)" : nearest ? (map_base_stand_in ? " (the nearest kept set: the base is the stand-in)"
+                                                                                       : " (a kept set with the map's quick programs: its own set compiles)")
                                                          : using_off != frame_off ? " (a kept set within the mask)" : "")
                       << " frame mask 0x" << std::hex << frame_off << std::dec << '\n';
         }
-        // (never a Performance Mode frame: the stand-in is its look)
-        publish_notice((frame_off & 262144u) == 0u && (nearest || (!using_off && map_base_stand_in)));
+        // (never a Performance Mode frame: the stand-in is its look) ==== first visit ==== also while the whole base set draws and
+        // this mask's set compiles: the frame rate is lower until then, and the player is told why
+        const bool own_compiling = !found && !covering && std::any_of(map_pending.begin(), map_pending.end(), [&](const MapPending& p) {
+            return !p.base && !p.ahead && p.off == frame_off; });
+        publish_notice((frame_off & 262144u) == 0u && (nearest || (!using_off && map_base_stand_in) || own_compiling));
         if (map_variants_failed) return;
         // ==== compile slots ==== (research/SHADER_LEAN.md 31; user 2026-12-18: "it should not take as long as it does, make it use
         // like as much cpu as you got") the sets compile side by side, map_compile_slots of them, not one after another: the whole
@@ -9841,9 +9866,11 @@ struct VulkanRenderer::Impl {
         if (own_wanted && settled && !hold_whole && slot_free()) start(frame_off, false, census);
         // ==== quick set ==== behind the stand-in, beside the frame's whole set: the same mask with the few programs that shade
         // most of the world (map_quick_programs). It is the nearest kept set until the whole one is ready, which then replaces it.
+        // ==== first visit ==== Behind the whole base set too (above): not when a kept set covers the frame, nor when a kept set of
+        // this mask already holds those programs (an earlier map's).
         const ProgramBits& quick = quick_programs_for(frame_off);
-        if (map_base_stand_in && (frame_off & 262144u) == 0u && frame_off != 0 && !found && settled && quick != census &&
-            std::none_of(map_variants.begin(), map_variants.end(), [&](const MapVariant& v) { return v.off == frame_off && v.programs == quick; }) &&
+        if ((frame_off & 262144u) == 0u && frame_off != 0 && !found && !covering && settled && quick != census &&
+            std::none_of(map_variants.begin(), map_variants.end(), [&](const MapVariant& v) { return v.off == frame_off && programs_missing(v.programs, quick) == 0; }) &&
             std::none_of(map_pending.begin(), map_pending.end(), [&](const MapPending& p) { return !p.base && p.off == frame_off && p.programs == quick; }) &&
             slot_free())
             start(frame_off, false, quick);
@@ -10039,9 +10066,14 @@ struct VulkanRenderer::Impl {
                 spec_entries[spec_count++] = {3 + k, static_cast<std::uint32_t>((2 + k) * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
             }
         const VkSpecializationInfo off_spec{spec_count, spec_entries.data(), sizeof spec_words, spec_words.data()};
-        const VkSpecializationInfo character_spec{character_count, spec_entries.data(), sizeof spec_words, spec_words.data()};
+        // ==== first visit ==== nor a game's programs (map.frag S3_NO_SKATE1_PROGRAMS / S3_NO_SKATE2_PROGRAMS: the world shader
+        // alone reads them): its mask always has both game bits, so the first map of another game links the character library the
+        // cache already holds (their run: 14 s of a thread for Skate 1's first set, 13 s again for its next mask)
+        std::array<std::uint32_t, 10> character_words = spec_words;
+        if (!stand_in) character_words[0] |= map_game_bits;
+        const VkSpecializationInfo character_spec{character_count, spec_entries.data(), sizeof character_words, character_words.data()};
         const VkSpecializationInfo* const fragment_spec = spec_words[0] || only_program || programs ? &off_spec : nullptr;
-        const VkSpecializationInfo* const character_fragment_spec = spec_words[0] || only_program ? &character_spec : nullptr;
+        const VkSpecializationInfo* const character_fragment_spec = character_words[0] || only_program ? &character_spec : nullptr;
         // ==== performance ==== (research/PERFORMANCE.md section 16) a variant's lean world opaque pipeline: map.frag with its mask and
         // S3_CLASS_NO_WATER | _NO_SKY | _NO_GLASS (the water, sky-pixel and glass code compiled out), for the clusters whose material
         // has none of those (DrawCluster::full_class). The base set (the start-up compile) has none: its first-boot compile is as before.
@@ -13119,7 +13151,7 @@ void VulkanRenderer::stream_map_texture(std::uint32_t id, std::shared_ptr<const 
 }
 void VulkanRenderer::flush_streamed_textures() { impl_->flush_stream(); }
 void VulkanRenderer::set_reflection_probes(const std::string& file) { impl_->set_probe_pack(file); } // ==== baked reflections ====
-bool VulkanRenderer::map_shaders_final() const { return !impl_->map_base_stand_in || (impl_->map_variant_in_use != 0u && impl_->map_variant_in_use_exact && !impl_->map_variant_in_use_nearest); } // (not the quick set)
+bool VulkanRenderer::map_shaders_final() const { return !impl_->map_variant_in_use_nearest && (!impl_->map_base_stand_in || (impl_->map_variant_in_use != 0u && impl_->map_variant_in_use_exact)); } // (not the quick set, behind either base)
 float VulkanRenderer::shader_compile_progress() const { return impl_->map_compile_notice.load(std::memory_order_relaxed); } // ==== shader notice ====
 void VulkanRenderer::mark_drawn_world(std::vector<std::uint8_t>& opaque, std::vector<std::uint8_t>& blend) const { // ==== blend export ====
     const auto& I = *impl_;

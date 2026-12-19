@@ -53,7 +53,12 @@ code/data), **I** INFERRED, **H** HOST (port-only), **M** MISSING. The base-XEX 
   attribute 830C6118 == 22) was not identified. `--replay-trace` refusals now print `[fe <what is open>; N recorded]`.
 - R Exit: menu / quit popup Yes -> Flow message 145 -> state 12 popped, `TransitionToExit`; StateReplay leave 0x8271BE40 restores
   the hulls, `PauseMan::Pull(DEACTIVATESIM)` and **`DataSysMan::ResetSystem`** (the recording is cleared). Port: the pause stack
-  closes (gameplay resumes where it was paused), the recording is cleared.
+  closes (gameplay resumes where it was paused). HOST (Community Edition, user 2026-12-19: "footage should go back in replays after
+  closing and reopening"): the recording is kept, so reopening shows the footage from before plus what was played since
+  (`Recorder::restore`); a demo / saved replay shown in place gives the game's own recording back. Such a demo also draws the
+  skater it was recorded with (its header's profile, built as a played demo builds him: `demo_skater_model`), swapped in place
+  (`DebugViewer::replace_character`, which needs the scene's live data: every game that can go online keeps it), and leaving the
+  editor puts the player's skater back. The board stays the player's.
 - R FE runs one tick per `GameModule::Update` at a fixed 60 Hz, `OnUpdate(dT = 16)` (FrontEndManager::Update 0x825D8B50, see
   notes `cas-input-timing.md`); pad buttons are 0.5-threshold records with a 3-poll debounce and 24 / 12 repeat (cInputPad::Update
   0x82966F30), sticks a radial dead zone 0.25 rescaled x1.4285715 (0x8296D5F8). Port: the same, `ReplayEditorScreen::tick`.

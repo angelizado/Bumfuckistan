@@ -22,9 +22,58 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SPECTATE NOTICE OFF BY DEFAULT, A CONFIG.INI KEY (2026-12-19, branch `spectate-notice` from CE main c59f59e4, worktree
+  .CLAUDE WORKSPACES\skate3-ce-random-select; user: "turn off "you are spectating" text by default add it as a config only edit";
+  the text: "when you start spectating someone, it says summit like you are spectating PERSON"). Details: research/ONLINE.md
+  "Spectate notice: off by default".
+- The "Watching <name>: B to stop, LB + B for the next" line when online spectating starts (Player List > Spectate, LB + B) is
+  off unless config.ini says `spectate_notice = on` (playtest_config.hpp: the key, its comment in the shipped file, the reader;
+  main.cpp: online_watch_notice returns early, and Player List > Spectate's own push of the line checks it too). No menu row. The end lines ("Stopped watching", "The player you watched is gone",
+  "Nobody to watch right now") are unchanged.
+- Checked: build/game Release clean; ctest -E world_query_candidate 261/261 (playtest_config_tests: the default file has it off,
+  "on" reads).
+- Also checked: two hidden games on a local server, A pressing LB + B: "watching RandomUiB", A's shots after it show no line.
+- NOT checked: Player List > Spectate in a run (same flag); spectate_notice = on in a run.
+- State: merged into CE main 84ad58ce (user: "Yes, merge it"); main builds clean (a first try hit a missing .obj while other
+  builds ran in the same tree; the rebuild was clean), ctest 262/262; not pushed; playtest not rebuilt.
+REPLAY EDITOR KEEPS ITS FOOTAGE; LOADED REPLAYS SHOW THEIR SKATER (2026-12-19, branch `replay-keep-footage` from CE main c59f59e4,
+  worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "footage should go back in replays after closing and reopening not like
+  clear the line so to speak", "make replays save skaters", "the skater gets swapped in demos tho"). NOT merged, NOT pushed.
+- Leaving the editor no longer clears the recording (TU3: DataSysMan::ResetSystem): reopening shows the footage from before plus what
+  was played since. A demo / saved replay shown in place (Load Demo, Load Replay, the Advanced Editor's projects) now puts the game's
+  own recording aside and leaving the editor gives it back (Recorder::load / restore, capture.hpp; EditorHost's two exits).
+- Such a demo draws the skater it was recorded with (its header's profile, built as a played demo builds him: main.cpp
+  demo_skater_model, now shared by launch_player_skater and demo_recorded_joint_names), swapped in place (swap_drawn_skater:
+  DebugViewer::replace_character, as the Free Play picker swaps); leaving the editor puts the player's (character_model) back. Not in
+  Party Play. Needs the scene's live data: every game that can go online keeps it (online puppet slots); with online off the swap is
+  refused and the player's skater shows, as before. The board stays the player's. research/REPLAY_EDITOR.md (R Exit).
+- Checked: build/game Release clean; ctest -E world_query_candidate 261 / 261 (recorder_tests: load / restore); hidden run (University,
+  --online with the run's config on 127.0.0.1:9): Back at frame 600 opened 599 recorded frames, Load Demo "Zerm broken" showed its
+  own skater, leaving the editor put this game's back, Back at frame 1500 opened 1371 recorded frames (kept). Pictures in the shared
+  notes (replay-keep-footage.png).
+- Not checked: by hand; Load Replay of a .s3replay (same path as Load Demo in place); a demo of another map (travel, then the same
+  path); Skate 1 / 2 worlds. Seen, not from this change: the movie's "Estimated Video Length" shows the value of the previous query.
+
+FIRST VISIT TO A MAP: THE QUICK SET BEHIND THE WHOLE BASE SET (2026-12-19, branch `shader-groups`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user 2026-12-18: "loading into map, like skate 1 the fps is
+  horrible, and then you reload the map in some kinda way and it like almost doubles the frame rate")
+- Cause (their log): since the program census each map compiles its own set on its first visit, and the whole base set (every
+  block in) drew for that long: 52.5 s in Skate 1. They went through Edit Skater and came back to the finished set.
+- Change, `renderer/src/vk_renderer.cpp` only: the quick set also behind the whole base set and drawn in its place (or an earlier
+  map's set of the mask that holds the quick programs); the "Compiling shaders" notice then too; the character library shared
+  across the game bits. research/SHADER_LEAN.md 33.
+- Checked: Skate 1 with the base set cached and the mask's sets cold: the base set draws 12.7 s instead of 45.1 s (GPU 5.72 ms
+  a frame on it, 3.5 to 3.8 on the quick set, 3.5 to 4.3 on the own set); final stills the same file as CE main's dev exe at
+  Skate 1 and University; full build exit 0, ctest -E world_query_candidate 261 / 261 (this worktree; CE main's own tree counts 262).
+- Not checked: travel between maps in one run, a Skate 2 map, the quick set in motion, AMD / Intel. Open: an NVIDIA driver thread
+  busy for the first 17 minutes of their run (SHADER_LEAN.md 33, "seen on the way").
+- State: committed on `shader-groups` (68f7fe83, then main c66b9530 merged in: 261 / 261 again), NOT merged, not pushed: waits for
+  the user's word. Test folder `.TESTING BUILDS\Skate 3 Community Edition - First Visit Fix`, build 373761 (2026-12-19, user:
+  "Build it"): the user's game data copied in, launcher repointed, updates off; smoke SHUTDOWN clean presented=900, validation 0.
+  Their copied shader cache already holds Industrial's and Skate 1's sets: the change shows on a map not visited since 671478.
 REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the
-  character looks low res"). NOT merged, NOT pushed.
+  character looks low res"). Merged into CE main (c66b9530, user: "Ye merge ir"), not pushed.
 - The editor menu's new "Fisheye Border: On / Off" row (HOST, after HUD; EditorModel fisheye_border, EditorHost::fisheye_border,
   session only). Off: a full-frame fisheye (camera_rig.hpp full_frame_half: the field narrowed until the corners are 70 degrees off
   the middle). Render Video passes it on (--render-fisheye-border-off). The HUD row's popup is now on_off_popup (both rows).
