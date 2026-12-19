@@ -5,6 +5,7 @@
 #include "skate3/assets/challenge_map.hpp"
 #include "skate3/assets/hud_central.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
+#include "skate3/assets/skate2_world.hpp" // ==== location tabs ==== a Skate 2 DLC world's districts
 #include "skate3/viewer/debug_viewer.hpp"
 #include "world_directory.hpp"
 #include <windows.h>
@@ -667,7 +668,20 @@ public:
         const auto lower=[](std::string v){for(auto& c:v)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return v;};
         // ==== Skater XL maps ==== districts with a group (MapDistrict::group) are listed under one category of that name at the end
         // of the tab, in title order; a map whose only row is its Start is that row itself (one press less: the list is the maps)
-        std::vector<std::pair<std::string,assets::ChallengeMapModel::Item>> groups;
+        // ==== location tabs ==== (user 2026-12-19: "split map locations by game into different tabs ..., only on normal challenge map not
+        // online") HOST: the Locations are split into one tab per game that has any (Skate 3, Skate 2, Skate 1, Skate It, Custom Maps:
+        // custom and Skater XL maps); with one game only, the retail Locations tab as it was. The game of a district: its rows' ids
+        // (fe:skate2_ / fe:skate1_ / fe:skateit_ / fe:cm_), its world, or its group (Skater XL Maps, "Skate It").
+        static constexpr std::array<const char16_t*,5> kGameTabs{u"Skate 3",u"Skate 2",u"Skate 1",u"Skate It",u"Custom Maps"};
+        const auto game_of=[](const missions::MapDistrict& d)->std::size_t{
+            const std::string id=d.locations.empty()?std::string():d.locations.front().id;
+            if(id.starts_with("fe:skateit_")||d.group=="Skate It"||(d.world.size()>11&&iequals(std::string_view(d.world).substr(0,11),"DIST_Sk8it_")))return 3;
+            if(id.starts_with("fe:cm_")||!d.group.empty())return 4;
+            if(id.starts_with("fe:skate1_")||iequals(d.world,"SanVanelonaSkate1"))return 2;
+            if(id.starts_with("fe:skate2_")||assets::is_skate2_world(d.world)||assets::find_skate2_dlc_world(d.world))return 1;
+            return 0;};
+        std::array<std::vector<assets::ChallengeMapModel::Item>,kGameTabs.size()> games;
+        std::vector<std::pair<std::string,assets::ChallengeMapModel::Item>> groups;std::vector<std::size_t> group_game;
         for(const auto& d:catalog_.map_districts){ // retail listing order; destinations in another district need cross-district travel (not wired for locations yet)
             assets::ChallengeMapModel::Item district;district.text=text(d.title);district.helper=text(d.helper);
             // A location row has no helper text (HasHelper 826485A0: map_filter / map_listing only); its description and photo
@@ -700,16 +714,19 @@ public:
             if(district.children.empty())continue;
             if(!d.group.empty()){
                 auto group=std::find_if(groups.begin(),groups.end(),[&](const auto& g){return g.first==d.group;});
-                if(group==groups.end()){groups.push_back({d.group,{}});group=std::prev(groups.end());group->second.text=text(d.group);}
+                if(group==groups.end()){groups.push_back({d.group,{}});group_game.push_back(game_of(d));group=std::prev(groups.end());group->second.text=text(d.group);}
                 if(district.children.size()==1){auto row=std::move(district.children.front());row.text=district.text;group->second.children.push_back(std::move(row));}
                 else group->second.children.push_back(std::move(district));
                 continue;}
-            model.listings[2].items.push_back(std::move(district));
+            games[game_of(d)].push_back(std::move(district));
         }
-        for(auto& entry:groups){auto& group=entry.second;
+        for(std::size_t g=0;g<groups.size();++g){auto& group=groups[g].second;
             const auto folded=[](std::u16string v){for(auto& c:v)if(c<128)c=static_cast<char16_t>(std::tolower(static_cast<int>(c)));return v;};
             std::stable_sort(group.children.begin(),group.children.end(),[&](const auto& a,const auto& b){return folded(a.text)<folded(b.text);});
-            model.listings[2].items.push_back(std::move(group));}
+            games[group_game[g]].push_back(std::move(group));}
+        if(std::count_if(games.begin(),games.end(),[](const auto& g){return !g.empty();})<=1){for(auto& g:games)for(auto& item:g)model.listings[2].items.push_back(std::move(item));}
+        else{model.super_categories.pop_back();model.listings.pop_back(); // the Locations tab: one per game, in kGameTabs' order
+            for(std::size_t g=0;g<games.size();++g)if(!games[g].empty()){model.super_categories.push_back(kGameTabs[g]);model.listings.push_back({std::move(games[g]),0});}}
         // Original map_listing progression_active/completed predicates reject
         // NoProfileFreeSkate and ProfileFreeSkate. Completed also needs genuine
         // completed challenges. Content inspection deliberately shows all data.
