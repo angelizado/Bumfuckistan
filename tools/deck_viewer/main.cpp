@@ -3614,6 +3614,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== gpu load ==== HOST (user 2026-11-29: "my graphics card maxes out beyond belief ... cause my whole pc to die"): the
         // present mode follows --vsync / --no-vsync, else config.ini's vsync (unset = on); --hidden (scripted) runs stay uncapped
         // by the display. background_fps: the frame cap while another program's window has the focus (0 = no cap of its own).
+        bool fullscreen_config=false; // ==== fullscreen ==== config.ini fullscreen (DebugViewerOptions::start_borderless)
         std::optional<bool> vsync_arg,vsync_config;float background_fps=playtest_config::default_background_fps,gpu_limit=100.f;
         for (int i = 3; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -3923,6 +3924,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.max_fps)options.max_frame_rate=*config.max_fps;
                 if(config.vsync)vsync_config=*config.vsync;                       // ==== gpu load ====
                 else playtest_config::save_setting(argv[i],"vsync","on",playtest_config::vsync_description); // ==== vsync switch ==== once, so the launcher lists it
+                // ==== fullscreen ==== (user 2026-12-19: "add fullscreen launch option in the launcher where the game always launchest windowed
+                // borderless") the first window starts borderless over its monitor; the key is written once, so the launcher's settings list it
+                if(config.fullscreen)fullscreen_config=*config.fullscreen;
+                else playtest_config::save_setting(argv[i],"fullscreen","off",playtest_config::fullscreen_description);
                 if(config.background_fps)background_fps=*config.background_fps;   // ==== gpu load ====
                 if(config.gpu_limit)gpu_limit=*config.gpu_limit;                   // ==== gpu load ====
                 if(config.gpu_limit_on&&!*config.gpu_limit_on){gpu_limit=100.f;std::cout<<"GPU_LIMIT off ([dev] gpu_limit_on = off)\n";} // ==== gpu limit toggle ====
@@ -4258,6 +4263,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if (options.hidden && !hidden_audio && !audio_out_chosen) menu_options.mute_audio = true;
         options.vsync = vsync_arg ? *vsync_arg : !options.hidden && vsync_config.value_or(true); // ==== gpu load ====
         if(g_session_config.vsync)options.vsync=!options.hidden&&*g_session_config.vsync; // ==== vsync switch ==== Mods > Other's choice this launch
+        options.start_borderless=fullscreen_config; // ==== fullscreen ==== (a window carried over from the last map keeps its own state)
         // HOST test plumbing (2026-11-11): the user plays on this PC while tests run; a --hidden run reading XInput took their pad
         // (a test skater sprinted / accepted a challenge on its own). Hidden runs ignore real controllers unless --hidden-controller.
         if (options.hidden && !hidden_controller) controller_enabled = false;
@@ -5491,7 +5497,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             placeholder.hidden=options.hidden; // --hidden runs travel without ever showing (or focusing) a window
             placeholder.resolution=options.resolution;placeholder.validation=options.validation;placeholder.msaa_samples=options.msaa_samples;placeholder.max_anisotropy=options.max_anisotropy;placeholder.print_controls=false;placeholder.debug_controls=false;placeholder.title=options.title;
             placeholder.upscale=options.upscale;
-            placeholder.placeholder_world=true;placeholder.hidden=options.hidden;placeholder.embed_parent_window=options.embed_parent_window;placeholder.reuse_window=std::move(carried_window);
+            placeholder.placeholder_world=true;placeholder.hidden=options.hidden;placeholder.embed_parent_window=options.embed_parent_window;placeholder.start_borderless=options.start_borderless;placeholder.reuse_window=std::move(carried_window);
             const bool retained=static_cast<bool>(carried_renderer);placeholder.reuse_renderer=std::move(carried_renderer);
             const double preloader_began=load_timing_now();
             preloader=std::make_unique<viewer::DebugViewer>(placeholder);

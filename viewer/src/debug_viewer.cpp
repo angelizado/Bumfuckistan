@@ -3539,7 +3539,10 @@ struct DebugViewer::Impl {
         append_bounds(lines, mesh.bounds);
 
         if (options.reuse_window) { window = std::static_pointer_cast<Win32Window>(options.reuse_window); window->set_title(widen(options.title)); }
-        else window = std::make_shared<Win32Window>(widen(options.title), options.width, options.height, !options.hidden, reinterpret_cast<void*>(options.embed_parent_window));
+        else {
+            window = std::make_shared<Win32Window>(widen(options.title), options.width, options.height, !options.hidden, reinterpret_cast<void*>(options.embed_parent_window));
+            if (options.start_borderless && !options.hidden) window->toggle_borderless(); // (an embedded child ignores it)
+        }
         if(options.embed_parent_window){
             const auto parent=reinterpret_cast<HWND>(options.embed_parent_window);
             const auto child=static_cast<HWND>(window->native().hwnd);
