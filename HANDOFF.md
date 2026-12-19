@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GO TO MARKER AFTER A HAND PLANT LAUNCH NO LONGER FLINGS YOU BACK (2026-12-19, branch `handplant-teleport` from CE main b6ce297c, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "he handplants then goes to his marker then it like spawns him back to the hand plant"). Committed, not merged.
+- A hand plant launched on the ground kept its launch bit and anchor through a bail (the HandPlant state never entered, so its exit reset
+  never ran); the first ground tick after Go To Marker's teleport entered HandPlant toward the old coping. Teleporting's Enter now drops it.
+- Checked: the user's "Hand Plant bug" demo (Skate It test folder 276649) replays bit for bit on its own commit f496a831; with the fix on
+  that commit the respawn at the marker stays put and the run departs from the recording at tick 51867 (where it used to enter HandPlant).
+  skate3_deck_viewer Release builds on this branch (CE main). Not checked: by hand, other plant types (FootPlant / Boneless) through a teleport.
 SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DOLPHIN EXTRACT (2026-12-19, branch `skate-it-maps` from
   CE main c59f59e4, worktree .CLAUDE WORKSPACES\skate3-ce-skate-it, side session of the CE main session; user: "were gonna add skate it
   support i manged to get a copy off my Wii so we can add the maps", "add just the maps from the game"). Committed on the branch, NOT
