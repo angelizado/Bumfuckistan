@@ -55,7 +55,8 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCH
   with the dot in the corner. Files from before keep the plain card / a dark tile. Checked (hidden): F9 and F10 demos saved with
   their pictures (no HUD), My Replays showing them, the F9 one opened in the editor; Ctrl+S in the Advanced Editor (SKATE3_STUDIO_INPUT)
   saved a replay whose manifest picture is the scene without the editor's panels; ctest 262 / 262, launcher pytest 294 (+ the same
-  pre-existing failure). Not checked: by hand (the one-frame HUD blink at F9 / F10 / Save Replay); a seal on a file with a picture
+  pre-existing failure). After merging main baea7baa (pb-notice: save_clip's top_left): build clean, hidden F9 / F10 / auto PB
+  (SKATE3_TEST_PB_DEMO) all saved with pictures (~15 KB). Not checked: by hand (the one-frame HUD blink at F9 / F10 / Save Replay); a seal on a file with a picture
   (dev builds cannot seal: by construction it covers the line).
 - Open: older files have no picture (a hidden copy per map could make them: not done). Renaming or deleting a demo in demos\PBs
   from the launcher leaves its PB without the demo. One capture at a time: a capture another feature asks for in the same frame
