@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+REPLAY EDITOR: TRIGGER SCRUB AT MOST 3 S OF FOOTAGE A SECOND (2026-12-19, branch `replay-scrub-speed` from CE main baea7baa, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the triggers scrubbing in replay editor is based on tickspeed as if you
+  on higher fps the the scrubbing is really fast"). NOT merged, NOT pushed. research/REPLAY_EDITOR.md (Timeline keys).
+- Not the frame rate (measured, hidden runs holding LT with the editor's rpad= test pad): the normal editor 0.295 of the take a second
+  at 30 fps, 0.279 at 710 fps; the Advanced Editor 1.483 / 1.498 s a second. TU3's scrub is 0.005 of the TAKE a tick whatever its
+  length, so the kept recordings (replay-keep-footage: up to the 2-minute buffer) scrubbed up to 36 s of footage a second.
+- Now the normal editor's LT / RT go at most 3 s of footage a second at full pull (3 / 60 / length a tick, editor_screen.cpp tick):
+  a take under 10 s scrubs as TU3. The heads' stick moves (LB + sticks) keep TU3's 0.005 of the take (not asked).
+- Checked: skate3_replay_editor_camera_tests (new check_trigger_scrub: 120 s take 5.87 s in 2 s at 30 fps, 5.81 at 240; 5 s take
+  2.94 / 2.91) and skate3_deck_viewer Release clean; hidden run (a 20.8 s take, 30 fps): 0.1418 of the take a second = 2.95 s a
+  second (0.2952 = 6.1 s before). Not checked: by hand with a pad.
+
 "SAVED YOUR PB" AT THE TOP LEFT; DEMO NOTICES NO LONGER STICK IN PARTY PLAY (2026-12-19, branch `pb-notice` from CE main 4b18645a,
   worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "saved your pb sometimes gets stuck on the screen and can we make it show
   up like where the old chat thing was"). NOT merged, NOT pushed. research/modding/PB_LEADERBOARD.md (Auto Save PB Demos).

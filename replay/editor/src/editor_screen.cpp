@@ -1517,7 +1517,12 @@ void EditorScreen::tick(const Pad& p) {
     case kInstantReplay:
     case kEditTimeline: {
         camera_edit_active_ = mode_ == kInstantReplay;
-        trigger_v_ = smooth_scrub(trigger_v_, (v[RT] - v[LT]) * 0.005f);
+        // HOST (user 2026-12-19: "make it so the triggers scrubbing in replay editor is based on tickspeed"): TU3 moves the cursor
+        // 0.005 of the take a tick at full pull whatever its length (a kept two-minute recording: 36 s of footage a second); here
+        // at most kScrubSeconds of footage a second, so a take under 10 s scrubs as TU3's and a longer one at that speed
+        constexpr double kScrubSeconds = 3.0;
+        const float rate = take_.length > 0.0 ? std::min(0.005f, static_cast<float>(kScrubSeconds * kTick / take_.length)) : 0.005f;
+        trigger_v_ = smooth_scrub(trigger_v_, (v[RT] - v[LT]) * rate);
         cursor_v_ = trigger_v_;
         if (mode_ == kInstantReplay) { // the one-shot follow camera of the instant replay (sticks while not scrubbing)
             const bool input = l[1] != 0.f || r[0] != 0.f || r[1] != 0.f || dpu || dpd || dpl || dpr;
