@@ -36,6 +36,22 @@ FIRST VISIT TO A MAP: THE QUICK SET BEHIND THE WHOLE BASE SET (2026-12-19, branc
 - Not checked: travel between maps in one run, a Skate 2 map, the quick set in motion, AMD / Intel. Open: an NVIDIA driver thread
   busy for the first 17 minutes of their run (SHADER_LEAN.md 33, "seen on the way").
 - State: committed on `shader-groups`, NOT merged, not pushed: waits for the user's word.
+REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the
+  character looks low res"). NOT merged, NOT pushed.
+- The editor menu's new "Fisheye Border: On / Off" row (HOST, after HUD; EditorModel fisheye_border, EditorHost::fisheye_border,
+  session only). Off: a full-frame fisheye (camera_rig.hpp full_frame_half: the field narrowed until the corners are 70 degrees off
+  the middle). Render Video passes it on (--render-fisheye-border-off). The HUD row's popup is now on_off_popup (both rows).
+- Sharper: a fisheye frame whose middle is stretched past 1.25x is drawn at twice the size (DebugViewer lens_supersample ->
+  FrameParams::replay_fx.supersample -> ensure_render_targets; at most the 200% scale, 8K at most); a video frame drawn at twice
+  its size is halved before it is written. 10 mm: 3.4x stretch -> 1.7x (border on), 1.1x (off). The Advanced Editor's Fisheye
+  gets it too. research/REPLAY_EDITOR.md (the lens paragraph).
+- Test hook: SKATE3_TEST_EDITOR_LENS=<mm> / SKATE3_TEST_EDITOR_BORDER=0|1 (beside SKATE3_TEST_EDITOR_HUD).
+- Checked: build/game Release clean; replay studio tests (full_frame_half); hidden --demo-play runs at 10 mm, border on (2560x1440
+  internal, round edge as before) and off (full frame); Render Video 1280x720 at 10 mm border off: a 1280x720 file, full frame.
+  Not checked: by hand with a pad (the row, the zoom crossing 24 mm: one resize hitch each way); a before / after of the blur
+  (no old exe with the hook); the Advanced Editor's Fisheye; Render Video with the border on or with render supersampling.
+
 PLAYTEST 671478 (2026-12-18, CE main 409208d8; user: "rebuild playtest"). Rebuilt in place: 904809 plus Play Mode in place
   (7cbcf004) and the Skate 1 decals / Dynamic Lighting fix (merge 409208d8). GitHub had nothing new.
 - Checked: build/game Release clean, ctest -E world_query_candidate 262 / 262 (the merged tree's first build); launcher pytest 288

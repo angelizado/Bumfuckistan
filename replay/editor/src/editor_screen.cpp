@@ -1272,12 +1272,11 @@ void EditorScreen::controller_popup() { // HOST: the controller cam (EditorModel
         if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
     }, true);
 }
-void EditorScreen::hud_popup() { // HOST: the HUD over the replay (EditorModel::hud / set_hud)
-    const bool now = model_.hud && model_.hud();
-    open_popup({std::string("#Off") + (now ? "" : "  (current)"), std::string("#On") + (now ? "  (current)" : "")}, "#HUD", [this](int picked) {
-        if (picked < 0 || picked > 1 || !model_.set_hud) return;
-        events.push_back(std::string("ReplayEditor: HUD ") + (picked ? "On" : "Off"));
-        model_.set_hud(picked == 1);
+void EditorScreen::on_off_popup(const std::string& name, bool now, std::function<void(bool)> set) { // HOST: HUD / Fisheye Border
+    open_popup({std::string("#Off") + (now ? "" : "  (current)"), std::string("#On") + (now ? "  (current)" : "")}, "#" + name, [this, name, set](int picked) {
+        if (picked < 0 || picked > 1 || !set) return;
+        events.push_back("ReplayEditor: " + name + (picked ? " On" : " Off"));
+        set(picked == 1);
     }, true);
 }
 void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, description "#", cancellable, callback 0x82616270)
@@ -1306,7 +1305,10 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
         const int now = std::clamp(model_.controller_cam(), 0, 2);
         host.emplace_back(std::string("#Controller: ") + kNames[now], [this] { controller_popup(); });
     }
-    if (model_.hud && model_.set_hud) host.emplace_back(std::string("#HUD: ") + (model_.hud() ? "On" : "Off"), [this] { hud_popup(); });
+    if (model_.hud && model_.set_hud) host.emplace_back(std::string("#HUD: ") + (model_.hud() ? "On" : "Off"), [this] { on_off_popup("HUD", model_.hud(), model_.set_hud); });
+    if (model_.fisheye_border && model_.set_fisheye_border)
+        host.emplace_back(std::string("#Fisheye Border: ") + (model_.fisheye_border() ? "On" : "Off"),
+                          [this] { on_off_popup("Fisheye Border", model_.fisheye_border(), model_.set_fisheye_border); });
     const int shift = static_cast<int>(host.size());
     if (!skate_create && host.empty()) { quit_popup(); return; }
     if (!skate_create) {

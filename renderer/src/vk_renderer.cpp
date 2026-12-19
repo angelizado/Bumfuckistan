@@ -2725,8 +2725,10 @@ struct VulkanRenderer::Impl {
     }
 
     // Recreates the internal targets when the resolution policy asks for a new size.
-    void ensure_render_targets() {
-        const Extent want = internal_extent(options.resolution, {extent.width, extent.height});
+    void ensure_render_targets(float supersample = 1.f) { // (FrameParams::replay_fx.supersample)
+        RenderResolution r = options.resolution;
+        if (supersample > 1.f) r.scale = (r.scale > 0.f ? r.scale : 1.f) * supersample;
+        const Extent want = internal_extent(r, {extent.width, extent.height});
         if (want.width == render_size.width && want.height == render_size.height && colour_image) return;
         vkDeviceWaitIdle(device);
         destroy_render_targets();
@@ -10852,7 +10854,7 @@ struct VulkanRenderer::Impl {
             ensure_offscreen_targets(*offscreen);
             swap_offscreen_targets();
             swap_back.r = this;
-        } else ensure_render_targets();
+        } else ensure_render_targets(p.replay_fx.enabled ? p.replay_fx.supersample : 1.f);
         const VkExtent2D internal{render_size.width, render_size.height};
         const bool capture_window = capture && capture->window && swapchain_readable && !offscreen;
         const VkExtent2D captured = capture_window ? extent : internal;
