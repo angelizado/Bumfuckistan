@@ -37,6 +37,9 @@ TWO FLICKS IN ONE TICK: THE FIRST ONE'S GESTURESPEED STAYS, AS TU3 (2026-12-19, 
 - Still open: N1 phase 8 Nate pop air 64 vs 68 and bails (the revert from 215: deck 1 deg, speed -0.16 m/s; dark-catch takeoff yaw up to
   +6 deg at 229-235); N4's last air 45 vs 47. Not changed: the Realistic Mod's flick-speed reader (graph_skater.cpp ~1730, last event).
 - NOT checked: full ctest, a playtest feel check, online. Old demos / TAS files can play back differently. Committed on the branch only.
+- Test build for Driifty (user: "make a test build to send to driifty please"): main baea7baa merged into the branch (2592ac2a), test
+  folder `.TESTING BUILDS\Skate 3 Community Edition - Driifty Pop Fixes`, build 707023 (sce-release-707023.sig), clean gamedata (not
+  the user's save). Hidden smoke from the folder alone on Driifty's N1 line: nose-manual pop strength 0.142641 / vy 3.196 = TU3. Not zipped.
 
 STEERING ONE TICK EARLY: TRUCKS NOW DRIVEN BY THE PREVIOUS TICK'S TARGETS (2026-12-19, branch `truck-drive-lag` from CE main 6c1b4d0e,
   worktree .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, dig in"
