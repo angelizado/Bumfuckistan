@@ -35,7 +35,10 @@ FIRST VISIT TO A MAP: THE QUICK SET BEHIND THE WHOLE BASE SET (2026-12-19, branc
   Skate 1 and University; full build exit 0, ctest -E world_query_candidate 261 / 261 (this worktree; CE main's own tree counts 262).
 - Not checked: travel between maps in one run, a Skate 2 map, the quick set in motion, AMD / Intel. Open: an NVIDIA driver thread
   busy for the first 17 minutes of their run (SHADER_LEAN.md 33, "seen on the way").
-- State: committed on `shader-groups`, NOT merged, not pushed: waits for the user's word.
+- State: committed on `shader-groups` (68f7fe83, then main c66b9530 merged in: 261 / 261 again), NOT merged, not pushed: waits for
+  the user's word. Test folder `.TESTING BUILDS\Skate 3 Community Edition - First Visit Fix`, build 373761 (2026-12-19, user:
+  "Build it"): the user's game data copied in, launcher repointed, updates off; smoke SHUTDOWN clean presented=900, validation 0.
+  Their copied shader cache already holds Industrial's and Skate 1's sets: the change shows on a map not visited since 671478.
 REPLAY EDITOR: FISHEYE BORDER ROW, SHARPER FISHEYE (2026-12-18/19, branch `replay-fisheye-border` from CE main 92bd61fb, worktree
   .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "make it so the black area around this is togglable also, the rendering of the
   character looks low res"). NOT merged, NOT pushed.
