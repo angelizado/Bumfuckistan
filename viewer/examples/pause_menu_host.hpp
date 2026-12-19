@@ -25,6 +25,7 @@
 #include "menu_mouse.hpp"  // ==== mouse ==== the game's own menus by the mouse
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
+#include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== the Game row's Skate It (find_skate_it_world)
 #include "skate3/assets/crossbar_menu.hpp"
 #include "skate3/assets/challenge_map.hpp"
 #include "skate3/assets/mission_entry.hpp"
@@ -1566,16 +1567,18 @@ public:
         model.items.clear();model.super_categories.clear();model.listings.clear();
         std::size_t total=0,customs=0;
         // ==== game filter ==== (as the Online Challenge Map's, mission_host.hpp online_game_filter) the games of these lists: 1 Skate 1
-        // (San Van), 2 Skate 2 (New San Van), 3 Skate 3, 4 custom maps; the Game row lists one of them (party_game_filter_)
+        // (San Van), 2 Skate 2 (New San Van), 3 Skate 3, 4 custom maps, 5 Skate It (its levels' challenge packs: the Skate It pack's score
+        // attacks; user 2026-12-19: "add the filter for skate it challenges so i dont have to scroll for eternity"); the Game row lists
+        // one of them (party_game_filter_)
         const auto game_of=[&](const assets::PartyPlaySetupScreen::Location& at){const auto k=kind_of(at);
-            if(k==Kind::pack)return skate2_world(at.world)?2:3; // ==== custom challenges ==== the game of its world
+            if(k==Kind::pack)return skate2_world(at.world)?2:assets::find_skate_it_world(at.world)?5:3; // ==== custom challenges ==== the game of its world
             return k==Kind::custom?4:k==Kind::skate2?2:k==Kind::skate1?1:3;};
         party_filter_games_={0};
-        for(const int game:{1,2,3,4})
+        for(const int game:{1,2,3,5,4})
             if(std::any_of(lists.begin(),lists.end(),[&](const auto& l){return std::any_of(l.begin(),l.end(),[&](const auto& at){return game_of(at)==game;});}))party_filter_games_.push_back(game);
         const int filter=std::find(party_filter_games_.begin(),party_filter_games_.end(),party_game_filter_)!=party_filter_games_.end()?party_game_filter_:0;
         const bool filtering=party_filter_games_.size()>2;
-        const auto game_name=[](int game){static constexpr std::array<std::string_view,5> names{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps"};return std::string(names[static_cast<std::size_t>(std::clamp(game,0,4))]);};
+        const auto game_name=[](int game){static constexpr std::array<std::string_view,6> names{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Skate It"};return std::string(names[static_cast<std::size_t>(std::clamp(game,0,5))]);};
         { // ---- Versus ----
             Listing listing;
             listing.items.push_back(header("ID_MAP_COMMAND_UNRANKED_VERSUS"));

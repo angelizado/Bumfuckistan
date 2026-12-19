@@ -82,7 +82,9 @@ SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DO
   titles / starts / round times, scored anywhere, waiting at the start. research/SKATE_IT_WORLD.md 5; docs/MODDING.md. Checked:
   skate3_skate_it_world_tests 127 with the disc (39 read, each placed / timed / titled); hidden Party Play runs: Paris "Flying High"
   on ots_dwtn_02_ol with TimeLimit 20 + CumulativeScoring (Round 1 ready in Paris), Rio "A Real Treat" on hom_univ_03 (Round 1 ready).
-  ctest -E world_query_candidate 262 / 262. Not played through a turn; photo / film / race challenges not ported (need ~25 objective functions or new mechanics).
+  ctest -E world_query_candidate 262 / 262. The Party Play map's Game row has "Skate It" (user: "add the filter for skate it challenges so
+  i dont have to scroll for eternity"; pause_menu_host.hpp fill_party_map: a pack row in a Skate It world; hidden run: All Games -> Skate 2
+  -> Skate 3 -> Skate It lists only the Skate It rows). Not played through a turn; photo / film / race challenges not ported (need ~25 objective functions or new mechanics).
 - PROVISIONAL / open: the TEV clamp sits before CE's tone chain; the unlit classes (dif, skybox) use CE's stand-in at exposure 1; the
   specular / environment / detail terms and the shadow variant are not drawn; the water's scroll speed assumes 30 frames a second
   (the game's cadence not traced) and its indirect component order is INFERRED; the DMO objects (player-placed in Skate It) are left
