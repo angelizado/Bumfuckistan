@@ -1981,14 +1981,16 @@ void CommonBrowserScreen::on_prepare() { // the saved parks, read again on every
 void CommonBrowserScreen::refresh() {
     on_prepare();
     index_ = std::clamp(index_, 0, std::max(0, item_count() - 1));
-    window_ = index_ / 8 * 8;
+    window_ = index_ / browser_window; // the window's number (FillThumbs multiplies it by MAX_THUMBNAILS)
     queue_state(data_ready_mode());
+    if (content_ == Content::videos) queue_state(browser_update_selected_thumb);
 }
 void CommonBrowserScreen::on_open() { // OnEnter 0x826211F8: selection 0, then the local provider's data arrives
-    if (list_parks) on_prepare(); // the container's records as they are now (Save Park / delete change them)
+    if (list_parks && content_ == Content::parks) on_prepare(); // the container's records as they are now (Save Park / delete change them)
     index_ = window_ = 0;
     queue_state(browser_wait_for_data);
     queue_state(data_ready_mode());
+    if (content_ == Content::videos) queue_state(browser_update_selected_thumb); // ==== skate.Reel ==== the first item's panel at once
 }
 bool CommonBrowserScreen::on_input(FeInput in) { // ReceiveInput 0x82621778
     const int count = item_count();
