@@ -7,6 +7,8 @@
 // the game then opens "...\skate 3.iso\data\big\db.big" or "...\DLC\E8CB22B7...\dway_park_00000000.big" like any file.
 // Nothing is extracted: a disc file is one run of sectors in the image, a package file is followed block by block through
 // its hash tables (non-contiguous files too). Read only.
+// ==== skate it world ==== A Wii disc image whose game partition is stored decrypted (header +0x61 = 1, as Dolphin reads one; e.g. the
+// player's Skate It) mounts as a disc_image too, its partition's files under "<image>\". An encrypted Wii image is not read: no key.
 //
 // Formats as in tools/setup/xdvdfs.py and tools/setup/stfs.py (the SETUP readers, checked byte for byte against the
 // extracted files) and assets/src/stfs_package.cpp.

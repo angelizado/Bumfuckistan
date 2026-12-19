@@ -27,6 +27,18 @@
       ],
       "notes": "Tested with the retail disc image and the August 7, 2007 preview. The runtime reads the original files in place. Material, collision and rail decoding use the original assets with CE's renderer and physics; the colour grade uses Skate 1's own cubes and world-painter layer. No assets are shipped."
     },
+    "optional_skate_it_worlds": {
+      "entry": "Skate It's 14 levels (Wii, 2008), enabled by config.ini skate_it_data (env SKATE_IT_DATA). research/SKATE_IT_WORLD.md.",
+      "inputs": [
+        {
+          "path": "skate_it_data = a decrypted Skate It Wii disc image (header +0x61 = 1) or the folder Dolphin's Extract Entire Disc writes: data/level/DIST_Sk8it_<World>/ (.wst / .wsm / .wsf streams and _Sim.loc)",
+          "status": "retail-direct",
+          "producer": "User-provided. CE holds no Wii key and decrypts nothing: the player decrypts their own disc with their own tools (Dolphin's Extract Entire Disc is enough). The image or folder is read in place.",
+          "verification": "skate3_skate_it_world_tests with SKATE_IT_DATA set (every level read whole)"
+        }
+      ],
+      "notes": "Geometry, collision, rails, textures (GX CMPR / RGB5A3 decoded at load) and the free-skate spawn are read from the original files. PROVISIONAL: the materials are drawn by CE's lightmapped stand-in (albedo x lightmap), not Skate It's own TEV stages; fixed exposure, no colour grade; the player-placed DMO objects and a few effect classes (water effects, camera flashes, video screens) are not drawn."
+    },
     "optional_foreign_cosmetics": {
       "entry": "Skate 2 and Skate 1 clothes and wearables in Edit Skater (and the Y filter that shows or hides them), enabled by config.ini skate2_data / skate1_data (env SKATE2_DATA / SKATE1_DATA).",
       "inputs": [

@@ -26,6 +26,7 @@ from .widgets import SettingsCard, ToggleSwitch, section_title, setting_row
 PATH_PICKERS: dict[str, list[tuple[str, str, str]]] = {
     "skate2_data": [("ISO...", "file", "Skate 2 disc image (*.iso);;All files (*)"), ("Folder...", "folder", "")],
     "skate1_data": [("ISO...", "file", "Skate 1 disc image (*.iso);;All files (*)"), ("Folder...", "folder", "")],
+    "skate_it_data": [("ISO...", "file", "Decrypted Skate It disc image (*.iso);;All files (*)"), ("Folder...", "folder", "")],
     "blender": [("Browse...", "file", "Blender (blender.exe);;Programs (*.exe)")],
     # user, 2026-11-26: "in the launcher we need a way to link skater xl map folder"
     "skaterxl_maps": [("Folder...", "folder", "")],

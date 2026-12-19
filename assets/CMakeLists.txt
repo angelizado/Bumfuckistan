@@ -106,6 +106,7 @@ add_library(skate3_assets STATIC
   src/skate2_grade.cpp
   src/skate1_world.cpp
   src/skate1_challenges.cpp
+  src/skate_it_world.cpp
   src/attrib_vlt.cpp
   src/xenos_shader.cpp
   src/game_data.cpp

@@ -182,6 +182,21 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         if (m.host_dynamic_lit) v.flags |= visual_material_flags::dynamic_lit;
         if (m.host_sun_lit) v.flags |= visual_material_flags::host_sun_lit;
         if (m.host_emissive) v.flags |= visual_material_flags::host_emissive;
+        // ==== skate it world ==== a Skate It material (no retail block) carries its class's GX cull mode here (assets/world_district.cpp)
+        // and, lightmapped, the level's lightmap colour table (map7): map.frag's foreign-lightmap path with the ramp bit (bit 29) lights
+        // it as its TEV does, from the lightmap's blue channel (channel 2; research/SKATE_IT_WORLD.md 5)
+        if (!m.retail && m.skate2_culls_back) v.flags |= visual_material_flags::culls_back;
+        if (!m.retail && m.host_lightmap_ramp && v.lightmap && m.host_lightmap_ramp < (1u << 29)) {
+            v.reserved[0] = m.host_lightmap_ramp | 1u << 29 | 2u << 30;
+            v.flags |= visual_material_flags::skate2_lightmap;
+        }
+        if (!m.retail && m.host_skate_it_water && m.host_lightmap_ramp && m.host_lightmap_ramp < (1u << 29)) {
+            v.family = host_family_skate_it_water;
+            v.decal = m.host_skate_it_water;
+            if (!(v.flags & visual_material_flags::skate2_lightmap)) v.reserved[0] = m.host_lightmap_ramp; // (waterfx: the table alone)
+        }
+        if (!m.retail && m.textures[0] && m.textures[0] <= map.textures.size() && map.textures[m.textures[0] - 1].name == "__video_screen")
+            v.family = host_family_skate_it_screen;
         // HOST surface detail (custom maps): set again after the retail bindings below (which have no normal / specular roles here)
         const auto apply_detail = [&] {
             if (!m.host_detail_normal && !m.host_detail_mask && !m.host_detail_height) return;

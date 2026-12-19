@@ -25,6 +25,7 @@
 #include "menu_mouse.hpp"  // ==== mouse ==== the game's own menus by the mouse
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
+#include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== the Game row's Skate It (find_skate_it_world)
 #include "skate3/assets/crossbar_menu.hpp"
 #include "skate3/assets/challenge_map.hpp"
 #include "skate3/assets/mission_entry.hpp"
@@ -1570,19 +1571,21 @@ public:
         std::size_t total=0,customs=0;
         // ==== game filter ==== (as the Online Challenge Map's, mission_host.hpp online_game_filter) the games of these lists: 1 Skate 1
         // (San Van), 2 Skate 2 (New San Van), 3 Skate 3, 4 custom maps, 5 / 6 the challenge packs' but Smokey's / Smokey's Challenges'
-        // (a group "Smokey's Challenges...": 6, as MissionHost::pack_filter; a pack's game is in its world's game too); the Game row lists one of them (party_game_filter_)
+        // (a group "Smokey's Challenges...": 6, as MissionHost::pack_filter; a pack's game is in its world's game too), 7 Skate It (the
+        // Skate It pack's score attacks, in its levels; user 2026-12-19: "add the filter for skate it challenges so i dont have to scroll
+        // for eternity"); the Game row lists one of them (party_game_filter_)
         const auto game_of=[&](const assets::PartyPlaySetupScreen::Location& at){const auto k=kind_of(at);
-            if(k==Kind::pack)return skate2_world(at.world)?2:3; // ==== custom challenges ==== the game of its world
+            if(k==Kind::pack)return skate2_world(at.world)?2:assets::find_skate_it_world(at.world)?7:3; // ==== custom challenges ==== the game of its world
             return k==Kind::custom?4:k==Kind::skate2?2:k==Kind::skate1?1:3;};
         const auto in_game=[&](const assets::PartyPlaySetupScreen::Location& at,int game){
-            return game_of(at)==game||(kind_of(at)==Kind::pack&&(at.world_title.starts_with("Smokey's Challenges")?6:5)==game);}; // (world_title: the pack's group)
+            return game_of(at)==game||(kind_of(at)==Kind::pack&&(at.world_title.starts_with("Smokey's Challenges")?6:at.world_title.starts_with("Skate It")?7:5)==game);}; // (world_title: the pack's group; as MissionHost::pack_filter)
         party_filter_games_={0};
-        for(const int game:{1,2,3,4,5,6})
+        for(const int game:{1,2,3,7,4,5,6})
             if(std::any_of(lists.begin(),lists.end(),[&](const auto& l){return std::any_of(l.begin(),l.end(),[&](const auto& at){return in_game(at,game);});}))party_filter_games_.push_back(game);
         const int filter=std::find(party_filter_games_.begin(),party_filter_games_.end(),party_game_filter_)!=party_filter_games_.end()?party_game_filter_:0;
         const bool filtering=party_filter_games_.size()>2;
-        const auto game_name=[](int game){static constexpr std::array<std::string_view,7> names{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Custom Challenges","Smokey's Challenges"};
-            return std::string(names[static_cast<std::size_t>(std::clamp(game,0,6))]);};
+        const auto game_name=[](int game){static constexpr std::array<std::string_view,8> names{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Custom Challenges","Smokey's Challenges","Skate It"};
+            return std::string(names[static_cast<std::size_t>(std::clamp(game,0,7))]);};
         { // ---- Versus ----
             Listing listing;
             listing.items.push_back(header("ID_MAP_COMMAND_UNRANKED_VERSUS"));

@@ -22,6 +22,92 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE IT MAPS: SKATE IT'S 14 LEVELS (WII) FROM THE PLAYER'S DECRYPTED DISC OR DOLPHIN EXTRACT (2026-12-19, branch `skate-it-maps` from
+  CE main c59f59e4, worktree .CLAUDE WORKSPACES\skate3-ce-skate-it, side session of the CE main session; user: "were gonna add skate it
+  support i manged to get a copy off my Wii so we can add the maps", "add just the maps from the game"). Committed on the branch, NOT
+  merged, NOT pushed.
+- CE main 22fef132 merged into the branch (2026-12-19, for the CE main session: "right make sure everything is in main"): conflicts in
+  main.cpp, playtest_config.hpp (both: skate_it_data + main's safe_mode), mission_host.hpp / pause_menu_host.hpp (main's Game row
+  now sorts pack games by pack, 5 Custom Challenges / 6 Smokey's Challenges, keyed on the pack group: Skate It is game 7 the same way,
+  group "Skate It", after Skate 3), HANDOFF.md (every entry kept). Main's location tabs already give Skate It its own Locations tab
+  (fe:skateit_ ids / group "Skate It" / DIST_Sk8it_). Main's PB rollaway tail (2 s more demo for cc_ games, which end at the timer)
+  skips cc_skateit_ (they have the 2 s window). Checked: build/game Release clean, ctest -E world_query_candidate 263 / 263 (+ an
+  online_places_tests case: Game 7 lists only Skate It's games, not under Custom Challenges or Skate 3); hidden runs: Party Play map
+  Game row All -> Skate 2 -> Skate 3 -> Skate It -> Smokey's Challenges; online the same; the offline map's tabs Skate 3 / Skate 2 /
+  Skate It (14) / Custom Maps. Open: main's last position does not keep a Skate It level (last_position_map).
+- config.ini [maps] `skate_it_data` (env SKATE_IT_DATA): a decrypted Skate It Wii disc image or the folder Dolphin's "Extract Entire
+  Disc" writes (the user picked "Decrypted ISO or folder"). CE holds no Wii key and decrypts nothing; an encrypted image is refused
+  with a Dolphin hint (game, launcher). The 14 levels (Skate It's own names: Barcelona, Community Center, DIY Park, Library, London,
+  Matrix Plaza, Danny Way's Mega Park, Paris, Plan B Warehouse, Rio, Elementary School, Shanghai, Spillway, X Games) join the world
+  directory and the Challenge Map's Locations list as a category "Skate It" (one entry a level, one row at its own
+  freeskate_spawn_locator, MapDistrict::group as the Skater XL maps); a row travels there. Formats, TEV findings and what is drawn:
+  research/SKATE_IT_WORLD.md; the TEV notes with code addresses: CE side-session notes skate-it/tev.md.
+- Code: assets/skate_it_world.{hpp,cpp} (new: data lookup, world table, stream reader, GX meshes / textures / materials, collision
+  header move, DMO objects), game_volume.cpp (a decrypted Wii image mounts as a disc image), world_district.cpp
+  load_skate_it_district (+ process_sim: the Wii collision header, 132-byte rail segments; rails kept once), viewer
+  DistrictStream::skate_it / find_district_stream / load_native_district (+ the start put on the ground by TU3's arrival ray),
+  world_directory.hpp, deck viewer playtest_config + env + Locations, renderer visual_map.cpp (the cull flag of a material without a
+  retail block), launcher Skate It row and pickers, tools/installer_manifest.json, tests/rendering/skate_it_world_tests.cpp.
+- Made for the user, outside the repo: `ISOs\skate_it_decrypted.iso`, renamed `ISOs\skate_it.iso` by the user (the encrypted dump
+  is no longer in ISOs; the test folder's config follows the new name) (the user's own DolphinTool `extract -g` + a script putting the files back
+  at their FST offsets; Dolphin reads all 4,029 files back byte-identical). Temporary: `.CLAUDE WORKSPACES\skate-it-extract` (the
+  extract; can be deleted).
+- Checked: build/game Release clean (`cmake --build build\game --config Release -- /m:8`, BelowNormal); `ctest -E
+  world_query_candidate` 262 / 262 pass; skate3_skate_it_world_tests 36 checks (synthetic) and 78 with SKATE_IT_DATA = the decrypted
+  ISO (all 14 levels read whole, 0..1 of 52..227 diffuse / lightmap references unresolved); launcher pytest 289 pass. Hidden runs
+  (--hidden --mute-audio, scratch profile and config, the decrypted ISO): every level loads at its spawn (contact sheet in the CE
+  side-session notes, skate-it/skate-it-14-levels-spawns.jpg) and a 360-tick scripted ride (3 pushes, turns, an ollie) rides with no
+  bail and no fall on 13; Shanghai's ollie lands against the rock ledge 7 m ahead of its spawn (no ollie: clean). University ->
+  Paris by its Locations row travels and arrives.
+- Shading (2026-12-19, second commit; user: "make a test build then do the shading so i can play this"): Skate It's TEV colour,
+  clamp(map7[lightmap] x diffuse x 2), with map7 the level's own lightmap colour table: RECOVERED from main.dol (512 x 4, the CPU fill
+  0x802810C4 from colours B / C / D and a level read from the level's collection of db/skater.vlt) and read at run time
+  (assets/skate_it_world read_skate_it_lightmap_lut / texels, SkateMaterial::host_lightmap_ramp, visual_map.cpp, map.frag's foreign-
+  lightmap ramp path: a 512-wide ramp = Skate It, one lightmap tap, blue byte v -> texel 2v, x 2, / 1.41). The sunlit ground no
+  longer washes out and each level carries its own tint (CE notes skate-it/shading-before-after.jpg). research/SKATE_IT_WORLD.md 5.
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Skate It`, build 276649 = 58b5e4f5 (+ the 2 s after the timer, waiting spots off the start; 721643 = b1c15ea7 the first-launch buttons; 609845 = e8db3b5a the Game rows; 458685 = d68e9744; 973699 = 82ddc165 score attacks; before: 104236 = 03c72c79 water + screens, 790407 = a604cf8f)
+  (tools/make_test_folder.py, the user's
+  game data copied from My version, its config.ini skate_it_data = ISOs\skate_it.iso, launcher updates off). Its exe,
+  hidden on scratch copies of that config and profile: University start -> the Rio row -> Rio drawn through dist_sk8it_rio's table.
+  After the shading: build/game Release clean, ctest -E world_query_candidate 262 / 262, skate3_skate_it_world_tests 43 (synthetic) /
+  98 (the ISO: every level's table read), all 14 spawns re-shot (CE notes skate-it/skate-it-14-levels-shaded.jpg).
+- Water and video screens (2026-12-19, third commit; user: "add the water and the video screens"): RECOVERED from main.dol (CE
+  notes skate-it/tev.md "Water, jumbotron, flash"; research/SKATE_IT_WORLD.md 5 "Water and video screens"). Water (waterfx: Rio's
+  sea; waterfx_lm: Shanghai, London): common.rg2's water.Texture / water_light1.Texture (GX RGBA8, now decoded) read by name, the
+  level's water inputs (C0..C2, the screen-projection scale, scroll scales and speeds: class 0xE1C7D7C8FE27D9DF, the level's
+  collection) in the colour table's second row; HOST family 44, map.frag skate_it_water runs the three TEV stages (screen-projected
+  highlight, indirect-warped scrolling ripples). Jumbotrons (X Games, Plan B, Rio): the frame before, as the Wii's EFB copy (the map
+  texture "__video_screen" that record_video_screen refills; HOST family 45 takes bloom's gain back). `flash` stays out: not a class
+  main.dol knows, it is the X Games mission arrows.
+- Checked (water / screens): build/game Release clean; ctest -E world_query_candidate 262 / 262; skate3_skate_it_world_tests 46 (synthetic, + RGBA8, the water row) / 124 (the
+  ISO: every level's water inputs, common.rg2's two textures, London's own river colour); hidden shots one at a time (CE notes
+  skate-it/water-and-screens.jpg): Rio's sea drawn blue with moving ripples, the Rio / X Games / Plan B screens show the live frame the
+  right way up. NOT seen in a shot: London's and Shanghai's water (waterfx_lm: the same stages + the dif_lm lightmap path; every
+  spawn tried was walled off or off the map).
+- Challenges (user: "are there any challenges that are in skate it that we can port", then "just do the score attacks do them as
+  session spots"): CE notes skate-it/challenges.md (169 playable). Ported: the 39 score attacks, read from the disc at run time
+  (assets/skate_it_world read_skate_it_score_attacks) into an in-memory pack "Skate It" (challenge_packs.hpp skate_it_pack, added by
+  load: Party Play lists, games, online): 19 Best Trick + 13 Best Line as Session Spots, 7 Hall of Meat as Hall of Meats, their own
+  titles / starts / round times, scored anywhere, waiting at the start. research/SKATE_IT_WORLD.md 5; docs/MODDING.md. Checked:
+  skate3_skate_it_world_tests 127 with the disc (39 read, each placed / timed / titled); hidden Party Play runs: Paris "Flying High"
+  on ots_dwtn_02_ol with TimeLimit 20 + CumulativeScoring (Round 1 ready in Paris), Rio "A Real Treat" on hom_univ_03 (Round 1 ready).
+  ctest -E world_query_candidate 262 / 262. The Party Play map's Game row has "Skate It" (user: "add the filter for skate it challenges so
+  i dont have to scroll for eternity"; pause_menu_host.hpp fill_party_map: a pack row in a Skate It world; hidden run: All Games -> Skate 2
+  -> Skate 3 -> Skate It lists only the Skate It rows); the Online Challenge Map's Game row too (mission_host.hpp kOnlineGames 5, main.cpp
+  the pack's game; hidden run on the local server: 136 pack games, Skate 2 -> Skate 3 -> Skate It -> All Games). Not played through a turn; photo / film / race challenges not ported (need ~25 objective functions or new mechanics).
+- Waiting spot + 2 s (user: "add the 2 second thing skate 3 has at the end of challenges", "the other players in a online
+  session ... start the spawn move them out the way"): Skate It games keep Skate 3's 2 s after the timer (Party Play and online
+  cut_at_timer off for cc_skateit_); the waiting players stand at the level's nearest sign-up / observer / crowd locator 4 m+ from
+  the start. Checked hidden: Party Play (2 players) and online (local server): RUN_END 2.03 s, waiting skater 21 m off in Paris.
+- Launcher fix (4cdac23a, a tester's launcher.log on build 609845: KeyError 'skate_it_iso' / 'skate_it_folder'): the first-launch
+  window's CHOOSERS had no Skate It entries; added, and test_every_row_button_opens_a_chooser checks every row button has one
+  (launcher pytest 290 pass). Testers need a build made after it.
+- PROVISIONAL / open: the TEV clamp sits before CE's tone chain; the unlit classes (dif, skybox) use CE's stand-in at exposure 1; the
+  specular / environment / detail terms and the shadow variant are not drawn; the water's scroll speed assumes 30 frames a second
+  (the game's cadence not traced) and its indirect component order is INFERRED; the DMO objects (player-placed in Skate It) are left
+  out; no location photos for the rows; not hand-played with a pad. Two hidden games at once lost the GPU device twice
+  (vkQueueSubmit2 -4): one at a time they pass.
+
 QUICK CHANGE: STYLE / POSTURE TAKE EFFECT IN PLACE (2026-12-19, branch `quick-change-style` from CE main e82bd1df, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "with the quick change shi it didnt update the style inplace, it works when going into edit skater but not in quick change"). MERGED into CE main 562e4c26 (user: "Merge it"; build clean, ctest 263 / 263), not pushed.
 - The riding style (the animation's skater name, read by IsProSkater on the graph's transitions) and the posture (latched at Play Begin)

@@ -25,6 +25,8 @@ CHOOSERS: dict[str, tuple[str, str, str]] = {
     "skate2_dlc": ("Choose Skate 2 DLC packages", "files", "All files (*)"),
     "skate1_iso": ("Choose your Skate 1 disc image", "file", "Disc image (*.iso);;All files (*)"),
     "skate1_folder": ("Choose the folder holding Skate 1's data folder", "folder", ""),
+    "skate_it_iso": ("Choose your decrypted Skate It disc image", "file", "Disc image (*.iso);;All files (*)"),
+    "skate_it_folder": ("Choose the folder Dolphin's Extract Entire Disc wrote for Skate It", "folder", ""),
 }
 STATUS_TEXT = {"ok": "Found", "missing": "Missing", "optional": "Optional", "soon": "Coming soon"}
 STATUS_COLOUR = {"ok": "#73d895", "missing": "#f08b65", "optional": "#a9b1b6", "soon": "#70787e"}
@@ -168,8 +170,8 @@ class FirstLaunchDialog(QDialog):
             text += " Skipped: " + "; ".join(f"{p.name} ({why})" for p, why in result.skipped)
         self.message.setText(text)
         self.refresh_rows()
-        if action in ("skate2_iso", "skate2_folder", "skate1_iso", "skate1_folder"):
-            # skate2_data / skate1_data was written to config.ini: read it again (Done writes this copy back), keeping what was typed here
+        if action in ("skate2_iso", "skate2_folder", "skate1_iso", "skate1_folder", "skate_it_iso", "skate_it_folder"):
+            # skate2_data / skate1_data / skate_it_data was written to config.ini: read it again (Done writes this copy back), keeping what was typed here
             typed = (self.name_edit.text(), self.discord_check.isChecked(), self.speed_check.isChecked())
             self._load_settings()
             self.name_edit.setText(typed[0]); self.discord_check.setChecked(typed[1]); self.speed_check.setChecked(typed[2])

@@ -10,6 +10,7 @@
 #include "skate3/assets/cas_sources.hpp"  // find_dlc_bigs
 #include "skate3/assets/world_list.hpp"   // load_world_rows
 #include "skate3/assets/skate1_world.hpp"
+#include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== its levels' rows
 #include "skate3/assets/skate2_world.hpp" // ==== skate 2 world ==== San Vanelona's row
 #include <algorithm>
 #include <array>
@@ -62,6 +63,16 @@ class WorldDirectory {
         rows.push_back(WorldEntry{"skate1_sanvanelona", "skate1", std::string(assets::kSkate1WorldStem), "university",
                                   {}, "San Van", {}, false, false, std::nullopt}); // user 2026-11-29: "san van for skate 1", "new san van" for Skate 2
     }
+    // ==== skate it world ==== each Skate It level the player's data holds (assets/skate_it_world.hpp, config.ini skate_it_data): stream
+    // DIST_Sk8it_<World> (map stem Sk8it_<World>, which find_district_stream reads from the Skate It data), its own start (the level's
+    // freeskate_spawn_locator), Skate It's own name for it. Render location "university" as the Skate 1 / 2 rows (the viewer draws a Skate
+    // It level at its own fixed exposure, without a colour cube).
+    static void add_skate_it(std::vector<WorldEntry>& rows) {
+        for (const auto& w : assets::available_skate_it_worlds()) {
+            if (std::any_of(rows.begin(), rows.end(), [&](const WorldEntry& r) { return lower(r.stream) == lower(w.stream); })) continue;
+            rows.push_back(WorldEntry{"skateit_" + lower(w.stem()), "skateit", std::string(w.stream), "university", {}, std::string(w.title), {}, false, false, std::nullopt});
+        }
+    }
 public:
     static bool same(std::string_view a, std::string_view b) { return lower(a) == lower(b); }
     // The converter's map name for a stream: DIST_ dropped (any case: Dist_Zen -> Zen), other prefixes kept (DLC_DW_MegaCompund).
@@ -86,6 +97,7 @@ public:
         }
         d.worlds_ = rows;
         add_skate1(d.worlds_);
+        add_skate_it(d.worlds_); // ==== skate it world ====
         return d;
     }
     // Missing table: an empty directory (every lookup fails and callers keep their old behaviour).
@@ -113,6 +125,7 @@ public:
         }
         if (!d.worlds_.empty()) add_skate2(d.worlds_);
         add_skate1(d.worlds_);
+        add_skate_it(d.worlds_); // ==== skate it world ====
         return d;
     }
     bool empty() const { return worlds_.empty(); }

@@ -813,8 +813,9 @@ public:
     // custom challenges and smokeys challenges (only add that if its installed)"; a pack's game is in its world's game too). The
     // Freeskate and Versus tabs share it (a "Game" row in their Options: A goes to the next game, "online:filter"); populate_online_map
     // offers the games it has places of (online_filter_games_) and lists every game while the chosen one has none.
-    static constexpr std::array<std::string_view,7> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Custom Challenges","Smokey's Challenges"};
-    static int pack_filter(std::string_view group){return group.starts_with("Smokey's Challenges")?6:5;} // a pack place's own game (its group "<pack>: <title>")
+    // ==== skate it world ==== 7: Skate It (the Skate It pack's score attacks, as the Party Play map's Game row; user 2026-12-19: "add the filter there")
+    static constexpr std::array<std::string_view,8> kOnlineGames{"All Games","Skate 1","Skate 2","Skate 3","Custom Maps","Custom Challenges","Smokey's Challenges","Skate It"};
+    static int pack_filter(std::string_view group){return group.starts_with("Smokey's Challenges")?6:group.starts_with("Skate It")?7:5;} // a pack place's own game (its group "<pack>: <title>")
     int online_game_filter=0;
     mutable std::vector<int> online_filter_games_{0};
     // ==== Select Random ==== (user 2026-12-12: "the random shi should also be online challenge map too") each Versus type's places,
@@ -904,7 +905,7 @@ public:
              const bool skate3=!online.free_skate.empty()||!online.skate3_dlc_free.empty()||std::any_of(online.types.begin(),online.types.end(),[](const auto& t){return !t.challenges.empty();})||pack_in(3);
              const bool custom=!online.custom.empty()||!online.custom_free.empty();
              const auto pack_of=[&](int game){return std::any_of(online.packs.begin(),online.packs.end(),[&](const auto& p){return pack_filter(p.group)==game;});};
-             for(const auto& [game,has]:std::array<std::pair<int,bool>,6>{{{1,skate1},{2,skate2},{3,skate3},{4,custom},{5,pack_of(5)},{6,pack_of(6)}}})if(has)online_filter_games_.push_back(game);}
+             for(const auto& [game,has]:std::array<std::pair<int,bool>,7>{{{1,skate1},{2,skate2},{3,skate3},{7,pack_of(7)},{4,custom},{5,pack_of(5)},{6,pack_of(6)}}})if(has)online_filter_games_.push_back(game);}
             const int filter=std::find(online_filter_games_.begin(),online_filter_games_.end(),online_game_filter)!=online_filter_games_.end()?online_game_filter:0;
             const bool filtering=online_filter_games_.size()>2; // two games or more: the Game row
             const auto shown=[&](int game){return filter==0||filter==game;};

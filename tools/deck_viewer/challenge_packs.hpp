@@ -23,6 +23,7 @@
 // game of its type with its start (every round's StartLocationRotation spot) and waiting spot (WaitLocationRotation) over the retail
 // ones and its turn time over TimeLimit. Its Party Play row travels to its world (a world record name, a WorldStream or a map stem,
 // world_directory.hpp WorldDirectory::find; Skate 2's SanVanelona and DLC streams) at its start.
+#include <skate3/assets/skate_it_world.hpp>
 #include <skate3/io/long_path.hpp>
 #include <skate3/replay/studio/json.hpp>
 
@@ -191,8 +192,46 @@ inline std::optional<Pack> read(const std::filesystem::path& folder, std::string
     return p;
 }
 
-// Every challenge pack in `folders` (each folder itself, or its subfolders by name). A challenge whose id an earlier pack already has
-// is left out. `log`: print what was found (once a process is enough).
+// ==== skate it world ==== Skate It's score attacks as a pack read from the player's own disc (config.ini skate_it_data; never written to a
+// file: it is the game's data), once a process. User, 2026-12-19: "just do the score attacks do them as session spots". Best Trick and
+// Best Line are Session Spots, Hall of Meat stays a Hall of Meat (a Session Spot would score tricks, not bails); the turn is the round's
+// RoundTime, at its StartLocation, the others waiting at read_skate_it_score_attacks' waiting spot (off the start); unlike the other packs' games a run keeps Skate 3's 2 s after
+// the timer (party_play_host.hpp / online_challenge.hpp cut_at_timer: "cc_skateit_" ids). shortcut: scored anywhere ("area" anywhere, as Smokey's sessions),
+// not in the round's SpotVolumes; read those trigger volumes from the level's Sim arena to keep a line to its spot.
+inline std::optional<Pack> skate_it_pack() {
+    static const std::optional<Pack> pack = []() -> std::optional<Pack> {
+        const auto data = skate3::assets::find_skate_it_data();
+        if (!data) return std::nullopt;
+        Pack p;
+        p.id = "skate-it";
+        p.name = "Skate It";
+        try {
+            for (const auto& a : skate3::assets::read_skate_it_score_attacks(*data)) {
+                if (!a.start) { p.problems.push_back(a.id + ": its start is not a locator of its level"); continue; }
+                Challenge c;
+                c.id = std::string(kPrefix) + "skateit_" + a.id;
+                c.title = a.title.empty() ? a.id : a.title;
+                c.world = a.stream;
+                c.type = a.kind == "hallofmeat" ? 33 : 53;
+                c.session = c.type == 53;
+                if (a.round_time && *a.round_time >= 1.f) c.time_limit = *a.round_time;
+                const auto spot = [](const skate3::assets::DistrictStart& s) { return Spot{s.position, s.heading * 180.f / 3.14159265f}; };
+                c.start = spot(*a.start);
+                c.wait = a.wait ? spot(*a.wait) : c.start;
+                c.area_half = kAnywhere;
+                c.group = p.name + ": " + (a.kind == "besttrick" ? "Best Trick" : a.kind == "bestline" ? "Best Line" : "Hall of Meat");
+                p.challenges.push_back(std::move(c));
+            }
+        } catch (const std::exception& e) {
+            p.problems.push_back(std::string("the score attacks did not read: ") + e.what());
+        }
+        return p;
+    }();
+    return pack;
+}
+
+// Every challenge pack in `folders` (each folder itself, or its subfolders by name), then Skate It's (skate_it_pack). A challenge whose id
+// an earlier pack already has is left out. `log`: print what was found (once a process is enough).
 inline std::vector<Pack> load(const std::vector<std::filesystem::path>& folders, bool log) {
     std::vector<Pack> out;
     std::set<std::string> taken;
@@ -225,6 +264,14 @@ inline std::vector<Pack> load(const std::vector<std::filesystem::path>& folders,
             }
             out.push_back(std::move(*pack));
         }
+    }
+    if (auto skate_it = skate_it_pack(); skate_it && !skate_it->challenges.empty()) {
+        std::erase_if(skate_it->challenges, [&](const Challenge& c) { return !taken.insert(c.id).second; });
+        if (log) {
+            std::cout << "CHALLENGES pack \"Skate It\": " << skate_it->challenges.size() << " score attacks from the Skate It disc\n";
+            for (const auto& p : skate_it->problems) std::cout << "CHALLENGES   left out: " << p << '\n';
+        }
+        out.push_back(std::move(*skate_it));
     }
     if (log && out.empty()) std::cout << "CHALLENGES no challenge packs (install one, e.g. Smokeys Challenges.sce, in the launcher)\n";
     return out;
