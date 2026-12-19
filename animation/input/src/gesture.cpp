@@ -457,10 +457,14 @@ std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>,
         if (std::find(pack_events.begin(), pack_events.end(), i) != pack_events.end()) pack_flick_ = true;
         ag.insert("Trick", 1.0f);
         ag.insert(event.name, 1.0f);
-        ag.insert("GestureSpeed", event.strength);
         published.push_back({"Trick", 1.0f});
         published.push_back({event.name, 1.0f});
-        published.push_back({"GestureSpeed", event.strength});
+        // The Fill's 82455030 is hash_map::insert (82472CD0 leaves a present key alone): with two flicks in one tick (a nollie
+        // 360 inward heel and a Fingerflip) the graph reads the first one's speed.
+        if (!ag.contains("GestureSpeed")) {
+            ag.insert("GestureSpeed", event.strength);
+            published.push_back({"GestureSpeed", event.strength});
+        }
     }
     return events;
 }

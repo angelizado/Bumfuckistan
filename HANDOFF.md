@@ -22,6 +22,60 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+TAKE-OFF KEEPS TU3'S LAST GROUND HEADING (A TICK OLDER) (2026-12-19, branch `truck-drive-lag`, worktree .CLAUDE WORKSPACES\
+  skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "keep going on the revert and dark
+  catch gap"). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md; proof: research/NOCOMPLY_SPEED.md (last Fix paragraph).
+- Driifty's revert into a dark catch: CE's board spun up 2.4 deg late on the first GroundAnimation 103 tick and 6 deg by the launch.
+  The animation (local board frame, heading alignment) was identical; the world hook target was 5.66 deg off on every 103 tick
+  because CE's frozen reckoning heading was the deck after the last ground tick's step, TU3's the one before it (TU3 runs the
+  ground reckoning in the state's Update on the previous PhysOut, so CE's last ground update is TU3's first 103 update, which keeps
+  the heading). `GraphSkater::undo_takeoff_heading_step` at the 103 selection (main.cpp root redo) and on the graph's first takeoff
+  tick (NPC leaders); `--host-reckoning-order` = old. Diagnostic lines KNOWN_AIR_EXIT / GROUND_ENTER (one per landing).
+- Checked (hidden, Skate School online speed): 103 targets within 0.33 deg (was 5.66), yaw through 228-232 within 0.06 deg (was up to
+  6.5); N3 equal to TU3; N4's last air 46 / 0.86 (TU3 47 / 0.88; was 45 / 0.84); University lines unchanged (loop 2 with its no
+  comply too). N1 phase 8 still bails the Nate pop (air 66 vs 68): next cause = the landing tick 194 into the nose manual (CE 0.3 deg
+  flatter, 0.06 m/s faster out of the step; RestoreVelocity equal), carried through the nose manual (1 deg steeper) and revert (+0.17
+  m/s), so the dark catch launches faster and its air drifts 1-4 deg in yaw. Also seen: the manual target differs on a manual's
+  entry tick (noise term, -0.019 rad at 204), one tick only.
+- NOT checked: ctest (graph_skater.cpp is only in the viewer), a playtest feel check, online. Old demos / TAS can play back differently.
+  Merged into CE main 2026-12-19 (user: "put the corrections youve made into main"); not pushed; the Driifty test build 707023 does NOT have this.
+
+TWO FLICKS IN ONE TICK: THE FIRST ONE'S GESTURESPEED STAYS, AS TU3 (2026-12-19, branch `truck-drive-lag`, worktree
+  .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, keep going"
+  on the pop out of the nose manual). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md.
+- Driifty's pop out of a nose manual launched 0.07 m/s higher in CE: its jump strength was 0.27 vs the real game's 0.1426415 (Processed
+  +2624) = the manual JumpHeightOverride (GestureSpeed x 0.27) with GestureSpeed 1.00 vs 0.528. That tick two right-stick patterns
+  completed: N_360InwardHeelflip (0.528, skater.pat) then Fingerflip (1.00, skater_fingerflip.pat).
+- TU3 listings: the manager 826962D8 posts every hit, the listener 8259B878 queues them, the Fill (8259B0B8..8259B7D4) inserts Trick /
+  name / GestureSpeed with 82455030 -> 82472CD0 = hash_map::insert, which leaves a present key alone. CE's IntentMap::insert overwrote.
+  Fix: animation/input/src/gesture.cpp keeps the first GestureSpeed; unit check "two flicks in one tick" (anim_input_unit PASS 817).
+- It is common (4-7 ticks a run in Driifty's lines: a flick plus a Fingerflip or late flip). Checked, Skate School, online speed: N1's
+  first air now equals the real game (41 ticks, rise 0.51, lands 194; was 42 / a tick late) and every state matches up to the Nate pop
+  at 296; N3 equals the real game in all three airs (was 48 / 0.69 and 0.47). University lines unchanged from the steering fix.
+- Still open: N1 phase 8 Nate pop air 64 vs 68 and bails (the revert from 215: deck 1 deg, speed -0.16 m/s; dark-catch takeoff yaw up to
+  +6 deg at 229-235); N4's last air 45 vs 47. Not changed: the Realistic Mod's flick-speed reader (graph_skater.cpp ~1730, last event).
+- NOT checked: full ctest, a playtest feel check, online. Old demos / TAS files can play back differently. Merged into CE main 2026-12-19 (user: "put the corrections youve made into main"); not pushed.
+- Test build for Driifty (user: "make a test build to send to driifty please"): main baea7baa merged into the branch (2592ac2a), test
+  folder `.TESTING BUILDS\Skate 3 Community Edition - Driifty Pop Fixes`, build 707023 (sce-release-707023.sig), clean gamedata (not
+  the user's save). Hidden smoke from the folder alone on Driifty's N1 line: nose-manual pop strength 0.142641 / vy 3.196 = TU3. Not zipped.
+
+STEERING ONE TICK EARLY: TRUCKS NOW DRIVEN BY THE PREVIOUS TICK'S TARGETS (2026-12-19, branch `truck-drive-lag` from CE main 6c1b4d0e,
+  worktree .CLAUDE WORKSPACES\skate3-ce-truck-lag; side session of the CE main session on Driifty's RPCS3 pop recordings, user: "Yes, dig in"
+  to why CE's Nate pop launches lower). Notes: side-session-notes/<CE main>/pop-recordings-rpcs3.md.
+- Found with the real game (recomp trace mod, blocks) and CE on the same pad scripts: CE's truck targets are equal to TU3's value for
+  value and on the same tick, but CE's board yawed one tick earlier (onset and release; ~1.2 deg heading lead per turn, ~5 % on long
+  holds). TU3's truck drive frames are rebuilt after the engine step, so its step uses the previous tick's targets.
+- Fix: main.cpp hands the lab the previous tick's graph truck targets (`truck_targets_applied`), same in physical_leader.hpp;
+  `--host-truck-same-tick` = old. README (truck steering paragraph).
+- Checked (hidden, University default-save spot, posture 2): a held left stick now matches TU3's yaw rate tick for tick (0.06 0.21 0.41
+  0.62 0.79 0.92 vs 0.05 0.22 0.41 0.62 0.79 0.92; release decays on the same ticks); powerslide + carve, ollie into a nose manual,
+  pop out of a nose manual: 0 state differences; the friend's N1 line (60 Hz) 1 tick off on one landing (was 0), loop 2 unchanged (1).
+  Driifty's N1 at Skate School, online speed: phase 0 now gives TU3's ordinary pop (was a board-first pop + bail); phase 8 still bails the
+  Nate pop's landing: next cause = the board launch of the pop out of the nose manual (0.07 m/s more vy in CE, lands a tick late:
+  research/NATE_POP_TIMING.md 18.2).
+- NOT checked: ctest (no test runs the viewer; physical_leader.hpp is only in main.cpp), a playtest feel check, online sync.
+  Merged into CE main 2026-12-19 (user: "put the corrections youve made into main"); not pushed.
+
 ONLINE PHYSICS: THE 0.1 ANIMATION BLEND CUT-OFF (2026-12-19, branch `online-blend-cutoff` from CE main 13eb3300, worktree
   .CLAUDE WORKSPACES\skate3-ce-random-select; user: "wispp has got some changes for online physics we should add"). NOT merged, not pushed.
   research/ONLINE_PHYSICS.md (row 5).

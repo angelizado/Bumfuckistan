@@ -3490,7 +3490,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::optional<int> render_result; // the run's exit code once a render ended
         std::optional<std::filesystem::path> export_blend_dir; // ==== blend export ==== --export-blend DIR: the render's .blend (research/DEMO_BLEND_EXPORT.md)
         bool replay_test_quit=false; // ==== replay editor ==== the menu-input action `quit` (hidden automated runs)
-        bool graph_enabled=true, anim_trace=false, skater_on_deck=false, host_steering=false, host_deck_force_offset=false,host_reckoning_order=false, host_air_owner=false, host_skinning=false, host_hands=false, hands_trace=false, host_helpers=false;
+        bool graph_enabled=true, anim_trace=false, skater_on_deck=false, host_steering=false, host_truck_same_tick=false,host_deck_force_offset=false,host_reckoning_order=false, host_air_owner=false, host_skinning=false, host_hands=false, hands_trace=false, host_helpers=false;
         bool host_foot_ik=false,foot_ik_trace=false; // --host-foot-ik: mapped parts straight to the drives, no post-physics IK
         bool host_wipeout=false,wipeout_trace=false; // ==== wipeout ==== --host-wipeout: the old HOST stand-ins (requests only logged / never made)
         bool host_plant_drive_bone=false; // ==== beanplant ==== --host-plant-drive-bone: the Boneless toe anchor uses last tick's IK'd drive frame (old port)
@@ -3763,7 +3763,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--wobble-trace"){wobble_trace=true;continue;}
             if(arg=="--skater-on-deck"){skater_on_deck=true;continue;} // diagnostic: the old placement on the physical deck in the air
             if(arg=="--host-steering"){host_steering=true;continue;} // diagnostic: the old raw-stick truck steering
-            if(arg=="--host-reckoning-order"){host_reckoning_order=true;continue;} // diagnostic: keep the extra ground reckoning update at a 103 -> 601 / 602 entry (old no comply launch)
+            if(arg=="--host-truck-same-tick"){host_truck_same_tick=true;continue;} // HOST: trucks driven by this tick's targets (before 2026-12-19)
+            if(arg=="--host-reckoning-order"){host_reckoning_order=true;continue;} // diagnostic: keep the extra ground reckoning update at a 103 -> 601 / 602 entry (old no comply launch) and its heading step at a ground -> 103 entry (before 2026-12-19)
             if(arg=="--nate-new-from"&&i+1<argc){nate_new_from=std::stoull(argv[++i]);continue;}
             if(arg=="--host-processed-up"){host_processed_up=true;continue;}               // ==== nate pop ==== diagnostic: Processed544 = this tick's reckoning up
             if(arg=="--host-landing-reckoning"){host_landing_reckoning=true;continue;}     // ==== nate pop ==== diagnostic: no ground reckoning update on the landing tick
@@ -8573,6 +8574,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // keeps the frame; from takeoff to landing the frame held at takeoff, so
         // flips and shuvits do not turn it.
         bool board_flipped=false,graph_pushing=false,graph_anticipation=false;std::optional<Vec3> reckoning_up,reckoning_ground;
+        std::array<float,2> truck_targets_applied{}; // the graph's truck targets of the previous tick (the engine step's, TU3)
         std::optional<std::array<float,4>> camera_live_up; // ==== camera ==== the graph's reckoning up of the latest tick (the REF subject)
         std::array<float,2> camera_look{}; // ==== camera ==== the latest tick's Processed2704 / 2708 (OB_LookAtX / Y), PhysOutSkeleton+552 / +556
         std::array<Vec3,3> player_frame{Vec3{1.f,0.f,0.f},Vec3{0.f,1.f,0.f},Vec3{0.f,0.f,1.f}};
@@ -9437,6 +9439,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(manual_state.enter_ground(category_2516,s.powerslide_exit)){ // 82D376F4..7750, RemoveVelIntoGroundForManual 82D37960
                 LabBodies bodies{lab};
                 gr::manual::remove_velocity_into_ground(out?out->ground.balance_2720:0.f,normal,flags_2468,flags_2472,bodies);
+                std::cout<<"GROUND_ENTER tick "<<lab.ticks()<<" manual: velocity into ground removed -> "<<f(lab.body()[8])<<','<<f(lab.body()[9])<<','
+                         <<f(lab.body()[10])<<" angular "<<angular[0]<<','<<angular[1]<<','<<angular[2]<<'\n';
             }
             // The category-200 landing wobble (82D3778C -> SkateboardWobble trigger 82BF2F18, side 2468 bit 20 ^
             // 2476 bit 2) is triggered in set_state (deck_wobble.trigger).
@@ -9989,7 +9993,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const rf::V4 normal=out?out->wheel_normal:rf::kUp; // Processed464
                     const auto v=ka::restore_velocity(known_air,*known_air_settings,ka::SelectionView::of(trajectory->selector()).prediction,normal,deck_v4(8));
                     lab.set_linear_velocity({v[0],v[1],v[2]}); // Skateboard::SetVelocity 82C04168
-                }
+                    std::cout<<"KNOWN_AIR_EXIT tick "<<lab.ticks()<<" restore velocity "<<v[0]<<','<<v[1]<<','<<v[2]<<" (index "<<known_air.trajectory_index_216<<")\n";
+                } else if(requested==PS::PhysicsGround)
+                    std::cout<<"KNOWN_AIR_EXIT tick "<<lab.ticks()<<" no restore (selection "<<trajectory->selector().selection().has_value()
+                             <<" batch "<<trajectory->selector().batch().has_value()<<"), deck keeps "<<f(lab.body()[8])<<','<<f(lab.body()[9])<<','<<f(lab.body()[10])<<'\n';
                 trajectory->selector().reset();
                 known_air_call=gs::KnownAirReckoning{};known_air_call.reset_flip=known_air_call.clear_spin=true;known_air_call_pending=true;
                 grind_air.started_288=grind_air.active_289=false; // 82D35978 / 3597C
@@ -10993,7 +11000,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // on its own tick; doing that here bails the first line's tail-grab landing (pose error 1.32) that TU3 lands, so
                 // the landing tick keeps the old order until the KnownAir root / landing path is checked.
                 else if(!(offboard&&(is_offboard(left)||is_offboard(state)))&&roots_ground&&!ground_skeleton_state(state)){
-                    roots=roots_before_update;update_roots(out,false);}
+                    roots=roots_before_update;
+                    // ...and its reckoning keeps TU3's last ground heading, a tick older than the graph's (undo_takeoff_heading_step)
+                    if(const auto system=state==PS::GroundAnimation&&graph?graph->undo_takeoff_heading_step():std::nullopt){
+                        auto kept=out;kept.reckoning_system=*system;update_roots(kept,false);}
+                    else update_roots(out,false);}
                 // The landing half: TU3's selected ground state runs 82BDF530 on the landing tick, which sets Skeleton+16417 and
                 // re-derives the heading in 82BE0318 from the board heading alone (no reckoning, skeleton_root.hpp
                 // rederive_heading). This tick's root keeps the old order (the port's reckoning is still the air one here, see
@@ -12099,10 +12110,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             graph_pushing=out.state.find(".Push.")!=std::string::npos;graph_anticipation=out.state.find(".Anticipation.")!=std::string::npos;
             // REF truck steering (steering.hpp, computed by the graph skater from the animation's
             // Turn attribute and the board's control sign) replaces the HOST stick steering.
+            // MEASURED (TU3 blocks, 2026-12-19): the real game's engine step drives the trucks with the PREVIOUS
+            // tick's targets (SkateboardBody+7680/+7684 are written in Update3 (phase 5), the truck drive frames
+            // +1EB0.. only after the engine step), so its board answers the left stick one tick later than a
+            // same-tick hand-off; --host-truck-same-tick keeps the old hand-off.
             if(lab.full_board()&&!host_steering){
-                lab.set_truck_targets({std::bit_cast<std::uint32_t>(out.truck_targets[0]),std::bit_cast<std::uint32_t>(out.truck_targets[1])});
-                viewer.set_board_steering({out.truck_targets[0],out.truck_targets[1]});
+                const auto& applied=host_truck_same_tick?out.truck_targets:truck_targets_applied;
+                lab.set_truck_targets({std::bit_cast<std::uint32_t>(applied[0]),std::bit_cast<std::uint32_t>(applied[1])});
+                viewer.set_board_steering({applied[0],applied[1]});
             }
+            truck_targets_applied=out.truck_targets;
             const auto& deck_now=lab.body();
             if(out.state!=last_state||out.tree!=last_tree){
                 std::cout<<"ANIM tick "<<lab.ticks()<<" phys "<<out.physical_state<<" cat "<<out.filtered_category<<(out.doing_trick?" trick":"")
