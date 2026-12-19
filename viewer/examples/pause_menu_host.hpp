@@ -1173,7 +1173,7 @@ public:
     // the one taking keys now (null: none); the host feeds it the window's key queue (TextEntryPopup::key). A new typed entry
     // goes in this list, not into its own key handling.
     assets::TextEntryPopup* typing()const{
-        for(auto* entry:{cheat_entry_.get(),name_entry_.get(),save_park_.get(),swap_name_.get(),settings_entry_.get(),search_entry_.get(),mods_entry_.get(),cas_hex_entry_.get(),party_entry_.get(),demo_name_entry_.get()})if(entry&&entry->entering())return entry; // ==== skater setups ==== a setup's name; a settings row's text; ==== demo names ====
+        for(auto* entry:{cheat_entry_.get(),name_entry_.get(),save_park_.get(),swap_name_.get(),settings_entry_.get(),search_entry_.get(),mods_entry_.get(),cas_hex_entry_.get(),party_entry_.get(),demo_name_entry_.get(),replay_name_entry_.get()})if(entry&&entry->entering())return entry; // ==== skater setups ==== a setup's name; a settings row's text; ==== demo names ====
         return nullptr;}
     // Extras > Enter Cheat Code: the accepted text reaches extras_screen()->on_code.
     assets::ExtrasScreen* extras_screen()const{return extras_;}
@@ -1285,6 +1285,9 @@ public:
     bool demo_name_typing()const{return demo_name_entry_&&demo_name_entry_->entering();}
     void demo_name_input(assets::FeInput in){if(demo_name_typing()&&demo_name_entry_->input(in))demo_name_entry_->close();}
     void close_demo_name(){if(demo_name_typing()){demo_name_entry_->cancel();demo_name_entry_->close();}}
+    // ==== replay names ==== Name Replay over the replay editor (main.cpp gives it Enter / Esc; the pad's A / B: EditorScreen::pad)
+    bool replay_naming()const{return replay_name_entry_&&replay_name_entry_->entering();}
+    void replay_name_input(assets::FeInput in){if(replay_naming()&&replay_name_entry_->input(in))replay_name_entry_->close();}
     // Edit Skaters: the UI slot of the player card's portrait (kPortraitWidth x kPortraitHeight RGBA), filled by the host.
     static constexpr std::uint32_t kPortraitWidth=128,kPortraitHeight=256;
     std::optional<std::uint32_t> portrait_slot()const{return portrait_slot_;}
@@ -2394,6 +2397,7 @@ public:
         if(cheat_entry_)report(*cheat_entry_);
         if(name_entry_)report(*name_entry_);
         if(demo_name_entry_)report(*demo_name_entry_);
+        if(replay_name_entry_)report(*replay_name_entry_);
         if(import_skater_)report(*import_skater_);
         if(create_skater_)report(*create_skater_);
     }
@@ -3653,6 +3657,10 @@ private:
             }catch(const std::exception& e){std::cerr<<"FE screen ReplayHelp unavailable: "<<e.what()<<'\n';}
             if(const auto popup=load_movie("source/screens/popup/sk8popup"))try{
                 replay_editor_.popup=std::make_unique<assets::ConfirmPopup>(popup);configure_screen(*replay_editor_.popup);editor->popup_screen=replay_editor_.popup.get();
+                // ==== replay names ==== Name Replay after Save Replay (EditorScreen::name_popup): the characters a file name may hold
+                replay_name_entry_=std::make_unique<assets::TextEntryPopup>(popup);configure_screen(*replay_name_entry_);editor->name_popup=replay_name_entry_.get();
+                replay_name_entry_->title_id="#Name Replay";
+                for(char c=0x20;c<0x7f;++c)if(std::string_view("\\/:*?\"<>|").find(c)==std::string_view::npos)replay_name_entry_->valid_characters+=c;
             }catch(const std::exception& e){std::cerr<<"Replay popup unavailable: "<<e.what()<<'\n';}
             if(o.game_big_dir)editor->shake_takes=replay::load_shake_takes(*o.game_big_dir/"scene.big"); // ICELite.bin context 1000
             {std::size_t takes=0,frames=0;for(const auto& s:editor->shake_takes)if(!s.frames.empty()){++takes;frames+=s.frames.size();}
@@ -5793,6 +5801,7 @@ private:
     bool search_is_code_=false;                            // ==== lobby codes ==== it takes a lobby code (open_lobby_code)
     assets::MenuSearch* search_target_=nullptr;            // the screen it was opened over
     ChatBox chat_;  // ==== chat box ==== the online chat at the top left (open_chat)
+    std::unique_ptr<assets::TextEntryPopup> replay_name_entry_; // ==== replay names ==== Name Replay (EditorScreen::name_popup)
     std::unique_ptr<assets::TextEntryPopup> demo_name_entry_; // ==== demo names ==== Rename Demo over the running game (open_demo_name)
     std::unique_ptr<assets::ChoicePopup> park_popup_;     // ==== skate.Park ==== the TU3 option popups of the park flows
     std::unique_ptr<assets::ChoicePopup> end_popup_;      // ==== Party Play ==== 0xD5 / 0xD9 over the end options (open_end_popup)

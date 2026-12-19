@@ -15,7 +15,7 @@
 #include <optional>
 #include <vector>
 
-namespace skate3::assets { class ConfirmPopup; }
+namespace skate3::assets { class ConfirmPopup; class TextEntryPopup; }
 
 namespace skate3::replay {
 
@@ -81,6 +81,10 @@ struct EditorModel {
     // "Load Replay" lists them (labels, newest first) and opens one ("" = it opens: its ride loads, then its take; else why not).
     // The Advanced Editor's Ctrl+S / Ctrl+O use the same files.
     std::function<std::string()> save_replay;
+    // HOST (user 2026-12-19: "being able to name replays like you can demos"): Save Replay sets `saved_replay` to the file's name
+    // ("" = not saved); Name Replay opens on it, and rename_replay gives that file the name typed (the line back for the player).
+    std::string saved_replay;
+    std::function<std::string(const std::string& typed)> rename_replay;
     std::function<std::vector<std::string>()> replay_list;
     std::function<std::string(int index)> load_replay;
 };
@@ -102,6 +106,7 @@ public:
     EditorScreen(std::shared_ptr<const assets::AptMovieContext>, EditorModel&, bool skate_create = false);
     const bool skate_create;
     assets::ConfirmPopup* popup_screen = nullptr; // popup/sk8popup (OpenPopup)
+    assets::TextEntryPopup* name_popup = nullptr; // HOST: Name Replay, popup/sk8popup's keyboard stand-in (PauseMenuHost::typing)
     assets::RetailScreen* help_screen = nullptr;  // replay2/replay_help (FE state 13), replay_help2 with Skate.Create
     std::function<const assets::AptTextureBinding*(std::string_view)> marker_textures; // marker_default / _glow, key_default / _glow
 
@@ -251,6 +256,7 @@ private:
     CameraKey edit_key_value() const;
     const CameraSelectors& edit_selectors() const;
     void show_marker_limit();
+    std::string name_line_; // HOST: the line shown once Name Replay closes (the save's, else the rename's)
     // pad
     Pad previous_{};
     double tick_clock_ = 0.0, camera_clock_ = 0.0;

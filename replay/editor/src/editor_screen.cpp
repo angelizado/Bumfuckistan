@@ -4,6 +4,7 @@
 
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/create_skater.hpp" // ConfirmPopup
+#include "skate3/assets/pause_submenus.hpp" // TextEntryPopup
 
 #include <algorithm>
 #include <cmath>
@@ -1291,8 +1292,16 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
     // HOST: Save Replay / Load Replay (TU3's Save Replay row needs a signed-in profile): .s3replay files, as the Advanced Editor's
     if (model_.save_replay) host.emplace_back("#Save Replay", [this] {
         events.push_back("ReplayEditor: Save Replay");
+        model_.saved_replay.clear();
         const std::string line = model_.save_replay();
-        if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+        // Name Replay on the saved file's name, as a demo's Rename Demo: A / Enter names it, B / Esc keeps it; the line once it closes
+        if (name_popup && model_.rename_replay && !model_.saved_replay.empty()) {
+            name_line_ = line;
+            name_popup->initial_text = [name = model_.saved_replay] { return name; };
+            name_popup->max_length = std::max<std::size_t>(64, model_.saved_replay.size());
+            name_popup->accepted = [this](const std::string& typed) { name_line_ = model_.rename_replay(typed); };
+            name_popup->open();
+        } else if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
     });
     if (model_.replay_list && model_.load_replay) host.emplace_back("#Load Replay", [this] { replay_list_popup(0); });
     if (model_.render_video) host.emplace_back("#Render Video", [this] { events.push_back("ReplayEditor: Render Video"); model_.render_video(); });
@@ -1371,6 +1380,16 @@ void EditorScreen::reset_channels(bool all) { // 0x82C7F728
 
 void EditorScreen::pad(const Pad& p, double seconds) {
     if (!is_open()) return;
+    if (name_popup && name_popup->is_open()) { // HOST: Name Replay has the pad (the keyboard types; the host gives it Enter / Esc too)
+        const auto edge = [&](std::uint16_t bit) { return (p.buttons & bit) && !(previous_.buttons & bit); };
+        if (name_popup->entering() && ((edge(0x1000) && name_popup->input(FeInput::select)) || (edge(0x2000) && name_popup->input(FeInput::back))))
+            name_popup->close();
+        previous_ = p;
+        tick_clock_ += seconds; // (the button records follow the pad, as under the popup below)
+        for (int n = 0; tick_clock_ >= kTick && n < 8; ++n) { tick_clock_ -= kTick; (void)update_buttons(p); }
+        if (tick_clock_ > kTick) tick_clock_ = 0.0;
+        return;
+    }
     const bool popup_open = popup_screen && popup_screen->is_open();
     const bool help_open = help_screen && help_screen->is_open();
     if (popup_open || help_open) { // the popup / help state has the pad (FE keys 2 A, 3 B, 12..15 up / down / left / right)
@@ -1585,7 +1604,10 @@ void EditorScreen::tick(const Pad& p) {
 void EditorScreen::update(double seconds) {
     RetailScreen::update(seconds);
     // HOST: the game's line for the player (a check's verdict, a video saved), once no popup is up
-    if (model_.take_message && popup_screen && !popup_screen->is_open())
+    const bool naming = name_popup && name_popup->is_open();
+    if (naming) name_popup->update(seconds);
+    else if (!name_line_.empty() && popup_screen && !popup_screen->is_open()) open_popup({"ID_COMMON_OK"}, "#" + std::exchange(name_line_, {}), nullptr, false);
+    if (model_.take_message && popup_screen && !popup_screen->is_open() && !naming)
         if (auto line = model_.take_message(); !line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
     if (popup_screen && popup_screen->is_open()) popup_screen->update(seconds);
     if (help_screen && help_screen->is_open()) help_screen->update(seconds);
@@ -1609,6 +1631,7 @@ void EditorScreen::render(std::vector<render::UiVertex>& v, std::vector<render::
     for (auto* clip : hidden_clips) if (clip) clip->set_visible(true);
     if (help_screen && help_screen->is_open()) help_screen->render(v, b);
     if (popup_screen && popup_screen->is_open()) popup_screen->render(v, b);
+    if (name_popup && name_popup->is_open()) name_popup->render(v, b);
 }
 
 bool EditorScreen::custom_control(std::string_view type, const CustomControlDraw& d) const {

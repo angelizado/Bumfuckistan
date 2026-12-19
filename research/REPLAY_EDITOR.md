@@ -318,6 +318,11 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   rounded whole seconds alone). `footage_seconds` (whole, for IsEncodedLengthValid <= 60) is unchanged.
 - Save Replay / Load Replay (the editor menu, after Advanced Editor): .s3replay files with the ride, this take (take.txt) and the
   Advanced Editor's edit; Load Replay reopens one with its take (heads, cameras) as the edit timeline. Section 6 "saved replays".
+- Name Replay (2026-12-19, user: "being able to name replays like you can demos"): Save Replay writes replay-<date>_<time>.s3replay,
+  then "Name Replay" opens over the editor on that name (popup/sk8popup's keyboard stand-in, as Rename Demo; EditorScreen::name_popup).
+  A / Enter renames the file to the name typed (History::clean_name; a name another replay has is refused), B / Esc keeps the date
+  name; the saved line shows after, with the file's name. The editor reads the pad itself: its pad branch gives the entry A / B,
+  main.cpp gives it Enter / Esc (PauseMenuHost::replay_name_input). The Advanced Editor's Ctrl+S is unchanged (no prompt).
 
 ## 8. Where the editor opens: online free skate too (Community Edition, 2026-12-11)
 

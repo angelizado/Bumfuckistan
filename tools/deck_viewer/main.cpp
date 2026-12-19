@@ -17201,6 +17201,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             return {};};
         std::vector<int> demo_listed_kind;std::filesystem::path demo_folder_now; // ==== PB Leaderboard ==== Load Demo's rows (0 a demo, 1 a folder, 2 back) and folder
         std::vector<std::filesystem::path> replay_listed; // ==== replay studio ==== Load Replay's files (the editor menu)
+        std::filesystem::path replay_saved; // ==== replay names ==== the file Save Replay wrote last (Name Replay renames it)
         if(menu&&!demo_verify&&!demo_render){ // ==== demo player ==== Load Demo (the Replay Editor's menu): the demos folder, newest first
             auto& model=menu->replay_editor().model;
             model.take_message=[&]{if(editor_messages.empty())return std::string();auto line=std::move(editor_messages.front());editor_messages.pop_front();return line;};
@@ -17327,7 +17328,26 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto problem=st->write_project(&file);
                     if(!problem.empty())return "The replay was not saved: "+problem;
                     std::cout<<"REPLAY saved replay "<<file.string()<<'\n';
+                    replay_saved=file;model.saved_replay=file.stem().string(); // ==== replay names ==== Name Replay opens on it
                     return "Saved "+file.stem().string()+". Load Replay (this menu) opens it, and so does Ctrl+O in the Advanced Editor.";};
+                // ==== replay names ==== (user 2026-12-19: "being able to name replays like you can demos") the name typed in Name Replay, checked
+                // as a demo's (Rename Demo): the saved file renamed; its line names the file as it is now
+                model.rename_replay=[&](const std::string& typed)->std::string{
+                    const auto file=replay_saved;
+                    const auto saved=[](const std::filesystem::path& f){return "Saved "+f.stem().string()+". Load Replay (this menu) opens it, and so does Ctrl+O in the Advanced Editor.";};
+                    std::string why;
+                    const auto name=replay::demo::History::clean_name(typed,&why);
+                    if(!name){std::cout<<"REPLAY rename refused ("<<why<<"): \""<<typed<<"\"\n";return "Name not changed: "+why+". "+saved(file);}
+                    if(*name==file.stem().string())return saved(file);
+                    const auto to=file.parent_path()/(*name+replay::studio::kProjectSuffix);
+                    const auto lower=[](std::string s){for(auto& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;};
+                    std::error_code ec;
+                    if(lower(*name)!=lower(file.stem().string())&&skate3::io::exists(to,ec)){std::cout<<"REPLAY rename refused: "<<to.filename().string()<<" exists\n";
+                        return "A replay named "+*name+" already exists. "+saved(file);}
+                    skate3::io::rename(file,to,ec);
+                    if(ec){std::cout<<"REPLAY rename failed: "<<ec.message()<<'\n';return "The replay could not be renamed. "+saved(file);}
+                    std::cout<<"REPLAY renamed "<<file.filename().string()<<" to "<<to.filename().string()<<'\n';
+                    replay_saved=to;return saved(to);};
                 model.replay_list=[&,st]{
                     replay_listed.clear();std::vector<std::string> labels;
                     std::vector<std::pair<std::filesystem::file_time_type,std::filesystem::path>> found;std::error_code ec;
@@ -20190,6 +20210,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         for(const auto& key:viewer.consume_text_keys())entry->key(key,clipboard);
                         if(viewer.key_down(VK_RETURN))menu_buttons|=XINPUT_GAMEPAD_A;
                         if(viewer.key_pressed(VK_ESCAPE))menu_buttons|=XINPUT_GAMEPAD_B;
+                        if(menu->replay_naming()){ // ==== replay names ==== the replay editor reads the pad itself: Enter / Esc straight to Name Replay
+                            if(viewer.key_pressed(VK_RETURN))menu->replay_name_input(assets::FeInput::select);
+                            else if(viewer.key_pressed(VK_ESCAPE)){menu->replay_name_input(assets::FeInput::back);std::cout<<"REPLAY Name Replay cancelled: the name stays\n";}}
                     }
                 }
                 if(menu->pb_is_open()&&!menu->active()&&!menu->typing()){ // ==== PB Leaderboard ==== the keyboard on the overlay: Enter = A,
@@ -25757,7 +25780,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(menu){auto& model=menu->replay_editor().model;model.render_video=nullptr;model.export_blend=nullptr;model.demo_list=nullptr;model.load_demo=nullptr;model.open_demo_folder=nullptr;model.validate=nullptr;model.view_inputs=nullptr;model.take_message=nullptr;
             model.controller_cam=nullptr;model.set_controller_cam=nullptr;menu->set_controller_input(std::nullopt); // (as do these: a carried menu outlives the run)
             model.hud=nullptr;model.set_hud=nullptr;menu->set_demo_playing(false); // ==== the HUD a demo keeps ====
-            model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr; // ==== replay studio ==== (they hold this run's locals)
+            model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr;model.rename_replay=nullptr; // ==== replay studio ==== (they hold this run's locals)
             if(auto* st=menu->replay_editor().studio.get()){st->links.save_project=nullptr;st->links.open_demo=nullptr;st->links.render_video=nullptr;st->links.normal_take=nullptr;st->links.open_take=nullptr;}}
         if(validate_job){TerminateProcess(validate_job->process,1);close_headless(*validate_job);validate_job.reset();} // ==== demo validate ==== a check still running goes with the run
         if(history.on()&&history.clip_from()){ // ==== demo files v2 ==== the run ends with a clip open (F9 not pressed again, --demo-record): it is saved
