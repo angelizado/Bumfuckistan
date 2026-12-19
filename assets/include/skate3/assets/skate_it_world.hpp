@@ -168,13 +168,16 @@ bool skate_it_class_drawn(std::string_view material_class);
 // after its last '_', lower case): Best Trick (parent besttrick_mp_wii), Best Line (line_street_wii), Hall of Meat (hallofmeat_mp_wii).
 // Their first ContestRounds record (class challenge_contest_round) has the turn's RoundTime (16-bit) and its StartLocation (a locator of
 // the level's _Sim.loc; none of the 39 has a MapStartLocation or a waiting locator); the title is the record's GlobalData Title key.
+// HOST: the waiting spot is the level's nearest sign-up / observer / crowd locator (a name ending _mapstartlocation or _location, or
+// holding "crowd": authored ground spots off the lines) at least 4 m from the start (user 2026-12-19: the waiting players stood on the
+// start, "move them out the way"); 3 to 30 m on most, down at the bottom of the megaramp decks (Library, X Games, Shanghai, Spillway).
 struct SkateItScoreAttack {
     std::string id;     // paris_besttrick01
     std::string kind;   // "besttrick", "bestline", "hallofmeat"
     std::string stream; // DIST_Sk8it_Paris
     std::string title;  // the English title (fe/languages/english) in title case; empty when it has none
     std::optional<float> round_time;    // seconds
-    std::optional<DistrictStart> start; // heading in radians (skate2_location_start); nullopt: no such locator in the level
+    std::optional<DistrictStart> start, wait; // heading in radians (skate2_location_start); nullopt: no such locator in the level
 };
 // Every score attack of the levels the data has, by level then name. Empty without db/skater.vlt; throws std::runtime_error on a damaged
 // database.

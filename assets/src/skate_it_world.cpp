@@ -902,6 +902,15 @@ std::vector<SkateItScoreAttack> read_skate_it_score_attacks(const std::filesyste
                 }
                 if (start_name.empty()) start_name = text(record, "StartLocation");
                 a.start = place(start_name);
+                float nearest = std::numeric_limits<float>::max();
+                for (const auto& l : locations) { // the waiting spot (header): the nearest authored spot off the lines, 4 m out at least
+                    if (!a.start) break;
+                    const auto name_lower = lower(l.name);
+                    if (!name_lower.ends_with("_mapstartlocation") && !name_lower.ends_with("_location") && name_lower.find("crowd") == std::string::npos) continue;
+                    const float dx = l.transform[12] - a.start->position[0], dy = l.transform[13] - a.start->position[1], dz = l.transform[14] - a.start->position[2];
+                    const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+                    if (d >= 4.f && d < nearest) { nearest = d; a.wait = skate2_location_start(l, "Skate It " + l.name); }
+                }
                 out.push_back(std::move(a));
             }
     }

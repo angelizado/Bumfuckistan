@@ -561,7 +561,9 @@ public:
             auto graph = db_->graph(challenge_);
             std::shared_ptr<const sm::ChallengeDataProvider> runtime_self = self_;
             end_pending_ = end_taken_ = false;
-            const bool cut_at_timer = challenge_.name.starts_with("cc_"); // ==== challenge packs end at the timer ====
+            // ==== challenge packs end at the timer ==== (Smokey's sessions); Skate It's score attacks keep Skate 3's 2 s after it (user
+            // 2026-12-19: "add the 2 second thing skate 3 has at the end of challenges")
+            const bool cut_at_timer = challenge_.name.starts_with("cc_") && !challenge_.name.starts_with("cc_skateit_");
             if (endless_) {
                 if (auto endless_graph = sm::spot_battle_online_graph(graph, cut_at_timer)) {
                     graph = std::move(*endless_graph);

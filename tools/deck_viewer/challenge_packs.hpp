@@ -195,7 +195,8 @@ inline std::optional<Pack> read(const std::filesystem::path& folder, std::string
 // ==== skate it world ==== Skate It's score attacks as a pack read from the player's own disc (config.ini skate_it_data; never written to a
 // file: it is the game's data), once a process. User, 2026-12-19: "just do the score attacks do them as session spots". Best Trick and
 // Best Line are Session Spots, Hall of Meat stays a Hall of Meat (a Session Spot would score tricks, not bails); the turn is the round's
-// RoundTime, at its StartLocation (the waiting spot too: they have none). shortcut: scored anywhere ("area" anywhere, as Smokey's sessions),
+// RoundTime, at its StartLocation, the others waiting at read_skate_it_score_attacks' waiting spot (off the start); unlike the other packs' games a run keeps Skate 3's 2 s after
+// the timer (party_play_host.hpp / online_challenge.hpp cut_at_timer: "cc_skateit_" ids). shortcut: scored anywhere ("area" anywhere, as Smokey's sessions),
 // not in the round's SpotVolumes; read those trigger volumes from the level's Sim arena to keep a line to its spot.
 inline std::optional<Pack> skate_it_pack() {
     static const std::optional<Pack> pack = []() -> std::optional<Pack> {
@@ -216,7 +217,7 @@ inline std::optional<Pack> skate_it_pack() {
                 if (a.round_time && *a.round_time >= 1.f) c.time_limit = *a.round_time;
                 const auto spot = [](const skate3::assets::DistrictStart& s) { return Spot{s.position, s.heading * 180.f / 3.14159265f}; };
                 c.start = spot(*a.start);
-                c.wait = c.start;
+                c.wait = a.wait ? spot(*a.wait) : c.start;
                 c.area_half = kAnywhere;
                 c.group = p.name + ": " + (a.kind == "besttrick" ? "Best Trick" : a.kind == "bestline" ? "Best Line" : "Hall of Meat");
                 p.challenges.push_back(std::move(c));

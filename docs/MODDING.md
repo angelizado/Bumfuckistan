@@ -829,8 +829,9 @@ Gallery spots need those Skate 3 packs.
 **Skate It's score attacks** join the list by themselves when the game has your Skate It disc (config.ini `skate_it_data`): a pack "Skate
 It" read from the disc each time the game starts (nothing is copied out of it), with Skate It's 19 Best Trick and 13 Best Line challenges
 as Session Spots and its 7 Hall of Meat challenges as Hall of Meats, under "Skate It: Best Trick" / "Best Line" / "Hall of Meat", with
-their own titles, starts and round times (15 to 45 s); the Game row's "Skate It" lists only them (in Party Play's map and the Online Challenge Map). They are scored anywhere, as Smokey's sessions are; the waiting spot is the start
-(Skate It has none for them).
+their own titles, starts and round times (15 to 45 s); the Game row's "Skate It" lists only them (in Party Play's map and the Online Challenge Map). They are scored anywhere, as Smokey's sessions are; the
+players waiting their turn stand at the level's nearest sign-up, observer or crowd spot (Skate It has no waiting spot for these),
+and, unlike the other packs' games, a run keeps Skate 3's 2 seconds after the timer.
 
 ## Challenge packs (`challenges`)
 

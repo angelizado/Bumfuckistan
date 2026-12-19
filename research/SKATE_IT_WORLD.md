@@ -208,7 +208,12 @@ knows; the X Games mission arrows, `xgames_missions_V5` with an `arrow` texture:
 - tools/deck_viewer/challenge_packs.hpp `skate_it_pack`: a pack "Skate It" made from them in memory each process (nothing written),
   added by `load` after the folders' packs, so Party Play's lists, its games and online read it as any pack: Best Trick and Best Line
   as `session_spot` (type 53 + CumulativeScoring), Hall of Meat as `hall_of_meat` (type 33), "area" anywhere (shortcut: the rounds'
-  SpotVolumes are not read), the turn = RoundTime, the waiting spot = the start.
+  SpotVolumes are not read), the turn = RoundTime. The waiting spot (2026-12-19, user: waiting players stood on the start, "move them
+  out the way"): the level's nearest locator ending _mapstartlocation / _location or holding "crowd", 4 m from the start at least
+  (3 to 30 m on most; the megaramp decks' at their bottom, up to 143 m). Their runs keep Skate 3's 2 s after the timer (user: "add
+  the 2 second thing skate 3 has at the end of challenges"): cut_at_timer is off for "cc_skateit_" ids (party_play_host.hpp,
+  online_challenge.hpp). Checked: hidden Party Play (two players, Paris) and online (local server, solo host): "RUN_END ... 122
+  ticks in 2.03 s" after the 20 s turn, the waiting skater at paris_prochallenge02_MapStartLocation (21 m off).
 
 ## 7. Checks (2026-12-19, build/game Release, the decrypted ISO through `skate_it_data`)
 

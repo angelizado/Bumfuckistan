@@ -241,17 +241,22 @@ void retail_tests() {
     // the score attacks: 19 Best Trick, 13 Best Line, 7 Hall of Meat (CE notes skate-it/challenges.md), each placed in its level
     const auto attacks = read_skate_it_score_attacks(*data);
     std::map<std::string, int> kinds;
-    std::size_t placed = 0, timed = 0, titled = 0;
+    std::size_t placed = 0, timed = 0, titled = 0, waiting = 0;
     for (const auto& a : attacks) {
         ++kinds[a.kind];
         placed += a.start.has_value();
         timed += a.round_time && *a.round_time >= 10.f && *a.round_time <= 60.f;
         titled += !a.title.empty();
-        std::printf("   %s %s \"%s\" %.0f s, start %s\n", a.stream.c_str(), a.id.c_str(), a.title.c_str(), a.round_time.value_or(0.f),
-                    a.start ? a.start->locator.c_str() : "-");
+        if (a.start && a.wait) {
+            const float dx = a.wait->position[0] - a.start->position[0], dz = a.wait->position[2] - a.start->position[2], dy = a.wait->position[1] - a.start->position[1];
+            waiting += std::sqrt(dx * dx + dy * dy + dz * dz) >= 4.f;
+        }
+        std::printf("   %s %s \"%s\" %.0f s, start %s, wait %s\n", a.stream.c_str(), a.id.c_str(), a.title.c_str(), a.round_time.value_or(0.f),
+                    a.start ? a.start->locator.c_str() : "-", a.wait ? a.wait->locator.c_str() : "-");
     }
     check(kinds["besttrick"] == 19 && kinds["bestline"] == 13 && kinds["hallofmeat"] == 7, "score attacks: 19 Best Trick, 13 Best Line, 7 Hall of Meat");
     check(placed == attacks.size() && timed == attacks.size() && titled == attacks.size(), "score attacks: every one has its start, its round time and a title");
+    check(waiting == attacks.size(), "score attacks: every one's waiting spot is an authored spot 4 m or more from its start");
     const auto paris = std::find_if(attacks.begin(), attacks.end(), [](const SkateItScoreAttack& a) { return a.id == "paris_besttrick01"; });
     check(paris != attacks.end() && paris->title == "Flying High" && paris->round_time == 20.f && paris->stream == "DIST_Sk8it_Paris",
           "paris_besttrick01: \"Flying High\", 20 s, in Paris");
