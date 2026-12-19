@@ -2303,7 +2303,10 @@ freeskate for it that is the entire map". HOST throughout (retail has none of it
   the other slots on free ground around it (skate1_free_spawn); no marker: where the map put the skater. Rows: Freeskate Locations
   > Custom Maps > <map title>.
 - **The Game filter** (`MissionHost::online_game_filter`, 0 All Games, 1 Skate 1 = San Van, 2 Skate 2 = New San Van, 3 Skate 3 =
-  the districts, Skate School and TU3's challenges with the DLC ones, 4 Custom Maps): a "Game: <name>" row in Freeskate Options and
+  the districts, Skate School and TU3's challenges with the DLC ones, 4 Custom Maps, 5 Custom Challenges = the challenge packs' games
+  but Smokey's, 6 Smokey's Challenges; 5 and 6 from 2026-12-19, user: "add the filter options on filtering by game for custom
+  challenges and smokeys challenges (only add that if its installed)": offered only while such games are listed, a pack's game is
+  in its world's game too; the Party Play map's Game row the same): a "Game: <name>" row in Freeskate Options and
   in each Versus type's Versus Options (after Quick Match), only with two games or more. A on it ("online:filter", main.cpp) goes to
   the next game this map has places of, fills the map again and puts the cursor back on the same tab, list and row
   (`ChallengeMapScreen::relist` honours `open_child` now; `top_selected`). One filter for both tabs. A type keeps its row whatever

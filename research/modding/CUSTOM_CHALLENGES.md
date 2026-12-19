@@ -91,7 +91,8 @@ User: "the smokey challenges, make em work online". HOST throughout (retail has 
   the slots 1.2 m apart along its right axis (as a custom map's box).
 - **The Online Challenge Map** (mission_host.hpp populate_online_map, OnlineMap::packs): in their type's Versus list, each pack group
   under its own header ("Smokey's Challenges: Skate 2 Custom Spots"), after the custom maps; the Game filter by their world (Skate 2
-  and its DLC worlds under Skate 2, San Van under Skate 1, the rest Skate 3).
+  and its DLC worlds under Skate 2, San Van under Skate 1, the rest Skate 3), and (2026-12-19) by pack: "Smokey's Challenges" (a
+  group that starts with it) and "Custom Challenges" (every other pack), each offered only while it has games (both maps).
 - **The Custom Challenges mod.** The games are always registered (the mod can be switched in the game); while it is off the map does
   not list them, the Sessions tab does not show their games and Quick Match does not join them.
 
