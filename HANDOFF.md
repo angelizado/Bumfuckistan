@@ -35,7 +35,7 @@ OBJECT DROPPER OPENS WITHOUT THE BOARD, AND WITH ITS SOUND (2026-12-20, branch `
 - Checked: full build exit 0, ctest -E world_query_candidate 265 / 265; hidden University runs: the scripted kickout (ollie_kickout.txt, the skater ends standing NoBoard 5.7 m from the board)
   then LB + B (--dropper-open-at): flow 122 speed^2 0.00004, start spot, PushState(55), the dropper opens at the skater; with sound
   (--audio-out null) FE_SOUND_PLAY sp_object_dropper sample 303; standing on the board still opens at once.
-- State: committed on `dropper-open`, not merged.
+- State: MERGED into CE main 352346d9 (user: "Merge it"; build clean, ctest 266 / 266), not pushed. No playtest has it yet.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
 - viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the
