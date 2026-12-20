@@ -726,7 +726,14 @@ public:
             games[group_game[g]].push_back(std::move(group));}
         if(std::count_if(games.begin(),games.end(),[](const auto& g){return !g.empty();})<=1){for(auto& g:games)for(auto& item:g)model.listings[2].items.push_back(std::move(item));}
         else{model.super_categories.pop_back();model.listings.pop_back(); // the Locations tab: one per game, in kGameTabs' order
-            for(std::size_t g=0;g<games.size();++g)if(!games[g].empty()){model.super_categories.push_back(kGameTabs[g]);model.listings.push_back({std::move(games[g]),0});}}
+            for(std::size_t g=0;g<games.size();++g)if(!games[g].empty()){
+                // (user 2026-12-20: "for skate 1 and skate it you dont gotta list it like this where its a sub option you can just list the
+                // teleports on the challenge map list directly leave skate 2/3 like it is tho") those two tabs list their rows (San Van's
+                // places under their section headers, Skate It's levels), not one row to open
+                if(g==2||g==3){std::vector<assets::ChallengeMapModel::Item> flat;
+                    for(auto& item:games[g])if(item.children.empty())flat.push_back(std::move(item));else for(auto& row:item.children)flat.push_back(std::move(row));
+                    games[g]=std::move(flat);}
+                model.super_categories.push_back(kGameTabs[g]);model.listings.push_back({std::move(games[g]),0});}}
         // Original map_listing progression_active/completed predicates reject
         // NoProfileFreeSkate and ProfileFreeSkate. Completed also needs genuine
         // completed challenges. Content inspection deliberately shows all data.
