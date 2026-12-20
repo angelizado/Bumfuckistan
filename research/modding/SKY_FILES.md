@@ -72,3 +72,32 @@ Checked against OpenEXR's own decode (Blender 5.2 reading the files):
 
 - PIZ with data needing the 16-bit wavelet path is only covered by the two real skies above (by hand), not by ctest: a
   sample with more than 16384 distinct values in a chunk would be too large to embed.
+
+## Shipped looks (2026-12-20)
+
+User: "make some graphics overhaul presets to ship using the hdris i got in my downloads". Six built-in presets in
+`modding/data/graphics-overhaul/presets/*.txt` (the same format 1 files Save New Preset writes), each with its sky in `skies/`:
+2048 x 1024 half-float ZIP `.exr` (~2-3 MB each, 14 MB in all) averaged down by OpenCV INTER_AREA from Poly Haven's 4k-16k `.hdr`
+(values clipped at 65000 for half; the clear sun of Sunny Day peaked at 71 509 after averaging). Credits:
+`docs/licenses/PolyHaven-HDRIs-CC0.txt` (copied as `CREDITS.txt` beside them).
+
+- Found by `shipped_looks()` (modding/src/builtin_mods.cpp): `modding/data/graphics-overhaul` under the working folder (packed in
+  skate 3.exe, tools/playtest_files.txt), else `<exe>/mods/graphics-overhaul/looks` (post-build copy: deck viewer and mods_check).
+- The Presets page lists the player's own first; a shipped one whose name the player already used is hidden. Loading a shipped look
+  copies its sky into `local/mod-data/graphics-overhaul/skies` (import_sky), so the Sky row lists it after; a player's file of the
+  same name is used as is.
+- Tuning (University spawn, hidden 1280 x 720 shots): every look turns on Dynamic Lighting (the sun's direction comes from the sky).
+  | Preset | Sky (Poly Haven) | Rotation | Brightness | Other |
+  | --- | --- | --- | --- | --- |
+  | Sunny Day | kloofendal_48d_partly_cloudy_puresky | 0 | auto | Sun Rays 4, light fog |
+  | Golden Hour | belfast_sunset_puresky | 180 (sun in view at spawn) | -1 | Sun 3500 K, Sun Rays 7, God Rays 5, medium smog fog, bloom 6 |
+  | Overcast | overcast_soil_puresky | 0 | auto | medium grey fog from 40 m, density 130 % |
+  | Moonlit Night | qwantani_night_puresky | 0 | -5 | Street Lamps on (6), bloom 7, God Rays 4 (lamp shafts), night-blue fog 40 % |
+  | Big Sky | wasteland_clouds_puresky | 90 (side-lit) | -1 | Sun Rays 6, God Rays 6, blue fog |
+  | Bright Morning | kloppenheim_06_puresky | 90 | -1 | Sun Rays 5, light fog from 100 m |
+  At rotation 0 / 180 Big Sky's and Bright Morning's low sun washed the view out white; Moonlit Night at -2 read as grey day.
+- Left out: the three hdri-skies.com files (751, 763, 809): their free licence's redistribution terms could not be confirmed. Poly Haven
+  files with ground in them (moonless_golf, satara_night, minedump_flats) and the rest (citrus_orchard_road, kloppenheim_07) not used.
+- ctest mods_builtin: a fresh profile lists the shipped looks; loading Big Sky copies its sky, turns on Dynamic Lighting and God Rays,
+  and the EXR decodes (host_sky_status ready).
+- Not checked: other maps, by hand with a pad, a packed playtest build (the packed path is the glow paint's, unchanged).

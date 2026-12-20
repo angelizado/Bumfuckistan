@@ -46,3 +46,8 @@
 # default paint, 5 maps, 53.5 MB, ~0.8 MB packed). Packed so the two exes alone carry them (user: "driftys street lights still
 # dont work" after copying only the exes); read from the working folder by modding/src/builtin_mods.cpp shipped_glow_paint().
 modding/data/glow-paint/**
+
+# ==== shipped graphics looks ==== (2026-12-20) not game data: Graphics Overhaul's built-in presets (Sunny Day, Golden Hour,
+# Overcast, Moonlit Night, Big Sky, Bright Morning) and their skies, Poly Haven CC0 HDRIs at 2048 x 1024 half-float EXR (~14 MB);
+# read by modding/src/builtin_mods.cpp shipped_looks(). Credits: docs/licenses/PolyHaven-HDRIs-CC0.txt.
+modding/data/graphics-overhaul/**

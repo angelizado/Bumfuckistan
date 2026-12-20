@@ -32,6 +32,17 @@ REPLAY EDITOR: RETAIL 10 MM, "OTHER FISHEYE" ROW (2026-12-20, branch `replay-10m
   a hidden demo's editor to get recorded frames.
 - Checked: build/game Release clean; ctest -E world_query_candidate 263/263; hidden --demo-play University at 10 mm, Other Fisheye off
   (straight lines, full frame) and on (the round fisheye as before). Not checked: by hand with a pad (the row itself), Render Video.
+
+GRAPHICS OVERHAUL: SIX SHIPPED SKY PRESETS (2026-12-20, branch `hdri-presets` from origin/main, worktree .claude/worktrees/hdri-presets;
+  asked through another session, user: "make some graphics overhaul presets to ship using the hdris i got in my downloads").
+  Details: research/modding/SKY_FILES.md "Shipped looks".
+- Game Settings > Mods > Graphics Overhaul > Presets lists Sunny Day, Golden Hour, Overcast, Moonlit Night, Big Sky, Bright Morning
+  beside the player's own (modding/data/graphics-overhaul: Poly Haven CC0 skies at 2k half EXR, 14 MB; docs/licenses/PolyHaven-HDRIs-CC0.txt).
+- Checked: build/game Release (all but tools/neon_dump, already broken on origin/main: missing world_district.hpp); ctest -E world_query_candidate
+  264/264 after the mods_builtin fix; hidden University shots of each look.
+- Not checked: other maps, by hand, a packed playtest build. Left out: hdri-skies.com 751 / 763 / 809 (redistribution unconfirmed).
+- State: pushed to main.
+
 SCORING BOXES: BOUNDING BOX WALLS (2026-12-20, branch `scoring-box-walls` from origin/main 6d5fc71e, worktree
   .claude/worktrees/box-walls; asked through another session, user: "make a thing for the scoring boxes so there are like walls u can
   see ... same colour as the box ... a toggle called like bounding box walls ... change the oppacity"). research/PARTY_PLAY.md 31.

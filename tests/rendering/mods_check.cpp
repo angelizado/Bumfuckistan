@@ -2089,15 +2089,15 @@ int main() {
             tick(90);
         };
         open_graphics_section(GraphicsSection::presets);
-        check(has(u"Save New Preset") && !has(u"Saved Preset") && !has(u"Load Preset") && graphics_panel_fits(),
-              "A fresh profile shows just Save New Preset");
+        check(has(u"Save New Preset") && has(u"Saved Preset") && has(u"Big Sky") && has(u"Load Preset") && graphics_panel_fits(),
+              "A fresh profile shows Save New Preset and the shipped looks (Big Sky first)");
         const auto night_preset = graphics_data / "presets" / "look-campus night.txt";
         press(assets::FeInput::select);
         check(host->typing() != nullptr, "The save row opens text entry");
         tick(90);
         press(assets::FeInput::back);
         tick(90);
-        check(!host->typing() && !fs::exists(night_preset) && !has(u"Load Preset"), "Cancelling name entry adds nothing");
+        check(!host->typing() && !fs::exists(night_preset), "Cancelling name entry adds nothing");
         save_named_preset("Campus Night");
         check(fs::is_regular_file(night_preset), "Accepting a name saves the preset file");
         check(has(u"Saved Preset") && has(u"Campus Night") && has(u"Load Preset"),
@@ -2119,16 +2119,18 @@ int main() {
         check(has(u"Clear Day"), "The just-saved preset is selected");
         press(assets::FeInput::down); // Saved Preset
         press(assets::FeInput::right);
-        check(has(u"Campus Night"), "The selector cycles through the saved names");
-        press(assets::FeInput::right);
+        check(has(u"Golden Hour"), "The selector cycles through the saved and shipped names (sorted)");
+        press(assets::FeInput::left);
         check(has(u"Clear Day"), "The selector returns to the second saved name");
 
         mm.set_enabled("graphics-overhaul", false);
         mm.set_enabled("graphics-overhaul", true);
         pump();
         open_graphics_section(GraphicsSection::presets);
-        check(has(u"Campus Night") && !has(u"Day 1") && !has(u"Night 1"), "After restart only the saved names are listed");
-        press(assets::FeInput::down);
+        check(has(u"Big Sky") && !has(u"Day 1") && !has(u"Night 1"), "After restart the saved and shipped names are listed (Big Sky first)");
+        press(assets::FeInput::down); // Saved Preset: Big Sky, Bright Morning, Campus Night
+        press(assets::FeInput::right);
+        press(assets::FeInput::right);
         press(assets::FeInput::down); // Load Preset
         press(assets::FeInput::select);
         check(has(u"Loaded") && assets::host_graphics() == night_look,
@@ -2138,6 +2140,21 @@ int main() {
         mm.set_enabled("graphics-overhaul", true);
         pump();
         check(assets::host_graphics() == night_look, "The loaded look becomes the current settings on restart");
+        // a shipped look (modding/data/graphics-overhaul, the post-build copy next to the exe): its sky is copied in and decodes
+        open_graphics_section(GraphicsSection::presets);
+        press(assets::FeInput::down); // Saved Preset: Big Sky first after the restart
+        press(assets::FeInput::down); // Load Preset
+        press(assets::FeInput::select);
+        assets::host_graphics_settle();
+        check(has(u"Loaded") && fs::is_regular_file(graphics_data / "skies" / "Big Sky.exr") && assets::host_graphics().sky.ends_with("Big Sky.exr") &&
+                  assets::host_graphics().dynamic_lighting && assets::host_graphics().god_rays > 0.f && assets::host_sky_status() == "ready",
+              "Loading the shipped Big Sky copies its sky into skies/, turns on Dynamic Lighting and God Rays, and the EXR decodes");
+        press(assets::FeInput::up); // Saved Preset: back to Campus Night for the checks below
+        press(assets::FeInput::right);
+        press(assets::FeInput::right);
+        press(assets::FeInput::down); // Load Preset
+        press(assets::FeInput::select);
+        check(assets::host_graphics() == night_look, "Campus Night loads again after a shipped look");
         write(root / "drop" / "logo.png", "not really a png");
         check(mm.file_drop(root / "drop" / "logo.png") && imported_logos.empty(), "a PNG outside Edit Skater is taken by Custom Logos but not imported");
         check(!mm.file_drop(root / "drop" / "notes.txt"), "a file no mod wants is left alone");
