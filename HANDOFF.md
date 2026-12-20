@@ -37,7 +37,10 @@ GRAPHICS OVERHAUL: THREE REFLECTION SOURCES, SIDE BAR; WEATHER: SIDE BAR, WEATHE
 - Not checked: the cost of each source (not measured), the mouse on the side bar by hand, a controller run of the pages, the
   Weather page's side bar with the mod switched off (built, no picture: the user's game came up), AMD / Intel. CE main's own
   tree counts 265 tests, this worktree 264.
-- State: committed on `go-reflection-source`, NOT merged, not pushed: waits for the user's word.
+- State: committed on `go-reflection-source` (d464f77f), NOT merged, not pushed: waits for the user's word. Test folder
+  `.TESTING BUILDS\Skate 3 Community Edition - Reflections and Side Bar`, build 507826 (2026-12-20, user: "just make a test
+  folder"): the user's game data copied in, launcher repointed, updates off; launcher pytest 297 passed; smoke SHUTDOWN clean
+  presented=900, validation 0 (its first start compiles the shaders once: the map shader changed).
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.
