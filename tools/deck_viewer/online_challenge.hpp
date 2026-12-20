@@ -803,6 +803,10 @@ public:
     int view_player() const { return view_player_ < 0 ? local_ : view_player_; }
     // ==== run end at real time ==== whether the turn in play is this game's own (main.cpp's game clock: the end of a run)
     bool local_turn() const { return turn_based_ && turn_ == local_; }
+    // ==== online pose rate ==== (Wispp, SKATE3_ONLINE_POSE_RATE_FIX.md) the Rust port's Round::local_plays: this game's skater plays the
+    // round now (its facts pace it), and Round::local_followed: Online.SwitchCamera last named this game's own player, so the others watch it.
+    bool local_plays() const { return runtime_ && !sync_round_ && paces(local_); }
+    bool local_followed() const { return camera_player_ == local_; }
     void set_active_player(int) override {}
     bool online() const override { return true; }
     int local_player() const override { return tick_local_; }
@@ -1801,7 +1805,7 @@ private:
     std::unique_ptr<sm::ChallengeContext> context_;
     std::unique_ptr<sm::ChallengeRuntime> runtime_;
     std::vector<Seat> seats_;
-    int local_ = 0, turn_ = -1, camera_player_ = 0, view_player_ = -1;
+    int local_ = 0, turn_ = -1, camera_player_ = -1, view_player_ = -1; // camera_player_: none until Online.SwitchCamera
     bool turn_restart_ = false; // ==== online 1-Up turn ==== (own_turn_rules) the turn player's facts begin a new run after this tick
     int run_lead_max_ = 0;      // the most display_lead() was while the local skater was unpinned (for the log)
     std::map<int, std::map<std::string, Indicator>> indicator_groups_; // VisualIndicators groups by CreateGroup id

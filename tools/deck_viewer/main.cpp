@@ -17816,6 +17816,37 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             tas_host::keep_view(at+1,std::move(kept));
         };
+        // ==== online ==== this game's camera for its frames, as TU3's camera frame has it: rows X = up x at, up, at; the position
+        const auto online_set_camera=[&](const FreeFlyCamera& oc){
+            const Vec3 at=oc.forward();Vec3 up{0.f,1.f,0.f};
+            if(oc.roll!=0.f){const float c=std::cos(oc.roll),sn=std::sin(oc.roll);const Vec3 k=render::cross(at,up);const float d=render::dot(at,up)*(1.f-c);
+                up={up.x*c+k.x*sn+at.x*d,up.y*c+k.y*sn+at.y*d,up.z*c+k.z*sn+at.z*d};}
+            const Vec3 x=render::normalize(render::cross(up,at));const Vec3 y=render::cross(at,x);
+            const Mat4 online_cam{x.x,x.y,x.z,0.f, y.x,y.y,y.z,0.f, at.x,at.y,at.z,0.f, oc.position.x,oc.position.y,oc.position.z,1.f};
+            online_play::Session::instance().set_local_camera(online_cam,camera_rig?camera_rig->fov_degrees():oc.fov_y*57.29578f);};
+        // ==== online pose rate ==== (Wispp, SKATE3_ONLINE_POSE_RATE_FIX.md change 2) a drawn frame that ran two or more ticks sent only
+        // its last (the draw section's send): the ticks before it never went out and the others blended across the hole (a third of the
+        // ticks at 40 fps). The live tick loop sends such a tick's own frame here, from what tas_keep_tick reads there: the tick's pose
+        // (build_character_pose(1, false)), bodies and camera (camera_current); its HUD and audio records are set inside the tick.
+        const auto online_send_between=[&]{
+            auto& online=online_play::Session::instance();
+            if(!online.enabled()||!online.in_game()||!online_rig.usable()||plugin_possess||plugin_sent_online||scene_picker||!online.wants_local(lab.ticks(),reset_since_snapshot))return;
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+            const auto tick_bodies=lab.bodies();
+            if(!lab.skater()||character_part.empty()||tick_bodies.empty()||previous_board.size()!=tick_bodies.size())return;
+            const auto tick_joints=build_character_pose(1.f,false).first;
+            if(!online_skin.fits(tick_joints.size()))return;
+            const auto deck=viewer::host::interpolate_body(previous_board.back(),tick_bodies.back(),1.f,static_cast<std::uint32_t>(tick_bodies.size()),false);
+            const Mat4 board=online_play::rigid({deck.rotation[0],deck.rotation[1],deck.rotation[2],deck.rotation[3]},deck.position[0],deck.position[1],deck.position[2]);
+            const Mat4 root=render_pose_ready?online_play::unscaled(mat_of(roots.animation_to_world)):board;
+            if(camera_rig&&camera_started){FreeFlyCamera c;c.position={camera_current.position[0],camera_current.position[1],camera_current.position[2]};
+                c.yaw=camera_current.yaw;c.pitch=camera_current.pitch;c.roll=camera_current.roll;c.fov_y=camera_current.fov_y;online_set_camera(c);}
+            const auto& deck_words=lab.body();
+            online.send_local(lab.ticks(),root,online_play::to_wire(online_rig,online_skin,tick_joints,root,board),
+                              {online_rig.ratios.arm,online_rig.ratios.forearm,online_rig.ratios.forearm1,online_rig.ratios.upleg},
+                              std::hypot(f(deck_words[8]),f(deck_words[9]),f(deck_words[10])),reset_since_snapshot);
+#endif
+        };
         while ([&]{const skate3::viewer::frame_profile::Scope profile(skate3::viewer::frame_profile::render);return viewer.frame();}()) {
             { // ==== gpu load ==== HOST: while another program has the focus (alt-tabbed), frames are held background_fps apart so the
               // game stops loading the GPU / desktop at its full rate. The game clock is unchanged (physics keeps its fixed tick).
@@ -22214,6 +22245,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     tick_pads=live_pads;tick_device=live_device;
                     demo_recorded_tick(push,steer,pad.brake,[&]{control_tick(push,steer,pad.brake); camera_tick(push,steer);}); // ==== demo files ====
                     accumulator -= step; ++steps;
+                    if(accumulator>=step&&steps<8&&!demo_hold)online_send_between(); // ==== online pose rate ==== another tick follows in this frame
                 }
             }
             // ==== game clock ==== (user 2026-12-12, a tester's clip at 8-20 fps: "the game sped up as his fps went up") a frame runs at most
@@ -23628,6 +23660,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(online_menu_state->picked&&!online_play::Session::instance().enabled())online_play::Session::instance().sign_in();
                 if(auto& online=online_play::Session::instance();online.enabled()){ // ==== online ==== (online_play.hpp)
                     online.set_held_still(online.in_game()&&menu&&menu->replay_active()); // ==== replay editor online ==== the game is held under the editor
+#if defined(SKATE3_HAS_MISSIONS)
+                    online.set_local_round(online_host&&online_host->local_plays(),online_host&&online_host->local_followed()); // ==== online pose rate ==== (Wispp) the round's run interval / watched samples
+#endif
                     // The local skater, once a simulation tick: its root (the animation root), its pose on the wire's rig from
                     // this frame's palette, the deck as the board bone. Nothing goes out from a scene or without the rig.
                     if(online_rig.usable()&&!online_skin.fits(joints.size())){
@@ -23649,13 +23684,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const Mat4 board=online_play::rigid({deck.rotation[0],deck.rotation[1],deck.rotation[2],deck.rotation[3]},deck.position[0],deck.position[1],deck.position[2]);
                         const Mat4 root=render_pose_ready?online_play::unscaled(mat_of(roots.animation_to_world)):board;
                         const auto& deck_words=lab.body();
-                        if(online_own_camera){ // the camera matrix as TU3's camera frame has it: rows X = up x at, up, at; the position
-                            const FreeFlyCamera& oc=*online_own_camera;const Vec3 at=oc.forward();Vec3 up{0.f,1.f,0.f};
-                            if(oc.roll!=0.f){const float c=std::cos(oc.roll),sn=std::sin(oc.roll);const Vec3 k=render::cross(at,up);const float d=render::dot(at,up)*(1.f-c);
-                                up={up.x*c+k.x*sn+at.x*d,up.y*c+k.y*sn+at.y*d,up.z*c+k.z*sn+at.z*d};}
-                            const Vec3 x=render::normalize(render::cross(up,at));const Vec3 y=render::cross(at,x);
-                            const Mat4 online_cam{x.x,x.y,x.z,0.f, y.x,y.y,y.z,0.f, at.x,at.y,at.z,0.f, oc.position.x,oc.position.y,oc.position.z,1.f};
-                            online.set_local_camera(online_cam,camera_rig?camera_rig->fov_degrees():oc.fov_y*57.29578f);}
+                        if(online_own_camera)online_set_camera(*online_own_camera);
                         if(plugin_possess&&plugin_body){ // ==== Bhop online ==== a plugin has the player: a T-posing skater where it has him
                             const auto& pbody=*plugin_body;const float len=std::hypot(pbody[3],pbody[4]);
                             const float sx=len>1e-4f?pbody[3]/len:0.f,sz=len>1e-4f?pbody[4]/len:1.f;
