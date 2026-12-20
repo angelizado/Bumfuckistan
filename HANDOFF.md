@@ -96,12 +96,16 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
   and the typed time.
 - NOT checked: Return to Edit / Esc back into the editor (the user's game started before that run); by hand: WASD / mouse look,
   orbit / pan / zoom drags, gizmo drags, key capture (hidden runs have no real keyboard or mouse); a packed .sce through the launcher's
-  Import SCE (only the unit test's ZIP checks); four players on four seats; online with seats. The Pack card in a game at all (the
-  user's game was running: scratchpad cm-test\run_pack.ps1 is ready: page Pack row, card, one left out, pad Y, name accepted).
-- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 888422 = cddda6df
-  (tools/make_test_folder.py; the user's game data copied from My version, launcher updates off; sce-release-888422.sig beside it).
-  No hidden run of its exe yet (the user's game was running).
-- State: MERGED into CE main d53f4f8d (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not yet seen in a game: the trimmed page, the Pack card, the typed time, the new gizmo parts, the fullscreen switch, Return to Edit, a launcher import of a packed .sce.
+  Import SCE (only the unit test's ZIP checks); four players on four seats; online with seats.
+- Pack card in a game (hidden University run, dev exe, two scratch challenges): the trimmed page's Pack row opened the card (2
+  challenges), A left one out, pad Y opened "Name the Pack", accepted -> the .sce held only the chosen one; screenshot of the card
+  looked at ("Pack as .sce: 1 of 2 Chosen", the left-out one dim, A Choose / X Choose All / Y Pack / B Back). Its "Packed: <whole
+  path>" note ran past the page's edge: now "Packed: <file> (in <folder>)" (follow-up commit on `challenge-maker`).
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 487344 = ff5a2349 + the
+  Packed note fix (refreshed in place twice: 642146, then 487344; the user's own state there - challenges made while testing,
+  profile, PBs, config.ini, mod-data - checked byte-identical after each; My version's data NOT copied over it again).
+  sce-release-487344.sig beside it. No hidden run of its exe.
+- State: MERGED into CE main d53f4f8d (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not yet seen in a game: the typed time, the new gizmo parts, the fullscreen switch, Return to Edit, a launcher import of a packed .sce. The Packed note fix is on `challenge-maker` after it, NOT merged.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
 - viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the
