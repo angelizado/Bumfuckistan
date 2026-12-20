@@ -30,7 +30,7 @@ DISCORD STATUS: THE INVITE BUTTON GOES TO THE NEW SERVER LINK (2026-12-20, branc
   game's test expectation too. The button's label is unchanged.
 - Checked: skate3_discord_presence_tests passes; launcher tests/test_discord_presence.py 5 passed. The game exe itself was not
   rebuilt here (the main build after the merge picks it up).
-- State: committed on `discord-invite`, not merged.
+- State: MERGED into CE main ab4d5d27 (user: "merge discord invite"; build clean, ctest 266 / 266, launcher discord tests 5 / 5), not pushed.
 PARTY PLAY: THE CHALLENGE MAP IN THE PAUSE MENU SWAPS THE GAME (2026-12-20, branch `pp-challenge-map` from CE main 888e5638,
   worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "make it so while in party play you can access
   challenge map too to swap the challenge without having to leave PP")
