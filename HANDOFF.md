@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+REPLAY EDITOR: RETAIL 10 MM, "OTHER FISHEYE" ROW (2026-12-20, branch `replay-10mm-retail` from origin/main e243d531, worktree
+  .claude/worktrees/replay-10mm; asked through another session, user: "add back the original 10mm camera in replay not the current one
+  but have the one in the game now be a toggle called other fisheye", "i mean in replay editor").
+- The normal editor's lens under 24 mm is retail's again: a plain perspective, FOV 2 atan(15.96 / lens) (10 mm = 115.8 deg vertical),
+  no lens pass (evidence: research/REPLAY_EDITOR.md, the lens paragraph). The CE fisheye is now the menu's "Other Fisheye: On / Off" row
+  (after HUD, default Off, session only like Fisheye Border; Fisheye Border shows only while it is On). Render Video: --render-other-fisheye.
+- Test hook: SKATE3_TEST_EDITOR_OTHER_FISHEYE=0|1 (beside SKATE3_TEST_EDITOR_LENS / _BORDER). The dev exe needs --physical-skater for
+  a hidden demo's editor to get recorded frames.
+- Checked: build/game Release clean; ctest -E world_query_candidate 263/263; hidden --demo-play University at 10 mm, Other Fisheye off
+  (straight lines, full frame) and on (the round fisheye as before). Not checked: by hand with a pad (the row itself), Render Video.
 SCORING BOXES: BOUNDING BOX WALLS (2026-12-20, branch `scoring-box-walls` from origin/main 6d5fc71e, worktree
   .claude/worktrees/box-walls; asked through another session, user: "make a thing for the scoring boxes so there are like walls u can
   see ... same colour as the box ... a toggle called like bounding box walls ... change the oppacity"). research/PARTY_PLAY.md 31.

@@ -98,9 +98,14 @@ inline render::FreeFlyCamera editor_camera(const CameraPose& pose, V3 eye_ice, c
 // replay_fx pass as the Advanced Editor's Fisheye (studio camera_rig.hpp lens_render_fov), the vertical field kept.
 // HOST (user 2026-12-18: "make it so the black area around this is togglable"): with `border` off (the menu's Fisheye Border row)
 // the lens is a full-frame fisheye (studio camera_rig.hpp full_frame_half): no black shows.
+// HOST (user 2026-12-20: "add back the original 10mm camera in replay ... have the one in the game now be a toggle called other
+// fisheye"): all of that only with `other` on (the menu's Other Fisheye row, default off). Off, the lens is retail's: TU3's
+// ICELITEUserChannelLens::UpdateFrameEnd 0x82684C68 clamps LENS_LENGTH to 10..500 mm and gives only the vertical FOV,
+// 2 atan(15.960001 / lens) (take.cpp lens_fov_degrees; 10 mm = 115.8 deg), drawn as a plain perspective with no lens pass
+// (research/REPLAY_EDITOR.md, "Community Edition: lens").
 inline float lens_fisheye(float lens) { return std::clamp((24.f - lens) / 14.f, 0.f, 1.f); }
-inline void apply_lens_fisheye(viewer::DebugViewer& viewer, render::FreeFlyCamera& cam, float lens, bool border = true) {
-    const float a = lens_fisheye(lens);
+inline void apply_lens_fisheye(viewer::DebugViewer& viewer, render::FreeFlyCamera& cam, float lens, bool other, bool border = true) {
+    const float a = other ? lens_fisheye(lens) : 0.f;
     if (a <= 0.f) return;
     const float aspect = studio_play::image_aspect();
     const float half = border ? cam.fov_y * .5f : studio::full_frame_half(cam.fov_y * .5f, a, aspect); // half the vertical field as seen
@@ -129,6 +134,7 @@ public:
     std::unique_ptr<studio::StudioScreen> studio;
     bool advanced_first = false; // open the Advanced Editor as the editor opens
     bool covered = false;        // the host has a screen over the editor (Render Video's settings): no input, no panels
+    bool other_fisheye = false;  // HOST: the menu's Other Fisheye row (apply_lens_fisheye); off: retail's plain 10..24 mm lens
     bool fisheye_border = true;  // HOST: the menu's Fisheye Border row (apply_lens_fisheye); off: a full-frame fisheye
     // The host draws the other recorded presentation systems for the editor's frame: the sample at the playhead and its camera.
     std::function<void(viewer::DebugViewer&, const Sample&, const render::FreeFlyCamera&)> extras;
@@ -158,6 +164,8 @@ public:
             return SweepHit{hit->fraction, math::ice(hit->normal)};
         };
         model.exit_editor = [this] { exit_ = true; };
+        model.other_fisheye = [this] { return other_fisheye; };
+        model.set_other_fisheye = [this](bool on) { other_fisheye = on; std::cout << "REPLAY_EDITOR other fisheye " << (on ? "on" : "off") << '\n'; };
         model.fisheye_border = [this] { return fisheye_border; };
         model.set_fisheye_border = [this](bool on) { fisheye_border = on; std::cout << "REPLAY_EDITOR fisheye border " << (on ? "on" : "off") << '\n'; };
         if (studio) model.open_advanced = [this] { to_advanced_ = true; };
@@ -224,7 +232,7 @@ public:
         const auto pose = screen->camera_pose(av);
         const auto eye = screen->resolve_collision(pose, av);
         auto c = editor_camera(pose, eye, take, screen->shake_takes);
-        apply_lens_fisheye(viewer, c, pose.lens, fisheye_border); // HOST: under 24 mm a fisheye
+        apply_lens_fisheye(viewer, c, pose.lens, other_fisheye, fisheye_border); // HOST: under 24 mm a fisheye
         viewer.set_gameplay_camera(c);
         viewer.set_replay_stream_focus(std::array<Vec3, 2>{c.position, s.hips}); // stream around the camera and the recorded skater
         if (extras) extras(viewer, s, c); // the living world from its recording (UpdateLivingWorldPresentationEntities 827BADD8)

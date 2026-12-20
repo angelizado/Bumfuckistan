@@ -305,6 +305,17 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   1.25x is drawn at twice the size (DebugViewer lens_supersample, FrameParams::replay_fx.supersample; at most the 200% scale,
   an 8K picture at most): 1.7x left with the border, about 1.1x without. A video frame drawn at twice its size is halved again
   before it is written.
+- 2026-12-20 (user: "add back the original 10mm camera in replay not the current one but have the one in the game now be a
+  toggle called other fisheye"): the fisheye above is now the menu's "Other Fisheye: On / Off" row (HOST, after HUD, default
+  Off; Render Video gets --render-other-fisheye; Fisheye Border shows only while it is On). Off is retail's lens, from TU3's own
+  code: ICELITEUserChannelLens::UpdateFrameEnd 0x82684C68 clamps element 9 LENS_LENGTH to 10..500 mm and turns it into the
+  vertical FOV 2 atan(15.960001 / lens) and nothing else (take.cpp `lens_fov_degrees`). The editor's post-effect set 4414 has
+  the fisheye bits 0x20 / 0x1000, but 0x827F50B0 has no branch for them, so the editor draws set 286's passes
+  (research/REPLAY_EDITOR_SKATE_CREATE.md "Effect set"; DebugViewer's replay look keeps no lens pass; Game Settings > Cameraman
+  still adds its lens over it, as in play). So
+  10 mm is a plain perspective of 115.8 degrees vertical (24 mm: 67.2), straight lines kept, no black edge. Retail's normal
+  editor only zooms 24..75 (UpdateCameraZoom), so 10..24 mm is reached by the CE zoom range; the picture there is still what
+  TU3's lens element draws for that value.
 - Roll: LB / RB held while a camera is edited (any kind): the key's DUTCH, 22.5 degrees a second, +-180. Pitch: LT / RT held:
   Follow / Tripod / Game the point looked at up / down about the eye (LOOK_Z, up to +-80 degrees, past the D-pad's +-1 m look
   height); Free its own tilt (as the R stick). Both buttons do nothing in TU3's camera edit modes (ReceiveInput: Start, A).
