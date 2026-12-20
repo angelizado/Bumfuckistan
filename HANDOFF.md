@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+HAWAII FIVE-UP NO LONGER LOADS TO A BLACK SCREEN (2026-12-20, branch `hawaii-five-up` from CE main 5a0c3fe4, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "hawaii 5 up as a 1 up is broken asf online and on pp it just
+  loads to a black screen?")
+- Cause: Hawaii Five-Up (1up_dwmc_01, Danny Way's Hawaiian Dream) keeps its round spots `_1up_dwmc_01_startlocator_round_1..5` /
+  `waitlocator_round_1..5` only in the DLC world's own Sim stream (DLC_DW_MegaCompund's cSim cells), not in a mission group. The
+  locator index Party Play and online read (assets park_world_data.cpp load_mission_spatial_index) held mission groups only, so the
+  round's teleport found nothing ("PARTY_PLAY teleport: no location ...") and setup_run waited for good under the fade.
+- Fix: the index also reads each DLC pack's world streams' Sim locators, after every mission group (a group's copy of a name wins).
+  +58 locators, the index load 0.94 -> 1.09 s (on the party's / online round's loading worker, as before).
+- Checked: full build exit 0 and ctest -E world_query_candidate 265 / 265 (merged with `replay-sound` on a throwaway branch);
+  skate3_challenge_lab --spatial: the 10 round locators were MISSING, now found; a hidden Party Play run of 1up_dwmc_01
+  (2 players): both placed, the round's "Player 1 ready! Press A" over the world (was black with the HUD). Not checked: an online
+  round of it (same index: online_challenge.hpp load()), the later rounds by hand.
+- State: committed on `hawaii-five-up`, not merged.
 MODS > OTHER: LINES CLOSED UP; VERBOSE LOGGING IN THE LAUNCHER ALONE (2026-12-20, branch `other-page-tidy` from CE main 746c4d0c,
   worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "verbose logging have it as a toggle in the
   launcher only also make the spacing on the other thing closer please as its getting a bit filled")
