@@ -42,7 +42,7 @@
 namespace discord_presence {
 
 inline constexpr const char* application_id = "1571188180726579341"; // the user's "Skate 3 Community Edition" app (2026-11-14)
-inline constexpr const char* playtest_invite_url = "https://discord.gg/CKrTgvYRrY";
+inline constexpr const char* playtest_invite_url = "https://discord.gg/6TwX3RkGuw";
 inline constexpr const char* playtest_button_label = "Join the playtest Discord"; // Discord allows 32 characters
 inline constexpr const char* large_image_key = "com_icon";                        // the application's art asset (the game icon)
 inline constexpr const char* large_image_text = "Skate 3 Community Edition";      // its hover text

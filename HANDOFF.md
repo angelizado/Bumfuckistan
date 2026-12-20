@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DISCORD STATUS: THE INVITE BUTTON GOES TO THE NEW SERVER LINK (2026-12-20, branch `discord-invite` from CE main e14fee6f,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "update the discord link in the RPC to link to this
+  https://discord.gg/6TwX3RkGuw")
+- The Discord status's button (the game's tools/deck_viewer/discord_presence.hpp playtest_invite_url and the launcher's
+  launcher/backend/discord_presence.py PLAYTEST_URL) now opens https://discord.gg/6TwX3RkGuw (was discord.gg/CKrTgvYRrY); the
+  game's test expectation too. The button's label is unchanged.
+- Checked: skate3_discord_presence_tests passes; launcher tests/test_discord_presence.py 5 passed. The game exe itself was not
+  rebuilt here (the main build after the merge picks it up).
+- State: committed on `discord-invite`, not merged.
 PARTY PLAY: THE CHALLENGE MAP IN THE PAUSE MENU SWAPS THE GAME (2026-12-20, branch `pp-challenge-map` from CE main 888e5638,
   worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "make it so while in party play you can access
   challenge map too to swap the challenge without having to leave PP")
