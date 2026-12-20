@@ -123,12 +123,25 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
   and the typed time.
 - NOT checked: Return to Edit / Esc back into the editor (the user's game started before that run); by hand: WASD / mouse look,
   orbit / pan / zoom drags, gizmo drags, key capture (hidden runs have no real keyboard or mouse); a packed .sce through the launcher's
-  Import SCE (only the unit test's ZIP checks); four players on four seats; online with seats. The Pack card in a game at all (the
-  user's game was running: scratchpad cm-test\run_pack.ps1 is ready: page Pack row, card, one left out, pad Y, name accepted).
-- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 888422 = cddda6df
-  (tools/make_test_folder.py; the user's game data copied from My version, launcher updates off; sce-release-888422.sig beside it).
-  No hidden run of its exe yet (the user's game was running).
-- State: MERGED into CE main d53f4f8d (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not yet seen in a game: the trimmed page, the Pack card, the typed time, the new gizmo parts, the fullscreen switch, Return to Edit, a launcher import of a packed .sce.
+  Import SCE (only the unit test's ZIP checks); four players on four seats; online with seats.
+- Pack card in a game (hidden University run, dev exe, two scratch challenges): the trimmed page's Pack row opened the card (2
+  challenges), A left one out, pad Y opened "Name the Pack", accepted -> the .sce held only the chosen one; screenshot of the card
+  looked at ("Pack as .sce: 1 of 2 Chosen", the left-out one dim, A Choose / X Choose All / Y Pack / B Back). Its "Packed: <whole
+  path>" note ran past the page's edge: now "Packed: <file> (in <folder>)" (follow-up commit on `challenge-maker`).
+- Follow-up (user: "make it so the dot to move shi in the gimble is to the plane kinda how blender has the snap base thing to faces
+  other wise its extremely hared to tell where they are cause the gimble has no depth cues"): the gizmo's centre ball snaps the item
+  onto the collision under the mouse (ModHost::raycast, as placing; the boundary stands on it; over the sky it stays), was the plane
+  facing the camera. Then (user: "also the scale gimble is missing the squares and centre circle too"): the scale gizmo has squares
+  (two of the box's axes) and a circle round the centre (all three), sized by the mouse's screen distance from the centre. On
+  `challenge-maker`, not merged.
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 851481 = `challenge-maker`
+  f9631a16 (CE main 8aaf7c7c + the Packed note fix + the ball snap / scale squares and circle; refreshed in place: 642146, 487344,
+  851481; the user's own state there - challenges made while testing, profile, PBs, config.ini, mod-data - checked byte-identical
+  after each; My version's data NOT copied over it again). sce-release-851481.sig beside it. No hidden run of its exe.
+- Hidden runs (dev exe, after f9631a16): the ball drag took the Start to the ground under the mouse (301.1, 75.0 -> 295.9, 74.0);
+  the move gizmo's squares / ball drawn; with vk=S on a placed boundary the scale gizmo's circle and squares drawn (screenshots looked
+  at). Not dragged in a run: the scale squares / circle (the measure is the mouse's screen distance from the centre).
+- State: MERGED into CE main d53f4f8d (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not yet seen in a game: the typed time, the fullscreen switch, Return to Edit, a launcher import of a packed .sce. The Packed note fix and the gizmo follow-up are on `challenge-maker` after it, NOT merged.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
 - viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the

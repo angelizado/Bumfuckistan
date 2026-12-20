@@ -3511,7 +3511,11 @@ private:
             host().maker_pick_pack(std::move(mine), [pack = host().maker_pack](const std::string& name, const std::vector<std::string>& ids) {
                 std::string why; // (no `this`: the mod restarts with each world)
                 const auto file = pack(name, ids, why);
-                status_ = file.empty() ? "Not packed: " + why : "Packed: " + file;
+                // "Packed: My Challenges.sce (in gamedata)": the whole path ran past the page's edge
+                const auto cut = file.find_last_of("\\/");
+                const auto up = cut == std::string::npos || cut == 0 ? std::string::npos : file.find_last_of("\\/", cut - 1);
+                status_ = file.empty() ? "Not packed: " + why
+                                       : "Packed: " + file.substr(cut + 1) + (cut == std::string::npos ? "" : " (in " + file.substr(up + 1, cut - up - 1) + ")");
                 ++assets::host_settings().values_revision;
             });
         }));
