@@ -51,11 +51,10 @@ void check_advanced_free(double duration) {
 
     select(); // enter the edit timeline
     step_back();
-    select(); // open the picker on the clip's Follow Camera
-    press({.buttons = 0x0001}); // wrap to Advanced Free Camera
+    select(); // open the picker on the clip's camera: the Game Camera (the editor opens on it: user 2026-12-20)
+    for (int i = 0; i < 4; ++i) press({.buttons = 0x0002}); // Game (edit index 2) down to Advanced Free Camera (6)
     select();
-    expect(popup.is_open(), "changing the clip from Follow to Free asks before replacing its camera");
-    answer(1);
+    expect(!popup.is_open(), "an unedited Game Camera clip is replaced without asking (check_camera_overwrite)");
     expect(editor.take().camera.count() == 2, "Advanced Free Camera created a shared key");
     select(); // commit
     for (const auto& interval : editor.take().camera.intervals)

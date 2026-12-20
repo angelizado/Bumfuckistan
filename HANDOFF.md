@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+REPLAY EDITOR: OPENS ON THE GAME CAMERA (2026-12-20, branch `replay-game-camera` from CE main 2bca374e, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "make game camera the default when you open replay editor
+  instead of follow camera even when youve not selected the camera type like when its like this before you edit the time line")
+- replay/editor/src/editor_screen.cpp open(): TU3's OnLoaded SetupOrbitCam (a Follow Camera over the take) is left out, so the
+  instant replay and a fresh edit timeline show the take's default camera, the game's. The sticks in the instant replay still
+  bring up the follow camera, and the camera menu is unchanged. An unedited Game Camera clip is replaced without asking (TU3's
+  check_camera_overwrite), so replay_editor_camera_tests now starts its Advanced Free key from the Game Camera.
+- Checked: full build exit 0, ctest -E world_query_candidate 264 / 265 with only replay_editor_camera_tests failing (written for
+  the Follow start), which passes after its update; hidden demo run: the editor's REPLAY_FRAME reads cam 3 (game), was cam 0
+  (follow).
+- State: committed on `replay-game-camera`, not merged.
 THE OBJECT HUD (SESSION MARKER PROPS) IS DRAWN (2026-12-20, branch `marker-props` from CE main d53f4f8d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "adding props to your session marker doesnt work at all, even
   the ui doesnt popup for it")

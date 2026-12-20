@@ -234,7 +234,8 @@ void EditorScreen::on_open() {
     if (take_.length <= 0.0) { events.push_back("ReplayEditor: nothing recorded yet (skate first)"); }
     else { // OnLoaded, ST+161 == 0: param 0.98, SetupOrbitCam(false, false), EndSetup, JumpToNextKey, RefreshCursor
         take_.param = 0.98;
-        if (setup_camera(CameraType::follow, false, false)) end_setup();
+        // HOST (user 2026-12-20: "make game camera the default when you open replay editor instead of follow camera"): no
+        // SetupOrbitCam here, so the take keeps its default camera, the game's; the sticks still bring up the follow camera
         jump_key(1);
     }
     ready_ = true;
