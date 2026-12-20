@@ -16968,10 +16968,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                          <<(saved.unverifiable.empty()?std::string():"; NOT VERIFIABLE: "+saved.unverifiable)<<(saved.sealed?", sealed":", not sealed")<<std::endl;
                 if(!it->done.empty()){std::string text=saved.ok?it->done:std::string("The demo could not be saved");
                     // ==== PB Leaderboard ==== (user 2026-12-19: "make it show up like where the old chat thing was") a `top_left` save's line
-                    // goes where the online event log was: the chat box (grey) in an online game, else the event log movie itself
-                    auto* event_log=menu?menu->hud_eventlog_screen():nullptr;
-                    if(it->top_left&&menu&&online_play::Session::instance().in_game())menu->chat_box().add({},std::move(text),-1,true);
-                    else if(it->top_left&&event_log)event_log->add("#"+text);
+                    // goes where the online event log was: the chat box (grey), offline too (user 2026-12-20: "saved pb text thing only works
+                    // in online you need to render the chat box to show it just dont allow the user to type in it while you in party play";
+                    // the event log movie it went to offline never showed). Typing stays online only (the prompt needs the server's chat).
+                    if(it->top_left&&menu)menu->chat_box().add({},std::move(text),-1,true);
                     else demo_notice_text=std::move(text);}
                 if(saved.ok&&it->rename&&!wait){demo_rename_file=it->file;demo_rename_at=std::chrono::steady_clock::now()+std::chrono::milliseconds(500);} // ==== demo names ====
                 it=pending_saves.erase(it);}};
@@ -24226,7 +24226,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(menu)menu->chat_box().add(online_event.name,std::move(online_line),online_event.slot,false);
                         else online_notices.push_back("["+online_event.name+"]: "+online_line);}
                     if(menu){
-                        if(!online.in_game()){menu->chat_box().clear();if(menu->hud_eventlog_screen())menu->hud_eventlog_screen()->clear();} // FE::OnlineEventLog::Clear: the game left, the connection lost
+                        static bool online_chat_in_game=false; // (2026-12-20) cleared when a game is left, not every frame out of one: the PB line is offline too
+                        if(online_chat_in_game&&!online.in_game()){menu->chat_box().clear();if(menu->hud_eventlog_screen())menu->hud_eventlog_screen()->clear();} // FE::OnlineEventLog::Clear: the game left, the connection lost
+                        online_chat_in_game=online.in_game();
                         static const std::string online_view_shots=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_SHOTS")==0&&e)v=e;std::free(e);return v;}();
                         static std::uint64_t online_view_shot_frame=0; // test aid (HOST): a PNG a moment after the first chat line came (a client that only listens)
                         if(!online_view_shots.empty()&&online_chat_heard&&online_view_shot_frame==0)online_view_shot_frame=viewer.presented_frames()+20;
