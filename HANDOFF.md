@@ -35,7 +35,7 @@ THE OBJECT HUD (SESSION MARKER PROPS) IS DRAWN (2026-12-20, branch `marker-props
   old marker_bin.txt script (University bin, hidden): before, mid-grab picture with no overlay
   while the log said `DMO_HUD up`; after, the overlay drawn (Upright Object / Reset Objects / Remove from Session-Marker), the
   bin saved to the marker and back on Go To Marker (pictures: session notes marker-hud-before.png / -after.png).
-- State: committed on `marker-props`, not merged.
+- State: MERGED into CE main 47d5f630 (user: "Merge both"; build clean, ctest 266 / 266), not pushed.
 CHALLENGE MAP: THE SKATE 1 AND SKATE IT TABS LIST THEIR TELEPORTS DIRECTLY (2026-12-20, branch `location-tabs-flat` from CE main
   8aaf7c7c, worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "for skate 1 and skate it you dont gotta
   list it like this where its a sub option you can just list the teleports on the challenge map list directly leave skate 2/3
@@ -48,7 +48,7 @@ CHALLENGE MAP: THE SKATE 1 AND SKATE IT TABS LIST THEIR TELEPORTS DIRECTLY (2026
   tab opens on Spots / Art Gallery, Cathedral, City Hall ...; the Skate It tab on Barcelona, Community Center, Danny Way's Mega
   Park ... (pictures: session notes map-tab-skate1-flat.png / map-tab-skateit-flat.png); A, A on Barcelona travels to Skate It's
   Barcelona.
-- State: committed on `location-tabs-flat`, not merged.
+- State: MERGED into CE main 6792c1cc (user: "Merge both"; build clean, ctest 266 / 266), not pushed.
 DISCORD STATUS: THE INVITE BUTTON GOES TO THE NEW SERVER LINK (2026-12-20, branch `discord-invite` from CE main e14fee6f,
   worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "update the discord link in the RPC to link to this
   https://discord.gg/6TwX3RkGuw")
