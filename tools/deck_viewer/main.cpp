@@ -18603,7 +18603,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 const auto& cmd=pb_test[pb_test_next++].second;auto& o=menu->pb_overlay();
                                 if(cmd=="open")menu->pb_open();else if(cmd=="sessions")menu->pb_open_sessions();else if(cmd=="close")menu->pb_close();
                                 else if(cmd=="up")o.input(A::up);else if(cmd=="down")o.input(A::down);else if(cmd=="a")o.input(A::accept);
-                                else if(cmd=="b")o.input(A::back);else if(cmd=="y")o.input(A::switch_view);else if(cmd=="x")o.input(A::remove);
+                                else if(cmd=="b")o.input(A::back);else if(cmd=="x")o.input(A::remove);
                                 else if(cmd.starts_with("shot="))viewer.request_screenshot(std::filesystem::path(cmd.substr(5)));
                                 std::cout<<"PB_TEST frame "<<viewer.presented_frames()<<' '<<cmd<<": "<<(o.is_open()?o.describe():std::string("closed"))<<'\n';}
                         }

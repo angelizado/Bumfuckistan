@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
+  for PB, just have it be all sessions constantly and remove the text saying all sessions")
+- viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the
+  Party Play map's session rows) shows that session's runs with B back to every session. Action::switch_view, its Y hint / mouse
+  button and the "ALL SESSIONS" / "THIS SESSION" header label are gone; Links::session too (pause_menu_host.hpp no longer sets it;
+  set_pb_state still keeps pb_session_, now unused). The --pb test command "y" is gone (main.cpp). Crossbar PBs helper: "every score
+  of each session". docs/MODDING.md PB Leaderboard row updated.
+- Checked: main build clean, ctest -E world_query_candidate 266 / 266. Not looked at in a run.
+- State: committed on CE main, not pushed. No playtest has it yet.
 ONLINE: A CE SKATER'S POSE GOES OUT AS OFTEN AS THE SKATE 2 PORT'S (2026-12-20, branch `online-pose-rate` from CE main ea256717,
   worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "write up from wispp make online look better",
   Wispp's SKATE3_ONLINE_POSE_RATE_FIX.md)
@@ -40,7 +49,7 @@ ONLINE: A CE SKATER'S POSE GOES OUT AS OFTEN AS THE SKATE 2 PORT'S (2026-12-20, 
   Two hidden games on the local server in a 1-Up (A hosts, B joins, turn based), each: on its own turn EVERY tick a sample,
   on the other's turn 1 in 3, 1 in 2 for a moment as a turn starts (before its SwitchCamera); 8122 / 8119 ticks, no gap.
   Not checked: by eye from another game, a Skate 2 port client watching, a real frame rate under 60 by hand.
-- State: committed on `online-pose-rate`, not merged.
+- State: MERGED into CE main 732a3545 (user: "yes merge all that"; build clean, ctest 266 / 266), not pushed. No playtest has it yet.
 HAWAII FIVE-UP NO LONGER LOADS TO A BLACK SCREEN (2026-12-20, branch `hawaii-five-up` from CE main 5a0c3fe4, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "hawaii 5 up as a 1 up is broken asf online and on pp it just
   loads to a black screen?")
@@ -87,7 +96,7 @@ VERBOSE LOGGING'S SWITCH ON THE LAUNCHER'S GAME TAB (2026-12-20, branch `verbose
   config: the key and its comment written above the first [section]. Not checked: the launcher window by hand, the launcher exe
   (not rebuilt). `launcher-settings-search` (in test-dec20, not in main) also edits game_settings_panel.py and its test: expect a
   small merge there.
-- State: committed on `verbose-game-tab`, NOT merged, not pushed: waits for the user's word.
+- State: MERGED into CE main 6212307b (user: "yes merge all that"; build clean, ctest 266 / 266), not pushed. No playtest has it yet.
 MODS > OTHER: LINES CLOSED UP; VERBOSE LOGGING IN THE LAUNCHER ALONE (2026-12-20, branch `other-page-tidy` from CE main 746c4d0c,
   worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "verbose logging have it as a toggle in the
   launcher only also make the spacing on the other thing closer please as its getting a bit filled")
@@ -160,7 +169,7 @@ GRAPHICS OVERHAUL: THREE REFLECTION SOURCES, SIDE BAR; WEATHER: SIDE BAR, WEATHE
 - Not checked: the cost of each source (not measured), the mouse on the side bar by hand, a controller run of the pages, the
   Weather page's side bar with the mod switched off (built, no picture: the user's game came up), AMD / Intel. CE main's own
   tree counts 265 tests, this worktree 264.
-- State: committed on `go-reflection-source` (d464f77f), NOT merged, not pushed: waits for the user's word. Test folder
+- State: MERGED into CE main c4481b02 (user: "yes merge all that"; build clean, ctest 266 / 266), not pushed. No playtest has it yet. Test folder
   `.TESTING BUILDS\Skate 3 Community Edition - Reflections and Side Bar`, build 507826 (2026-12-20, user: "just make a test
   folder"): the user's game data copied in, launcher repointed, updates off; launcher pytest 297 passed; smoke SHUTDOWN clean
   presented=900, validation 0 (its first start compiles the shaders once: the map shader changed).

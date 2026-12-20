@@ -2777,7 +2777,7 @@ public:
         const bool editor_overlay=park_editor_under_overlay(); // its quick menu (state 54) or a popup is up: Start is not a pause
         // ==== PB Leaderboard ==== the PBs row (the crossbar has closed) / the Party Play map's PBs list (closed here, a frame after the
         // pick: not from inside the map's input): the overlay over the game. While it is open the pad is its: up / down (the D-pad and the
-        // left stick, the front end's repeat), A, B, Y; Start closes it (no pause menu over it).
+        // left stick, the front end's repeat), A, B, X; Start closes it (no pause menu over it).
         if(pause_fe->take_pbs_request()&&pb_available_)pb_.open();
         if(pb_map_request_){const auto key=*std::exchange(pb_map_request_,std::nullopt);if(pause_fe->active())pause_fe->toggle();
             if(pb_available_){if(key.empty())pb_.open_sessions();else pb_.open(key);}}
@@ -2786,7 +2786,6 @@ public:
         if (pb_input) {
             if(pressed(XINPUT_GAMEPAD_A))pb_.input(PbOverlay::Action::accept);
             if(pressed(XINPUT_GAMEPAD_B))pb_.input(PbOverlay::Action::back);
-            if(pressed(XINPUT_GAMEPAD_Y))pb_.input(PbOverlay::Action::switch_view);
             if(pressed(XINPUT_GAMEPAD_X))pb_.input(PbOverlay::Action::remove);
             if(pressed(XINPUT_GAMEPAD_START))pb_.close();
             for(const auto d:directions){if(d==FeInput::up)pb_.input(PbOverlay::Action::up);else if(d==FeInput::down)pb_.input(PbOverlay::Action::down);}
@@ -4239,7 +4238,6 @@ private:
         crossbar->challenge_options_icon={add_texture(ce_challenge_options_icon::make_texture()),ce_challenge_options_icon::size,ce_challenge_options_icon::size};
         crossbar->pbs_icon={add_texture(ce_pbs_icon::make_texture()),ce_pbs_icon::size,ce_pbs_icon::size}; // ==== PB Leaderboard ====
         pb_.links.sound=[this](const char* cue){native_sounds_.emplace_back(cue);};
-        pb_.links.session=[this]{return pb_session_;};
         {char* e=nullptr;std::size_t n=0;pb_.trace=_dupenv_s(&e,&n,"SKATE3_PB_TRACE")==0&&e&&*e=='1';std::free(e);}
         if(auto card=assets::decode_image_memory(assets::other_panel_file("other_panel.png"))){ // ==== Game Settings > Mods > Other ==== the user's card art
             card->name="ce_other_panel";const auto card_w=card->width,card_h=card->height;

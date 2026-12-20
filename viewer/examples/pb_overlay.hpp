@@ -339,9 +339,8 @@ struct CeListKit {
 // ---- the overlay
 class PbOverlay {
 public:
-    enum class Action { up, down, accept, back, switch_view, remove };
+    enum class Action { up, down, accept, back, remove };
     struct Links {
-        std::function<std::string()> session; // the session being played now ("" = none)
         // ==== delete ==== the demos of runs just deleted (the book is saved): the host deletes an auto-saved PB demo nothing uses now
         std::function<void(const std::vector<std::string>& demos)> demos_removed;
         // A run's demo to watch. "" = done (the editor opens on it, or the game loads it); "?text" = ask first (A again with `confirmed`
@@ -356,14 +355,14 @@ public:
     bool trace = false; // PB_OVERLAY lines in the log
 
     bool is_open() const { return open_; }
-    // The runs of the session being played (or of `key`); none: every session.
+    // Every session (user 2026-12-20: "remove the this session for PB, just have it be all sessions constantly"); `key`: that session's
+    // runs, B back to every session.
     void open(std::string key = {}) {
-        if (key.empty() && links.session) key = links.session();
         open_ = true;
         question_.clear();
         asking_delete_ = false;
         message_.clear();
-        if (!key.empty()) show_runs(key, false);
+        if (!key.empty()) show_runs(key, true);
         else show_sessions();
         if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON");
         log("open " + std::string(sessions_view_ ? "sessions" : "runs of " + key));
@@ -460,19 +459,6 @@ public:
             if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON");
             log("asking: " + question_);
             return;
-        case Action::switch_view:
-            if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON");
-            if (sessions_view_) {
-                std::string key = links.session ? links.session() : std::string();
-                if (key.empty() && !summaries_.empty()) key = summaries_[static_cast<std::size_t>(selected_)].session->key;
-                if (!key.empty()) show_runs(key, false);
-            } else {
-                const auto key = key_;
-                show_sessions();
-                for (std::size_t i = 0; i < summaries_.size(); ++i)
-                    if (summaries_[i].session->key == key) selected_ = static_cast<int>(i);
-            }
-            return;
         }
     }
 
@@ -496,7 +482,6 @@ public:
                 if (inside(box)) {
                     if (what == "A") input(Action::accept);
                     else if (what == "B") input(Action::back);
-                    else if (what == "Y") input(Action::switch_view);
                     else if (what == "X") input(Action::remove);
                     else if (what == "up") { --scroll_; scroll_by_mouse_ = true; }
                     else if (what == "down") { ++scroll_; scroll_by_mouse_ = true; }
@@ -559,11 +544,9 @@ public:
         k.round_box(left, top, right, top + panel_h, 12.f, panel_fill);
         k.grain(left, top, right, top + panel_h, 12.f, .1f);
 
-        // ---- the header: the title, the view, the session's name and its game and map
+        // ---- the header: the title, the session's name and its game and map
         float y = top + pad;
         k.text("PERSONAL BESTS", left + pad + 4.f, y - 2.f, 30.f, title_ink, true);
-        const std::string view = sessions_view_ ? "ALL SESSIONS" : "THIS SESSION";
-        k.text(view, right - pad - 4.f - k.advance(view, 17.f), y + 6.f, 17.f, lit_value, false);
         y += 36.f;
         if (sessions_view_) k.text("Every session you have a score in", left + pad + 4.f, y, 19.f, soft, false);
         else if (session) {
@@ -646,7 +629,6 @@ public:
             else if (!pb::book().run(ranked_[static_cast<std::size_t>(selected_)]).demo.empty()) hints.push_back({"A", "Watch Run"});
             hints.push_back({"X", "Delete"}); // ==== delete ====
         }
-        hints.push_back({"Y", sessions_view_ ? "This Session" : "All Sessions"});
         hints.push_back({"B", !sessions_view_ && from_sessions_ ? "Back" : "Close"});
         // (user, 2026-12-11: "Why are buttons so large": the Mods list's 30-unit pictures and 22-unit labels suit its cream card, not this
         // panel; here they match the rows' small text)

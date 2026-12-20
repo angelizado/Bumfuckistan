@@ -581,7 +581,7 @@ CrossbarMenuModel::CrossbarMenuModel(const CrossbarTables& tables, const AptLoca
     party_end_item_.help = "##End the battle: the results come after this turn";
     // ==== PB Leaderboard ==== HOST (user, 2026-12-11: "add a thing in the party play menu that says PBs and same in online make a custom
     // icon for it"): the overlay of this session's scores. Game Settings' frame label (the Mods row's footprint) under its own icon.
-    pbs_item_ = CrossbarItem{"PBs", "##PBs", {}, "##Your personal bests: every score of this session, and the demos of your runs"};
+    pbs_item_ = CrossbarItem{"PBs", "##PBs", {}, "##Your personal bests: every score of each session, and the demos of your runs"};
     if (settings) pbs_item_.icon = settings->icon;
 }
 
