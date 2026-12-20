@@ -161,6 +161,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/assets/object_dropper.hpp"
 #include "../../viewer/src/collision_audio_output.hpp"
 #include "../../viewer/src/aems_flip_audio.hpp"
+#include "../../viewer/src/replay_sound_output.hpp" // ==== replay sound ==== the Replay Editor plays the game's recorded sound
 #include "../../viewer/src/aems_board_slide.hpp"
 #include "../../viewer/src/player_footstep_audio.hpp"
 #include "../../viewer/src/world_ambience_output.hpp"
@@ -17197,6 +17198,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         struct EditorDemoPending{std::filesystem::path file;std::vector<replay::Sample> frames;replay::demo::Header header;std::uint64_t rows=0;std::vector<replay::demo::Row> inputs;std::vector<replay::demo::Note> notes;};
         std::vector<replay::demo::Note> editor_demo_notes; // ==== the HUD a demo keeps ==== the notes of the demo in the editor (its HUD)
         std::optional<EditorDemoPending> editor_demo_pending; // taken by the frame loop (not inside the editor's own input)
+        std::unique_ptr<viewer::audio::ReplaySoundOutput> replay_sound_out; // ==== replay sound ==== up while the editor shows this game's own recording
         std::string editor_demo_skater; // ==== saved replays ==== the profile of the demo's skater drawn in place of the player's ("": the player's)
         // ==== saved replays ==== a skater's model in place of the drawn one, as the picker swaps (DebugViewer::replace_character: the scene
         // keeps its live data only with the online slots or Party Play); false when it could not
@@ -22046,7 +22048,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(menu)menu->set_plugin_overlay(plugin_view&&!held?plugin_hud:std::string(),plugin_view&&!held&&plugin_crosshair);
             // ==== pause ==== the world sounds go quiet while the game is held (the MixMap Pause object's gate, AudioEngine::set_world_open);
             // the Replay Editor plays its own sound (TU3: IsInReplay keeps the Pause object off)
-            if(viewer::audio::rwac::AudioEngine::enabled())viewer::audio::rwac::AudioEngine::get().set_world_open((!held||(menu&&menu->replay_active()))&&!(render_cover&&!render_paced)); // (==== demo render ==== a render in the game: quiet until its sound goes into the video)
+            if(viewer::audio::rwac::AudioEngine::enabled())viewer::audio::rwac::AudioEngine::get().set_world_open((!held||(menu&&menu->replay_active()&&!replay_sound_out))&&!(render_cover&&!render_paced)); // (==== replay sound ==== the editor on the game's own recording plays it: the held world goes quiet) // (==== demo render ==== a render in the game: quiet until its sound goes into the video)
             if(viewer::audio::rwac::AudioEngine::enabled()&&viewer.presented_frames()==120){ // ==== stuck sounds ==== the scene's own sounds 2 s in (the last scene's released ones are gone)
                 auto& e=viewer::audio::rwac::AudioEngine::get();std::size_t live=0;{auto guard=e.lock();live=e.aems.instance_count();}
                 std::cout<<"AUDIO_ENGINE 2 s into the scene: "<<live<<" AEMS instances live\n";}
@@ -25121,6 +25123,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // submissions off (Sk8AppMan+0x98 vt+0x4C 82726BF0: DataMan+0x34 mSubmissionsAllowedState = 0) until its leave; the world now
                     // ticks under it, and the pinned skater standing there is not the player's replay)
                     if(!scene_picker&&!(park_editor::hand&&park_editor::hand->active())&&!menu->object_dropper_open()&&menu->replay_wants_capture(replay_time,replay_cut)){
+                        if(!demo_render)viewer::audio::ReplaySound::get().mark(demo_tick?demo_tick-1:0); // ==== replay sound ==== this frame's tick on the recording's clock
                         auto replay_snapshot=snapshot;
                         auto replay_camera=frame_camera;
                         if(alpha!=1.f){
@@ -25888,8 +25891,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu->replay_frame(viewer,test?replay_test_pad:pad_state.Gamepad,test||found_slot>=0,options.screenshot?1.0/60.0:frame_seconds);
                 menu->replay_editor().extras=nullptr;
                 cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== at the replayed head
+                // ==== replay sound ==== the recorded sound at the playhead (1x forward), for this game's own recording only: its live run, or the
+                // played demo's run it recorded (a demo / replay loaded from its file keeps no sound)
+                const bool own_recording=!demo_render&&(!editor_demo_file||(demo_play_path&&*editor_demo_file==*demo_play_path));
+                if(viewer::audio::ReplaySound::get().follow(own_recording?std::optional<double>(menu->replay_editor().shown_at()):std::nullopt)){if(!replay_sound_out)replay_sound_out=std::make_unique<viewer::audio::ReplaySoundOutput>();}
+                else replay_sound_out.reset();
                 lw_posed=false; // the live population is drawn again on the first frame after the editor (its sim state was never touched)
-            }else replay_test_frames=0;
+            }else{replay_test_frames=0;if(replay_sound_out){viewer::audio::ReplaySound::get().follow(std::nullopt);replay_sound_out.reset();}}
             if(tas_run&&!(menu&&menu->replay_active())){ // ==== TAS scrubbing ==== a tick behind the game: its kept picture instead of the held game's
                 const auto& tas_held=tas_host::state().freeze; // (a seek under way: the picture the player was on, held until it is done)
                 std::shared_ptr<const tas_host::ViewFrame> stale; // the viewed tick after an edit before it: its old picture still (not the
@@ -26208,6 +26216,8 @@ static int demo_launch(std::vector<std::string>& arguments){
     if(!recorded_map)return refuse(why);
     const std::filesystem::path map=*recorded_map;
     arguments[2]=map.string();
+    std::string next_inputs; // a --menu-input script runs one "|" part per scene (as a map travel's): the rest goes to the demo's scene
+    for(std::size_t i=3;i+1<arguments.size();++i)if(arguments[i]=="--menu-input"){const auto bar=arguments[i+1].find('|');if(bar!=std::string::npos)next_inputs=arguments[i+1].substr(bar+1);}
     for(std::size_t i=3;i<arguments.size();){const auto& a=arguments[i];
         const bool value=a=="--spawn"||a=="--spawn-yaw"||a=="--physics-mode"||a=="--menu-open"||a=="--menu-screen"||a=="--menu-input"||a=="--demo-record"
                          ||a=="--demo-start-at"||a=="--demo-buffer-at"||a=="--mission-inspect"||a=="--mission-entry-input"||(a=="--character"&&!header.profile.empty())||a=="--lw-ai-cast"
@@ -26224,6 +26234,7 @@ static int demo_launch(std::vector<std::string>& arguments){
     if(header.setting("start_ground"))arguments.push_back("--spawn-ground");
     if(header.setting("start_teleport"))arguments.push_back("--spawn-teleport");
     arguments.insert(arguments.end(),{"--menu-open","0"});
+    if(!next_inputs.empty())arguments.insert(arguments.end(),{"--menu-input",next_inputs});
     // ==== demo files v2 ==== the living world runs by ticks and plays back with its start-up cast; the street props as recorded.
     // (Last on the line: they win over this PC's config.ini, which the arguments before them read.)
     if(header.living_world){arguments.push_back("--living-world");if(const auto* cast=header.setting("lw_cast"))arguments.insert(arguments.end(),{"--lw-ai-cast",*cast});}
