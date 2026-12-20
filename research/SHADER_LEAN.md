@@ -1313,7 +1313,9 @@ and it adds like alot of debug shi we might need but also add in there shader co
     mask), the whole base set; how many run and the slots; the memory left.
   - `still running:` every 30 s while one runs: each set, for how long, the memory left (physical and commit). Also while a load
     waits for the start-up set or a map's base set.
-- **With Verbose Logging** (`render::verbose_log()`; config.ini `[dev] verbose_log`, the launcher's Settings > Developer switch;
+- **With Verbose Logging** (`render::verbose_log()`; config.ini `verbose_log`, one of the file's own settings and so the launcher's
+  Settings > Game switch, not a `[dev]` key: user, the same day, "move verbose out the dev tab"; the game writes the key into an
+  older file at its start and the launcher adds it too, GAME_KEYS_ADDED;
   `--verbose-log`; read at the game's start. The row it first had in Mods > Other was taken out the same day, user: "verbose
   logging have it as a toggle in the launcher only"):
   - `set begin:` (workers, libraries, lean, cache only, programs), `library character / world / lean world begin` / `end ms=`,

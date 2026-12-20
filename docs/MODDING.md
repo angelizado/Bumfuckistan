@@ -108,8 +108,8 @@ show it), **A** steps to the next value, **B** goes back.
 | Speed Wobble | `speed_wobble_strength` | next map |
 | Speed Camera Shake | `speed_camera_shake` | next map |
 
-**Verbose logging** is for bug reports. Its switch is in the launcher alone (Settings > Developer; `verbose_log` under `[dev]` in
-`config.ini`) and the game reads it when it starts. With it on, `gamedata\last_run.log` also holds every shader library and
+**Verbose logging** is for bug reports. Its switch is in the launcher alone (Settings > Game; `verbose_log` in `config.ini`) and
+the game reads it when it starts. With it on, `gamedata\last_run.log` also holds every shader library and
 pipeline as its compile begins and ends, a `VERBOSE` line every 10 seconds (the time of day, the frame rate, the memory left) and
 the frame statistics (`RENDER_STATS`, `GPU_PASSES`); the log is written to disk every second, so a game you have to close still
 leaves it.

@@ -3372,8 +3372,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         skate3::input::pad::ButtonStyleDetector button_style_detector;
         std::optional<skate3::input::pad::ButtonStyle> button_style_logged;
         std::optional<skate3::input::ps::Model> virtual_pad;bool virtual_pad_bluetooth=false,pad_trace=false; // --virtual-pad / --pad-trace
-        // ==== verbose log ==== config.ini [dev] verbose_log (the launcher's Settings > Developer switch), --verbose-log. No row in the
-        // game (user 2026-12-20: "verbose logging have it as a toggle in the launcher only")
+        // ==== verbose log ==== config.ini verbose_log (the launcher's Settings > Game switch; user 2026-12-20: "move verbose out the
+        // dev tab"), --verbose-log. No row in the game ("verbose logging have it as a toggle in the launcher only")
         bool verbose_log=false;
         std::string virtual_pad_input; // --virtual-pad-input
         bool load_retail_board = true, wire_volumes = false, explicit_board_model = false;
@@ -3991,6 +3991,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.ps3_files&&!config.ps3_files->empty())ps3_files=*config.ps3_files;
                 if(config.pad_trace)pad_trace=*config.pad_trace;
                 if(config.verbose_log)verbose_log=*config.verbose_log; // ==== verbose log ====
+                else playtest_config::save_setting(argv[i],"verbose_log","off",playtest_config::verbose_log_description); // once, so the launcher lists it (Settings > Game)
                 if(config.v10_bounce_pop)v10_bounce_pop=*config.v10_bounce_pop; // ==== v10 bounce pop ====
                 if(config.clean_landings_retail)clean_landings_retail=*config.clean_landings_retail; // ==== score parity ====
                 if(config.score_multiplier)score_multiplier=*config.score_multiplier;

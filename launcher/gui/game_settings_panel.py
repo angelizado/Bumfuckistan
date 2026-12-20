@@ -38,11 +38,13 @@ PATH_PICKERS: dict[str, list[tuple[str, str, str]]] = {
 # first found). Added the first time the file is shown, so Settings > Developer has the switch.
 DEV_KEYS_ADDED = [("gpu_limit_on", "on", ("GPU limit (on / off): on = the game uses at most gpu_limit percent of the graphics card (the rest stays free for",
                                           "the PC); off = no limit, whatever gpu_limit says."),
-                   ("startup_sequence", "pad_poll_hz", "input_delay_ms", "debug_camera", "online_speed_percent")),
-                  # ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings")
-                  ("verbose_log", "off", ("Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the",
-                                          "frame times and the memory. Turn it on, play until the problem shows, then send the log."),
-                   ("gpu_limit_on", "startup_sequence", "pad_poll_hz", "input_delay_ms", "debug_camera", "online_speed_percent"))]
+                   ("startup_sequence", "pad_poll_hz", "input_delay_ms", "debug_camera", "online_speed_percent"))]
+# ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings", "move verbose out the dev tab") the game's
+# own keys an older config.ini lacks, outside [dev]: (key, value, comment lines, the keys to put it after, first found). The switch
+# is on Settings > Game before the game has run once (the game writes the key itself at its first start).
+GAME_KEYS_ADDED = [("verbose_log", "off", ("Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the",
+                                           "frame times and the memory. Turn it on, play until the problem shows, then send the log."),
+                    ("fullscreen", "vsync", "fps_counter", "max_fps"))]
 
 
 # Keys of older builds' config.ini that have no switch any more: every game goes online when the player picks something online.
@@ -166,7 +168,8 @@ class GameSettingsPanel(QWidget):
         self._build()
 
     def _add_missing_dev_keys(self) -> None:
-        """An older config.ini: the [dev] keys this build added (DEV_KEYS_ADDED), under their [dev] neighbour, saved at once."""
+        """An older config.ini: the [dev] keys this build added (DEV_KEYS_ADDED), under their [dev] neighbour, and the game's own
+        (GAME_KEYS_ADDED), under a neighbour above the first section; saved at once."""
         if self.settings is None:
             return
         added = False
@@ -175,6 +178,14 @@ class GameSettingsPanel(QWidget):
                 continue
             for anchor in anchors:
                 if self.settings.find("dev", anchor) is not None and self.settings.add_after(anchor, key, value, comment):
+                    added = True
+                    break
+        top = self.settings.sections[0].name  # (the file's keys above its first [section])
+        for key, value, comment, anchors in GAME_KEYS_ADDED:
+            if any(s.key == key for section in self.settings.sections for s in section.settings):
+                continue  # (anywhere in the file: never a second line of it)
+            for anchor in anchors:
+                if self.settings.find(top, anchor) is not None and self.settings.add_after(anchor, key, value, comment):
                     added = True
                     break
         if added:
