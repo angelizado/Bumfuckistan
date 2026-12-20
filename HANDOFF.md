@@ -101,7 +101,7 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
 - Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 888422 = cddda6df
   (tools/make_test_folder.py; the user's game data copied from My version, launcher updates off; sce-release-888422.sig beside it).
   No hidden run of its exe yet (the user's game was running).
-- State: committed on `challenge-maker`, not merged.
+- State: MERGED into CE main d53f4f8d (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not yet seen in a game: the trimmed page, the Pack card, the typed time, the new gizmo parts, the fullscreen switch, Return to Edit, a launcher import of a packed .sce.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
 - viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the
