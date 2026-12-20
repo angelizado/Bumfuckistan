@@ -1242,7 +1242,7 @@ public:
         search_target_=nullptr;set_search_entry(true);search_entry_->initial_text=nullptr;search_entry_->open();
         std::cout<<"ONLINE lobby code entry open\n";return true;}
     void set_search_entry(bool code){
-        search_is_code_=code;search_is_preset_=false;
+        search_is_code_=code;search_is_preset_=search_is_pack_=false;
         search_entry_->title_id=code?"#Lobby Code":"#Search";search_entry_->max_length=code?6:64;
         search_entry_->valid_characters.clear();
         for(char c=code?'0':0x20;c<(code?'9'+1:0x7f);++c)search_entry_->valid_characters+=c;}
@@ -1491,16 +1491,15 @@ public:
     }
     // ==== Party Play ==== A on Start (the setup page): the challenge whose district and start the host travels to (the pause stack closes).
     std::optional<assets::PartyPlaySetupScreen::Location> take_party_play_request(){
-        if(party_play_request_)pause_fe->toggle();
+        if(party_play_request_&&pause_fe->active())pause_fe->toggle(); // (the Challenge Editor's Test asks with the menu closed)
         return std::exchange(party_play_request_,std::nullopt);}
     const std::vector<std::string>& party_play_recipes()const{return party_play_recipes_;} // each player's pro (the request's)
-    // ==== challenge maker ==== Save and Play: a Party Play game of that location now, The Legend for every player (one with Better
-    // Party Play, else Party Play's two), the settings' defaults
     void reload_party_locations(){if(party_setup_)party_setup_->reload_locations();} // ==== challenge maker ==== a saved / deleted challenge
-    void request_party_play(assets::PartyPlaySetupScreen::Location at){
-        party_play_request_=std::move(at);
-        party_play_recipes_=party_better_?std::vector<std::string>{"player"}:std::vector<std::string>{"player","player"};
-        party_play_physics_=-1;party_play_round_=0;party_play_cutscenes_=-1;}
+    // ==== challenge editor ==== Test (user, 2026-12-20: "it will load you in with your PP settings"): that location with the
+    // Party Play page's picks, as A on its Start row. False without Party Play (no "play" pack).
+    bool test_party_play(assets::PartyPlaySetupScreen::Location at){
+        if(!party_setup_||!party_setup_->start)return false;
+        party_setup_->start(party_setup_->start_at(std::move(at)));return true;}
     // The party's locations per event, from the game data (the deck viewer's challenge database and missions.big locators).
     std::function<std::array<std::vector<assets::PartyPlaySetupScreen::Location>,4>()> party_play_locations;
     // ==== Party Play setup ==== a Party Play row's details on the map (main.cpp, from MissionHost::party_place): the challenge's
@@ -1818,6 +1817,7 @@ public:
         std::size_t group=0,cursor=0,scroll=0; // cursor: in the list shown (random_picker_shown); scroll: its first line shown
         std::string search; // (user: "add a search bar at the top thats clickable, and lets you type") typed in the menu search's entry
         GridLayout layout;  // last frame's card
+        std::function<void(const std::string&,const std::vector<std::string>&)> pack; // ==== challenge maker ==== the Pack as .sce card (open_pack_picker)
     };
     // lines of two challenges on the card (it scrolls a line at a time), each a title alone: (user: "make the space between rows alot
     // tighter you could probably have a good 3rd or half off", then "they still could be packed tighter on the listing") 32 UI units a
@@ -1890,7 +1890,7 @@ public:
     void random_picker_input(assets::FeInput in){
         using assets::FeInput;
         auto& p=random_picker_;
-        if(p.groups.empty()||!p.off||!p.presets){p.open=false;return;}
+        if(p.groups.empty()||!p.off||(p.presets_view&&!p.presets)){p.open=false;return;}
         const std::size_t n=random_picker_count();
         const auto cue=[this](const char* c){native_sounds_.emplace_back(c);};
         const auto key=[&](std::size_t i){return "map:"+p.maps[i].key;};
@@ -1944,7 +1944,7 @@ public:
             if(p.count()==0){*p.off=before;break;} // all of them off would leave nothing to pick
             cue("FE_SOUND_CORE_A_BUTTON");if(p.changed)p.changed();
             std::cout<<"RANDOM_PICKER "<<(p.search.empty()?p.groups[p.group].first:"\""+p.search+"\"")<<(any_off?" all On":" all Off")<<'\n';break;}
-        case FeInput::legend: open_search(); break;
+        case FeInput::legend: if(p.pack)open_pack_name();else open_search(); break; // (the pack card: Tab or its bar still searches)
         default: break;
         }}
     // the mouse on the card (last frame's layout): over a cell highlights it, a click acts as A on it (a challenge enabled / disabled,
@@ -1974,13 +1974,31 @@ public:
         for(int k=1;name.empty()||p.presets->contains(name);++k)name="Preset "+std::to_string(k);
         search_entry_->initial_text=[name]{return name;};
         search_entry_->open();std::cout<<"RANDOM_PICKER preset name open\n";return true;}
+    // ==== challenge maker ==== Pack as .sce (user, 2026-12-20: "allow me to select multiple custom challenges that ive made, use the same
+    // kinda UI thats use for custom random selections"): the Custom Selection card over the Challenge Maker's page on the player's own
+    // challenges (id, title), the ones chosen glowing (all at first; kept for the process), none chosen allowed while choosing. Y (Pack)
+    // names the pack in the menu search's entry ("My Challenges" in it); its accepted words give `pack` the name and the chosen ids.
+    void open_pack_picker(const std::vector<std::pair<std::string,std::string>>& mine,std::function<void(const std::string&,const std::vector<std::string>&)> pack){
+        if(mine.empty()||!pause_fe->active())return;
+        auto& p=random_picker_;p={};
+        for(const auto& [id,title]:mine)p.maps.push_back({id,"","",title});
+        p.groups.push_back({"Pack as .sce",{0,p.maps.size()}});
+        p.off=&pack_off_;p.count=[]{return std::size_t{1};}; // (nothing chosen is allowed here: Pack says so)
+        p.pack=std::move(pack);p.open=true;
+        std::cout<<"RANDOM_PICKER pack ("<<p.maps.size()<<" challenges)\n";}
+    bool open_pack_name(){
+        if(!search_entry_||search_entry_->is_open()||typing())return false;
+        search_target_=nullptr;set_search_entry(false);search_is_pack_=true;
+        search_entry_->title_id="#Name the Pack";search_entry_->max_length=40;
+        search_entry_->initial_text=[]{return std::string("My Challenges");};
+        search_entry_->open();std::cout<<"RANDOM_PICKER pack name open\n";return true;}
     // the picker's card, kPickerLines tight lines (a title each, no value: the card covers the popup under it). The challenges: the
     // search bar, the game's title (with a search: the matches') and how many are enabled, the enabled ones glowing, the cursor's
     // chevrons round its title. The presets: their names, the one the current choices match glowing.
     assets::SettingsGrid random_picker_grid(){
         auto& p=random_picker_;
         assets::SettingsGrid g;
-        if(p.groups.empty()||!p.off||!p.presets)return g;
+        if(p.groups.empty()||!p.off||(p.presets_view&&!p.presets))return g;
         const std::size_t n=random_picker_count();
         if(n&&p.cursor>=n)p.cursor=n-1;
         const std::size_t line=p.cursor/2;
@@ -2002,11 +2020,12 @@ public:
             const auto shown=random_picker_shown();
             std::size_t on=0;bool any_off=false;
             for(const auto i:shown){if(p.off->contains("map:"+p.maps[i].key))any_off=true;else ++on;}
-            g.title=(p.search.empty()?p.groups[p.group].first:std::string("Search Results"))+": "+std::to_string(on)+" of "+std::to_string(n)+" Enabled";
+            g.title=(p.search.empty()?p.groups[p.group].first:std::string("Search Results"))+": "+std::to_string(on)+" of "+std::to_string(n)+(p.pack?" Chosen":" Enabled");
             g.search=p.search;
             for(std::size_t i=0;i<n;++i)cell(i,p.maps[shown[i]].title,!p.off->contains("map:"+p.maps[shown[i]].key));
             if(!n)note("No challenge has \""+p.search+"\"");
-            g.hints={{"A","Enable / Disable"},{"X",any_off?"Enable All":"Disable All"},{"Y","Search"}};
+            if(p.pack)g.hints={{"A","Choose"},{"X",any_off?"Choose All":"Clear All"},{"Y","Pack"}};
+            else g.hints={{"A","Enable / Disable"},{"X",any_off?"Enable All":"Disable All"},{"Y","Search"}};
             if(p.groups.size()>1&&p.search.empty()){g.hints.push_back({"L_Bumper",""});g.hints.push_back({"R_Bumper","Game"});} // (the game's LB / RB pictures: button_L_Bumper ...)
             g.hints.push_back({"B","Back"});
         }
@@ -2831,6 +2850,7 @@ public:
             if(pressed(XINPUT_GAMEPAD_A))random_picker_input(FeInput::select);
             if(pressed(XINPUT_GAMEPAD_B))random_picker_input(FeInput::back);
             if(pressed(XINPUT_GAMEPAD_X))random_picker_input(FeInput::option);
+            if(pressed(XINPUT_GAMEPAD_Y))random_picker_input(FeInput::legend); // (its Y hint: Search, Save Current, Pack; a click on it too)
             if(pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER))random_picker_input(FeInput::tab_next);
             if(pressed(XINPUT_GAMEPAD_LEFT_SHOULDER))random_picker_input(FeInput::tab_previous);
             for(const auto d:directions)random_picker_input(d);
@@ -4009,6 +4029,14 @@ private:
                         if(q.presets&&q.off&&!words.empty()){(*q.presets)[words]=*q.off;if(q.changed)q.changed();
                             std::cout<<"RANDOM_PICKER preset \""<<words<<"\" saved ("<<q.off->size()<<" off)\n";}
                         return;}
+                    if(std::exchange(search_is_pack_,false)){ // ==== challenge maker ==== the chosen ones packed under the name
+                        auto& q=random_picker_;
+                        if(!q.pack||!q.off||words.empty())return;
+                        std::vector<std::string> ids;
+                        for(const auto& m:q.maps)if(!q.off->contains("map:"+m.key))ids.push_back(m.key);
+                        const auto pack=q.pack;q.open=false;++assets::host_settings().values_revision;
+                        std::cout<<"RANDOM_PICKER pack \""<<words<<"\" ("<<ids.size()<<" chosen)\n";
+                        pack(words,ids);return;}
                     if(!search_target_&&random_picker_.open){ // ==== Custom Selection ==== the card lists what has the words
                         random_picker_.search=words;random_picker_.cursor=random_picker_.scroll=0;
                         std::cout<<"RANDOM_PICKER search \""<<words<<"\" ("<<random_picker_shown().size()<<" shown)\n";return;}
@@ -5724,7 +5752,14 @@ public:
         const auto marker_on_screen = [&](const std::array<float,2>& point) {
             return point[0] > 14.f && point[0] < w - 14.f && point[1] > 14.f && point[1] < 631.f;
         };
-        if (!panel.modal) {
+        if (panel.free_layout) { // ==== challenge editor ==== the editor lays out its own boxes and text
+            for (const auto& s : panel.shapes) {
+                if (s.text.empty()) { quad(s.rect, s.colour); continue; }
+                const float tw = s.align ? hud_label_width(s.text, s.size) : 0.f;
+                const float x = s.align == 1 ? s.rect.x + (s.rect.width - tw) * .5f : s.align == 2 ? s.rect.x + s.rect.width - tw : s.rect.x;
+                draw_hud_label(s.text, x, s.rect.y + (s.rect.height - s.size) * .5f, s.size, false, s.colour[3]);
+            }
+        } else if (!panel.modal) {
             if (!panel.paint_mode) {
                 quad({w/2.f - 8.f,359.f,16.f,2.f},white);
                 quad({w/2.f - 1.f,352.f,2.f,16.f},white);
@@ -5878,6 +5913,7 @@ private:
     std::unique_ptr<assets::TextEntryPopup> name_entry_;  // ==== text entry ==== the team / teammate name, TeamManagementScreen::name_popup
     std::unique_ptr<assets::TextEntryPopup> search_entry_; // ==== menu search ==== the words of a list's search (open_search)
     bool search_is_preset_=false; // ==== Custom Selection ==== it names a preset (open_preset_name)
+    bool search_is_pack_=false;std::set<std::string> pack_off_; // ==== challenge maker ==== it names a pack (open_pack_name); the ones left out
     RandomPresets party_presets_,online_presets_; // ==== Custom Selection ==== the two popups' saved presets
     bool search_is_code_=false;                            // ==== lobby codes ==== it takes a lobby code (open_lobby_code)
     assets::MenuSearch* search_target_=nullptr;            // the screen it was opened over

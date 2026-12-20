@@ -34,6 +34,14 @@ inline std::string online_rules(const Pack& p, const Challenge& c) {
         std::snprintf(at, sizeof at, "/spot=%.3f,%.3f,%.3f,%.2f", c.spot->position[0], c.spot->position[1], c.spot->position[2], c.spot->heading);
         key += at;
     }
+    if (!c.waits.empty()) { // the same: only a pack with seats gets "/waits="
+        key += "/waits=";
+        for (std::size_t k = 0; k < c.waits.size(); ++k) {
+            const auto& w = c.waits[k];
+            std::snprintf(at, sizeof at, "%s%.3f,%.3f,%.3f,%.2f", k ? ";" : "", w.position[0], w.position[1], w.position[2], w.heading);
+            key += at;
+        }
+    }
     return key;
 }
 

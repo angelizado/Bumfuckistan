@@ -8,9 +8,11 @@
 // read Smokey's Challenges and the file can be shared as a pack. HOST: retail has no challenge maker.
 #include "challenge_packs.hpp"
 #include "skate3/modding/mod_manager.hpp"
+#include "skate3/render/png_writer.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -50,9 +52,10 @@ inline std::vector<ModChallenge> list(const std::filesystem::path& dir) {
         m.id = c.id.substr(cp::kPrefix.size());
         m.title = c.title;
         m.world = c.world;
-        m.type = c.type == 32 ? "1up" : c.session ? "session_spot" : c.manual ? "manual_spot" : "spot_battle";
+        m.type = c.type == 32 ? "1up" : c.type == 4 ? "skate" : c.type == 33 ? "hall_of_meat" : c.session ? "session_spot" : c.manual ? "manual_spot" : "spot_battle";
         m.start = detail::spot4(c.start);
-        m.wait = detail::spot4(c.wait);
+        if (c.waits.empty()) m.waits[0] = detail::spot4(c.wait);
+        for (std::size_t k = 0; k < c.waits.size() && k < m.waits.size(); ++k) m.waits[k] = detail::spot4(c.waits[k]);
         if (c.spot) m.spot = detail::spot4(*c.spot);
         m.anywhere = c.area_half == cp::kAnywhere;
         if (!m.anywhere) m.area_half = c.area_half;
@@ -94,7 +97,14 @@ inline std::string file_text(const std::vector<ModChallenge>& all) {
         c.set("world", m.world);
         if (m.time_limit >= 1.0) c.set("time_limit", m.time_limit);
         c.set("start", detail::spot_json(*m.start));
-        c.set("wait", detail::spot_json(m.wait.value_or(*m.start)));
+        std::vector<std::array<float, 4>> waits; // the placed seats, in order
+        for (const auto& w : m.waits) if (w) waits.push_back(*w);
+        c.set("wait", detail::spot_json(waits.empty() ? *m.start : waits[0]));
+        if (waits.size() > 1) {
+            auto a = json::Value::array();
+            for (const auto& w : waits) a.push(detail::spot_json(w));
+            c.set("waits", std::move(a));
+        }
         if (m.spot) c.set("spot", detail::spot_json(*m.spot));
         if (m.anywhere) c.set("area", "anywhere");
         else {
@@ -164,6 +174,72 @@ inline bool remove(const std::filesystem::path& dir, const std::string& id) {
     auto all = list(dir);
     const auto n = std::erase_if(all, [&](const ModChallenge& t) { return t.id == id; });
     return n > 0 && write(dir, all);
+}
+
+// ==== pack as .sce ==== (user, 2026-12-20: "allow you to pack your challenges into a SCE for distribution to other clients") the saved
+// challenges as a .sce the launcher's Import SCE takes (launcher/backend/mod_validator.py: a plain ZIP of info.json, thumb.png and mod/),
+// written beside the packs' folder as "<name>.sce". Its id and its challenges' ids come from `name` ("Rail Spots": pack rail_spots,
+// my_gap -> rail_spots_gap), so they never clash with the receiver's own My Challenges. `ids`: the saved ones packed (empty: all; the
+// Pack as .sce card's choice, 2026-12-20). Returns the file, empty (and `why`) when not.
+inline std::filesystem::path pack_sce(const std::filesystem::path& dir, const std::string& name, std::string& why, const std::vector<std::string>& ids = {}) {
+    auto all = list(dir);
+    if (all.empty()) { why = "save a challenge first"; return {}; }
+    if (!ids.empty()) std::erase_if(all, [&](const ModChallenge& c) { return std::find(ids.begin(), ids.end(), c.id) == ids.end(); });
+    if (all.empty()) { why = "choose a challenge first"; return {}; }
+    std::string slug, file_name;
+    for (const unsigned char c : name) {
+        if (std::isalnum(c)) slug += static_cast<char>(std::tolower(c));
+        else if (!slug.empty() && slug.back() != '_') slug += '_';
+        if (c >= 0x20 && c < 0x7f && !std::strchr("\\/:*?\"<>|", c)) file_name += static_cast<char>(c);
+    }
+    while (!slug.empty() && slug.back() == '_') slug.pop_back();
+    slug = slug.substr(0, 40);
+    if (slug.size() < 2) slug = "shared_challenges";
+    if (file_name.find_first_not_of(" .") == std::string::npos) file_name = slug;
+    for (auto& m : all) m.id = (slug + "_" + m.id.substr(m.id.starts_with("my_") ? 3 : 0)).substr(0, 64);
+    auto info = json::Value::object();
+    info.set("id", slug);
+    info.set("name", name.empty() ? std::string(kName) : name);
+    info.set("version", "1.0.0");
+    info.set("type", "challenges");
+    info.set("description", std::to_string(all.size()) + " challenges made in the game's Challenge Maker.");
+    std::vector<std::uint8_t> rgba(64 * 64 * 4); // the launcher wants a thumb.png: a plain tile
+    for (std::size_t i = 0; i < rgba.size(); i += 4) { rgba[i] = 40; rgba[i + 1] = 110; rgba[i + 2] = 130; rgba[i + 3] = 255; }
+    const auto thumb = skate3::render::encode_png_rgba(rgba, 64, 64);
+    const std::string info_text = json::write(info), challenges_text = file_text(all);
+    const std::vector<std::pair<std::string, std::string_view>> entries{
+        {"info.json", info_text}, {"thumb.png", {reinterpret_cast<const char*>(thumb.data()), thumb.size()}}, {"mod/challenges.json", challenges_text}};
+    // a stored (uncompressed) ZIP: each entry's local header and bytes, then the central directory and its end record
+    std::string zip, central;
+    const auto put = [](std::string& out, std::uint32_t v, int bytes) { for (int b = 0; b < bytes; ++b) out += static_cast<char>((v >> (8 * b)) & 0xffu); };
+    for (const auto& entry : entries) {
+        const std::string& path = entry.first;
+        const std::string_view bytes = entry.second;
+        const auto crc = skate3::render::crc32({reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()});
+        const auto size = static_cast<std::uint32_t>(bytes.size()), offset = static_cast<std::uint32_t>(zip.size());
+        const auto header = [&](std::string& out, bool central_entry) {
+            put(out, central_entry ? 0x02014b50u : 0x04034b50u, 4);
+            if (central_entry) put(out, 20, 2); // made by
+            put(out, 20, 2); put(out, 0, 2); put(out, 0, 2); // version needed, flags, stored
+            put(out, 0, 2); put(out, 0x21, 2);               // 1980-01-01 00:00
+            put(out, crc, 4); put(out, size, 4); put(out, size, 4);
+            put(out, static_cast<std::uint32_t>(path.size()), 2); put(out, 0, 2);
+            if (central_entry) { put(out, 0, 2); put(out, 0, 2); put(out, 0, 2); put(out, 0, 4); put(out, offset, 4); }
+            out += path;
+        };
+        header(zip, false);
+        zip.append(bytes);
+        header(central, true);
+    }
+    const auto central_at = static_cast<std::uint32_t>(zip.size());
+    zip += central;
+    put(zip, 0x06054b50u, 4); put(zip, 0, 2); put(zip, 0, 2);
+    put(zip, static_cast<std::uint32_t>(entries.size()), 2); put(zip, static_cast<std::uint32_t>(entries.size()), 2);
+    put(zip, static_cast<std::uint32_t>(central.size()), 4); put(zip, central_at, 4); put(zip, 0, 2);
+    std::error_code ec;
+    const auto file = std::filesystem::absolute(dir.parent_path().parent_path() / (file_name + ".sce"), ec);
+    if (!detail::write_file(file, zip)) { why = "could not write " + file.string(); return {}; }
+    return file;
 }
 
 } // namespace skate3::viewer::challenge_maker

@@ -58,6 +58,50 @@ OBJECT DROPPER OPENS WITHOUT THE BOARD, AND WITH ITS SOUND (2026-12-20, branch `
   then LB + B (--dropper-open-at): flow 122 speed^2 0.00004, start spot, PushState(55), the dropper opens at the skater; with sound
   (--audio-out null) FE_SOUND_PLAY sp_object_dropper sample 303; standing on the board still opens at once.
 - State: MERGED into CE main 352346d9 (user: "Merge it"; build clean, ctest 266 / 266), not pushed. No playtest has it yet.
+CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO EDIT, PACK AS .SCE (2026-12-20, branch `challenge-maker`
+  from CE main 56d3a645, worktree `.CLAUDE WORKSPACES\skate3-ce-challenge-maker`; user: "right so were gonna make this a proper gui,
+  firstly hide the player character completly and put the user in freecam with WASD controls ... in the menu that currently pops up for
+  challenge maker, have that allow you to pack your challenges into a SCE for distribution to other clients"). Builds on Drifty's
+  Challenge Maker (73582c66, c680a75b, 7f27b511, b4abdccc). Details: research/modding/CUSTOM_CHALLENGES.md "The Challenge Editor";
+  docs/MODDING.md "Challenge Maker (in the game)".
+- Game Settings > Mods > Custom Challenges > Challenge Maker > Open Editor (replaces Place in World): skater hidden, free camera (hold
+  right mouse: look + WASD / Q E / Shift), left the type (switching keeps what is placed; Reset Options clears it) and the key set
+  (Blender / Substance / Maya / Custom: click a row, click the box, press the key; saved in the mod's storage), right what the type needs
+  (Start, Waiting Spot 1-4, Scoring Boundary but for a 1 Up) with name / turn time / Save / Exit under it, gizmo on the picked one (move
+  arrows, rotate ring, scale handles for the boundary only), Test bottom left (saves, Party Play with the Party Play page's picks; in
+  the game Return to Edit or Esc ends it and reopens the editor where it was). S.K.A.T.E. and Hall of Meat are on the type lists now.
+- Format: optional `"waits"` (up to 4, by seat; `"wait"` still written as the first) -> Host::Custom::waits -> the waiting locators'
+  spawn slots. Online key adds `/waits=` only when a pack has them (existing packs keep their keys).
+- Page (user, same day: "remove all of these except open editor ... also remove save and play and save"): Challenge, Open Editor,
+  Delete (kept: the only way to delete one), Pack as .sce. Pack as .sce (user: "allow me to select multiple custom challenges that ive
+  made, use the same kinda UI thats use for custom random selections") opens Select Random's Custom Selection card on the saved ones
+  (all chosen at first; A / click choose, X all / none, Tab search); Y (Pack) names it and writes `<name>.sce` with the chosen ones beside
+  the packs' folder (stored ZIP: info.json, thumb.png, mod/challenges.json; pack and challenge ids from the name). Pad Y on that card
+  was not read before (its Search / Save Current did nothing on a pad); it is now.
+- Editor, later the same day (user: "for the time limit in the editor, have it so i can type the in there alongside the arrows ...
+  double clicking makes it change from fullscreen disable that while in the editor ... inbetween the arrows in the gimble render a
+  square ... and a ball in the centre that moves around all, make the gimble lines thicker maybe like 3px wide"): the Time Limit box
+  between < > takes seconds or m:ss (Enter; Esc drops it); move squares (two axes) and a centre ball (the camera's plane) on the
+  gizmo, its lines drawn three wide (~3 px); main.cpp turns double-click fullscreen off while any Lamp Editor panel is up.
+- Engine hooks (HOST): LampEditorPanel free_layout / shapes / lines / camera / hide_player / lock_cursor; ModPad keys / mouse_dx / dy /
+  wheel / typed; ModHost party_running / maker_leave_test / maker_pack (with ids) / maker_pick_pack (maker_show gone);
+  PartyPlaySetupScreen::start_at; PauseMenuHost::test_party_play / open_pack_picker (request_party_play gone).
+- Checked: build/game Release clean (/W4 /WX); ctest -E world_query_candidate 264 / 265 (mods_builtin's random-weather odds check
+  failed once under -j 6, passed alone twice); challenge_packs (seats written / read back, Pack as .sce's ZIP). Hidden University runs
+  (--challenges-dir scratch): the editor opens (debug camera, skater hidden), Reset Options, type switch, start + 2 waiting spots +
+  boundary placed by clicks, saved (file: wait + waits + spot), screenshot looked at; Test: saved, Party Play with the page's picks (1
+  player, Better Party Play), travelled, the box and 3 start / wait locations placed, its ready screen came up. After the page trim
+  and the Pack card: build clean, ctest -R "challenge|mods" 22 / 22 (challenge_packs: packing only the chosen ids); after the time box /
+  gizmo squares and ball / fullscreen switch: build clean, the same 22 / 22. Not seen in a game: the gizmo's new handles, line width
+  and the typed time.
+- NOT checked: Return to Edit / Esc back into the editor (the user's game started before that run); by hand: WASD / mouse look,
+  orbit / pan / zoom drags, gizmo drags, key capture (hidden runs have no real keyboard or mouse); a packed .sce through the launcher's
+  Import SCE (only the unit test's ZIP checks); four players on four seats; online with seats. The Pack card in a game at all (the
+  user's game was running: scratchpad cm-test\run_pack.ps1 is ready: page Pack row, card, one left out, pad Y, name accepted).
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 888422 = cddda6df
+  (tools/make_test_folder.py; the user's game data copied from My version, launcher updates off; sce-release-888422.sig beside it).
+  No hidden run of its exe yet (the user's game was running).
+- State: committed on `challenge-maker`, not merged.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
 - viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the

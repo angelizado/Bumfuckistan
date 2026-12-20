@@ -115,12 +115,13 @@ a fixed 16 x 12 x 16 m box round the start for now (a size field would be the ed
 User: "a in game challenge maker that i can make my own session spots 1ups and many and revert maps if i want in game". HOST.
 
 - **Where:** Game Settings > Mods > Custom Challenges > Challenge Maker (modding/src/builtin_mods.cpp CustomChallenges::maker_screen,
-  host rows only: nothing runs until a row is used). Rows: Challenge (New Challenge or a saved one to edit), Name (the text entry),
-  Type, Set Start Here, Set Waiting Spot Here, Set Spot Centre Here (not for a 1 Up), Spot Size (Anywhere, 8 x 4 x 8, 16 x 12 x 16,
-  32 x 16 x 32, 64 x 24 x 64 m), Time Limit (the game's own, 10 s .. 10 min), Save, Save and Play, Delete (A twice).
-- **Spots** are the skater's deck position and heading when A is pressed (`ModHost::maker_here`, main.cpp: lab.body() position,
-  atan2(forward.x, forward.z)), as Smokey's trainer took them; the world is `WorldDirectory::district_of` the map. Not the GodHand:
-  standing there is the whole placement.
+  host rows only: nothing runs until a row is used). Rows: Challenge (New Challenge or a saved one to edit), Open Editor, Delete (A
+  twice), Pack as .sce. (2026-12-20, user: "remove all of these except open editor ... also remove save and play and save": the Name,
+  Type, Set Start / Waiting Spot / Spot Centre Here, Spot Size, Time Limit, Save and Save and Play rows went; the editor sets them all.
+  "Anywhere" for a boundary type is only in files written before: the editor always places a box.)
+- **Spots** are placed in the editor (below); the world is `WorldDirectory::district_of` the map. `ModHost::maker_here` (the
+  skater's deck position and heading, main.cpp: lab.body() position, atan2(forward.x, forward.z)) is now only where Return to Edit
+  puts you back.
 - **Types** are the comp players' words on the game's own rules: 1 Up (type 32), Session Spot (53 + CumulativeScoring), Many = a
   "manual map" (`manual_spot`: 53 + SetManualAndWalkAsConnector true, so Host::custom_manuals_rule gives manuals keep the line, as
   Rock Blocks (Manual), research/PARTY_PLAY.md 33), Revert Map (`spot_battle`: the plain Spot Battle, manuals do not keep, as Library
@@ -128,21 +129,70 @@ User: "a in game challenge maker that i can make my own session spots 1ups and m
   spot is set, so every existing pack keeps its key.
 - **Saved** as the pack `my-challenges` ("My Challenges") in the packs' first folder (tools/deck_viewer/challenge_maker.hpp; written to
   a `.new` file, then renamed over the old one). Party Play lists it at once (its lists are read at each opening); the Challenge Map /
-  online registration read the packs at launch, so there after a restart. Save and Play: PauseMenuHost::request_party_play, The Legend
-  for each player (one with Better Party Play, else two).
-- **Place in World** (user, same day: "more like the glow painter tho where i can move the camera arround placing things"): the row
-  asks for the debug camera (assets::request_debug_camera_state, honoured now even with Control Settings > Debug Camera off: main.cpp)
-  and shows a Lamp Editor panel (assets::set_lamp_editor_panel), so the camera flies and the pad reaches the mod exactly as for the
-  Lamp Editor / Glow Painter. A = the selected marker at ModHost::raycast from the camera along its forward (300 m; else 10 m ahead),
-  heading = the camera's; the box's centre is put half its height less 1 m above the hit. What to drop is picked on the Place list (user: "i want like a menu to pick what
-  to place", then "more of a side menu", "on the left side", "i dont want the fly controlls changed"): Y opens it on the left
-  (LampEditorPanel::side_items, drawn by PauseMenuHost::render_lamp_editor in the game's font; the panel is modal, so the camera
-  holds still and its controls are never taken), D-pad up / down picks, left / right on the Box Width / Length / Height rows = -/+ 1 m
-  half size (repeats after 0.4 s, the bottom kept), A / Y back to flying. ModHost::maker_show hands the draft to main.cpp, which draws it with
-  DebugDraw (start green, waiting spot blue, box yellow, the selected one on top, the white ghost at the aim). B: maker_menu reopens
-  the page. HOST, no TU3 counterpart (the retail game has no challenge editor).
-- Test aid: `--menu-input host=core:mods/custom-challenges.maker` opens the page in a hidden run (then six `down`, `select` = Place
-  in World, `pad=a` drops, `pad=y` the list, `pad=down` / `pad=right/N` in it).
+  online registration read the packs at launch, so there after a restart.
+- **Place in World** (2026-12-17, pad: the debug camera, a Lamp Editor panel, a Place list on the left) was replaced on 2026-12-20 by
+  the Challenge Editor below (git show c680a75b / b4abdccc for the old code).
+
+### The Challenge Editor (2026-12-20)
+
+User: "were gonna make this a proper gui, firstly hide the player character completly and put the user in freecam with WASD controls,
+have a side bar on the right that shows like the items needed for that specific thing eg its a session spot it needs 4 waiting spots and
+1 start plus a scoring boundary ... allow me to move around on a gimbal it needs to have scale only when selecting the scoring
+boundaries, have a keybind set in the top left ... blender style, substance style, maya style, custom ... at the top above everything on
+the left is the type of challenge, if someone changes challenge type, remember what they had before ... add a reset options button ...
+right at the very bottom left add a button that says test, it will load you in with your PP settings ... return to edit and have
+pressing escape do the same thing ... allow you to pack your challenges into a SCE for distribution to other clients". HOST throughout
+(retail has no challenge editor).
+
+- **Code:** `modding/src/challenge_editor.hpp` (ChallengeEditor; the page's Open Editor row in builtin_mods.cpp CustomChallenges runs
+  it). Drawn through the Lamp Editor panel's new free layout (assets/host_graphics.hpp LampEditorPanel: `free_layout` + `shapes` boxes
+  and text, drawn by PauseMenuHost::render_lamp_editor; `lines` drawn in the world by main.cpp; `camera` = the debug camera's pose,
+  main.cpp applies it in place of the Manual Cam step; `hide_player` = set_player_hidden + no joint poses, as a plugin's possess;
+  `lock_cursor` = the cursor hidden and held still while a look / orbit drag runs). Input: ModPad's new `keys` (virtual-key codes held,
+  mouse buttons as VK 1 / 2 / 4), `mouse_dx / dy` (window pixels), `wheel`, `typed`, filled by main.cpp while a panel is up.
+- **Camera:** look = the view turned toward the mouse's move along the rendered camera's own right / up (camera_lens), so no handedness
+  is assumed; fly keys work only while Look is held (Unreal / Unity style), so a set's tool letters (Blender S, Maya W E) never clash
+  with them. Orbit / pan / zoom drags move round the picked item (else 10 m ahead).
+- **Key sets:** an action matches its key with exactly its modifiers (a modifier key's own bit aside); camera drags take the press whose
+  modifiers are all held, the most modifiers winning (Alt + right zooms where right alone looks). Custom = the set in use copied at the
+  first rebind, saved in the mod's storage (`editor_preset`, `editor_keys` "key.mods" per action).
+- **Items:** Start, Waiting Spot 1-4 (ModChallenge::waits by seat), Scoring Boundary (ModChallenge::spot + area_half; not for a 1 Up).
+  The type is only a field of one draft: switching never clears anything. Gizmo: move along world X / Y / Z (closest point of the axis
+  to the mouse ray), the ring turns the heading (the mouse ray on the level plane), the boundary's scale handles size its half sizes
+  along its own axes (height keeps the bottom). Placing: the collision hit under the mouse (ModHost::raycast, 500 m; else 10 m out),
+  heading = the camera's; the boundary stands on the ground 1 m into it. (2026-12-20, user: "inbetween the arrows in the gimble render a
+  square where you can move it along those directions and a ball in the centre that moves around all, make the gimble lines thicker
+  maybe like 3px wide") Move squares (handles 7-9: .22-.42 of the gizmo's size across the two other world axes, filled with lines,
+  the colour of the axis they are not on) and a ball (handle 10: a disc facing the camera, filled with rings) drag the item across a
+  plane: the square's, or the one facing the camera at the drag's start (the mouse ray against it, the move = hit - first hit). Hover
+  order: ball, square, arrow. The gizmo's lines are three lines side by side across the screen, .6 UI units apart (render's debug
+  lines are 1 px; about 3 px at 1080 / 1440 p).
+- **Time Limit typed** (2026-12-20, user: "have it so i can type the in there alongside the arrows"): the box between < > takes
+  digits and ":" ("90" or "1:30"; nothing typed keeps the time, 0 = the game's own, at most an hour); Enter or a click elsewhere takes
+  it, Esc drops it. < > go to the listed time under / over the current one, so a typed time steps on from where it is.
+- **No double-click fullscreen** (2026-12-20, user: "disable that while in the editor"): main.cpp's
+  set_double_click_fullscreen is off while any Lamp Editor panel is up (the Challenge Editor, its Test button, the Lamp Editor, the
+  Glow Painter), as it is under a menu.
+- **Several waiting spots (format):** `"waits"` (up to 4 spots); `"wait"` is still written as the first. challenge_packs.hpp
+  Challenge::waits -> party_play::Host::Custom::waits -> custom_location's spawn slots for the waiting fields (TurnBasedWaitingLocation,
+  WaitLocationRotation), seat k = player k; missing seats keep the side-by-side slots. The online key adds `/waits=` only when a pack has
+  them, so every existing pack keeps its key. Types S.K.A.T.E. (4) and Hall of Meat (33) are on the maker's list now too (the format
+  had them).
+- **Test:** saved, then Party Play with the Party Play page's picks (PartyPlaySetupScreen::start_at: its players, their skaters, Better
+  Party Play's difficulty / cutscenes; PauseMenuHost::test_party_play; take_party_play_request toggles
+  the pause stack only when it is open). The world reloads, so the mods start again: the draft and the editor are static in
+  CustomChallenges, a scene counter tells the game's scene (Return to Edit at the bottom left, Esc too: ModHost::maker_leave_test,
+  main.cpp leaves as Exit Party Play does, back at the skater's spot from when the editor opened) from the scene after it (the editor
+  opens again with its camera where it was).
+- **Pack as .sce** (page row): challenge_maker.hpp pack_sce writes a stored ZIP (info.json, thumb.png - the launcher's validator
+  needs one: a plain 64 x 64 tile, render::encode_png_rgba - and mod/challenges.json) as `<name>.sce` beside the packs' folder; pack
+  id and challenge ids from the name (my_gap -> rail_spots_gap). Which ones (2026-12-20, user: "allow me to select multiple custom
+  challenges that ive made, use the same kinda UI thats use for custom random selections"): the row opens Select Random's Custom
+  Selection card (ModHost::maker_pick_pack -> PauseMenuHost::open_pack_picker; RandomPicker::pack set = the pack card) on the saved
+  ones, all chosen at first, the left-out ones kept for the process (pack_off_); none chosen is allowed while choosing. Y (Pack)
+  opens the menu search's entry as "Name the Pack" ("My Challenges" in it); its accepted words give the mod the name and the chosen
+  ids (ModHost::maker_pack's `ids`). Pad Y on the card was not read before (its Search / Save Current hints did nothing on a pad);
+  it is now, for all three.
 
 ## Checks
 

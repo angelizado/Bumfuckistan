@@ -77,6 +77,9 @@ public:
         int difficulty = -1, round = 0, cutscenes = -1;
     };
     std::function<void(const Start&)> start;
+    // ==== challenge editor ==== the Start A on the Start row would make for `at` with the page's picks (players, their skaters, Better
+    // Party Play's difficulty and cutscenes; a 1-Up's All Rounds), the page never opened: its defaults
+    Start start_at(const Location& at);
 
     void prepare();                                                     // reads the lists (once)
     const std::array<std::vector<Location>, 4>& locations() { prepare(); return locations_; }
