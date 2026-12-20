@@ -427,7 +427,7 @@ One entry per item:
 | Field | |
 | --- | --- |
 | `image_file` | The texture, under `mod/`. It replaces the model's diffuse map, so it uses the same layout: a deck is the grip on the top half, the graphic on the bottom half and the ply edge in a strip down the right. Any size (it is scaled to at most 2048 a side); the game's own are 512 x 512. Only its colour is used: with the game's shading the item keeps the retail item's gloss (the game keeps that in the diffuse map's alpha), so a deck stays matte wood and grip; for your own gloss use PBR maps. |
-| `model` | What it goes on: an alias (below), the game's model name (e.g. `windbreaker_closed_male`) or its id (`0x9ca4448c26d404ce`). Skate 2, Skate 1 and marquee items work too, by the code Edit Skater copies (developer mode: Ctrl+C on the item): `0x<model>:0x<variant>`, the model and its `material` in one. |
+| `model` | What it goes on: an alias (below), the game's model name (e.g. `windbreaker_closed_male`) or its id (`0x9ca4448c26d404ce`). Skate 2, Skate 1 and marquee items work too, by the code Edit Skater copies (Ctrl+C on the item): `0x<model>:0x<variant>`, the model and its `material` in one. |
 | `name` | The name in Edit Skater (default: the image's file name). |
 | `thumbnail` | Optional: the picture in Edit Skater's grid. Default: the pack's `thumb.png` when the pack has one item, else the image itself (so the items of a bigger pack stay told apart); any item can name `thumb.png` too. |
 | `cosmetic_category` | Optional: a check that the model is that kind of item (`skateboard`, `shirt`, `pants`, `hat`, `shoes`, `socks` ...). `comsetic_category` is read too. |
@@ -458,7 +458,7 @@ lips) and `backpack` (Accessories > Props, `"cosmetic_category": "props"`); wris
 open top `undershirt_*`. The table with each one's model is in `research/modding/CUSTOM_COSMETICS.md`. A variant's id alone works
 as `model` too (the model that offers it, with that variant).
 
-**Item codes.** With developer mode on in the launcher (Settings > Developer), Edit Skater shows a Ctrl+C key at the top left over
+**Item codes.** Edit Skater shows a Ctrl+C key at the top left over
 its item lists: Ctrl+C copies the code of the item the highlight is on (not the one worn), `0x<model>:0x<variant>`, and shows it
 for a few seconds. Paste it into the Cosmetic Builder's Model box (it fills Variant too) or a pack's `model`: any item works,
 Skate 3's own, Skate 2's, Skate 1's and the marquee characters' (a Skate 2 / Skate 1 item needs that game's files set up, as in
@@ -467,7 +467,7 @@ the Y filter. `skate3_cosmetics_tool template <code> OUT.png` writes that item's
 `skate3_cosmetics_tool list <text or id>` names it, its gender and its variants (marquee items always, Skate 2 / Skate 1 ones when
 those games are set up).
 
-**Export Assets.** Developer mode also shows Export Assets in the launcher's sidebar: type an alias (`skateboard`,
+**Export Assets.** In the launcher's sidebar: type an alias (`skateboard`,
 `cigarette`, `backpack` ...) or paste an item code, pick GLB or OBJ, and Export... asks where to save it. The game writes the item's
 model out of your own game data (its LOD 0 in the bind pose, in metres, y up) with the variant's texture: inside the `.glb`, or a
 `.mtl` and a `_diffuse.png` beside the `.obj`. The same from a command line: `skate 3.exe --hidden --export-asset ITEM glb|obj OUT`.
@@ -554,7 +554,7 @@ Online, other Community Edition players see your character on a server that carr
 already takes (its skeleton, then each material). Over 50,000 points it is not sent and others see the default skater, and so does
 anyone who turns **Custom Meshes** off in Mods > Other.
 
-**Cosmetic Builder.** The launcher makes packs for you in developer mode (Settings > Developer > Developer mode, then the
+**Cosmetic Builder.** The launcher makes packs for you (the
 Cosmetic Builder button in the sidebar): name the pack, add items, pick each item's model from the alias list, drop its images
 on the Base colour / Normal / Roughness / Metallic / Ambient occlusion / Emissive / Edit Skater picture slots and the pack picture
 on its slot. The form is checked as you type (the launcher's own pack checks). Render Preview has the game draw the item: it

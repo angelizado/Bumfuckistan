@@ -153,7 +153,7 @@ class CosmeticBuilderPage(QWidget):
         self.item_model = QComboBox(); self.item_model.setEditable(True); self.item_model.setInsertPolicy(QComboBox.NoInsert)
         for alias, text in cb.model_choices(): self.item_model.addItem(f"{alias}  —  {text}", alias)
         self.item_model.setToolTip("An alias, the game's model name or its 0x id (skate3_cosmetics_tool list), or an item's code "
-                                   "copied in Edit Skater (developer mode: Ctrl+C on the item; fills Variant too)")
+                                   "copied in Edit Skater (Ctrl+C on the item; fills Variant too)")
         self.item_category = QComboBox(); self.item_category.setEditable(True)
         for c in ("", "skateboard", "wheels", "trucks", "shirt", "buttonshirt", "hoodie", "jacket", "sweater", "pants", "shorts", "hat", "shoes", "socks"):
             self.item_category.addItem(c or "(from the model)", c)
