@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+"SAVED YOUR PB" SHOWS OFFLINE TOO (2026-12-20, branch `pb-notice-offline` from CE main bc94102a, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
+  user: "saved pb text thing only works in online you need to render the chat box to show it just dont allow the user to type in it while
+  you in party play"). Not merged.
+- The PB auto-demo's line went to the chat box only in an online game, otherwise to the event log movie, which never showed. It now goes to
+  the chat box everywhere (main.cpp finish_saves). The chat box is drawn offline too; typing still needs the online server's chat, so
+  nobody can type in it in Party Play. The online code cleared the chat box every frame while online was on and no game was running; it
+  now clears only when a game is left, so an offline line stays.
+- Checked: a hidden University run with SKATE3_TEST_PB_DEMO=300 shows "Saved your PB: Test PB" at the top left (its demo was deleted
+  after). NOT checked: an online session left and rejoined (the clear on leaving).
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.
