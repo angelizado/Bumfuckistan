@@ -10,8 +10,8 @@
 //    (Blender, Substance, Maya or Custom: click an action's row, click the box, press the new key or mouse button);
 //  - right: what the type needs (its start, a waiting spot for each of the four seats, the scoring boundary but for a 1 Up), click one to
 //    pick it (one not placed yet goes where the world is clicked); under it the name, the turn time (< > or typed), Save and Exit;
-//  - the picked one carries a gizmo: move arrows, squares between them (two axes at once) and a ball (along the view), a rotate ring
-//    (its heading), scale handles (the boundary only), its lines about 3 px wide;
+//  - the picked one carries a gizmo: move arrows, squares between them (two axes at once) and a ball (snaps to the world), a rotate ring
+//    (its heading), scale handles, squares and a circle (the boundary only), its lines about 3 px wide;
 //  - Test at the bottom left (CustomChallenges saves it and starts Party Play; tick_test draws Return to Edit there, Esc does the same).
 // Drawn through the Lamp Editor panel (assets::LampEditorPanel free_layout, lines, camera, hide_player), read from ModPad's keys and
 // mouse. HOST: the retail game has no challenge editor.
@@ -251,8 +251,9 @@ private:
     struct View { Vec3 origin, forward, right, up; float upp; }; // upp: world units a UI pixel at distance 1
     enum class Tool { move, rotate, scale };
     // a gizmo drag: handle 0-2 the move arrows (x, y, z), 3 the ring, 4-6 the boundary's scale handles (its right, up, forward), 7-9 the
-    // move squares (the plane across world axis 0-2), 10 the ball (the plane facing the camera); normal / hit0: a square's or the ball's
-    // plane and where the mouse met it at the start
+    // move squares (the plane across world axis 0-2), 10 the ball (onto the world under the mouse), 11-13 the scale squares (the box's
+    // two axes that are not 0-2), 14 the scale circle (all three); normal / hit0: a move square's plane and where the mouse met it at the
+    // start; from: an axis drag's start, a scale square's / the circle's mouse distance from the centre on screen
     struct Drag { int handle = -1; Spot spot0{}; std::array<float, 3> half0{}; float from = 0.f; Vec3 normal{}, hit0{}; };
     static constexpr Colour kInk{.025f, .033f, .045f, .96f}, kCard{.067f, .086f, .11f, .98f}, kHover{.11f, .16f, .2f, 1.f},
                             kFocus{.15f, .27f, .33f, 1.f}, kEdge{.31f, .77f, .84f, 1.f}, kFaded{.21f, .27f, .31f, .95f};
@@ -265,7 +266,7 @@ private:
     static constexpr std::uint32_t kGreen = editor_colour::green, kBlue = editor_colour::blue, kYellow = editor_colour::yellow,
                                    kWhite = editor_colour::white, kRed = editor_colour::red, kOrange = editor_colour::orange, kDim = editor_colour::dim_yellow,
                                    kGrey = editor_colour::grey;
-    static constexpr float kSquareFrom = .22f, kSquareTo = .42f, kBall = .08f; // the move squares' span and the ball's radius, of the gizmo's size
+    static constexpr float kSquareFrom = .22f, kSquareTo = .42f, kBall = .08f, kCircle = .16f; // the squares' span, the ball's and the scale circle's radii, of the gizmo's size
 
     // this frame
     const ModPad* pad_ = nullptr;
@@ -504,11 +505,28 @@ private:
         return std::atan2(h.x - c.x, h.z - c.z) * 57.29578f;
     }
     Vec3 scale_tip(const Spot& s, const std::array<float, 3>& half, int k) const { return at(s) + heading_axis(s[3], k) * half[static_cast<std::size_t>(k)]; }
-    // a move square's corners: across the two world axes that are not k, between the arrows
-    static std::array<Vec3, 4> square(Vec3 ce, float size, int k) {
-        const Vec3 a = world_axis((k + 1) % 3) * size, b = world_axis((k + 2) % 3) * size;
+    // a square's corners: across the two axes that are not k (move: the world's; scale: the box's own), near the centre
+    static std::array<Vec3, 4> square(const Spot& s, float size, int k, bool own) {
+        const auto axis = [&](int i) { return own ? heading_axis(s[3], i) : world_axis(i); };
+        const Vec3 ce = at(s), a = axis((k + 1) % 3) * size, b = axis((k + 2) % 3) * size;
         return {ce + a * kSquareFrom + b * kSquareFrom, ce + a * kSquareTo + b * kSquareFrom, ce + a * kSquareTo + b * kSquareTo, ce + a * kSquareFrom + b * kSquareTo};
     }
+    bool over_square(const View& v, const std::array<Vec3, 4>& corners) const {
+        std::array<std::array<float, 2>, 4> q{};
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto pt = project(v, corners[i]);
+            if (!pt) return false;
+            q[i] = *pt;
+        }
+        return inside(*pad_->pointer, q);
+    }
+    // the mouse's distance from ce on screen (UI units): the ball's and the circle's hit tests, the scale squares' and circle's measure
+    std::optional<float> screen_distance(const View& v, Vec3 ce) const {
+        const auto pc = project(v, ce);
+        if (!pc || !pad_->pointer) return std::nullopt;
+        return std::hypot((*pad_->pointer)[0] - (*pc)[0], (*pad_->pointer)[1] - (*pc)[1]);
+    }
+    float screen_radius(const View& v, Vec3 ce, float r) const { return r / (std::max(.05f, render::dot(ce - v.origin, v.forward)) * v.upp); }
     // where the mouse ray meets the plane through c across n (nullopt: behind the camera or edge-on)
     static std::optional<Vec3> plane_hit(Vec3 c, Vec3 n, Vec3 ro, Vec3 rd) {
         const float den = render::dot(n, rd);
@@ -539,26 +557,15 @@ private:
             if (const float d = segment_distance(p, *pa, *pb); d < best_d) { best_d = d; best = id; }
         };
         switch (tool_for(selected_)) {
-        case Tool::move:
-            if (const auto pc = project(v, ce)) { // the ball first, then a square, then an arrow
-                const float z = std::max(.05f, render::dot(ce - v.origin, v.forward));
-                if (std::hypot(p[0] - (*pc)[0], p[1] - (*pc)[1]) < size * kBall / (z * v.upp) + 3.f) return 10;
-            }
-            for (int k = 0; k < 3; ++k) {
-                std::array<std::array<float, 2>, 4> q{};
-                bool seen = true;
-                const auto corners = square(ce, size, k);
-                for (std::size_t i = 0; i < 4; ++i) {
-                    const auto pt = project(v, corners[i]);
-                    seen = seen && pt.has_value();
-                    if (pt) q[i] = *pt;
-                }
-                if (seen && inside(p, q)) return 7 + k;
-            }
+        case Tool::move: // the ball first, then a square, then an arrow
+            if (const auto d = screen_distance(v, ce); d && *d < screen_radius(v, ce, size * kBall) + 3.f) return 10;
+            for (int k = 0; k < 3; ++k) if (over_square(v, square(s, size, k, false))) return 7 + k;
             for (int k = 0; k < 3; ++k) seg(ce, ce + world_axis(k) * size, k);
             break;
         case Tool::rotate: for (int k = 0; k < 48; ++k) seg(ring_point(ce, size, k), ring_point(ce, size, k + 1), 3); break;
-        case Tool::scale:
+        case Tool::scale: // the circle's ring first, then a square, then an end handle
+            if (const auto d = screen_distance(v, ce); d && std::abs(*d - screen_radius(v, ce, size * kCircle)) < 6.f) return 14;
+            for (int k = 0; k < 3; ++k) if (over_square(v, square(s, size, k, true))) return 11 + k;
             for (int k = 0; k < 3; ++k)
                 if (const auto pt = project(v, scale_tip(s, c.area_half, k))) {
                     if (const float d = std::hypot(p[0] - (*pt)[0], p[1] - (*pt)[1]); d < 12.f && d < best_d) { best_d = d; best = 4 + k; }
@@ -590,13 +597,35 @@ private:
         ok = m.has_value();
         return m.value_or(0.f);
     }
-    void drag_frame(ModChallenge& c, const View& v) {
+    void drag_frame(ModChallenge& c, const View& v, const ModHost& host) {
         if (!drag_ || !pad_->pointer || selected_ < 0) return;
         const Vec3 rd = ray(v, *pad_->pointer);
-        if (drag_->handle >= 7) { // a square or the ball: the item follows the mouse across that plane
+        if (drag_->handle >= 11) { // a scale square (two of the box's axes) or the circle (all three): by the mouse's distance from the centre
+            // on screen against the grab's, as Blender scales; the bottom stays where it was
+            auto& s = item(c, selected_);
+            const auto d = screen_distance(v, at(drag_->spot0));
+            if (!s || !d) return;
+            auto half = drag_->half0;
+            for (int a = 0; a < 3; ++a)
+                if (drag_->handle == 14 || a != drag_->handle - 11)
+                    half[static_cast<std::size_t>(a)] = std::clamp(drag_->half0[static_cast<std::size_t>(a)] * *d / drag_->from, .5f, 200.f);
+            Spot next = drag_->spot0;
+            next[1] = drag_->spot0[1] + (half[1] - drag_->half0[1]);
+            c.area_half = half;
+            c.anywhere = false;
+            s = next;
+            return;
+        }
+        if (drag_->handle >= 7) { // a square: the item follows the mouse across its plane; the ball: onto the world under the mouse
             auto& s = item(c, selected_);
             if (!s) { drag_.reset(); return; }
-            if (const auto h = plane_hit(at(drag_->spot0), drag_->normal, v.origin, rd)) {
+            if (drag_->handle == 10) { // (user, 2026-12-20: "make it so the dot to move shi in the gimble is to the plane kinda how blender has the
+                // snap base thing to faces other wise its extremely hared to tell where they are cause the gimble has no depth cues") Blender's
+                // Snap to Face: the collision hit under the mouse (the boundary stands on it as placed); nothing hit (the sky): it stays
+                std::optional<std::array<float, 6>> hit;
+                if (host.raycast) hit = host.raycast({v.origin.x, v.origin.y, v.origin.z}, {rd.x, rd.y, rd.z}, 500.f);
+                if (hit) s = Spot{(*hit)[0], (*hit)[1] + (selected_ == 5 ? c.area_half[1] - 1.f : 0.f), (*hit)[2], drag_->spot0[3]};
+            } else if (const auto h = plane_hit(at(drag_->spot0), drag_->normal, v.origin, rd)) {
                 const Vec3 p = at(drag_->spot0) + (*h - drag_->hit0);
                 s = Spot{p.x, p.y, p.z, drag_->spot0[3]};
             }
@@ -634,7 +663,7 @@ private:
                 log.push_back("editor " + item_name(selected_) + t);
             }
         }
-        drag_frame(c, v);
+        drag_frame(c, v, host);
         const int hovered = picked && *picked && !drag_ && camera_drag_ < 0 && !over_ui ? handle_under_mouse(v, c, **picked) : -1;
         if (click_) {
             click_ = false;
@@ -642,8 +671,13 @@ private:
                 Drag g{hovered, **picked, c.area_half, 0.f};
                 bool ok = false;
                 const Vec3 rd = ray(v, *pad_->pointer);
-                if (hovered >= 7) {
-                    g.normal = hovered == 10 ? v.forward : world_axis(hovered - 7);
+                if (hovered >= 11) { // a scale square or the circle: the grab's distance from the centre (at least a few units: no jump)
+                    const auto d = screen_distance(v, at(g.spot0));
+                    ok = d.has_value();
+                    g.from = std::max(4.f, d.value_or(0.f));
+                } else if (hovered == 10) ok = true; // (the ball snaps: no plane)
+                else if (hovered >= 7) {
+                    g.normal = world_axis(hovered - 7);
                     const auto h = plane_hit(at(g.spot0), g.normal, v.origin, rd);
                     ok = h.has_value();
                     g.hit0 = h.value_or(Vec3{});
@@ -684,21 +718,8 @@ private:
         // the centre that moves around all, make the gimble lines thicker maybe like 3px wide")
         case Tool::move:
             for (int k = 0; k < 3; ++k) arrow(ce, ce + world_axis(k) * size, lit == k ? kWhite : axis_colour[k], true, &v);
-            for (int k = 0; k < 3; ++k) { // a square filled with lines across it, in the colour of the axis it is not on
-                const auto q = square(ce, size, k);
-                for (int i = 0; i <= 8; ++i) {
-                    const float t = static_cast<float>(i) / 8.f;
-                    line(q[0] + (q[3] - q[0]) * t, q[1] + (q[2] - q[1]) * t, lit == 7 + k ? kWhite : axis_colour[k], true, &v);
-                }
-            }
-            for (int ring = 1; ring <= 4; ++ring) { // the ball: a disc facing the camera, filled with rings
-                const float radius = size * kBall * static_cast<float>(ring) / 4.f;
-                for (int k = 0; k < 16; ++k) {
-                    const float a0 = static_cast<float>(k) * .3926991f, a1 = static_cast<float>(k + 1) * .3926991f;
-                    line(ce + (v.right * std::cos(a0) + v.up * std::sin(a0)) * radius, ce + (v.right * std::cos(a1) + v.up * std::sin(a1)) * radius,
-                         lit == 10 ? kWhite : kGrey, true, &v);
-                }
-            }
+            for (int k = 0; k < 3; ++k) filled_square(v, square(s, size, k, false), lit == 7 + k ? kWhite : axis_colour[k]);
+            for (int ring = 1; ring <= 4; ++ring) facing_ring(v, ce, size * kBall * static_cast<float>(ring) / 4.f, lit == 10 ? kWhite : kGrey); // the ball
             break;
         case Tool::rotate:
             for (int k = 0; k < 48; ++k) line(ring_point(ce, size, k), ring_point(ce, size, k + 1), lit == 3 ? kWhite : kOrange, true, &v);
@@ -711,7 +732,22 @@ private:
                 line(ce, tip, lit == 4 + k ? kWhite : axis_colour[k], true, &v);
                 box({tip.x, tip.y, tip.z, s[3]}, {cube, cube, cube}, lit == 4 + k ? kWhite : axis_colour[k], true, &v);
             }
+            // (user, 2026-12-20: "also the scale gimble is missing the squares and centre circle too")
+            for (int k = 0; k < 3; ++k) filled_square(v, square(s, size, k, true), lit == 11 + k ? kWhite : axis_colour[k]);
+            facing_ring(v, ce, size * kCircle, lit == 14 ? kWhite : kGrey);
             break;
+        }
+    }
+    void filled_square(const View& v, const std::array<Vec3, 4>& q, std::uint32_t colour) { // lines across it, in the colour of the axis it is not on
+        for (int i = 0; i <= 8; ++i) {
+            const float t = static_cast<float>(i) / 8.f;
+            line(q[0] + (q[3] - q[0]) * t, q[1] + (q[2] - q[1]) * t, colour, true, &v);
+        }
+    }
+    void facing_ring(const View& v, Vec3 ce, float radius, std::uint32_t colour) { // a circle facing the camera
+        for (int k = 0; k < 24; ++k) {
+            const float a0 = static_cast<float>(k) * .2617994f, a1 = static_cast<float>(k + 1) * .2617994f;
+            line(ce + (v.right * std::cos(a0) + v.up * std::sin(a0)) * radius, ce + (v.right * std::cos(a1) + v.up * std::sin(a1)) * radius, colour, true, &v);
         }
     }
     // wide (the gizmo's): three lines side by side across the screen, .6 UI units apart (about 3 px wide at 1080 / 1440 p)

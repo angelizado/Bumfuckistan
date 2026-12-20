@@ -914,8 +914,10 @@ Open Editor is the mouse and keyboard editor. Your skater is hidden and the came
 - Right: what the type needs: the Start, Waiting Spot 1 to 4 (each player's own spot while he waits; the ones you leave out stand
   beside the first) and the Scoring Boundary (not for a 1 Up). Click one to pick it. One not placed yet follows the mouse in white;
   click the world to put it there. A placed one carries a gizmo: drag an arrow to move it along that axis, a square between two arrows
-  to move it across both, the ball in the middle to move it across the screen, the ring to turn it, and (the boundary only, with the
-  scale tool) a handle to size the box. Clicking a marker in the world picks it too.
+  to move it across both, the ball in the middle to drag it onto whatever is under the mouse (the ground, a ledge, a roof: Blender's
+  Snap to Face; over the sky it stays put), the ring to turn it, and (the boundary only, with the scale tool) an end handle to size
+  the box along one side, a square to size it along two at once, or the circle round the middle to size it all over (the bottom stays
+  on the ground). Clicking a marker in the world picks it too.
 - Right, under it: the name (click it and type), the turn time (< > step through the usual times; click the box between them and type
   seconds, `90`, or minutes:seconds, `1:30`, then Enter; `0` is the game's own), Save and Exit.
 - A double click does not switch fullscreen while the editor is up.

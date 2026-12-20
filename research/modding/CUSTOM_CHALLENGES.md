@@ -163,8 +163,14 @@ pressing escape do the same thing ... allow you to pack your challenges into a S
   heading = the camera's; the boundary stands on the ground 1 m into it. (2026-12-20, user: "inbetween the arrows in the gimble render a
   square where you can move it along those directions and a ball in the centre that moves around all, make the gimble lines thicker
   maybe like 3px wide") Move squares (handles 7-9: .22-.42 of the gizmo's size across the two other world axes, filled with lines,
-  the colour of the axis they are not on) and a ball (handle 10: a disc facing the camera, filled with rings) drag the item across a
-  plane: the square's, or the one facing the camera at the drag's start (the mouse ray against it, the move = hit - first hit). Hover
+  the colour of the axis they are not on) drag the item across their plane (the mouse ray against it, the move = hit - first hit); the
+  ball (handle 10: a disc facing the camera, filled with rings) drags it onto the collision under the mouse, ModHost::raycast as
+  placing does, the boundary raised as placed (same day, user: "make it so the dot to move shi in the gimble is to the plane kinda how
+  blender has the snap base thing to faces other wise its extremely hared to tell where they are cause the gimble has no depth cues";
+  it was the plane facing the camera; nothing hit: it stays). Scale (same day, user: "also the scale gimble is missing the squares and
+  centre circle too"): squares across the box's own axes (handles 11-13, two axes) and a circle round the centre facing the camera
+  (handle 14, all three) scale the half sizes by the mouse's screen distance from the centre against the grab's (Blender's way; at
+  least 4 UI units, so a grab near the centre does not jump); the bottom stays. Hover
   order: ball, square, arrow. The gizmo's lines are three lines side by side across the screen, .6 UI units apart (render's debug
   lines are 1 px; about 3 px at 1080 / 1440 p).
 - **Time Limit typed** (2026-12-20, user: "have it so i can type the in there alongside the arrows"): the box between < > takes

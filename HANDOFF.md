@@ -101,6 +101,12 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
   challenges), A left one out, pad Y opened "Name the Pack", accepted -> the .sce held only the chosen one; screenshot of the card
   looked at ("Pack as .sce: 1 of 2 Chosen", the left-out one dim, A Choose / X Choose All / Y Pack / B Back). Its "Packed: <whole
   path>" note ran past the page's edge: now "Packed: <file> (in <folder>)" (follow-up commit on `challenge-maker`).
+- Follow-up (user: "make it so the dot to move shi in the gimble is to the plane kinda how blender has the snap base thing to faces
+  other wise its extremely hared to tell where they are cause the gimble has no depth cues"): the gizmo's centre ball snaps the item
+  onto the collision under the mouse (ModHost::raycast, as placing; the boundary stands on it; over the sky it stays), was the plane
+  facing the camera. Then (user: "also the scale gimble is missing the squares and centre circle too"): the scale gizmo has squares
+  (two of the box's axes) and a circle round the centre (all three), sized by the mouse's screen distance from the centre. On
+  `challenge-maker`, not merged.
 - Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 487344 = ff5a2349 + the
   Packed note fix (refreshed in place twice: 642146, then 487344; the user's own state there - challenges made while testing,
   profile, PBs, config.ini, mod-data - checked byte-identical after each; My version's data NOT copied over it again).

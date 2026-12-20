@@ -20634,7 +20634,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 {"UP",{VK_UP,XINPUT_GAMEPAD_DPAD_UP}},{"DOWN",{VK_DOWN,XINPUT_GAMEPAD_DPAD_DOWN}},{"LEFT",{VK_LEFT,XINPUT_GAMEPAD_DPAD_LEFT}},
                                 {"RIGHT",{VK_RIGHT,XINPUT_GAMEPAD_DPAD_RIGHT}},{"X",{'X',XINPUT_GAMEPAD_A}},{"C",{'C',XINPUT_GAMEPAD_B}},{"Z",{'Z',XINPUT_GAMEPAD_X}},
                                 {"V",{'V',XINPUT_GAMEPAD_Y}},{"Q",{'Q',XINPUT_GAMEPAD_LEFT_SHOULDER}},{"E",{'E',XINPUT_GAMEPAD_RIGHT_SHOULDER}},
-                                {"SPACE",{VK_SPACE,XINPUT_GAMEPAD_BACK}},{"TAB",{VK_TAB,0}},{"BACK",{VK_BACK,0}},{"T",{'T',0}}};
+                                {"SPACE",{VK_SPACE,XINPUT_GAMEPAD_BACK}},{"TAB",{VK_TAB,0}},{"BACK",{VK_BACK,0}},{"T",{'T',0}},{"S",{'S',0}}}; // (S: the Challenge Editor's scale tool)
                             const auto spec=action.substr(3);const auto slash=spec.find('/');
                             const int hold=slash==std::string::npos?4:std::max(1,std::stoi(spec.substr(slash+1)));
                             if(const auto k=keys.find(spec.substr(0,slash));k!=keys.end()){
