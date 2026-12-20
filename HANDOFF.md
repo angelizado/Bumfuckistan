@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE OBJECT HUD (SESSION MARKER PROPS) IS DRAWN (2026-12-20, branch `marker-props` from CE main d53f4f8d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "adding props to your session marker doesnt work at all, even
+  the ui doesnt popup for it")
+- Off the board holding RB on a prop, the object HUD (hud2/actionoverlay2 state 4: Upright Object / Reset Objects / Add to or
+  Remove from Session-Marker) was never drawn: mission_host->fill clears the entry model every frame before the menu draws,
+  and the HUD set its view after the draw (main.cpp), so the overlay only ever saw `hidden`. The D-pad actions themselves worked.
+  Now its params are kept (`dmo_hud_view`) and put back after the fill while it is up (a sign-up's own view wins).
+- Unchanged, as TU3: the HUD shows only while a prop is grabbed / qualified (RB); Add does nothing for an Object Dropper spawn
+  (null asset id, 82899F64), only its sound plays.
+- Checked: full build exit 0 and ctest -E world_query_candidate 265 / 265 (with `location-tabs-flat` on a throwaway merge); the
+  old marker_bin.txt script (University bin, hidden): before, mid-grab picture with no overlay
+  while the log said `DMO_HUD up`; after, the overlay drawn (Upright Object / Reset Objects / Remove from Session-Marker), the
+  bin saved to the marker and back on Go To Marker (pictures: session notes marker-hud-before.png / -after.png).
+- State: committed on `marker-props`, not merged.
 DISCORD STATUS: THE INVITE BUTTON GOES TO THE NEW SERVER LINK (2026-12-20, branch `discord-invite` from CE main e14fee6f,
   worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "update the discord link in the RPC to link to this
   https://discord.gg/6TwX3RkGuw")
