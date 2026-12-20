@@ -214,6 +214,7 @@ struct Config {
     std::optional<bool> skate_barrier_break;       // ==== barrier break ==== Skate 2's S.K.A.T.E. rule: getting off the board does not fail the attempt
     std::optional<bool> skate_out_of_bounds;       // ==== skate out of bounds ==== out-of-bounds (teleport) and grass (bail) surfaces do nothing
     std::optional<bool> no_invisible_walls;        // ==== no invisible walls ==== the undrawn walls at the map edges do not collide
+    std::optional<bool> instant_marker_teleport;   // ==== instant marker teleport ==== Go To Marker with no hold and no static
     std::optional<bool> no_board_magnetism;        // ==== no board magnetism ==== an on-foot jump is not bent onto the board
     std::optional<bool> online_free_roam;          // ==== online free roam ==== no play area in an online free skate
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
@@ -265,6 +266,8 @@ inline constexpr const char* debug_camera_description =
 
 // ==== online physics ==== the comment save_setting writes above online_physics in a file that lacks it (the Mods > Other row's).
 // ==== no board magnetism ==== (Mods > Other row and config.ini)
+inline constexpr const char* instant_marker_teleport_description =
+    "Instant marker teleport (on / off): LB + D-pad up takes you back to your marker at once, with no hold and no static.";
 inline constexpr const char* no_board_magnetism_description =
     "No board magnetism (on / off): a jump on foot is no longer pulled onto your board; you land on it only if the jump already comes down on the deck. Y still gets you on (the board comes to your hands). Offline only.";
 inline constexpr const char* online_physics_description =
@@ -473,6 +476,9 @@ inline const char* default_text =
     "# No board magnetism (on / off): a jump on foot is no longer pulled onto your board; you land on it only if the jump\n"
     "# already comes down on the deck. Y still gets you on (the board comes to your hands). Offline only.\n"
     "no_board_magnetism = off\n"
+    "\n"
+    "# Instant marker teleport (on / off): LB + D-pad up takes you back to your marker at once, with no hold and no static.\n"
+    "instant_marker_teleport = off\n"
     "\n"
     "# Online free roam (on / off): in an online free skate the play area is gone, so you can skate anywhere in the district\n"
     "# (skate_out_of_bounds and no_invisible_walls work there too). Challenge rounds keep their play area.\n"
@@ -710,6 +716,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "no_invisible_walls") { // ==== no invisible walls ====
             config.no_invisible_walls = parse_bool(value);
             if (!config.no_invisible_walls) std::cout << "CONFIG line " << number << ": no_invisible_walls needs on or off, got \"" << value << "\"\n";
+        } else if (key == "instant_marker_teleport") { // ==== instant marker teleport ====
+            config.instant_marker_teleport = parse_bool(value);
+            if (!config.instant_marker_teleport) std::cout << "CONFIG line " << number << ": instant_marker_teleport needs on or off, got \"" << value << "\"\n";
         } else if (key == "no_board_magnetism") { // ==== no board magnetism ====
             config.no_board_magnetism = parse_bool(value);
             if (!config.no_board_magnetism) std::cout << "CONFIG line " << number << ": no_board_magnetism needs on or off, got \"" << value << "\"\n";

@@ -280,3 +280,12 @@ the mark, the return's stance and on-board); the next run of the same map sets i
 set, MarkerReturn). Play Mode and Call Skater reload the map too and keep it now. A scene's run (the set, the picker) and a played demo
 leave it; another map's run replaces it.
 - Checked: skate3_deck_viewer Release clean (with update-check, local test branch); a hidden run: marker placed at 308.60, 74.29, -438.92 (--marker-test), pause > Edit Skaters > Edit Skater (SKATE3_SCENE_INPUT), Finish, back on University: "MARKER kept from the last run of this map at 308.603,74.2875,-438.923 on board" (private\cas put back after). Not checked: by hand, Play Mode / Call Skater reloads, Go To Marker after the return.
+
+## Instant Marker Teleport (HOST option, 2026-12-20)
+
+User: "add instant marker teleport to other mods pls too", "and none of the static stuff when teleporting just make it instant".
+Mods > Other row (config.ini `instant_marker_teleport`, `--instant-marker-teleport`): `SessionMarker::host_instant` makes the first
+held tick of SessionMarkerUse return (still once per hold; IsSafeToUseSessionMarker, the 0.5 m minimum and the challenge rule kept)
+and sends progress 0, with no 3-tick 1.0 after, so the cMsgTeleport static never shows. Off is retail. The return itself is the same
+Actor::Teleport route (a tick later, the pop-parity rule). Checked: session_marker_tests; hidden University, marker set at tick 617,
+pushed away, a 3-frame LB + up tap: "MARKER tick 2250 teleport to ..." with the option, nothing without.

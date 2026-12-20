@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+INSTANT MARKER TELEPORT (2026-12-20, branch `hdri-presets`, worktree .claude/worktrees/hdri-presets; user: "add instant marker teleport
+  to other mods pls too", "Skip the marker hold", "and none of the static stuff when teleporting just make it instant"). research/SESSION_MARKER.md.
+- Game Settings > Mods > Other: Instant Marker Teleport (off by default; config.ini instant_marker_teleport, --instant-marker-teleport).
+  On: the first held tick of LB + D-pad up returns (SessionMarker::host_instant), progress 0 so no static; once per hold, safe / 0.5 m /
+  challenge rules unchanged. Off = retail.
+- Checked: build/game Release (but tools/neon_dump, broken on origin/main); ctest -E world_query_candidate 264/264 (session_marker_tests
+  and playtest_config_tests cover it); hidden University runs, a 3-frame LB + up tap: teleports with the option, nothing without.
+- Not checked: by hand, the static's absence on screen, demo playback (the option is not in a demo's header), online.
+- State: pushed to main.
+
 REPLAY EDITOR: RETAIL 10 MM, "OTHER FISHEYE" ROW (2026-12-20, branch `replay-10mm-retail` from origin/main e243d531, worktree
   .claude/worktrees/replay-10mm; asked through another session, user: "add back the original 10mm camera in replay not the current one
   but have the one in the game now be a toggle called other fisheye", "i mean in replay editor").

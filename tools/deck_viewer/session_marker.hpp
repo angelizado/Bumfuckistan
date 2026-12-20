@@ -32,6 +32,9 @@ public:
     };
     // One 60 Hz tick. `set` / `use` are the cInput states 42 / 43; `here` the actor now; `safe` IsSafeToUseSessionMarker.
     float host_speed = 1.f; // ==== Realistic Mod ==== x the hold's pace (Krinsher's "Back To Marker Speed")
+    // ==== instant marker teleport ==== HOST (Mods > Other, user 2026-12-20: "none of the static stuff when teleporting just make it
+    // instant"): the first held tick returns (still once per hold, still the 0.5 m and safe rules) and no static is sent.
+    bool host_instant = false;
     Result tick(bool set, bool use, const Mark& here, bool safe, bool can_place = true) {
         Result r;
         if (set) {
@@ -46,8 +49,8 @@ public:
                     const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
                     if (d > 0.5f) {
                         const float required = d > 100.f ? (d < 1000.f ? d * 0.0008888889f + 0.11111111f : 1.f) : 0.2f;
-                        if (safe && hold_ > required) { used_ = true; after_ = 3; r.event = Event::teleport; }
-                        r.progress = std::clamp(hold_ / required, 0.f, 1.f);
+                        if (safe && (host_instant || hold_ > required)) { used_ = true; after_ = host_instant ? 0 : 3; r.event = Event::teleport; }
+                        r.progress = host_instant ? 0.f : std::clamp(hold_ / required, 0.f, 1.f);
                     }
                 }
             }

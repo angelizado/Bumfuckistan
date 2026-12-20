@@ -99,6 +99,7 @@ show it), **A** steps to the next value, **B** goes back.
 | Barrier Break | `skate_barrier_break` | at once (the next challenge) |
 | Skate Out of Bounds | `skate_out_of_bounds` | at once: out-of-bounds ground no longer teleports you back and grass no longer makes you bail; online only with Online Free Roam, in free skate |
 | No Invisible Walls | `no_invisible_walls` | at once: the walls you cannot see at the edges of Downtown are gone; online only with Online Free Roam, in free skate |
+| Instant Marker Teleport | `instant_marker_teleport` | at once: LB + D-pad up (or Go To Marker) takes you back to your marker straight away, with no hold and no static. Still once per press, never during a challenge |
 | No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only, not in a played demo |
 | Online Free Roam | `online_free_roam` | at once: no play area in an online free skate; rounds keep theirs |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
