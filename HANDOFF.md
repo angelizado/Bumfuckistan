@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DRIFTY'S GITHUB MAIN MERGED; HIS SHIPPED GRAPHICS PRESETS LOAD (2026-12-20, CE main session, on main; user: "Merge and rebuild")
+- origin/main 87d60b45 (Drifty's 10 commits since our push 6d5fc71e: shipped sky presets + Red Night + Driftys Look, Glow Painter
+  paint for Skate It / Rob's Fantasy Plaza / Parkade / Community Center / San Van, Instant Marker Teleport, the replay editor's
+  retail lens + Other Fisheye row, pooled map texture memory for Intel Arc, Scoring Box walls) merged as 9998c581. Conflicts:
+  HANDOFF.md (both kept); docs/MODDING.md (his Better Party Play row with Bounding Box Walls, our PB Leaderboard row without Y).
+- Fix after it (modding/src/builtin_mods.cpp load_preset): `go-reflection-source` writes a `reflections` key that his shipped
+  presets (and any preset saved before it) lack, so "every written key present" refused them ("Invalid preset"; mods_builtin
+  "Loading the shipped Big Sky ..." failed). A preset with `live_reflections` now passes; read_appearance already maps it.
+  mods_builtin passes (twice alone).
+- State: on main, not pushed.
 REPLAY EDITOR: OPENS ON THE GAME CAMERA (2026-12-20, branch `replay-game-camera` from CE main 2bca374e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "make game camera the default when you open replay editor
   instead of follow camera even when youve not selected the camera type like when its like this before you edit the time line")
