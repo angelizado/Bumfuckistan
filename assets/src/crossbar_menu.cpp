@@ -672,6 +672,14 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
     const bool party_tab = mode_->key == "#Party Play" &&
                            std::any_of(tab.items.begin(), tab.items.end(), [](const std::string& n) { return n == "RestartChallenge" || n == "ExitPartyPlay"; });
     const bool party_mode = mode_->key == "#Party Play", online_mode = !mode_->variants.empty();
+    // ==== Party Play map ==== (HOST, user 2026-12-20: "while in party play you can access challenge map too to swap the challenge without
+    // having to leave PP") the Challenge Map row under Restart Challenge: it opens the Party Play map (PauseFrontEnd), whose pick and
+    // setup page start the new game as from free skate
+    if (party_tab)
+        if (const auto* map = tables_->item("ChallengeMap"); map && std::find(out.begin(), out.end(), map) == out.end()) {
+            const auto restart = std::find_if(out.begin(), out.end(), [](const CrossbarItem* item) { return item->name == "RestartChallenge"; });
+            out.insert(restart != out.end() ? restart + 1 : out.begin(), map);
+        }
     if (facts.pbs_available) {
         const auto named = [&](std::string_view n) { return std::find_if(out.begin(), out.end(), [n](const CrossbarItem* item) { return item->name == n; }); };
         const auto has_party_row = [](const CrossbarTab& t) { return std::find(t.items.begin(), t.items.end(), "PartyPlay") != t.items.end(); };
