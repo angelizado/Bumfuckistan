@@ -34,7 +34,7 @@ PARTY PLAY: THE CHALLENGE MAP IN THE PAUSE MENU SWAPS THE GAME (2026-12-20, bran
   Arbor Ledge, its confirm, the setup page (Challenge: Spot Battle: Arbor Ledge), Start Party Play: "PARTY_PLAY travelling to
   ots_dwtn_06_ol (DownTown ...)" and the new party started there. Test aid note: while a party's ready screen is up, --menu-input
   presses go to it, not the menu (the run used --party-flag press_a=0).
-- State: committed on `pp-challenge-map`, not merged.
+- State: MERGED into CE main e14fee6f (user: "Merge it"; build clean, ctest 266 / 266), not pushed.
 OBJECT DROPPER OPENS WITHOUT THE BOARD, AND WITH ITS SOUND (2026-12-20, branch `dropper-open` from CE main 56d3a645, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "if you dont got your board in your hand or on it you cant open
   object dropper also theres a sound when you open object dropper thats missing")
