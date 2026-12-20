@@ -13,9 +13,14 @@ overhaul but no weather"): id `weather`, config.ini `[mods] weather` (on by defa
 Graphics Overhaul > Sky & Fog before; the overhaul's presets no longer carry it.
 
 Game Settings > Mods > Weather: **Weather** (Clear, Sunny, Cloudy, After Rain, Rain, Thunderstorm, Snow), **Weather Intensity** (1..10,
-5 by default; **Wetness** in its place under After Rain, 1..10, 3 by default), **Random Weather** (Off) and **Random Every** (2 / 5 /
-10 / 20 minutes, 5). Storage (local/mod-data/weather/storage.txt): `weather` (`clear` / `snow` / `rain` / `storm` / `cloudy` / `sunny` /
-`after_rain`), `weather_intensity`, `wetness`, `random`, `random_minutes`.
+5 by default; **Wetness** in its place under After Rain, 1..10, 3 by default), **Random Weather** (Off), **Random Every** (2 / 5 /
+10 / 20 minutes, 5) and **Weather Fade** (On). Storage (local/mod-data/weather/storage.txt): `weather` (`clear` / `snow` / `rain` /
+`storm` / `cloudy` / `sunny` / `after_rain`), `weather_intensity`, `wetness`, `random`, `random_minutes`, `fade`.
+
+- **Weather Fade** (2026-12-20, user: "allow the user to toggle fade between weathers in the weather settings"): Off sets
+  `HostLighting::Weather::fade` false, and `WeatherSystem::update` then settles a changed setting (kind, intensity or wetness) at
+  once, as it does at a new scene: what falls, the snow cover, the wet ground, the puddles and the sky. The page is a side bar
+  (host_settings.hpp `side_bar`, the same day: "do the same with weather"): the weather shows behind it unblurred.
 
 - **Needs the Graphics Overhaul.** With the overhaul off (or paused by Performance Mode) the Mods list shows the entry greyed out, as
   "Weather (Needs Graphics Overhaul)" (a label row: it cannot be highlighted or opened), and nothing is drawn: the overhaul's stop sets

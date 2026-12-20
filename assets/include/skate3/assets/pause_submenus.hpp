@@ -322,6 +322,7 @@ public:
     using GridCell = SettingsGridCell; // settings_grid.hpp (the Party Play setup page draws the same way)
     using Grid = SettingsGrid;
     std::optional<Grid> grid() const;
+    bool side_bar_open() const; // ==== side bar ==== the current host screen is a side bar (a popup over it or not)
     // ==== mods list ==== A host screen with `mod_list` (host_settings.hpp, Game Settings > Mods) is drawn by the HOST as cards or an icon
     // grid: what it draws while that screen is current (nothing over it), else nullopt. Up / down (and left / right in the grid) move the
     // cursor past greyed-out entries, A opens the entry, Y switches the list and the icon grid, B goes back.

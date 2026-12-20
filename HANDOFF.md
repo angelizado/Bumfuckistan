@@ -22,6 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GRAPHICS OVERHAUL: THREE REFLECTION SOURCES, SIDE BAR; WEATHER: SIDE BAR, WEATHER FADE (2026-12-20, branch `go-reflection-source`
+  from CE main bc94102a, worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "pick between our
+  new cubemaps the games old ass cubemaps and live reflections", "make it so the graphics overhaul shows up as a side bar and hides
+  the overlays so you can see the game when changing it", "do the same with weather please, and allow the user to toggle fade
+  between weathers in the weather settings")
+- Reflections row (Enhancements, Water): Live / Baked Cube Maps / Game Cube Maps. Baked: no live cube, the baked probes over the
+  game's cube maps where the map has a pack. Game: the game's cube maps alone, no probes, wet ground reflects the sky without the
+  screen trace. research/modding/LIVE_REFLECTIONS.md "The three sources"; docs/MODDING.md.
+- Side bar: `HostSettingsScreen::side_bar` (Graphics Overhaul's and Weather's pages): the retail list at the left edge at three
+  quarters of its size, the pause blur and dim left out (pause_menu_host.hpp), the mouse's boxes moved with it (apt_move_drawn).
+- Weather Fade (Weather page, On by default): Off settles a changed weather at once (WeatherSystem::update).
+- Checked: Full build exit 0, ctest -E world_query_candidate 264 / 264 on the final sources (the Reflections row, Weather Fade and the side bar are in mods_check, the fade in weather_tests). Pictures of the three sources dry and in rain and of both side bars: the session notes folder (reflection-sources-glass.jpg, reflection-sources-rain.jpg, side-bar-before-after.jpg).
+- Not checked: the cost of each source (not measured), the mouse on the side bar by hand, a controller run of the pages, the
+  Weather page's side bar with the mod switched off (built, no picture: the user's game came up), AMD / Intel. CE main's own
+  tree counts 265 tests, this worktree 264.
+- State: committed on `go-reflection-source`, NOT merged, not pushed: waits for the user's word.
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.

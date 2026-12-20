@@ -38,6 +38,9 @@ struct HostGraphics {
     int sun_temperature_kelvin = 0, lamp_temperature_kelvin = 0; // 0 = the light's original colour
     float lamp_hue = -1.f, lamp_saturation = 1.f, lamp_value = 1.f; // the lamps' picked colour (lamp_editor_rgb) over the Kelvin; hue < 0 = none
     bool live_reflections = false; // reflections rendered live around the camera instead of the baked cube maps
+    // ==== reflection source ==== with live_reflections off: the baked probes where the map has a pack, over the game's cube maps
+    // (false: the game's cube maps alone, and wet ground reflects the sky without the screen trace)
+    bool baked_reflections = false;
     int fog = 0;                   // 0 off, 1 light, 2 medium, 3 heavy
     float light_bloom = 0.f;       // halos around lit lights: 0 off, 1 default, up to 2
     // Fog's look and depth of field (render/host_sky.hpp HostLighting::FogLook / DepthOfField; the defaults = the fog as before, no DOF)
@@ -62,6 +65,7 @@ struct HostGraphics {
     int weather = 0;
     float weather_intensity = 0.5f;
     float weather_wetness = 0.3f;
+    bool weather_fade = true; // the Weather mod's Weather Fade (render/host_sky.hpp HostLighting::Weather::fade)
     // true: the Graphics Overhaul is off (its stop, the replay studio without it): no weather at all, gone at once, nothing left drying or
     // melting (Clear lets it go slowly). User, 2026-12-05: "when the graphics overhaul is off the game still renders all the puddles so
     // people dont get the frame benifit of turning it off".

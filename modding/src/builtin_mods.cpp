@@ -453,7 +453,8 @@ class GraphicsOverhaul final : public Mod {
     using Lights = std::vector<Light>;
 
     struct Settings {
-        bool lighting = false, shadows = true, sky_lighting = true, reflections = true;
+        bool lighting = false, shadows = true, sky_lighting = true;
+        std::string reflections = "live"; // kReflectionModes
         bool skin = true;            // Subsurface Skin: the skater's skin scatters light (map.frag host_skin_scatter)
         bool detail = true;          // Surface Detail: custom maps' normal, mask and height maps (parallax occlusion; map.frag host_detail)
         bool occlusion = true;       // Ambient Occlusion: the Skater XL maps' own (their post-processing profile; ambient_occlusion.frag)
@@ -569,6 +570,9 @@ class GraphicsOverhaul final : public Mod {
     static constexpr int kDofRanges[] = {0, 1, 2, 4, 8, 16, 32};
     static constexpr int kTemperatureStep = 500;
     static constexpr const char* kLampModes[] = {"auto", "on", "off"};
+    // ==== reflection source ==== (user 2026-12-20: "pick between our new cubemaps the games old ass cubemaps and live reflections")
+    // live: the cube rendered around the camera; baked: the baked probes over the game's cube maps; game: the game's cube maps alone
+    static constexpr const char* kReflectionModes[] = {"live", "baked", "game"};
     static constexpr const char* kSeasons[] = {"original", "spring", "summer", "autumn", "winter", "cherry_blossom"};
     static constexpr const char* kFogModes[] = {"off", "light", "medium", "heavy"};
     struct SavedPreset { std::string name; fs::path file; };
@@ -645,7 +649,8 @@ class GraphicsOverhaul final : public Mod {
     void write_appearance(Storage& file) const {
         file.set("dynamic_lighting", cfg_.lighting); file.set("dynamic_shadows", cfg_.shadows); file.set("sky", cfg_.sky);
         file.set("sky_lighting", cfg_.sky_lighting); file.set("sky_rotation", cfg_.rotation); file.set("sky_brightness", cfg_.brightness);
-        file.set("street_lamps", cfg_.lamps); file.set("lamp_brightness", cfg_.lamp_level); file.set("live_reflections", cfg_.reflections);
+        file.set("street_lamps", cfg_.lamps); file.set("lamp_brightness", cfg_.lamp_level); file.set("live_reflections", cfg_.reflections == "live");
+        file.set("reflections", cfg_.reflections);
         file.set("sun_temperature_kelvin", static_cast<double>(cfg_.sun_kelvin));
         file.set("lamp_temperature_kelvin", static_cast<double>(cfg_.lamp_kelvin));
         file.set("lamp_colour_hue", cfg_.lamp_hue); file.set("lamp_colour_saturation", cfg_.lamp_saturation); // (optional: none = the Kelvin)
@@ -677,7 +682,9 @@ class GraphicsOverhaul final : public Mod {
         cfg_.rotation = std::clamp(number("sky_rotation", 0), 0.0, 345.0);
         cfg_.brightness = std::clamp(number("sky_brightness", 0), -10.0, 4.0);
         cfg_.lamps = file.text("street_lamps", "auto");
-        cfg_.reflections = file.flag("live_reflections", true);
+        // (a file from before the three sources: Off drew what Baked Cube Maps draws now)
+        cfg_.reflections = file.text("reflections", file.flag("live_reflections", true) ? "live" : "baked");
+        cfg_.reflections = kReflectionModes[index_of(kReflectionModes, cfg_.reflections, 0)];
         cfg_.lamp_level = number("lamp_brightness", 5);
         cfg_.sun_kelvin = load_temperature(file.number("sun_temperature_kelvin", 0));
         cfg_.lamp_kelvin = load_temperature(file.number("lamp_temperature_kelvin", 0));
@@ -865,7 +872,8 @@ class GraphicsOverhaul final : public Mod {
         g.dynamic_lighting = cfg_.lighting;
         g.dynamic_shadows = cfg_.shadows;
         g.sky_lighting = cfg_.sky_lighting;
-        g.live_reflections = cfg_.reflections;
+        g.live_reflections = cfg_.reflections == "live";
+        g.baked_reflections = cfg_.reflections == "baked";
         g.subsurface_skin = cfg_.skin;
         g.surface_detail = cfg_.detail;
         g.ambient_occlusion = cfg_.occlusion;
@@ -2059,12 +2067,12 @@ public:
                          [this](int i) { cfg_.dof_range = kDofRanges[std::clamp(i - 1, 0, static_cast<int>(std::size(kDofRanges)) - 1)]; save(); apply(); }),
             toggle("Blur In Front", &Settings::dof_near),
         }));
-        // Water (the sea's shader, research/WATER.md 7c): it draws with Live Reflections on (the same switch as in Enhancements).
+        // Water (the sea's shader, research/WATER.md 7c): it draws with Reflections on Live (the same row as in Enhancements).
         // Water Shader off (Water Quality Off): the game's own water, whatever the rest of the page and Live Reflections say.
         screens.push_back(screen("water", "Water", {
             toggle("Water Shader", &Settings::water_shader),
             water_quality_row(),
-            toggle("Live Reflections", &Settings::reflections),
+            mode_row("Reflections", &Settings::reflections, kReflectionModes, {"Live", "Baked Cube Maps", "Game Cube Maps"}),
             toggle("Ocean", &Settings::water_ocean),
             selector_row("Reflection Detail", [] { return std::vector<std::string>{"Low", "Medium", "High", "Ultra"}; },
                          [this] { return cfg_.water_reflections + 1; },
@@ -2078,7 +2086,7 @@ public:
         }));
         screens.push_back(screen("enhancements", "Enhancements", {
             toggle("Scene Refinements", &Settings::scene_refinements),
-            toggle("Live Reflections", &Settings::reflections),
+            mode_row("Reflections", &Settings::reflections, kReflectionModes, {"Live", "Baked Cube Maps", "Game Cube Maps"}),
             mode_row("Foliage Season", &Settings::foliage_season, kSeasons,
                      {"Original", "Spring", "Summer", "Autumn", "Winter", "Cherry Blossom"}),
             toggle("Subsurface Skin", &Settings::skin),
@@ -2091,6 +2099,7 @@ public:
             toggle_row("Glow Painter", [this] { return painting_glow_; }, [this](bool enabled) { set_editor(enabled,true); }),
         }));
         screens.push_back(preset_screen());
+        for (auto& s : screens) s.side_bar = true; // ==== side bar ==== (host_settings.hpp)
     }
     void stop() override {
         set_editor(false);
@@ -2108,6 +2117,7 @@ public:
         g.sun_temperature_kelvin = retail.sun_temperature_kelvin; g.lamp_temperature_kelvin = retail.lamp_temperature_kelvin;
         g.lamp_hue = retail.lamp_hue;
         g.live_reflections = retail.live_reflections; g.subsurface_skin = retail.subsurface_skin; g.neon_indicators = retail.neon_indicators;
+        g.baked_reflections = retail.baked_reflections;
         g.surface_detail = retail.surface_detail; g.ambient_occlusion = retail.ambient_occlusion;
         g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof; g.sun_rays = retail.sun_rays; g.god_rays = retail.god_rays;
         g.weather_off = true; // ==== weather ==== the Weather mod draws nothing without the overhaul (none left drying or melting either)
@@ -2686,6 +2696,7 @@ public:
         level_ = std::clamp(number("weather_intensity", 5), 1.0, 10.0);
         wetness_ = std::clamp(number("wetness", 3), 1.0, 10.0);
         random_ = storage.flag("random", false);
+        fade_ = storage.flag("fade", true);
         every_ = 5;
         for (const int m : kEveryMinutes) if (number("random_minutes", 5) == m) every_ = m;
         if (random_ && !roll().started) pick(); // Random Weather's first of this run
@@ -2723,7 +2734,10 @@ public:
                              roll().left = std::min(roll().left, period());
                              save();
                          }),
+            // (user 2026-12-20: "allow the user to toggle fade between weathers in the weather settings") Off: a change is there at once
+            toggle_row("Weather Fade", [this] { return fade_; }, [this](bool on) { fade_ = on; save(); apply(); }),
         }));
+        for (auto& s : screens) s.side_bar = true; // ==== side bar ==== (host_settings.hpp: the weather shows behind the page)
     }
     void stop() override {
         auto g = assets::host_graphics();
@@ -2731,6 +2745,7 @@ public:
         g.weather = retail.weather;
         g.weather_intensity = retail.weather_intensity;
         g.weather_wetness = retail.weather_wetness;
+        g.weather_fade = retail.weather_fade;
         g.weather_mod_off = true; // none left drying or melting: the frame cost goes with the mod
         assets::set_host_graphics(g);
     }
@@ -2749,6 +2764,7 @@ private:
     double level_ = 5;     // its intensity 1..10; with Random Weather on, the middle of the random ones
     double wetness_ = 3;   // After Rain's Wetness 1..10 (how many puddles are left; Random Weather's After Rain takes it too)
     bool random_ = false;
+    bool fade_ = true;     // Weather Fade: a change of the weather comes in over some seconds (off: at once)
     int every_ = 5;        // Random Weather's minutes between changes (each 0.6 to 1.4 times it)
 
     double number(const char* key, double fallback) const {
@@ -2797,6 +2813,7 @@ private:
         g.weather = rolled ? roll().kind : kind_;
         g.weather_intensity = static_cast<float>(std::clamp(rolled ? roll().level : level_, 1.0, 10.0) / 10.0);
         g.weather_wetness = static_cast<float>(std::clamp(wetness_, 1.0, 10.0) / 10.0);
+        g.weather_fade = fade_;
         g.weather_mod_off = false;
         assets::set_host_graphics(g);
     }
@@ -2805,6 +2822,7 @@ private:
         storage.set("weather_intensity", level_);
         storage.set("wetness", wetness_);
         storage.set("random", random_);
+        storage.set("fade", fade_);
         storage.set("random_minutes", static_cast<double>(every_));
         storage.save();
     }
@@ -4026,6 +4044,9 @@ struct ModManager::Impl {
             page.id = id;
             page.title = m.name;
             page.listed = false;
+            // ==== side bar ==== these two change the picture: their page is a side bar whether the mod is on or not (Enabled
+            // switched on shows behind it); their own screens carry the flag for the pages under it
+            page.side_bar = id == "graphics-overhaul" || id == "weather";
             assets::HostSettingRow enabled;
             enabled.title = "Enabled";
             enabled.text = [this, id]() -> std::string { const auto* i = info(id); return i ? state(*i) : "Off"; };
@@ -4052,8 +4073,12 @@ struct ModManager::Impl {
                         sub.title = own.title;
                         sub.listed = false;
                         sub.rows = own.rows;
+                        sub.side_bar = own.side_bar; // ==== side bar ====
                         subs.push_back(std::move(sub));
-                    } else for (const auto& row : own.rows) page.rows.push_back(row); // the others: on the mod's own page
+                    } else {
+                        for (const auto& row : own.rows) page.rows.push_back(row); // the others: on the mod's own page
+                        page.side_bar = page.side_bar || own.side_bar;
+                    }
                 }
                 for (const auto& row : r->control_rows) reg.control_rows.push_back({id, row});
             }

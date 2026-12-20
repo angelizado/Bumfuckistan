@@ -49,6 +49,16 @@ int main() {
         for (int i = 0; i < 10 * 60; ++i) w.update(step, weather(2), camera);
         check(w.frame().kind == 2, "then rain");
     }
+    { // ==== weather fade ==== off: a change of the weather is there at once, the ground with it
+        WeatherSystem w(7);
+        auto rain = weather(2, 1.f), clear = weather(0);
+        rain.fade = clear.fade = false;
+        w.update(step, clear, camera);
+        w.update(step, rain, camera);
+        check(w.frame().kind == 2 && w.frame().amount == 1.f && w.frame().wet == 1.f, "fade off: rain and a soaked ground at once");
+        w.update(step, clear, camera);
+        check(w.frame().amount == 0.f && w.frame().wet == 0.f, "fade off: clear and dry at once");
+    }
     { // only a thunderstorm makes lightning
         for (const int kind : {0, 1, 2, 4, 5}) {
             WeatherSystem w(11);

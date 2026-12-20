@@ -38,6 +38,7 @@ inline assets::HostGraphics host_graphics_for(const studio::Graphics& g, assets:
         h.street_lamps = retail.street_lamps; h.lamp_brightness = retail.lamp_brightness;
         h.sun_temperature_kelvin = retail.sun_temperature_kelvin; h.lamp_temperature_kelvin = retail.lamp_temperature_kelvin;
         h.live_reflections = retail.live_reflections; h.subsurface_skin = retail.subsurface_skin; h.neon_indicators = retail.neon_indicators;
+        h.baked_reflections = retail.baked_reflections;
         h.surface_detail = retail.surface_detail; h.ambient_occlusion = retail.ambient_occlusion;
         h.fog = retail.fog; h.light_bloom = retail.light_bloom; h.fog_look = retail.fog_look; h.dof = retail.dof; h.sun_rays = retail.sun_rays; h.god_rays = retail.god_rays;
         h.scene_refinements = retail.scene_refinements; h.foliage_season = retail.foliage_season;

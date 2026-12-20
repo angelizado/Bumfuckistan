@@ -370,6 +370,7 @@ class AptScript;
 struct AptDrawn { std::string movie, path; std::uint32_t frame = 0; std::array<float, 4> box{}; std::uint32_t texture = 0; };
 void apt_record_drawn(bool on);
 const std::vector<AptDrawn>& apt_drawn();
+void apt_move_drawn(std::size_t first, float scale, float move_x, float move_y); // the boxes from `first` on: box * scale + move
 
 // Retained APT movie: owns the instance tree, advances timelines one frame per tick and
 // emits UI triangles. Class code is not interpreted; registerClass-bound classes are

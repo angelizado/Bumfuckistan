@@ -794,6 +794,13 @@ int main() {
                   !has(u"Dynamic Lighting") && !has(u"Scene Refinements") && !has(u"Lamp Editor"),
               "Graphics Overhaul opens to its groups, Presets and Enabled switch");
         check(graphics_panel_fits(), "Graphics Overhaul's full panel fits within the viewport");
+        { // ==== side bar ==== the whole list on the left half, with the picture free beside it
+            std::vector<render::UiVertex> vertices;
+            std::vector<render::UiBatch> batches;
+            mods->render(vertices, batches);
+            check(mods->side_bar_open() && std::all_of(vertices.begin(), vertices.end(), [](const auto& v) { return v.position[0] >= -0.975f && v.position[0] <= 0.f; }),
+                  "Graphics Overhaul's page is a side bar at the left edge");
+        }
 
         open_graphics_section(GraphicsSection::lighting);
         check(has(u"Dynamic Lighting") && has(u"Dynamic Shadows") && has(u"Sun Temperature") && has(u"Lamp Brightness") &&
@@ -911,6 +918,7 @@ int main() {
         const auto weather_storage = [&] { return read(priv / "mod-data" / "weather" / "storage.txt"); };
         check(has(u"Enabled") && has(u"Weather") && has(u"Clear") && has(u"Weather Intensity") && has(u"Random Weather") &&
                   has(u"Random Every") && has(u"5 Minutes") && render::host_lighting().weather.kind == 0 && !render::host_lighting().weather.off &&
+                  has(u"Weather Fade") && render::host_lighting().weather.fade && mods->side_bar_open() && // ==== weather fade ==== ==== side bar ====
                   graphics_panel_fits(),
               "Weather's page: Weather (Clear), Weather Intensity, Random Weather, Random Every (5 Minutes) within the viewport");
         press(assets::FeInput::down); // Weather
@@ -955,6 +963,13 @@ int main() {
         press(assets::FeInput::down); // Random Every
         press(assets::FeInput::left); // 2 Minutes
         check(has(u"2 Minutes") && weather_storage().find("random_minutes\tn:2") != std::string::npos, "Random Every 2 Minutes is saved");
+        press(assets::FeInput::down); // Weather Fade
+        press(assets::FeInput::right); // Off
+        check(!render::host_lighting().weather.fade && weather_storage().find("fade\tb:0") != std::string::npos,
+              "Weather Fade Off reaches the renderer and is saved");
+        press(assets::FeInput::right); // On
+        check(render::host_lighting().weather.fade, "Weather Fade On again");
+        press(assets::FeInput::up); // Random Every
         { // a long run of it: a change every 1.2 to 2.8 minutes, never the same twice running, snow rarely
             std::array<int, 7> picks{};
             int changes = 0, last = render::host_lighting().weather.kind;
@@ -1557,18 +1572,24 @@ int main() {
               "Performance Mode off: the overhaul's look is back");
 
         open_graphics_section(GraphicsSection::enhancements);
-        check(has(u"Scene Refinements") && has(u"Live Reflections") && has(u"Foliage Season") && has(u"Original") &&
+        check(has(u"Scene Refinements") && has(u"Reflections") && has(u"Live") && has(u"Foliage Season") && has(u"Original") &&
                   has(u"Subsurface Skin") && has(u"Neon Indicators") && graphics_panel_fits(),
               "Enhancements groups rendering upgrades and foliage palettes within the viewport");
         press(assets::FeInput::right);
         check(!render::host_lighting().scene_refinements, "Scene Refinements can be switched off");
         press(assets::FeInput::right);
         check(render::host_lighting().scene_refinements, "Scene Refinements can be switched back on");
-        press(assets::FeInput::down); // Live Reflections
+        press(assets::FeInput::down); // Reflections: Live, Baked Cube Maps, Game Cube Maps
         press(assets::FeInput::right);
-        check(!render::host_lighting().live_reflections, "Live Reflections can be switched off");
+        check(has(u"Baked Cube Maps") && !render::host_lighting().live_reflections && render::host_lighting().baked_reflections &&
+                  read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("reflections\ts:baked") != std::string::npos,
+              "Reflections: Baked Cube Maps leaves the live cube out and keeps the probes, and it is saved");
         press(assets::FeInput::right);
-        check(render::host_lighting().live_reflections, "Live Reflections can be switched back on");
+        check(has(u"Game Cube Maps") && !render::host_lighting().live_reflections && !render::host_lighting().baked_reflections,
+              "Reflections: Game Cube Maps is neither");
+        press(assets::FeInput::right);
+        check(has(u"Live") && render::host_lighting().live_reflections && !render::host_lighting().baked_reflections,
+              "Reflections: back to Live");
         press(assets::FeInput::down); // Foliage Season
         for (int step = 0; step < 3; ++step) press(assets::FeInput::right);
         check(has(u"Autumn") && render::host_lighting().foliage_season == 3 &&
