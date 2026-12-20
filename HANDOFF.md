@@ -24,6 +24,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 GRAPHICS OVERHAUL: RED NIGHT PRESET (2026-12-20, branch `hdri-presets`; user: "make a red night preset where all the lights are red and the
   sky is dark as fuck", "more red"). research/modding/SKY_FILES.md "Shipped looks".
+- Skies re-saved as DWAA (15.5 -> 7.8 MB, visually the same, the game's reader checked); Red Night stays ZIP.
 - Seventh shipped look: red street lamps at full, a very dark red-tinted copy of the Qwantani night sky (Red Night.exr, 1.3 MB), heavy fog.
 - Checked: ctest mods_builtin; hidden University shot. Not checked: other maps, by hand. State: pushed to main.
 

@@ -1,7 +1,8 @@
 Graphics Overhaul's built-in sky presets (modding/data/graphics-overhaul/skies/*.exr, presets/*.txt)
 
 Source: Poly Haven (https://polyhaven.com), "Pure Sky" HDRIs, downloaded at 4k-16k as Radiance .hdr and averaged down to
-2048 x 1024 half-float OpenEXR (ZIP) for the Community Edition (values clipped at 65000, the half-float limit).
+2048 x 1024 half-float OpenEXR for the Community Edition (values clipped at 65000, the half-float limit), then re-saved
+with DWAA compression by Blender 5.3 (Red Night stays ZIP).
 Licence: Creative Commons Zero v1.0 Universal (CC0 1.0), public domain dedication (https://polyhaven.com/license): free to use,
 share, modify and distribute, commercially or not; credit not required, given anyway.
 Legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode

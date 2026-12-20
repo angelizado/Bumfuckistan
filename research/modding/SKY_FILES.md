@@ -77,10 +77,15 @@ Checked against OpenEXR's own decode (Blender 5.2 reading the files):
 
 User: "make some graphics overhaul presets to ship using the hdris i got in my downloads". Six built-in presets in
 `modding/data/graphics-overhaul/presets/*.txt` (the same format 1 files Save New Preset writes), each with its sky in `skies/`:
-2048 x 1024 half-float ZIP `.exr` (~2-3 MB each, 14 MB in all) averaged down by OpenCV INTER_AREA from Poly Haven's 4k-16k `.hdr`
+2048 x 1024 half-float `.exr`, DWAA (~0.9-1.7 MB each; Red Night 1024 x 512 ZIP 1.3 MB; 7.8 MB in all) averaged down by OpenCV INTER_AREA from Poly Haven's 4k-16k `.hdr`
 (values clipped at 65000 for half; the clear sun of Sunny Day peaked at 71 509 after averaging). Credits:
 `docs/licenses/PolyHaven-HDRIs-CC0.txt` (copied as `CREDITS.txt` beside them).
 
+- Size (user: "is there any ways to make it smaller without fucking up qual"): ZIP 15.5 MB, PIZ the same, DWAA 7.1 MB. Decoded by the game's
+  reader (skate3_sky_dump, 1024-wide grid) against the ZIP files, tone-mapped x / (1 + x) at the median: worst 0.7-1.4 / 255, mean < 0.09 / 255,
+  energy within 0.5 % (Sunny Day's sun). Red Night's near-black red sky showed 12 / 255, so it stays ZIP. OpenCV's DWAA (its bundled
+  OpenEXR 2) is refused by the game's reader ("bad EXR chunk line") and OpenCV cannot read it back either; Blender 5.3's (OpenEXR 3) reads.
+  Not looked into: why the game refuses OpenEXR 2's DWAA.
 - Found by `shipped_looks()` (modding/src/builtin_mods.cpp): `modding/data/graphics-overhaul` under the working folder (packed in
   skate 3.exe, tools/playtest_files.txt), else `<exe>/mods/graphics-overhaul/looks` (post-build copy: deck viewer and mods_check).
 - The Presets page lists the player's own first; a shipped one whose name the player already used is hidden. Loading a shipped look

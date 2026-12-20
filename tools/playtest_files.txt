@@ -48,6 +48,6 @@
 modding/data/glow-paint/**
 
 # ==== shipped graphics looks ==== (2026-12-20) not game data: Graphics Overhaul's built-in presets (Sunny Day, Golden Hour,
-# Overcast, Moonlit Night, Big Sky, Bright Morning) and their skies, Poly Haven CC0 HDRIs at 2048 x 1024 half-float EXR (~14 MB);
+# Overcast, Moonlit Night, Red Night, Big Sky, Bright Morning) and their skies, Poly Haven CC0 HDRIs at 2048 x 1024 half-float DWAA EXR (~8 MB);
 # read by modding/src/builtin_mods.cpp shipped_looks(). Credits: docs/licenses/PolyHaven-HDRIs-CC0.txt.
 modding/data/graphics-overhaul/**
