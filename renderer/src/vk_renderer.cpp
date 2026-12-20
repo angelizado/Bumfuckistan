@@ -1410,6 +1410,9 @@ struct VulkanRenderer::Impl {
     // (write_shadow_uniform: frame flags.z bit 4 for map_depth.frag)
     bool alpha_prepass_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_ALPHA_PREPASS") == 0 && v && *v == '0'; std::free(v); return !off; }();
     bool prepass_ab = false, alpha_prepass_frame = false;
+    // SKATE3_FORCE_OFF_AB=<hex mask> (HOST measurement, research/PERFORMANCE.md section 19): SKATE3_FORCE_OFF's blocks out every
+    // other RENDER_STATS window, so a block's cost is read inside one run (the GPU is shared with the user's game)
+    std::uint32_t force_off_ab = 0;
     bool frame_cull = true; // this frame's effective FrameParams::frustum_cull
     bool map_host_islands = false; // the map's islands are a map pack's levels of detail (VisualMapData::host_islands)
     // HOST performance: HOST-block maps drawn nearest first (cull_clusters front_to_back); SKATE3_FRONT_TO_BACK=0 turns it off (A / B).
@@ -3245,7 +3248,10 @@ struct VulkanRenderer::Impl {
         ab = nullptr;
         prepass_ab = _dupenv_s(&ab, &ab_length, "SKATE3_ALPHA_PREPASS") == 0 && ab && ab[0] == 'a' && ab[1] == 'b';
         std::free(ab);
-        if (cull_ab || proxy_ab || weather_ab || alpha_ab || prepass_ab) render_stats = true;
+        ab = nullptr;
+        if (_dupenv_s(&ab, &ab_length, "SKATE3_FORCE_OFF_AB") == 0 && ab) force_off_ab = static_cast<std::uint32_t>(std::strtoul(ab, nullptr, 16));
+        std::free(ab);
+        if (cull_ab || proxy_ab || weather_ab || alpha_ab || prepass_ab || force_off_ab) render_stats = true;
         if (render_stats && physical_features.pipelineStatisticsQuery) {
             VkQueryPoolCreateInfo q{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
             q.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
@@ -3300,7 +3306,7 @@ struct VulkanRenderer::Impl {
         stats_record_ms += last_record_ms;
         if (++stats_frames < 120) return;
         const double n = stats_frames;
-        std::cout << "RENDER_STATS" << (cull_ab ? (ab_off ? " mode nocull" : " mode cull") : "") << (proxy_ab ? (ab_off ? " mode full" : " mode proxy") : "") << (weather_ab ? (ab_off ? " mode clear" : " mode weather") : "") << (alpha_ab ? (ab_off ? " mode late_alpha" : " mode early_alpha") : "") << (prepass_ab ? (ab_off ? " mode no_alpha_prepass" : " mode alpha_prepass") : "") << " gpu_ms "
+        std::cout << "RENDER_STATS" << (cull_ab ? (ab_off ? " mode nocull" : " mode cull") : "") << (proxy_ab ? (ab_off ? " mode full" : " mode proxy") : "") << (weather_ab ? (ab_off ? " mode clear" : " mode weather") : "") << (alpha_ab ? (ab_off ? " mode late_alpha" : " mode early_alpha") : "") << (prepass_ab ? (ab_off ? " mode no_alpha_prepass" : " mode alpha_prepass") : "") << (force_off_ab ? (ab_off ? " mode forced_off" : " mode all_on") : "") << " gpu_ms "
                   << (stats_gpu_frames ? stats_gpu_ms / stats_gpu_frames : 0.0) << " cpu_record_ms " << stats_record_ms / n << " draw_calls " << stats_draw_calls / n << " draws " << stats_draw_items / n << " primitives "
                   << stats_primitives / n << " map_opaque_triangles " << stats_map_triangles / n << " of " << map_opaque_indices / 3
                   << " map_ranges " << stats_map_ranges / n << " clusters " << stats_visible_clusters / n << " of " << map_opaque_clusters.size()
@@ -3322,6 +3328,8 @@ struct VulkanRenderer::Impl {
         stats_map_fragments = stats_pixels = 0;
         stats_gpu_frames = 0;
         if (cull_ab || proxy_ab || weather_ab || alpha_ab || prepass_ab) ab_off = !ab_off;
+        // (each mask's own shader set first: a mask that changed every window never settled, so its set never compiled)
+        else if (force_off_ab && map_variant_in_use_exact && !map_variant_in_use_nearest) ab_off = !ab_off;
     }
 
     // SKATE3_GPU_TIMING: the frame slot's previous timestamps (its fence has signalled).
@@ -5777,7 +5785,7 @@ struct VulkanRenderer::Impl {
           // picture: for costing a block, research/PERFORMANCE.md section 16)
             static const std::uint32_t forced = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t m = 0;
                 if (_dupenv_s(&v, &n, "SKATE3_FORCE_OFF") == 0 && v) m = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 16)); std::free(v); return m; }();
-            frame_off |= forced;
+            frame_off |= forced | (ab_off ? force_off_ab : 0u);
         }
         // ==== performance ==== (research/PERFORMANCE.md section 17) the alpha-tested pre-pass this frame: with the world's depth pre-pass
         // (draw_scene's conditions) and not in a skate.Park session (its static materials switch to their `skatepark` programs, which

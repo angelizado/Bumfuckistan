@@ -167,8 +167,11 @@ def adapt(name,meta,source,game=''):
     # blurred near cascade separately so Dynamic Lighting can replace that
     # shadow at the input without changing the original ALU expressions.
     for tf,role in bindings.items():
-        if role not in ('shadowAtlasBlurred','shadowAtlasDepth','shadowWorld','shadowAtlasExponential','shadowTexture_CSM0','shadowTexture_World'): continue
-        bridge = 's2csm' if role=='shadowTexture_CSM0' else 'csm' if role=='shadowAtlasBlurred' else 'atlas'
+        # ==== skate 2 programs ==== their chromaticity map too (map.frag s3_world_s2chroma_grad: Dynamic Lighting's light is not
+        # coloured by the baked light's colour)
+        chroma = game=='skate2_' and role=='i_chromaticity'
+        if not chroma and role not in ('shadowAtlasBlurred','shadowAtlasDepth','shadowWorld','shadowAtlasExponential','shadowTexture_CSM0','shadowTexture_World'): continue
+        bridge = 's2chroma' if chroma else 's2csm' if role=='shadowTexture_CSM0' else 'csm' if role=='shadowAtlasBlurred' else 'atlas'
         for token in dict.fromkeys(re.findall(r'\bxe_texture'+str(tf)+r'_\w+',body)):
             for op in ('grad','lod'):
                 old=f's3_world_{op}(sampler2D({token},'

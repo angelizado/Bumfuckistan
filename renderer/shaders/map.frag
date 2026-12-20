@@ -509,6 +509,14 @@ vec4 s2_world_light_dir(uint profile,uint material){
 float s3_environment_csm(vec3 p);
 #define s3_world_s2csm_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(0.0) : vec4(-1e30, 1.0 - s3_environment_csm(world_position), 0.0, 0.0))
 #define s3_world_s2csm_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(0.0) : vec4(-1e30, 1.0 - s3_environment_csm(world_position), 0.0, 0.0))
+// ==== skate 2 programs ==== (user 2026-12-20: "skate 2 ... rendering is like so much worse after the shader rewrite": with Dynamic
+// Lighting on San Vanelona drew dark and blue) Skate 2's light is selected^2 x chromaticity x 4.5 (research/SKATE2_WORLD.md 3).
+// Dynamic Lighting whitens the lightmap (bank word 33: selected = 1), but the chromaticity map still coloured its live light with
+// the baked light's colour: the shade's blue under any sky, and its level. The programs' chromaticity fetch (tools/
+// generate_world_shader.py: i_chromaticity) reads the colour that makes that product 1 instead, so the live light alone lights
+// them, as it did on the path that drew these materials before they had programs. Its alpha as stored.
+#define s3_world_s2chroma_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(vec3(1.0 / 4.5), s3_world_grad(image,p,dx,dy).a) : s3_world_grad(image,p,dx,dy))
+#define s3_world_s2chroma_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(vec3(1.0 / 4.5), s3_world_lod(image,p,lod).a) : s3_world_lod(image,p,lod))
 #include "world_native.glsl"
 #undef pc
 // ==== performance mode ==== (render/host_sky.hpp) the translated world programs Performance Mode keeps: the sky's and the water's
@@ -2526,6 +2534,12 @@ void main() {
         // the brightness of its lightmaps.
         const float shadowed = max(level - sun_level * (1.0 - s) - dot(blocked_lamps, luma), 1e-4) / baked_scale_live;
         lightmap = vec3(sqrt(shadowed));
+        // ==== skate it world ==== (user 2026-12-20: "skate its rendering is like so much worse": with Dynamic Lighting on every
+        // level drew grey) a Skate It level's colours are its lightmap colour table's (host_foreign_lightmap: its albedo maps are
+        // near grey), which the grey live light above replaced. The table's colour at this texel stays, at the live light's level.
+        if (foreign_lightmap && !native_world && (m3.z & SKATE1_RAMP_BIT) != 0u &&
+            textureSize(sampler2D(textures[nonuniformEXT(m3.z & 0x1FFFFFFFu)], samplers[1]), 0).x == 512)
+            lightmap *= host_baked_lightmap * inversesqrt(max(dot(host_baked_lightmap * host_baked_lightmap, luma), 1e-4));
         weather_light = shadowed * baked_scale_live; // (Skate 3's scale: a sunlit floor 0.45, whatever the world)
 #ifdef SKATE3_NATIVE_WORLD
         // Skate 1's programs give display values (s1_frame_exposure), their light through the lightmap's ramp: a scale of light counts
