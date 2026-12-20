@@ -42,3 +42,30 @@ Reflections", On by default) replaces every cube lookup with a 256 x 256 cube re
 One extra 256 x 256 face of the culled opaque world a frame (CPU: one more cluster cull; GPU: small, fragment-light). A face is up
 to 5 frames old; nothing but the map's opaque geometry appears (no skater, peds, props or glass in the reflection). Not checked
 in the game yet beyond building and the headless checks; the brightness of night reflections may need a scale.
+
+## The three sources (2026-12-20)
+
+User: "I just want the user to be able to pick between our new cubemaps the games old ass cubemaps and live reflections, have as
+a option in the graphics overhaul" (and, asked what the cheap one should change: "Cheaper rain"). The Live Reflections toggle
+(Enhancements and Water) is one **Reflections** row now: Live, Baked Cube Maps, Game Cube Maps.
+
+| | Live | Baked Cube Maps | Game Cube Maps |
+|---|---|---|---|
+| storage `reflections` (`live_reflections` is still written for older builds) | `live` | `baked` | `game` |
+| `HostLighting` | `live_reflections` | `baked_reflections` | neither |
+| the live cube (one face a frame) and the planar water renders | yes | no | no |
+| the baked probes (reflection_probes.hpp, a map's pack) | they place the live cube's picture | their own picture, relit | not loaded |
+| glass, shiny props (the programs' cube lookups, the stand-in's cube) | the live cube | the game's cube map, the probes' picture over it where they cover (map.frag `s3_host_baked`) | the game's cube map |
+| wet ground in rain | screen trace, then probes / live cube | screen trace, then probes, else the clouds | the clouds alone (host_weather_parts 65536: no screen trace) |
+| water | the overhaul's (Water Shader on) | the game's own | the game's own |
+
+- A file from before (only `live_reflections`): on stays Live, off becomes Baked Cube Maps, which draws what off drew then (wet
+  ground: screen trace and probes) and adds the probes on glass where the map has a pack. Game Cube Maps is the new, cheaper one.
+- Baked Cube Maps on a map without a pack is Game Cube Maps' frame for dry surfaces (`host_reflect.y` is set only with a pack, so
+  the feature mask is the same and no other shader set compiles); its wet ground keeps the screen trace.
+- The feature mask has no free bit: Baked shares the Live variant (`OFF_LIVE_REFLECT` clear) and chooses at run time by
+  `host_reflect.x` (live) / `.y` (baked).
+- Checked (University, the pinned config, tick-paced stills, this build against CE main's dev exe): Live is the same file as
+  before; Game Cube Maps, dry, is the same file as Live Reflections off before. Full build exit 0, ctest -E world_query_candidate 264 / 264 on the final sources (the Reflections row, Weather Fade and the side bar are in mods_check, the fade in weather_tests). Pictures of the three sources dry and in rain and of both side bars: the session notes folder (reflection-sources-glass.jpg, reflection-sources-rain.jpg, side-bar-before-after.jpg).
+- Not measured: what each source costs (the user was playing while these were built; a quiet A / B is still owed). Packs exist
+  for University and DownTown only (the dev cache); where they ship is still the user's call.

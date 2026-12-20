@@ -885,6 +885,12 @@ namespace { std::function<void(const AptDrawTraceItem&)> g_draw_trace; }
 namespace { bool g_record_drawn = false; std::vector<AptDrawn> g_drawn; } // ==== mouse ====
 void apt_record_drawn(bool on) { if (on) g_drawn.clear(); g_record_drawn = on; }
 const std::vector<AptDrawn>& apt_drawn() { return g_drawn; }
+void apt_move_drawn(std::size_t first, float scale, float move_x, float move_y) {
+    for (std::size_t i = first; i < g_drawn.size(); ++i) {
+        auto& b = g_drawn[i].box;
+        b = {b[0] * scale + move_x, b[1] * scale + move_y, b[2] * scale + move_x, b[3] * scale + move_y};
+    }
+}
 void set_apt_draw_trace(std::function<void(const AptDrawTraceItem&)> trace) { g_draw_trace = std::move(trace); }
 AptHudPalette apt_hud_palette() { return hud_palette_state(); }
 void set_apt_hud_palette(const AptHudPalette& palette) {

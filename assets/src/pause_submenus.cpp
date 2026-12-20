@@ -1117,6 +1117,12 @@ void OptionsScreen::update(double seconds) {
         if (screen_ >= kHostScreen && screen_ < kHostEntry) { queue_state(50); retitle(); } // the values again (and a title that follows them), the cursor kept
     }
 }
+bool OptionsScreen::side_bar_open() const { // ==== side bar ====
+    if (!RetailScreen::is_open() || screen_ < kHostScreen || screen_ >= kHostEntry) return false;
+    const auto& host = host_settings();
+    const auto k = static_cast<std::size_t>(screen_ - kHostScreen);
+    return k < host.screens.size() && host.screens[k].side_bar;
+}
 void OptionsScreen::render(std::vector<render::UiVertex>& v, std::vector<render::UiBatch>& b) const {
     if (calibration_ && calibration_->is_open()) {
         calibration_->render(v, b); // state 51 is pushed over Options
@@ -1127,7 +1133,7 @@ void OptionsScreen::render(std::vector<render::UiVertex>& v, std::vector<render:
     if (text_popup && text_popup->is_open()) text_popup->render(v, b); // HOST: a typed row's entry, over the list
 }
 void OptionsScreen::render_list(std::vector<render::UiVertex>& v, std::vector<render::UiBatch>& b) const {
-    const std::size_t first = v.size();
+    const std::size_t first = v.size(), first_drawn = apt_drawn().size();
     RetailScreen::render(v, b);
     if (screen_ < kHostScreen || screen_ >= kHostEntry || first == v.size()) return;
 
@@ -1142,14 +1148,26 @@ void OptionsScreen::render_list(std::vector<render::UiVertex>& v, std::vector<re
         right = std::max(right, v[i].position[0]);
     }
     constexpr float safe_edge = 0.94f;
-    const bool tall = top < -safe_edge || bottom > safe_edge, wide = left < -safe_edge || right > safe_edge;
-    if (!tall && !wide) return;
-    const float centre = tall ? (top + bottom) * 0.5f : 0.f, middle = wide ? (left + right) * 0.5f : 0.f;
-    const float scale = std::min({1.f, 2.f * safe_edge / (bottom - top), 2.f * safe_edge / (right - left)});
-    for (std::size_t i = first; i < v.size(); ++i) {
-        v[i].position[0] = (v[i].position[0] - middle) * scale;
-        v[i].position[1] = (v[i].position[1] - centre) * scale;
+    float scale, move_x, move_y; // a vertex goes to position * scale + move
+    if (side_bar_open()) {
+        // ==== side bar ==== at the left edge, three quarters of its size (less for a page too long for that), centred top to bottom
+        constexpr float edge = -0.97f, size = 0.75f;
+        scale = std::min(size, 2.f * safe_edge / (bottom - top));
+        move_x = edge - left * scale;
+        move_y = -(top + bottom) * 0.5f * scale;
+    } else {
+        const bool tall = top < -safe_edge || bottom > safe_edge, wide = left < -safe_edge || right > safe_edge;
+        if (!tall && !wide) return;
+        const float centre = tall ? (top + bottom) * 0.5f : 0.f, middle = wide ? (left + right) * 0.5f : 0.f;
+        scale = std::min({1.f, 2.f * safe_edge / (bottom - top), 2.f * safe_edge / (right - left)});
+        move_x = -middle * scale;
+        move_y = -centre * scale;
     }
+    for (std::size_t i = first; i < v.size(); ++i) {
+        v[i].position[0] = v[i].position[0] * scale + move_x;
+        v[i].position[1] = v[i].position[1] * scale + move_y;
+    }
+    apt_move_drawn(first_drawn, scale, move_x, move_y); // the mouse's boxes go with the picture (a fitted page's did not before)
 }
 bool OptionsScreen::input(FeInput in) {
     if (calibration_ && calibration_->is_open()) { if (calibration_->input(in)) calibration_->close(); return false; }

@@ -62,6 +62,10 @@ struct HostSettingsScreen {
     // Other page's card (OptionsScreen::mod_list, PauseMenuHost::render_mod_list): one wide card per entry (its HostSettingRow::card:
     // icon, name, description), or a grid of the icons (Y switches). A opens an entry, as the retail list's `option` row does.
     bool mod_list = false;
+    // ==== side bar ==== (user 2026-12-20: "make it so the graphics overhaul shows up as a side bar and hides the overlays so you can
+    // see the game when changing it") the host moves the list to the left edge at a smaller size (OptionsScreen::render_list) and
+    // leaves the pause blur out while this screen is open (PauseMenuHost): the picture behind shows each change at once.
+    bool side_bar = false;
     std::vector<HostSettingRow> rows;
     std::string key() const { return owner + "/" + id; }
 };

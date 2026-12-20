@@ -259,6 +259,9 @@ layout(set = 0, binding = 19) uniform texture2D host_ocean_shore; // ==== the oc
 // Set in main(): the live cube replaces every reflection cube lookup. Off in the capture pass itself (pc.camera_position.w = 1),
 // which keeps the retail cubes: the cube is never read while it is drawn.
 bool s3_host_live_reflect = false;
+// ==== reflection source ==== Baked Cube Maps (host_reflect.y, never beside the live cube): the cube lookups read the baked
+// probes over the game's cube maps (s3_host_baked)
+bool s3_host_baked_reflect = false;
 // The world programs' cube coordinates are the retail cubes': the world reflection with z negated (the game's left-handed cube
 // convention; the reference lookup in main() reads vec3(-r.x, -r.y, r.z) with r = reflect(to_camera, n), the reflection negated).
 // The live cube is in world directions. (The first version negated x and y: every lookup pointed the opposite way, into the wall
@@ -466,8 +469,9 @@ float s3_live_cube_weight = 1.0;
 // at, not along the reflection as if the surface stood at the camera. (The cube has one level, so the gradients and the lod of
 // the lookups before chose nothing: without probes the same texel as before.)
 vec4 s3_host_live(vec3 r);
-#define s3_world_cube_grad(image,p,dx,dy) (s3_host_live_reflect ? s3_host_live(s3_host_reflect_dir(p)) * s3_live_cube_weight : textureGrad(image,p,dx,dy))
-#define s3_world_cube_lod(image,p,lod) (s3_host_live_reflect ? s3_host_live(s3_host_reflect_dir(p)) * s3_live_cube_weight : textureLod(image,p,lod))
+vec4 s3_host_baked(vec4 game, vec3 r); // ==== reflection source ====
+#define s3_world_cube_grad(image,p,dx,dy) (s3_host_live_reflect ? s3_host_live(s3_host_reflect_dir(p)) * s3_live_cube_weight : s3_host_baked_reflect ? s3_host_baked(textureGrad(image,p,dx,dy), s3_host_reflect_dir(p)) : textureGrad(image,p,dx,dy))
+#define s3_world_cube_lod(image,p,lod) (s3_host_live_reflect ? s3_host_live(s3_host_reflect_dir(p)) * s3_live_cube_weight : s3_host_baked_reflect ? s3_host_baked(textureLod(image,p,lod), s3_host_reflect_dir(p)) : textureLod(image,p,lod))
 // Dynamic Lighting supplies the lightmap and the near cascade's attenuation through exposure.
 // The translated program reads a white lightmap (bank word 33) and zero coverage in the blurred cascade.
 bool s3_host_dynamic_lighting = false;
@@ -1746,6 +1750,21 @@ vec4 s3_host_live(vec3 r) {
     }
     return textureLod(samplerCube(host_reflect_map, samplers[2]), r, 0.0);
 }
+// ==== reflection source ==== (user 2026-12-20: "pick between our new cubemaps the games old ass cubemaps and live reflections")
+// Baked Cube Maps: the game's cube map texel `game`, and over it the probes' own picture, relit, of the point the reflection r
+// (world) reaches, as far as they cover it (no pack, or the sky there: the game's cube map as it is).
+vec4 s3_host_baked(vec4 game, vec3 r) {
+    if (s3_frame.host_probe_grid.w == 0.0) return game;
+    r = normalize(r);
+    if (s3_probe_kept_cover < 0.0 || dot(r, s3_probe_kept_r) < 0.9999) {
+        s3_probe_kept_r = r;
+        float cover;
+        s3_probe_kept_cover = host_probe_hit(world_position, r, 0.0, s3_probe_kept_hit, s3_probe_kept_from, s3_probe_kept_layer, cover)
+                                  ? cover * host_probe_reach(world_position) : 0.0;
+    }
+    if (s3_probe_kept_cover <= 0.0) return game;
+    return mix(game, vec4(host_probe_lit(s3_probe_kept_hit, s3_probe_kept_from, s3_probe_kept_layer, 0.0), 1.0), s3_probe_kept_cover);
+}
 #ifdef SKATE3_NATIVE_WORLD
 // HOST water appearance, deliberately layered over the retail material. Use
 // gradients of travelling waves so the reflection bends with the surface.
@@ -2239,10 +2258,12 @@ void main() {
     // HOST mod Live Reflections: decided here, before the stand-in inputs below (skipped for native world pixels), because the
     // native world programs' cube lookups (s3_world_cube_grad) read it too.
     s3_host_live_reflect = s3_on(OFF_LIVE_REFLECT) && s3_frame.host_reflect.x != 0.0 && pc.camera_position.w == 0.0;
+    s3_host_baked_reflect = s3_on(OFF_LIVE_REFLECT) && s3_frame.host_reflect.x == 0.0 && s3_frame.host_reflect.y != 0.0 && pc.camera_position.w == 0.0; // ==== reflection source ====
 #ifdef SKATE3_NATIVE_WORLD
     // Water Shader off (host_water.x bit 128, render/host_sky.hpp HostLighting::Water::shader): the water is the game's own, its
     // programs read their own cube maps
     if (water_surface && (s3_frame.host_water.x & 128u) != 0u) s3_host_live_reflect = false;
+    if (water_surface) s3_host_baked_reflect = false; // (the overhaul's sea draws with the live cube alone: this water is the game's own)
 #endif
 #ifdef SKATE3_NO_SUBGROUP_VOTE
     if (true) { // a device without fragment-stage subgroup vote (VkPhysicalDeviceSubgroupProperties): every pixel, as before
@@ -2354,9 +2375,12 @@ void main() {
     // Reference cube lookup negates x and y of the reflection (retail_world.wgsl);
     // mip bias follows the reference's resolution-dependent log2(width / 640).
     vec3 reflected = reflect(to_camera, n);
-    cube = s3_host_live_reflect ? s3_host_live(-reflected).rgb // ==== baked reflections ==== (one level: the bias chose nothing)
-                                : texture(samplerCube(environment_maps[nonuniformEXT(m3.y)], samplers[2]),
-                                          vec3(-reflected.x, -reflected.y, reflected.z), log2(float(pc.extra.x) / 640.0)).rgb;
+    if (s3_host_live_reflect) cube = s3_host_live(-reflected).rgb; // ==== baked reflections ==== (one level: the bias chose nothing)
+    else {
+        const vec4 game_cube = texture(samplerCube(environment_maps[nonuniformEXT(m3.y)], samplers[2]),
+                                       vec3(-reflected.x, -reflected.y, reflected.z), log2(float(pc.extra.x) / 640.0));
+        cube = s3_host_baked_reflect ? s3_host_baked(game_cube, -reflected).rgb : game_cube.rgb; // ==== reflection source ====
+    }
     }
     // Defer alpha rejection until native texture gradients have been evaluated.
     // Terminating lanes here makes subsequent native derivatives undefined.
@@ -3475,7 +3499,8 @@ void main() {
                     if (strength > 0.03) {
                         float found = 0.0;
                         vec3 seen = vec3(0.0);
-                        if (pc.camera_position.w == 0.0) {
+                        // (==== reflection source ==== Game Cube Maps, host_weather_parts 65536: no screen trace, the sky alone)
+                        if (pc.camera_position.w == 0.0 && (s3_frame.host_weather_parts.x & 65536u) == 0u) {
                             const bool water = puddle > 0.5;
                             seen = host_weather_ssr(world_position + wn * 0.02, r, water ? 0.0 : mix(0.03, 0.0, puddle), water ? 16 : 10, water ? 1.28 : 1.45, found);
                         }

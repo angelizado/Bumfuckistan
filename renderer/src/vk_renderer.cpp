@@ -3923,7 +3923,8 @@ struct VulkanRenderer::Impl {
         u.host_weather_extra[1] = std::clamp(w.broken, 0.f, 1.f);
         u.host_weather_extra[2] = shine * (1.f - night) * (0.6f + 0.4f * i); // a sunny day's deeper blue sky
         u.host_weather_extra[3] = std::clamp(w.puddles, 0.f, 1.f); // After Rain's puddles on ground that has dried
-        u.host_weather_parts[0] = weather_parts_off();
+        // ==== reflection source ==== Game Cube Maps: 65536, the wet ground's screen trace left out (map.frag)
+        u.host_weather_parts[0] = weather_parts_off() | (host_lighting().live_reflections || host_lighting().baked_reflections ? 0u : 65536u);
         for (std::size_t c = 0; c < 3; ++c) u.host_weather_flash[c] = w.flash_dir[c];
         if (weather_occl.valid) {
             u.host_weather_occl[0] = weather_occl.x - weather_occlusion_half;
@@ -4484,7 +4485,8 @@ struct VulkanRenderer::Impl {
     void update_probes(Vec3 camera) {
         apply_probe_pack();
         probe_upload_slot = -1;
-        if (!probe_pack.file.is_open() || !(host_lighting().live_reflections || host_weather().watery())) return;
+        // ==== reflection source ==== (not with Game Cube Maps: before, wet ground alone brought them in)
+        if (!probe_pack.file.is_open() || !(host_lighting().live_reflections || host_lighting().baked_reflections)) return;
         const auto& h = probe_pack.header;
         const auto wrap = [](int v) { return ((v % probe_window) + probe_window) % probe_window; };
         const auto slot_of = [&](const std::array<int, 2>& node) { return wrap(node[0]) + probe_window * wrap(node[1]); };
@@ -4556,7 +4558,7 @@ struct VulkanRenderer::Impl {
     // SKATE3_WEATHER_PARTS (the weather's diagnostic, an A / B aid here in any weather): 16384 no probes, 32768 the probes' own
     // pictures where the live cube would be read.
     void write_probe_uniform(ShadowUniform& u) const {
-        if (!probe_pack.file.is_open() || (weather_parts_off() & 16384u)) return;
+        if (!probe_pack.file.is_open() || (weather_parts_off() & 16384u) || !(host_lighting().live_reflections || host_lighting().baked_reflections)) return;
         const auto& h = probe_pack.header;
         u.host_probe_window[2] = weather_parts_off() & 32768u ? 1.f : 0.f;
         u.host_probe_grid[0] = h.origin_x, u.host_probe_grid[1] = h.origin_z, u.host_probe_grid[2] = 1.f / h.spacing, u.host_probe_grid[3] = 1.f;
@@ -5724,6 +5726,9 @@ struct VulkanRenderer::Impl {
                 u.host_water_planes[i + 1] = water_reflections[i].height;
             u.host_reflect[3] = l.live_reflections && l.water.shader ? 1.f : 0.f; // the planar water block (Water Shader off: retail water)
             write_probe_uniform(u); // ==== baked reflections ====
+            // ==== reflection source ==== Baked Cube Maps on a map with a pack: the shiny materials' cube lookups read the probes over
+            // the game's cube maps (map.frag s3_host_baked). Without a pack the frame is Game Cube Maps' (the same feature mask).
+            u.host_reflect[1] = l.baked_reflections && u.host_probe_grid[3] != 0.f && !reflect_bake ? 1.f : 0.f;
             u.host_atmos[0] = static_cast<float>(l.fog);
             if (l.fog_look.custom()) {
                 u.host_fog_look[0] = l.fog_look.density; u.host_fog_look[1] = l.fog_look.start; u.host_fog_look[2] = l.fog_look.brightness;
@@ -9664,7 +9669,7 @@ struct VulkanRenderer::Impl {
         if (u.host_atmos[0] == 0.f && u.host_weather_haze[1] <= 0.f && (u.host_atmos[2] <= 0.f || no_lamp_strength)) off |= atmosphere; // fog (host_atmos.x, the weather's haze), the lamps' halo
         if (u.host_light[0] == 0.f && !map_sun_lit) off |= dynamic;           // host_dynamic: host_light.x != 0 or a FLAG_HOST_SUN_LIT material
         if (u.host_reflect[3] <= 0.f) off |= water_planes;                    // the planar water block: host_reflect.w > 0
-        if (u.host_reflect[0] == 0.f) off |= live_reflect;                    // s3_host_live_reflect: host_reflect.x != 0
+        if (u.host_reflect[0] == 0.f && u.host_reflect[1] == 0.f) off |= live_reflect; // s3_host_live_reflect: host_reflect.x != 0; s3_host_baked_reflect: .y != 0
         // the Water section (host_water.x): without the ocean shader none of its parts can run
         const std::uint32_t water = u.host_water[0];
         if (!(water & 1u)) off |= ocean | ocean_foam | caustics | glitter | whitecaps | fine_waves | crest;

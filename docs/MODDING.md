@@ -299,6 +299,8 @@ of field, the x-ray fade and the water normal size. The research notes list each
 ## Graphics Overhaul's menus
 
 Open **Options > Mods > Graphics Overhaul**. Enabled controls the whole mod. Its settings are grouped by purpose.
+Its pages open as a side bar at the left edge, with the game behind them neither blurred nor darkened, so each change shows
+at once (the Weather mod's page does the same).
 
 While **Game Settings > Video Settings > Performance Mode** is on, Enabled reads **Paused**: the game is drawn for speed, with
 its own lighting and none of the overhaul's. Your Graphics Overhaul settings are kept and come back when Performance Mode is
@@ -313,8 +315,8 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 - **Sky & Fog** holds Sky, Sky Lighting, Sky Rotation, Sky Brightness and Fog (the weather is its own mod since 2026-12-05: [Weather](#weather)).
   - Sky lists Retail and the panoramas you imported. It accepts `.hdr` and scanline `.exr` with no compression or RLE, ZIP, ZIPS, PIZ, DWAA or DWAB. The game shrinks panoramas over 8192 x 4096 while loading. A file it cannot read falls back to the retail sky, says why in a popup and logs `HOST_SKY ... could not be read`.
 - **Water** sets how the sea looks (the harbour at Industrial, the reservoir at University, the sea on the horizon). It needs
-  **Live Reflections** on, which this page repeats.
-  - **Water Shader** Off gives every water its retail look while the rest of the overhaul (Live Reflections included) stays on:
+  **Reflections** on **Live**, which this page repeats (with the other two sources every water is the game's own).
+  - **Water Shader** Off gives every water its retail look while the rest of the overhaul (its live reflections included) stays on:
     no mirrored reflections, ripples or sea shader on the pools, rivers, fountains or the sea, the retail sea's own reflections
     back, and the water reflecting the game's own environment maps instead of the live reflections. The settings below are
     kept for when it is on again.
@@ -341,7 +343,10 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 
 - **Enhancements**
   - **Scene Refinements** reduce shimmer on distant foliage and help scenery keep its detail as you move across streaming boundaries. They also soften cloth shine, tame distant truck highlights, vary window reflections with viewing angle, and add subtle haze, night sky fill and ripples along translucent water. They use the existing render passes.
-  - **Live Reflections** reflect nearby scenery in water and other reflective surfaces. Ripples follow spillways and waterfalls. The two closest visible water levels can show mirrored scenery, while steep and distant water use the live environment cube. Water remains visible when surrounding scenery switches to low detail.
+  - **Reflections** picks what reflective surfaces show, from the best looking to the cheapest:
+    - **Live** reflects nearby scenery in water and other reflective surfaces. Ripples follow spillways and waterfalls. The two closest visible water levels can show mirrored scenery, while steep and distant water use the live environment cube. Water remains visible when surrounding scenery switches to low detail.
+    - **Baked Cube Maps** draws nothing extra each frame: glass, shiny props and wet ground show pictures of the map taken ahead of time, relit by the light now, where the map has them (otherwise the game's own cube maps). The water is the game's own.
+    - **Game Cube Maps** is for slower computers: the game's own cube maps everywhere, and in rain the wet ground reflects the sky alone instead of the scene. The water is the game's own.
   - **Foliage Season** recolours retail foliage with Original, Spring, Summer, Autumn, Winter or Cherry Blossom palettes (Cherry Blossom: pale-to-mid pink canopies that vary from tree to tree; trunks keep their colour). Winter gives foliage a muted colour. The same trees and leaf animation carry through each season.
   - **Subsurface Skin** softens the transitions from light to shadow on skin. Thin edges such as ears and fingers pick up a reddish tint from backlighting.
   - **Neon signs** keep their glow at night: the retail lit signs (every `incandescent` material: neon, backlit signs, the stadium
@@ -667,12 +672,14 @@ drawn, heard or left drying. With the Weather mod off the overhaul stays as it i
     foot in a puddle splashes. After Rain straight after Rain dries the ground over about a minute and a half, leaving the puddles.
   - Thunderstorm is rain with lightning, and each strike's thunder comes later the further away it was.
   - Nothing falls, lies or gets wet under roofs and bridges.
-  - A change made in the game builds up and clears over a few seconds. It is the same in every world, it is only looks, and it never changes how the board rides. See research/modding/WEATHER.md.
+  - A change made in the game builds up and clears over a few seconds (**Weather Fade**, below). It is the same in every world, it is only looks, and it never changes how the board rides. See research/modding/WEATHER.md.
   - The falling rain and snow, the lightning bolt and the thunder and rain sounds come from the Weather pack (`Weather.sce`, see "Weather pack" below). Without it the sky, the snow cover, the wet ground and the flashes still show, but nothing falls, no bolt is drawn and it is silent.
 - **Random Weather** (Off by default) picks another weather every few minutes, at a random intensity within 3 of Weather
   Intensity: Clear 21 %, Cloudy 21 %, Sunny 20 %, Rain 15 %, After Rain 10 %, Thunderstorm 8 %, Snow 5 %. **Random Every** (2, 5, 10 or 20
   minutes) sets how often; each change comes after 0.6 to 1.4 times it. While it is on, Weather shows the weather now, and picking
   another one there keeps it until the next change. It carries on across map loads. Turning it off keeps the weather it is on.
+- **Weather Fade** (On by default): a change of the weather, picked or random, comes in and clears over some seconds. Off: the
+  new weather is there at once, snow cover and wet ground included.
 
 ## Movable HUD
 

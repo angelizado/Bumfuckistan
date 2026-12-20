@@ -415,6 +415,7 @@ void publish() {
         l.lamp_temperature = {rgb[0] * scale, rgb[1] * scale, rgb[2] * scale, 1.f};
     }
     l.live_reflections = g.live_reflections;
+    l.baked_reflections = g.baked_reflections && !g.live_reflections; // ==== reflection source ====
     l.fog = std::clamp(g.fog, 0, 3);
     l.light_bloom = std::clamp(g.light_bloom, 0.f, 2.f);
     l.fog_look.density = std::clamp(g.fog_look.density, 0.1f, 5.f);
@@ -446,6 +447,7 @@ void publish() {
     l.weather.kind = g.weather;
     l.weather.intensity = g.weather_intensity;
     l.weather.wetness = g.weather_wetness;
+    l.weather.fade = g.weather_fade;
     l.weather.off = g.weather_off || g.weather_mod_off;
     if (const auto& forced = weather_override()) { // (After Rain: its level is the Wetness)
         l.weather.kind = forced->first;

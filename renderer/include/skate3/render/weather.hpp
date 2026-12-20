@@ -79,6 +79,9 @@ public:
         const int wanted = setting >= weather_kind_snow && setting <= weather_kind_storm ? setting : weather_kind_clear;
         const float intensity = std::clamp(weather.intensity, 0.1f, 1.f);
         frame_.intensity = intensity;
+        // ==== weather fade ==== off: a changed setting is there at once (what falls, lies and is wet, and the sky), as at a new scene
+        if (!weather.fade && (setting != last_setting_ || intensity != last_intensity_ || weather.wetness != last_wetness_)) settle_ = true;
+        last_setting_ = setting, last_intensity_ = intensity, last_wetness_ = weather.wetness;
         // What falls: a change of kind fades the old one out first (8 s), then the new one in (8 s).
         if (wanted != frame_.kind && frame_.amount > 0.f) {
             frame_.amount = std::max(0.f, frame_.amount - step / 8.f);
@@ -441,6 +444,8 @@ private:
     float clock_ = 0.f, last_clock_ = 0.f; // the clock on screen (clock()) this frame and the last
     float flash_now_ = 0.f;
     bool settle_ = true;
+    int last_setting_ = -1; // ==== weather fade ==== the setting of the last update
+    float last_intensity_ = 0.f, last_wetness_ = 0.f;
     std::optional<std::pair<float, float>> forced_;
     std::optional<Strike> forced_strike_;
     std::vector<Drop> drops_;

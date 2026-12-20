@@ -145,6 +145,25 @@ LAUNCHER SETTINGS SEARCH; COSMETIC BUILDER AND DEVELOPER MODE ALWAYS ON; BUILDER
   now clears only when a game is left, so an offline line stays.
 - Checked: a hidden University run with SKATE3_TEST_PB_DEMO=300 shows "Saved your PB: Test PB" at the top left (its demo was deleted
   after). NOT checked: an online session left and rejoined (the clear on leaving).
+GRAPHICS OVERHAUL: THREE REFLECTION SOURCES, SIDE BAR; WEATHER: SIDE BAR, WEATHER FADE (2026-12-20, branch `go-reflection-source`
+  from CE main bc94102a, worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "pick between our
+  new cubemaps the games old ass cubemaps and live reflections", "make it so the graphics overhaul shows up as a side bar and hides
+  the overlays so you can see the game when changing it", "do the same with weather please, and allow the user to toggle fade
+  between weathers in the weather settings")
+- Reflections row (Enhancements, Water): Live / Baked Cube Maps / Game Cube Maps. Baked: no live cube, the baked probes over the
+  game's cube maps where the map has a pack. Game: the game's cube maps alone, no probes, wet ground reflects the sky without the
+  screen trace. research/modding/LIVE_REFLECTIONS.md "The three sources"; docs/MODDING.md.
+- Side bar: `HostSettingsScreen::side_bar` (Graphics Overhaul's and Weather's pages): the retail list at the left edge at three
+  quarters of its size, the pause blur and dim left out (pause_menu_host.hpp), the mouse's boxes moved with it (apt_move_drawn).
+- Weather Fade (Weather page, On by default): Off settles a changed weather at once (WeatherSystem::update).
+- Checked: Full build exit 0, ctest -E world_query_candidate 264 / 264 on the final sources (the Reflections row, Weather Fade and the side bar are in mods_check, the fade in weather_tests). Pictures of the three sources dry and in rain and of both side bars: the session notes folder (reflection-sources-glass.jpg, reflection-sources-rain.jpg, side-bar-before-after.jpg).
+- Not checked: the cost of each source (not measured), the mouse on the side bar by hand, a controller run of the pages, the
+  Weather page's side bar with the mod switched off (built, no picture: the user's game came up), AMD / Intel. CE main's own
+  tree counts 265 tests, this worktree 264.
+- State: committed on `go-reflection-source` (d464f77f), NOT merged, not pushed: waits for the user's word. Test folder
+  `.TESTING BUILDS\Skate 3 Community Edition - Reflections and Side Bar`, build 507826 (2026-12-20, user: "just make a test
+  folder"): the user's game data copied in, launcher repointed, updates off; launcher pytest 297 passed; smoke SHUTDOWN clean
+  presented=900, validation 0 (its first start compiles the shaders once: the map shader changed).
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.

@@ -59,6 +59,11 @@ struct HostLighting {
     // Live Reflections: every reflective material (glass, water, shiny props) reflects a 256 x 256 cube rendered around the camera
     // (one face a frame, the world's opaque geometry) instead of the retail baked cube maps (vk_renderer.cpp record_reflect_face).
     bool live_reflections = false;
+    // ==== reflection source ==== (user 2026-12-20: "pick between our new cubemaps the games old ass cubemaps and live reflections")
+    // Without the live cube: true = Baked Cube Maps, the baked probes (reflection_probes.hpp) over the game's cube maps where the
+    // map has a pack, and the wet ground's screen trace as before; false = Game Cube Maps, the game's cube maps alone, no probes,
+    // and wet ground reflects the sky without the screen trace (the cheap one). Never true beside live_reflections.
+    bool baked_reflections = false;
     // Atmosphere: fog 0 off, 1 light, 2 medium, 3 heavy (a haze with distance, in the horizon's colour, that hides the world's edge
     // and the horizon line); light_bloom: the strength of a soft halo in the air around lit lamps and spotlights (map.frag
     // host_light_halo), 0 off, 1 the default, up to 2.
@@ -134,6 +139,9 @@ struct HostLighting {
         // After Rain's own slider (Wetness 1..10 as 0.1..1, 2026-12-08): how many puddles are left on ground that has otherwise dried
         float wetness = 0.3f;
         bool off = false; // the Weather mod or the Graphics Overhaul is off: no weather, at once (WeatherSystem drops everything built up)
+        // ==== weather fade ==== (user 2026-12-20: "allow the user to toggle fade between weathers in the weather settings") false: a
+        // change of the weather, its intensity or its wetness is there at once (WeatherSystem::update), as at a new scene
+        bool fade = true;
     } weather;
 };
 // ==== weather ==== the setting's kinds (HostLighting::weather.kind): what falls (snow, rain, a thunderstorm) or only the sky (cloudy,
