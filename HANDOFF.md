@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GRAPHICS OVERHAUL: DRIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
+  graphics overhaul settings as a preset"). research/modding/SKY_FILES.md "Shipped looks".
+- His gamedata mod-data storage.txt (read only) as a shipped preset; his 16k Qwantani sky is the shipped Moonlit Night.exr (same HDRI).
+  Depth of Field, Surface Detail and Ambient Occlusion are not part of presets.
+- Checked: build/game Release clean, ctest -E world_query_candidate 264/264, hidden University shot. State: pushed to main.
+
 GRAPHICS OVERHAUL: RED NIGHT PRESET (2026-12-20, branch `hdri-presets`; user: "make a red night preset where all the lights are red and the
   sky is dark as fuck", "more red"). research/modding/SKY_FILES.md "Shipped looks".
 - Skies re-saved as DWAA (15.5 -> 7.8 MB, visually the same, the game's reader checked); Red Night stays ZIP.

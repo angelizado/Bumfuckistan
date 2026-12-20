@@ -2119,7 +2119,7 @@ int main() {
         check(has(u"Clear Day"), "The just-saved preset is selected");
         press(assets::FeInput::down); // Saved Preset
         press(assets::FeInput::right);
-        check(has(u"Golden Hour"), "The selector cycles through the saved and shipped names (sorted)");
+        check(has(u"Driftys Look"), "The selector cycles through the saved and shipped names (sorted)");
         press(assets::FeInput::left);
         check(has(u"Clear Day"), "The selector returns to the second saved name");
 
