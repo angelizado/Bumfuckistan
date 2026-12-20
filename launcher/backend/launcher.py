@@ -169,11 +169,6 @@ class GameLauncher:
             raw_args = arguments if arguments is not None else str(self.settings.get("game.launch_arguments"))
             try:
                 args = [str(executable), *shlex.split(raw_args, posix=False)]
-                # Developer mode (Settings > Developer) tells the Community Edition game too: Ctrl+C in Edit Skater copies the
-                # highlighted item's code for the Cosmetic Builder.
-                developer = bool((self.settings.load().get("ui") or {}).get("developer_mode", False))
-                if result.kind == KIND_COMMUNITY and developer and "--developer-mode" not in args:
-                    args.append("--developer-mode")
                 with external_process_dll_search():
                     self._process = subprocess.Popen(
                         args,

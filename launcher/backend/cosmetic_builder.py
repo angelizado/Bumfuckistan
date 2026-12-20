@@ -48,7 +48,7 @@ class BuilderItem:
     category: str = ""
     key: str = ""             # info.json "id": keeps the item the same when its files are renamed
     material: str = ""        # 0x variant id (optional)
-    shading: str = ""         # "" (PBR when it has a map), "pbr" or "game"
+    shading: str = "game"     # "" (PBR when it has a map), "pbr" or "game" (the default for a new item: user 2026-12-20)
     normal_format: str = "directx"
     images: dict[str, str] = field(default_factory=dict)  # kind (IMAGE_KINDS) -> the source file
 

@@ -28,7 +28,8 @@ def images(tmp_path: Path, *names: str) -> dict[str, str]:
 def tee_pack(tmp_path: Path) -> cb.BuilderPack:
     art = images(tmp_path, "tee", "tee_n", "tee_r", "thumb", "deck")
     return cb.BuilderPack(name="My Tees!", author="me", thumb=art["thumb"], items=[
-        cb.BuilderItem(name="Night Tee", model="shortsleeve_male", images={"image": art["tee"], "normal": art["tee_n"], "roughness": art["tee_r"]}),
+        cb.BuilderItem(name="Night Tee", model="shortsleeve_male", shading="",  # Auto: PBR from its maps
+                       images={"image": art["tee"], "normal": art["tee_n"], "roughness": art["tee_r"]}),
         cb.BuilderItem(name="Deck", model="skateboard", images={"image": art["deck"]})])
 
 
@@ -128,13 +129,13 @@ def test_the_edit_skater_picture_is_made_by_the_game(qtbot, services: Services, 
     assert cb.info_json(page.pack)["cosmetic_data"][0]["thumbnail"] == "night_tee_thumb.png"
 
 
-def test_the_builder_page_shows_only_in_developer_mode(qtbot, services: Services, tmp_path: Path) -> None:
+def test_the_builder_page_is_always_there(qtbot, services: Services, tmp_path: Path) -> None:
+    """User, 2026-12-20: "remove devoloper mode toggle and just have it on always like dont even put in the config"."""
     from gui.main_window import MainWindow
     window = MainWindow(services)
     qtbot.addWidget(window)
-    assert not window.cosmetic_builder_button.isVisibleTo(window)
-    window.developer_mode_box.setChecked(True)
-    assert services.settings.load()["ui"]["developer_mode"] and window.cosmetic_builder_button.isVisibleTo(window)
+    assert window.cosmetic_builder_button.isVisibleTo(window) and "developer_mode" not in services.settings.load()["ui"]
+    assert not hasattr(window, "developer_mode_box")
     window.cosmetic_builder_button.click()
     assert window.ui.pages.currentWidget() is window.cosmetic_builder
     page = window.cosmetic_builder
@@ -143,8 +144,13 @@ def test_the_builder_page_shows_only_in_developer_mode(qtbot, services: Services
     page.install()
     assert "my-tees" in services.mods.list()
     assert "my-tees" in services.profiles.get(services.settings.get("active_profile")).enabled_mods
-    window.developer_mode_box.setChecked(False)
-    assert not window.cosmetic_builder_button.isVisibleTo(window) and window.ui.pages.currentIndex() == window.SETTINGS_PAGE
+
+
+def test_a_new_item_uses_the_game_shader() -> None:
+    """User, 2026-12-20: "have the default cosmetic builder be the game shader not the pbr one"; a pack made before keeps its own."""
+    item = cb.BuilderItem(name="Tee")
+    assert item.shading == "game"
+    assert cb.info_json(cb.BuilderPack(name="P", items=[item]))["cosmetic_data"][0]["shading"] == "game"
 
 
 def test_an_item_code_from_edit_skater_fills_model_and_variant(qtbot, services: Services, tmp_path: Path) -> None:
@@ -165,29 +171,6 @@ def test_an_item_code_from_edit_skater_fills_model_and_variant(qtbot, services: 
     assert page.item_material.text() == "0x0000059603e38817"
 
 
-@pytest.mark.parametrize("developer", [False, True])
-def test_developer_mode_tells_the_game(services: Services, tmp_path: Path, monkeypatch, developer: bool) -> None:
-    """Developer mode (Settings > Developer) starts the Community Edition game with --developer-mode: Edit Skater's Ctrl+C copies
-    the highlighted item's code."""
-    from backend import launcher as launcher_module
-    from backend.runtime import RuntimePreparation
-    from backend.verification import VerificationResult
-    exe = tmp_path / "game" / "skate 3.exe"; exe.parent.mkdir(parents=True, exist_ok=True); exe.write_bytes(b"MZ")
-    settings = services.settings.load(); settings["ui"]["developer_mode"] = developer; services.settings.save(settings)
-    game = services.launcher
-    started: list[list[str]] = []
-
-    class Ended:
-        pid, code = 1, 0
-        def poll(self): return 0
-        def wait(self, timeout=None): return 0
-    monkeypatch.setattr(game, "verify", lambda: VerificationResult(str(exe), True, kind="community", build_id="1"))
-    monkeypatch.setattr(game.runtime, "prepare", lambda *a: RuntimePreparation("default"))
-    monkeypatch.setattr(launcher_module.subprocess, "Popen", lambda args, **k: started.append(list(args)) or Ended())
-    game.launch(arguments="")
-    assert started and ("--developer-mode" in started[0]) == developer
-
-
 def test_the_builder_fits_the_window_at_full_size(qtbot, services: Services, monkeypatch) -> None:
     """User, 2026-11-29: "cosmetic tools is completly broken with the smaller UI" (the page no longer scales down): its columns
     scroll instead of squashing, nothing is cut off at the side, and when narrow the item editor and the preview are two tabs
@@ -199,7 +182,6 @@ def test_the_builder_fits_the_window_at_full_size(qtbot, services: Services, mon
     window = MainWindow(services)
     qtbot.addWidget(window)
     window.setAttribute(Qt.WA_DontShowOnScreen, True)
-    window.developer_mode_box.setChecked(True)
     window.show()
     window.navigate(window.COSMETIC_BUILDER_PAGE)
     page = window.cosmetic_builder

@@ -50,14 +50,11 @@ def test_the_game_is_asked_and_its_report_read(tmp_path: Path) -> None:
         ae.export_run(exe, "deck", "fbx", tmp_path / "x.fbx", tmp_path / "work")
 
 
-def test_the_export_page_shows_only_in_developer_mode(qtbot, services: Services) -> None:
+def test_the_export_page_is_always_there(qtbot, services: Services) -> None:
+    """User, 2026-12-20: no developer mode toggle; the tools are always in the sidebar."""
     from gui.main_window import MainWindow
     window = MainWindow(services)
     qtbot.addWidget(window)
-    window.developer_mode_box.setChecked(True)
     assert window.export_assets_button.isVisibleTo(window)
     window.export_assets_button.click()
     assert window.ui.pages.currentIndex() == window.EXPORT_ASSETS_PAGE
-    window.developer_mode_box.setChecked(False)
-    assert not window.export_assets_button.isVisibleTo(window)
-    assert window.ui.pages.currentIndex() == window.SETTINGS_PAGE

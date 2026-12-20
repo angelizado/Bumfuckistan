@@ -55,6 +55,21 @@ SKATE.PARK STYLE "APPLY TO ALL" NO LONGER SOFTLOCKS (2026-12-20, branch `park-ma
   to every held or grouped piece and the list stays up, like the colour grid's X; B keeps the applied style (pause_submenus.cpp).
 - Checked: a hidden StartPark run (catalogue, hold a quarter pipe, Properties, Style, preview Industrial, X, B, B, X). Before the fix,
   "FE pop overlay" came at X and every later key read mode 6. After it, the menu stays until B and the editor answers the last X (mode 2).
+LAUNCHER SETTINGS SEARCH; COSMETIC BUILDER AND DEVELOPER MODE ALWAYS ON; BUILDER DEFAULTS TO THE GAME SHADER (2026-12-20, branch
+  `launcher-settings-search` from CE main bc94102a, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "in settings in the launcher add
+  a search make it index everything also make the cosmetic builder and remove devoloper mode toggle and just have it on always like dont
+  even put in the config just force it always to true in the code", "ye always have the cosmetic builder there also have the default
+  cosmetic builder be the game shader not the pbr one"). Not merged.
+- Settings: a "Search settings" box over the tabs (main_window.py _search_settings, widgets.py filter_setting_rows). It matches a row's
+  name, description, config key and choices, hides emptied cards, section titles and tabs, and switches to the first tab with a match.
+  GameSettingsPanel applies it again after a config.ini reload.
+- Developer mode is gone from the launcher (no toggle, no settings.json ui.developer_mode, no --developer-mode passed). Cosmetic Builder
+  and Export Assets are always in the sidebar; the Developer tab keeps the [dev] settings. The game's PauseMenuHost::developer_mode() is
+  true in code (Ctrl+C item codes in Edit Skater); --developer-mode is still accepted (a no-op).
+- Cosmetic Builder: a new item's Shading is "Game's own shader" (BuilderItem.shading = "game"). Packs and projects made before keep theirs.
+- Checked: launcher pytest 297 passed offscreen plus the window-size test on the real platform (it fails offscreen on CE main too: no
+  fonts). New tests cover the search and the default; the developer-mode tests are now "always there". Picture: the "fps" search leaves
+  Game with its four rows. NOT checked: the launcher exe rebuilt (build.bat), or the game run with the new flag.
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.

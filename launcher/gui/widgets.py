@@ -113,6 +113,42 @@ def section_title(text: str) -> QLabel:
     return label
 
 
+def filter_setting_rows(root: QWidget, query: str) -> int:
+    """Settings search (user 2026-12-20: "add a search make it index everything"): under `root`, every setting row whose name,
+    description, config key (its tooltip) or choices lack `query` is hidden, and so are the cards, section titles and section intros
+    left empty. Returns how many rows match; an empty query shows everything again."""
+    q = " ".join(query.split()).casefold()
+    matched = 0
+    for card in root.findChildren(SettingsCard):
+        visible = 0
+        for i in range(card.rows.count()):
+            w = card.rows.itemAt(i).widget()
+            if w is None:
+                continue
+            if w.objectName() == "settingDivider":
+                w.setVisible(not q)
+            elif w.objectName() == "settingRow":
+                words = [label.text() + " " + label.toolTip() for label in w.findChildren(QLabel)]
+                words += [box.itemText(k) for box in w.findChildren(QComboBox) for k in range(box.count())]
+                hit = not q or q in " ".join(words).casefold()
+                w.setVisible(hit)
+                visible += hit
+        card.setVisible(visible > 0)
+        matched += visible
+        # the title and intro just above the card in its layout go with it
+        layout = card.parentWidget().layout() if card.parentWidget() else None
+        at = layout.indexOf(card) if layout is not None else -1
+        for k in range(at - 1, -1, -1):
+            above = layout.itemAt(k).widget()
+            if above is None:
+                continue
+            if isinstance(above, SettingsCard):
+                break
+            if above.objectName() in ("settingsSectionTitle", "settingDescription"):
+                above.setVisible(visible > 0)
+    return matched
+
+
 class WheelGuard(QObject):
     """App-wide wheel handling (main.py installs it on the QApplication).
 

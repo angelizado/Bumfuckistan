@@ -18,7 +18,7 @@ from PyQt5.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout
                              QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
 from backend.game_settings import GameSettings, Setting
-from .widgets import SettingsCard, ToggleSwitch, section_title, setting_row
+from .widgets import SettingsCard, ToggleSwitch, filter_setting_rows, section_title, setting_row
 
 
 # Settings that hold a path: buttons beside the text pick it (user, 2026-11-24: "have a button let you pick by file ... for
@@ -97,6 +97,7 @@ class GameSettingsPanel(QWidget):
         self.settings: GameSettings | None = None
         self.path: Path | None = None
         self.developer = developer  # True: only the [dev] testing settings (Settings > Developer); False: all the others
+        self.search = ""  # ==== settings search ==== the Settings page's query, applied again to each rebuild
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(10)
@@ -238,6 +239,8 @@ class GameSettingsPanel(QWidget):
         self.setup_button.setVisible(not self.developer and self.path is not None)
         layout.addStretch(1)
         self.scroll.setWidget(body)
+        if self.search:
+            filter_setting_rows(body, self.search)
         bar = self.scroll.verticalScrollBar()
         QTimer.singleShot(0, lambda: _set_value(bar, scrolled))  # a reload keeps the place (once the new body is laid out)
 
