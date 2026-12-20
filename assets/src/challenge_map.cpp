@@ -855,6 +855,8 @@ void PauseFrontEnd::input(FeInput input) {
                 // ==== EA Nation sign-in ==== signed out: the crossbar stays up, the host signs in and opens the map after
                 online_action_ = "OnlineChallengeMapSignIn";
                 events.push_back("FE online action OnlineChallengeMapSignIn (signs in first)");
+            } else if (item->name == "ChallengeMap" && crossbar_.model().mode().key == "#Party Play" && open_party_map()) {
+                // ==== Party Play map ==== in a party the map is Party Play's: a pick opens the setup page, its start swaps the game
             } else if ((item->name == "ChallengeMap" || item->name == "OnlineChallengeMap") && map_) { // Host route: original ChallengeMap screen; native dispatch address unresolved.
                 crossbar_.leave(sound_hash(sound_crossbar_leave)); // OnLeave sub_825FF880
                 if (map_opening) map_opening(item->name == "OnlineChallengeMap"); // ==== online ==== the listings of that map

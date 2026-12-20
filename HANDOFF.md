@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PARTY PLAY: THE CHALLENGE MAP IN THE PAUSE MENU SWAPS THE GAME (2026-12-20, branch `pp-challenge-map` from CE main 888e5638,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "make it so while in party play you can access
+  challenge map too to swap the challenge without having to leave PP")
+- The "#Party Play" pause menu's challenge column has a Challenge Map row under Restart Challenge (crossbar_menu.cpp rows()).
+  In a party it opens Party Play's own map (PauseFrontEnd::open_party_map, as the Party Play row and Change Settings do;
+  challenge_map.cpp): a pick opens the setup page with the party's players and settings kept, and Start Party Play travels to the
+  new game and starts it there. B on the map goes back to the party's pause menu. Nothing else changed.
+- Checked: full build exit 0, ctest -E world_query_candidate 264 / 265 (video_writer_tests crashed once beside the others, then
+  passed alone twice); hidden University party of ots_univ_01_ol: pause, Challenge Map ("FE FE push party map"), Spot Battle,
+  Arbor Ledge, its confirm, the setup page (Challenge: Spot Battle: Arbor Ledge), Start Party Play: "PARTY_PLAY travelling to
+  ots_dwtn_06_ol (DownTown ...)" and the new party started there. Test aid note: while a party's ready screen is up, --menu-input
+  presses go to it, not the menu (the run used --party-flag press_a=0).
+- State: committed on `pp-challenge-map`, not merged.
 OBJECT DROPPER OPENS WITHOUT THE BOARD, AND WITH ITS SOUND (2026-12-20, branch `dropper-open` from CE main 56d3a645, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "if you dont got your board in your hand or on it you cant open
   object dropper also theres a sound when you open object dropper thats missing")
