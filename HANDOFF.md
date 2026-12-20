@@ -32,7 +32,7 @@ REPLAY EDITOR: OPENS ON THE GAME CAMERA (2026-12-20, branch `replay-game-camera`
 - Checked: full build exit 0, ctest -E world_query_candidate 264 / 265 with only replay_editor_camera_tests failing (written for
   the Follow start), which passes after its update; hidden demo run: the editor's REPLAY_FRAME reads cam 3 (game), was cam 0
   (follow).
-- State: committed on `replay-game-camera`, not merged.
+- State: MERGED into CE main 2e74b376 (user: "Merge it"; build clean, ctest 266 / 266), not pushed.
 THE OBJECT HUD (SESSION MARKER PROPS) IS DRAWN (2026-12-20, branch `marker-props` from CE main d53f4f8d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "adding props to your session marker doesnt work at all, even
   the ui doesnt popup for it")
