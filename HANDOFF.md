@@ -33,7 +33,8 @@ MODS > OTHER: LINES CLOSED UP; VERBOSE LOGGING IN THE LAUNCHER ALONE (2026-12-20
 - Checked: full build exit 0, ctest -E world_query_candidate 264 / 264; a hidden run's picture of the page before / after (the
   session notes folder: other-page-before-after.jpg). Not checked: the mouse on the closer lines by hand, the Party Play setup page
   (it fits, so it should be unchanged).
-- State: committed on `other-page-tidy`, NOT merged, not pushed: waits for the user's word.
+- State: MERGED into CE main (fast-forward from 746c4d0c; user 2026-12-20: "Merge it"). Not pushed; no playtest has it yet, and
+  the launcher exe was not rebuilt.
 VERBOSE LOGGING AND THE SHADER COMPILE TRACE (2026-12-20, branch `verbose-log` from CE main bc94102a, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "im getting reports from people of there shader
   compile just getting stuck can you add verbose logging option in the settings and it adds like alot of debug shi we might need
