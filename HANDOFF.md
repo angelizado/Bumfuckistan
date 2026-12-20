@@ -32,7 +32,8 @@ VERBOSE LOGGING AND THE SHADER COMPILE TRACE (2026-12-20, branch `verbose-log` f
   research/SHADER_LEAN.md 34 (how to read a stuck log); docs/MODDING.md "Other".
 - Checked: Full build exit 0, ctest -E world_query_candidate 264 / 264 (the config key's round trip is in other_settings_tests; the VERBOSE line then moved out of the controllers' block, main.cpp only, and the dev exe was rebuilt); the launcher's test_game_settings 5 passed. Cold hidden runs at University (640 x 360, mods off, a shader salt each): the plain log has 6 SHADER_COMPILE lines (the system, four starts, one still-running at 30 s) and no VERBOSE or RENDER_STATS line; with --verbose-log 189 SHADER_COMPILE lines, 5 VERBOSE, 15 RENDER_STATS; a third run switched the row on through the menu (OTHER verbose logging on, a VERBOSE line 10 s later, verbose_log = on written into its config.ini). All exit 0, validation 0.
 - Not found: why testers' compiles stick (none reproduced here). Next: a tester's log with Verbose Logging on.
-- State: committed on `verbose-log`, NOT merged, not pushed: waits for the user's word.
+- State: MERGED into CE main (fast-forward from bc94102a; user 2026-12-20: "Merge it"). Not pushed; no playtest has it yet: the
+  testers get it with the next playtest build.
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.
