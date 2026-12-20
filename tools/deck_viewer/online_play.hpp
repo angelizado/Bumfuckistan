@@ -1761,6 +1761,10 @@ public:
         if (held != held_still_) std::cout << "ONLINE held still " << (held ? "on (Replay Editor: the last sample again)" : "off") << '\n';
         held_still_ = held;
     }
+    // ==== online pose rate ==== (Wispp, SKATE3_ONLINE_POSE_RATE_FIX.md; the Rust port's online_tick_frame) the round's state for the
+    // frames: while this game's skater plays a round a run spans PLAYING_INTERVAL ticks, and while the others watch it (a turn game's
+    // turn) every tick carries the pose and camera, not every third: 60 a second instead of 20. Set before send_local.
+    void set_local_round(bool plays, bool followed) { local_plays_ = plays; local_watched_ = plays && followed; }
     void set_local_camera(const Mat4& camera, float fov_degrees) {
         const Quat q = quat_of(camera);
         local_camera_ = {camera[12], camera[13], camera[14], q.x, q.y, q.z, q.w, fov_degrees};
@@ -1806,8 +1810,11 @@ public:
         }
         frame.header[47] = 0x0000FF00u;                                // player 0, opaque
         frame.header[48] = 0xC000u | (teleported ? 0x1000u : 0u);      // local, collidable, teleported
-        // A run ends in a sample (the tick that carries the pose): every third tick, and a teleport and the tick after.
-        const bool ends = wire_tick_ % net::INTERVAL == 0 || wire_tick_ / net::INTERVAL != run_tick_ / net::INTERVAL || teleported || last_teleport_ || run_.size() + 1 >= net::MAX_RUN;
+        // A run ends in a sample (the tick that carries the pose): every third tick (every second while this skater plays a round),
+        // and a teleport and the tick after. While the others watch it, every tick is a sample.
+        const std::uint32_t interval = local_plays_ ? net::PLAYING_INTERVAL : net::INTERVAL;
+        const bool ends = wire_tick_ % interval == 0 || wire_tick_ / interval != run_tick_ / interval || teleported || last_teleport_ || run_.size() + 1 >= net::MAX_RUN;
+        const bool sample = local_watched_ || ends;
         last_teleport_ = teleported;
         run_tick_ = wire_tick_;
         if (frame_log()) { // diagnostic SKATE3_ONLINE_FRAME_LOG: every tick sent, its hips and board in the world (the tick's own, sample or not)
@@ -1819,9 +1826,9 @@ public:
                     std::cout << (bone == 1 ? " hips " : " board ") << world[12] << ' ' << world[13] << ' ' << world[14];
                 }
             if (local_camera_) std::cout << " cam " << (*local_camera_)[0] << ' ' << (*local_camera_)[1] << ' ' << (*local_camera_)[2];
-            std::cout << (ends ? " sample" : "") << (teleported ? " teleported" : "") << std::setprecision(6) << '\n';
+            std::cout << (sample ? " sample" : "") << (teleported ? " teleported" : "") << std::setprecision(6) << '\n';
         }
-        if (ends) {
+        if (sample) {
             if (last_pose_.size() == pose.size())
                 for (std::size_t k = 0; k < pose.size(); ++k) {
                     const net::Bone& before = last_pose_[k];
@@ -1840,7 +1847,8 @@ public:
                 frame.camera.assign(camera.begin(), camera.end());
             }
         }
-        if (ends) still_frame_ = frame; // the last sample: what the others keep seeing while this game is in the set (update)
+        if (sample) still_frame_ = frame; // the last sample: what the others keep seeing while this game is in the set (update)
+        if (local_watched_ && !run_.empty()) frame.audio_floats = run_.front().audio_floats; // (the port's rule: a run's later samples carry its first tick's audio floats, no restore blends them: they cost next to nothing)
         run_.push_back(std::move(frame));
         if (!ends) return;
         std::vector<net::Bytes> messages;
@@ -3113,6 +3121,7 @@ private:
     std::vector<std::uint32_t> local_hud_;                           // set_local_hud
     std::optional<net::SkaterAudioRecord> local_audio_;              // set_local_audio
     std::uint32_t wire_tick_ = 0, run_tick_ = 0;
+    bool local_plays_ = false, local_watched_ = false; // ==== online pose rate ==== set_local_round
     std::uint64_t local_ticks_ = 0;
     bool local_started_ = false, last_teleport_ = false, recipe_sent_ = false;
 };

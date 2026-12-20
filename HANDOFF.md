@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ONLINE: A CE SKATER'S POSE GOES OUT AS OFTEN AS THE SKATE 2 PORT'S (2026-12-20, branch `online-pose-rate` from CE main ea256717,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "write up from wispp make online look better",
+  Wispp's SKATE3_ONLINE_POSE_RATE_FIX.md)
+- Change 1 (the main one, as the Rust port's online_tick_frame): while this game's skater plays a round a run spans
+  PLAYING_INTERVAL (2) ticks, not 3; while the others watch it (Online.SwitchCamera last named this game's player: a turn
+  game's own turn) every tick carries the pose and camera, 60 a second instead of 20. online_challenge.hpp Host:
+  local_plays() / local_followed(), camera_player_ starts at -1 (none until SwitchCamera); online_play.hpp Session:
+  set_local_round, `sample` in send_local (pose, twist, camera, still frame), the port's rule that a watched run's later
+  samples carry its first tick's audio floats; main.cpp sets it each frame. No protocol, wire or server change.
+- Change 2: a drawn frame that ran two or more ticks sent only its last; the live tick loop now sends each tick that another
+  tick follows in the frame (online_send_between: the tick's pose from build_character_pose(1, false), its bodies and camera,
+  as tas_keep_tick reads them there). The camera matrix code is one lambda (online_set_camera) for both sends.
+- Checked: full build exit 0, ctest -E world_query_candidate 265 / 265. Online (local server, test names, hidden): SKATE3_ONLINE_FRAME_LOG on a hidden run at ~30 fps (two ticks a frame): 4871
+  ticks sent 1..4871 with no gap (before: one a frame); free roam 1 tick in 3 a sample; a solo Spot Battle: from its start
+  1 in 2 (runs of 2).
+  Two hidden games on the local server in a 1-Up (A hosts, B joins, turn based), each: on its own turn EVERY tick a sample,
+  on the other's turn 1 in 3, 1 in 2 for a moment as a turn starts (before its SwitchCamera); 8122 / 8119 ticks, no gap.
+  Not checked: by eye from another game, a Skate 2 port client watching, a real frame rate under 60 by hand.
+- State: committed on `online-pose-rate`, not merged.
 HAWAII FIVE-UP NO LONGER LOADS TO A BLACK SCREEN (2026-12-20, branch `hawaii-five-up` from CE main 5a0c3fe4, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "hawaii 5 up as a 1 up is broken asf online and on pp it just
   loads to a black screen?")
