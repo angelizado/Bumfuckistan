@@ -38,7 +38,11 @@ PATH_PICKERS: dict[str, list[tuple[str, str, str]]] = {
 # first found). Added the first time the file is shown, so Settings > Developer has the switch.
 DEV_KEYS_ADDED = [("gpu_limit_on", "on", ("GPU limit (on / off): on = the game uses at most gpu_limit percent of the graphics card (the rest stays free for",
                                           "the PC); off = no limit, whatever gpu_limit says."),
-                   ("startup_sequence", "pad_poll_hz", "input_delay_ms", "debug_camera", "online_speed_percent"))]
+                   ("startup_sequence", "pad_poll_hz", "input_delay_ms", "debug_camera", "online_speed_percent")),
+                  # ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings")
+                  ("verbose_log", "off", ("Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the",
+                                          "frame times and the memory. Turn it on, play until the problem shows, then send the log."),
+                   ("gpu_limit_on", "startup_sequence", "pad_poll_hz", "input_delay_ms", "debug_camera", "online_speed_percent"))]
 
 
 # Keys of older builds' config.ini that have no switch any more: every game goes online when the player picks something online.

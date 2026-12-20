@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+VERBOSE LOGGING AND THE SHADER COMPILE TRACE (2026-12-20, branch `verbose-log` from CE main bc94102a, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "im getting reports from people of there shader
+  compile just getting stuck can you add verbose logging option in the settings and it adds like alot of debug shi we might need
+  but also add in there shader compilation messages so i know what causes it")
+- Always in the log: `SHADER_COMPILE` lines (the system, each set's start, what still runs every 30 s), flushed at once.
+- Verbose Logging (config.ini `[dev] verbose_log`, `--verbose-log`, Mods > Other, the launcher's Settings > Developer): every
+  library and pipeline as it begins and ends, RENDER_STATS / GPU_PASSES, a VERBOSE line every 10 s, the log flushed every second.
+  research/SHADER_LEAN.md 34 (how to read a stuck log); docs/MODDING.md "Other".
+- Checked: Full build exit 0, ctest -E world_query_candidate 264 / 264 (the config key's round trip is in other_settings_tests; the VERBOSE line then moved out of the controllers' block, main.cpp only, and the dev exe was rebuilt); the launcher's test_game_settings 5 passed. Cold hidden runs at University (640 x 360, mods off, a shader salt each): the plain log has 6 SHADER_COMPILE lines (the system, four starts, one still-running at 30 s) and no VERBOSE or RENDER_STATS line; with --verbose-log 189 SHADER_COMPILE lines, 5 VERBOSE, 15 RENDER_STATS; a third run switched the row on through the menu (OTHER verbose logging on, a VERBOSE line 10 s later, verbose_log = on written into its config.ini). All exit 0, validation 0.
+- Not found: why testers' compiles stick (none reproduced here). Next: a tester's log with Verbose Logging on.
+- State: committed on `verbose-log`, NOT merged, not pushed: waits for the user's word.
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.

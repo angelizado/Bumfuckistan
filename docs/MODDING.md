@@ -106,6 +106,15 @@ show it), **A** steps to the next value, **B** goes back.
 | World Objects | `world_dmos` | next map |
 | Speed Wobble | `speed_wobble_strength` | next map |
 | Speed Camera Shake | `speed_camera_shake` | next map |
+| Verbose Logging | `verbose_log` | at once: every shader as it compiles and a VERBOSE line every 10 s; the frame statistics from the next start |
+
+**Verbose Logging** is for bug reports (the launcher has the same switch under Settings > Developer, for a game that will not get
+as far as its menus). With it on, `gamedata\last_run.log` also holds every shader library and pipeline as its compile begins and
+ends, a `VERBOSE` line every 10 seconds (the time of day, the frame rate, the memory left) and, from the next start, the frame
+statistics (`RENDER_STATS`, `GPU_PASSES`); the log is written to disk every second, so a game you have to close still leaves it.
+Turn it on, play until the problem shows, close the game and send that file before you start the game again (the next start
+empties it). Without the switch the log still says which shader set started compiling and, every 30 seconds, which ones are
+still running (`SHADER_COMPILE` lines).
 
 Anti-Aliasing (`msaa`: Off, 2x, 4x or 8x, only the levels your GPU takes) is in **Game Settings > Video Settings**, after
 Resolution Scale (it was on this page until 2026-12-11). It builds the next map's renderer with the level you chose, so its value

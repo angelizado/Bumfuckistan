@@ -1298,3 +1298,42 @@ way and it like almost doubles the frame rate".
 - **Not checked**: travel between maps in one run (every run here booted straight into its map; the travel case is their log
   and the code path is the same); the quick set's look in Skate 1 in motion; a Skate 2 map; AMD / Intel; the remaining 9 to
   13 s on the base set (the world library's host code, about 8 s, bounds any set: the per-group pipelines of section 32).
+
+## 34. A compile that never ends: the SHADER_COMPILE lines and Verbose Logging (built 2026-12-20)
+
+User: "im getting reports from people of there shader compile just getting stuck can you add verbose logging option in the settings
+and it adds like alot of debug shi we might need but also add in there shader compilation messages so i know what causes it".
+
+- **What the log had.** A set's compile printed one line when it ENDED (`MAP_VARIANT ... ready after`, the library times). A
+  compile that never ends printed nothing, stdout is buffered, and a game closed from outside lost the last kilobytes of it.
+- **Always now** (`SHADER_COMPILE t=<seconds>s thread=<id> ...`, each one whole line, flushed at once; vk_renderer.cpp `shader_log`):
+  - `system:` once the device is picked: the processor, the GPU, its vendor / device / driver, the Vulkan version, hardware
+    threads, memory, shader safe mode, whether Verbose Logging is on.
+  - `start:` each set as its compile starts: the start-up set, a frame's set (its mask, its programs of the map's, the frame's
+    mask), the whole base set; how many run and the slots; the memory left.
+  - `still running:` every 30 s while one runs: each set, for how long, the memory left (physical and commit). Also while a load
+    waits for the start-up set or a map's base set.
+- **With Verbose Logging** (`render::verbose_log()`; config.ini `[dev] verbose_log`, `--verbose-log`, Mods > Other > Verbose
+  Logging, the launcher's Settings > Developer):
+  - `set begin:` (workers, libraries, lean, cache only, programs), `library character / world / lean world begin` / `end ms=`,
+    `pipeline <name> begin` / `end ms=`, from the compile threads; `still running:` every 5 s.
+  - the frame statistics as with SKATE3_RENDER_STATS=1 and SKATE3_GPU_PASSES=1 (read when the renderer is made: from the next
+    start when switched on in the game), a `VERBOSE hh:mm:ss frame= fps= tick= free_ram_mb= commit_free_mb=` line every 10 s, and
+    the log flushed every second.
+  - Lines from the compile threads can land inside another thread's half-written line (the game's log is many threads on one
+    stdout); that is why they are not always on.
+- **Reading a stuck log.** The last `library ... begin` or `pipeline ... begin` without its `end` is what never came back; its
+  `thread=` and `t=` say since when. `still running:` lines that go on with `free_ram_mb` near 0 or `commit_free_mb` falling:
+  the driver ran the PC out of memory (each library compile is about 1 GB). A `still running: [whole base set ...]` alone for
+  minutes on a small processor is the long compile behind the notice, not a hang: the bar stands at its end while it lasts
+  (the whole base set with another game's programs took 259 s of one thread on this PC).
+- **Not found: the cause.** No stuck compile was reproduced here; this change is the instrument, not the fix.
+- Checked: Full build exit 0, ctest -E world_query_candidate 264 / 264 (the config key's round trip is in other_settings_tests; the VERBOSE line then moved out of the controllers' block, main.cpp only, and the dev exe was rebuilt); the launcher's test_game_settings 5 passed. Cold hidden runs at University (640 x 360, mods off, a shader salt each): the plain log has 6 SHADER_COMPILE lines (the system, four starts, one still-running at 30 s) and no VERBOSE or RENDER_STATS line; with --verbose-log 189 SHADER_COMPILE lines, 5 VERBOSE, 15 RENDER_STATS; a third run switched the row on through the menu (OTHER verbose logging on, a VERBOSE line 10 s later, verbose_log = on written into its config.ini). All exit 0, validation 0.
+- A plain log's lines (this PC, cold):
+  ```
+  SHADER_COMPILE t=0.0s thread=48896 system: cpu "Intel(R) Core(TM) i7-14700K" gpu "NVIDIA GeForce RTX 4070 Ti SUPER" vendor=0x10de device=0x2705 driver=2559295488 (NVIDIA 610.47) vulkan=1.4.341 cpu_threads=28 ram_mb=65305 free_ram_mb=36549 shader_safe_mode=0 verbose=0
+  SHADER_COMPILE t=0.7s thread=48896 start: the start-up set (the whole base set from the cache, else the stand-in set) free_ram_mb=38815 commit_free_mb=33033
+  SHADER_COMPILE t=17.1s thread=26816 start: set off=0x863807fd programs=24 of 24 frame_mask=0x863807fd running=1 slots=4 free_ram_mb=37283 commit_free_mb=30695
+  SHADER_COMPILE t=17.1s thread=26816 start: whole base set off=0x6000000 running=3 slots=4 free_ram_mb=37283 commit_free_mb=30694
+  SHADER_COMPILE t=47.1s thread=26816 still running: [whole base set off=0x6000000 30s] free_ram_mb=34819 commit_free_mb=28148
+  ```

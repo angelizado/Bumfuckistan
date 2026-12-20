@@ -228,6 +228,7 @@ struct Config {
     std::optional<int> pad_poll_hz;                // [dev] ==== pad poll rate ==== 0..pad_poll_hz_max, unset = default_pad_poll_hz
     std::optional<bool> startup_sequence;          // [dev] ==== startup sequence ==== unset = off (every build)
     std::optional<bool> gpu_limit_on;              // [dev] ==== gpu limit toggle ==== unset = on (gpu_limit applies)
+    std::optional<bool> verbose_log;               // [dev] ==== verbose log ==== unset = off (render/host_sky.hpp verbose_log)
     std::optional<bool> last_run_window;           // [dev] ==== QOL: the last run's two seconds ==== unset = on (not in default_text)
     std::vector<std::pair<std::string, bool>> mods; // [mods] ==== mods ==== the keys the file has (mod_keys), in file order
     std::optional<std::string> blender;             // [maps] ==== custom maps ==== blender.exe (or its folder); empty = found by the game
@@ -278,6 +279,9 @@ inline constexpr const char* fullscreen_description =
     "border); off = a normal window. Alt+Enter switches between them while playing.";
 
 // ==== vsync switch ==== the comment save_setting writes above vsync in a file that lacks it (and the Mods > Other row's).
+// ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings") the key's comment, as the game writes it into an older file
+inline constexpr const char* verbose_log_description =
+    "Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the frame times and the memory. Turn it on, play until the problem shows, then send the log.";
 inline constexpr const char* vsync_description =
     "VSync (on / off): on = frames wait for the monitor's refresh, so the game never runs faster than the screen shows (a 240 Hz "
     "monitor caps it at 240); off = no wait, only max_fps caps it. Also in Game Settings > Mods > Other.";
@@ -533,7 +537,10 @@ inline const char* default_text =
     "startup_sequence = off\n"
     "# GPU limit (on / off): on = the game uses at most gpu_limit percent of the graphics card (the rest stays free for\n"
     "# the PC); off = no limit, whatever gpu_limit says.\n"
-    "gpu_limit_on = on\n";
+    "gpu_limit_on = on\n"
+    "# Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the\n"
+    "# frame times and the memory. Turn it on, play until the problem shows, then send the log.\n"
+    "verbose_log = off\n";
 
 inline std::string trim(std::string s) {
     const auto not_space = [](unsigned char c) { return !std::isspace(c); };
@@ -635,6 +642,9 @@ inline Config load(const std::filesystem::path& path) {
             } catch (const std::exception&) {
                 std::cout << "CONFIG line " << number << ": online_speed_percent needs a number from 0 to 100, got \"" << value << "\"\n";
             }
+        } else if (key == "verbose_log") { // ==== verbose log ==== [dev]
+            config.verbose_log = parse_bool(value);
+            if (!config.verbose_log) std::cout << "CONFIG line " << number << ": verbose_log needs on or off, got \"" << value << "\"\n";
         } else if (key == "gpu_limit_on") { // ==== gpu limit toggle ==== [dev]
             config.gpu_limit_on = parse_bool(value);
             if (!config.gpu_limit_on) std::cout << "CONFIG line " << number << ": gpu_limit_on needs on or off, got \"" << value << "\"\n";

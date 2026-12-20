@@ -404,6 +404,13 @@ inline void set_host_sky_image(std::shared_ptr<const HostSkyImage> image) {
 inline std::atomic<bool>& host_sky_pending_storage() { static std::atomic<bool> on{false}; return on; }
 inline bool host_sky_pending() { return host_sky_pending_storage().load(std::memory_order_relaxed); }
 inline void set_host_sky_pending(bool on) { host_sky_pending_storage().store(on, std::memory_order_relaxed); }
+// ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings and it adds like alot of debug shi we might
+// need but also add in there shader compilation messages so i know what causes it") config.ini [dev] verbose_log, Mods > Other >
+// Verbose Logging, --verbose-log: more in the log (each shader's compile step by step, VERBOSE lines, the frame statistics).
+// Set by the game, read anywhere.
+inline std::atomic<bool>& verbose_log_storage() { static std::atomic<bool> on{false}; return on; }
+inline bool verbose_log() { return verbose_log_storage().load(std::memory_order_relaxed); }
+inline void set_verbose_log(bool on) { verbose_log_storage().store(on, std::memory_order_relaxed); }
 
 // RGB9E5 packing (EXT_texture_shared_exponent), the format of HostSkyImage::texels.
 inline std::uint32_t pack_rgb9e5(float r, float g, float b) {

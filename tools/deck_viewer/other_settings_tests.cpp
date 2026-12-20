@@ -117,6 +117,10 @@ int main() {
         config = pc::load(old);
         require(config.msaa && *config.msaa == 8 && config.max_fps && *config.max_fps == 300.f, "read back as the next map reads it");
 
+        // ---- ==== verbose log ==== the default file has it off; the Verbose Logging row's write-back reads back
+        require(pc::load(fresh).verbose_log && !*pc::load(fresh).verbose_log, "the default file has verbose_log = off");
+        require(pc::save_setting(fresh, "verbose_log", "on", pc::verbose_log_description) && pc::load(fresh).verbose_log == true, "verbose_log on reads back");
+        require(pc::save_setting(fresh, "verbose_log", "off", pc::verbose_log_description) && pc::load(fresh).verbose_log == false, "and off again");
         // ---- the Input Delay row's write-back: the [dev] line the default file has changes in place and reads back
         require(pc::load(fresh).input_delay_ms && *pc::load(fresh).input_delay_ms == 0.f, "the default file has input_delay_ms = 0");
         const std::string fresh_text = read_bytes(fresh);

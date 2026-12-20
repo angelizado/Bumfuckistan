@@ -79,7 +79,8 @@ def test_game_tab_and_developer_tab_split_the_file(qtbot, tmp_path: Path) -> Non
         qtbot.addWidget(panel); panel.set_file(path)
     assert _keys(game) == {"max_fps", "online_speed", "exposure_ev", "button_prompts"}
     # gpu_limit_on: an older [dev] section gets the GPU limit switch added (game_settings_panel.DEV_KEYS_ADDED)
-    assert _keys(dev) == {"speed_wobble_strength", "input_delay_ms", "gpu_limit_on"}
+    # verbose_log: the same for the Verbose logging switch
+    assert _keys(dev) == {"speed_wobble_strength", "input_delay_ms", "gpu_limit_on", "verbose_log"}
     assert not dev.setup_button.isVisibleTo(dev)
     switch = game.findChild(ToggleSwitch, "switch_online_speed")
     switch.setChecked(True)

@@ -3372,6 +3372,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         skate3::input::pad::ButtonStyleDetector button_style_detector;
         std::optional<skate3::input::pad::ButtonStyle> button_style_logged;
         std::optional<skate3::input::ps::Model> virtual_pad;bool virtual_pad_bluetooth=false,pad_trace=false; // --virtual-pad / --pad-trace
+        bool verbose_log=false; // ==== verbose log ==== config.ini [dev] verbose_log, --verbose-log, Mods > Other > Verbose Logging
         std::string virtual_pad_input; // --virtual-pad-input
         bool load_retail_board = true, wire_volumes = false, explicit_board_model = false;
         std::filesystem::path board_model = "private/retail-board/board.s3skater";
@@ -3987,6 +3988,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.button_prompts)if(const auto style=skate3::input::pad::button_style_setting(*config.button_prompts))button_prompts=*style; // ==== button prompts ====
                 if(config.ps3_files&&!config.ps3_files->empty())ps3_files=*config.ps3_files;
                 if(config.pad_trace)pad_trace=*config.pad_trace;
+                if(config.verbose_log)verbose_log=*config.verbose_log; // ==== verbose log ====
                 if(config.v10_bounce_pop)v10_bounce_pop=*config.v10_bounce_pop; // ==== v10 bounce pop ====
                 if(config.clean_landings_retail)clean_landings_retail=*config.clean_landings_retail; // ==== score parity ====
                 if(config.score_multiplier)score_multiplier=*config.score_multiplier;
@@ -4107,6 +4109,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 continue;}
             if(arg=="--ps3-files"&&i+1<argc){ps3_files=argv[++i];continue;}
             if(arg=="--pad-trace"){pad_trace=true;continue;}
+            if(arg=="--verbose-log"){verbose_log=true;continue;} // ==== verbose log ====
             if(arg=="--virtual-pad"&&i+1<argc){
                 std::string v=argv[++i];
                 virtual_pad_bluetooth=v.ends_with(":bt");if(virtual_pad_bluetooth)v.resize(v.size()-3);
@@ -4288,7 +4291,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.button_prompts)if(const auto style=skate3::input::pad::button_style_setting(*s.button_prompts))button_prompts=*style;
             if(s.debug_camera)debug_camera_enabled=*s.debug_camera; // ==== debug camera ==== Control Settings > Debug Camera
             if(s.input_delay_ms)input_delay_ms=*s.input_delay_ms; // ==== input delay ==== Mods > Other > Input Delay
+            if(s.verbose_log)verbose_log=*s.verbose_log; // ==== verbose log ==== Mods > Other > Verbose Logging
         }
+        skate3::render::set_verbose_log(verbose_log); // ==== verbose log ==== before the renderer is made (its frame statistics follow it)
         // ==== anti-aliasing ==== a renderer carried from the last map has the level that map ran; another level is a new renderer (the
         // window stays), built with this map's request: Video Settings > Anti-Aliasing takes effect here.
         if(carried_renderer&&!viewer::DebugViewer::renderer_has_msaa(carried_renderer,options.msaa_samples)){
@@ -6696,6 +6701,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 g_session_config.vsync=on;if(!options.hidden){options.vsync=on;viewer.set_vsync(on);}
                 std::cout<<"OTHER vsync "<<other_on_off(on)<<(options.hidden?" (hidden run: not applied)":"")<<'\n';
                 other_keep("vsync",other_on_off(on),playtest_config::vsync_description);}));
+            // ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings and it adds like alot of debug shi we
+            // might need but also add in there shader compilation messages so i know what causes it") at once: the shader compiles'
+            // step-by-step lines and the VERBOSE line; the frame statistics (RENDER_STATS, GPU_PASSES) from the next start
+            other_rows.push_back(os::toggle_row("Verbose Logging",[&]{return skate3::render::verbose_log();},[&](bool on){
+                skate3::render::set_verbose_log(on);verbose_log=on;g_session_config.verbose_log=on;
+                std::cout<<"OTHER verbose logging "<<other_on_off(on)<<'\n';
+                other_keep("verbose_log",other_on_off(on),playtest_config::verbose_log_description);}));
             // ==== input delay ==== (user, 2026-12-05: "in the other section in the game allow the user to increase the MS of input
             // delay") config.ini [dev] input_delay_ms, at once: the delay line below g_pads->poll reads it every frame (a switch-on
             // starts from the pad as it is then; a longer delay holds the pad that long, a shorter one catches up to the newer reads).
@@ -18122,6 +18134,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== online chat ==== the chat prompt has the keyboard this frame (it is typed over the running game): the keys are
             // letters, so a keyboard-driven pad holds nothing and the game's own keys (exposure, the vote's 1..4, Enter) are not read.
             const bool online_chat_keys=menu&&(menu->chat_typing()||menu->demo_name_typing()); // (==== demo names ==== Rename Demo too)
+            if(skate3::render::verbose_log()){ // ==== verbose log ==== the log on disk every second (a game closed on a hang keeps it);
+                // every 10 s a VERBOSE line: the time of day, the frame rate, the game's ticks, the memory left
+                static auto verbose_flushed=now,verbose_since=now;static std::uint64_t verbose_frames=0;
+                ++verbose_frames;
+                if(now-verbose_flushed>=std::chrono::seconds(1)){verbose_flushed=now;std::cout.flush();}
+                if(const double s=std::chrono::duration<double>(now-verbose_since).count();s>=10.){
+                    MEMORYSTATUSEX memory{};memory.dwLength=sizeof(memory);GlobalMemoryStatusEx(&memory);
+                    SYSTEMTIME t{};GetLocalTime(&t);
+                    char line[200];
+                    std::snprintf(line,sizeof line,"VERBOSE %02u:%02u:%02u frame=%llu fps=%.1f tick=%llu free_ram_mb=%llu commit_free_mb=%llu\n",t.wHour,t.wMinute,t.wSecond,
+                                  static_cast<unsigned long long>(viewer.presented_frames()),static_cast<double>(verbose_frames)/s,static_cast<unsigned long long>(lab.ticks()),
+                                  static_cast<unsigned long long>(memory.ullAvailPhys>>20),static_cast<unsigned long long>(memory.ullAvailPageFile>>20));
+                    std::cout<<line;verbose_since=now;verbose_frames=0;
+                }
+            }
             if(g_pads){ // ==== controllers ==== the four slots' pad words (XInput pads unchanged; PS pads / RPCS3 configs mapped)
                 // ==== pad poll rate ==== read now? (pad_poll_hz; the accumulator already holds this frame's time)
                 bool read=pad_poll_hz<=0||!pad_read_at,clock_read=false;
