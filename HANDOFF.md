@@ -22,6 +22,28 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE REPLAY EDITOR PLAYS THE GAME'S SOUND (2026-12-20, branch `replay-sound` from CE main 5a0c3fe4, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "also replays dont play audio")
+- It never had any: the editor drew the recorded poses only (research/REPLAY_EDITOR.md listed audio replay as not ported).
+- Now (viewer/src/replay_sound.hpp): while the game records replay frames, the audio engine's voices (rwac/audio_engine.hpp,
+  before the host sources: music and the world ambience are not recorded) and the other continuous streams
+  (AudioCapture::stream: AEMS / contacts / grain when they run apart) go into a ring on the recording's clock (it only runs
+  while frames are captured), each captured frame's history tick marked on it. Each stream's block goes in at the time of the
+  state it was rendered from (its queue's lead learnt as it goes).
+- In the editor on this game's own recording (its live run, or a played demo's run; not a demo / replay loaded from its file,
+  which keeps no sound): while the playhead runs at 1x forward, a stream of its own (replay_sound_output.hpp) plays the ring
+  from the playhead's place, re-placed when the playhead jumps. Paused, scrubbing, slow motion, reverse: silence. Meanwhile
+  the held game's world voices are gated off (main.cpp set_world_open), so the held loops no longer play under the editor;
+  music and ambience play on live.
+- Memory: the ring is 5 min 10 s of stereo PCM16 (~60 MB), allocated when the game first records (`shortcut:` in the header).
+- Test aid: a demo launch (--demo-play) now hands the rest of a --menu-input script after "|" to the demo's scene, as a map
+  travel does.
+- Checked: full build exit 0, ctest -E world_query_candidate 265 / 265 (new replay_sound_tests: placement within a block of the rendered time, holds, a new scene, silence outside);
+  hidden demo run (University buffer demo, 22 s, music off) into a WAV: the editor scrubbed to the start and played shows the
+  ride's sound again, onset correlation 0.73 / 0.83 for the two halves at the same lag (43.68 / 43.66 s: 1x, no drift); the
+  editor paused is quiet. Not checked: by ear, the picture's sync measured in game, a live (not demo) ride, the Advanced
+  Editor (it plays through the same playhead), online.
+- State: committed on `replay-sound`, not merged.
 MODS > OTHER: LINES CLOSED UP; VERBOSE LOGGING IN THE LAUNCHER ALONE (2026-12-20, branch `other-page-tidy` from CE main 746c4d0c,
   worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "verbose logging have it as a toggle in the
   launcher only also make the spacing on the other thing closer please as its getting a bit filled")

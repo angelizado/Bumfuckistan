@@ -548,6 +548,12 @@ if(MSVC)
   target_compile_options(skate3_audio_out_tests PRIVATE /W4 /WX /permissive-)
 endif()
 add_test(NAME audio_out_tests COMMAND skate3_audio_out_tests)
+# ==== replay sound ==== the Replay Editor's recording of the game's sound (viewer/src/replay_sound.hpp), on made-up times
+add_executable(skate3_replay_sound_tests replay_sound_tests.cpp)
+if(MSVC)
+  target_compile_options(skate3_replay_sound_tests PRIVATE /W4 /WX /permissive-)
+endif()
+add_test(NAME replay_sound_tests COMMAND skate3_replay_sound_tests)
 # ==== online ==== the pose conversion between a skin's palette and the wire's rig (online_play.hpp), on the retail
 # presentation skeleton (skips without the stock animation data).
 add_executable(skate3_online_play_tests online_play_tests.cpp)
