@@ -2250,6 +2250,21 @@ public:
         // User 2026-12-07; online too 2026-12-10
         rows.push_back(toggle_row("Scoring Boxes", [this] { storage.load(); return storage.flag("show_boxes", false); },
                                   [this](bool on) { storage.load(); storage.set("show_boxes", on); storage.save(); }));
+        // the boxes' faces as see-through walls in the outline's colour, and how see-through (scoring_boxes.hpp); user 2026-12-20
+        rows.push_back(toggle_row("Bounding Box Walls", [this] { storage.load(); return storage.flag("box_walls", false); },
+                                  [this](bool on) { storage.load(); storage.set("box_walls", on); storage.save(); }));
+        {
+            assets::HostSettingRow row;
+            row.title = "Wall Opacity";
+            const auto value = [this] { storage.load(); return std::clamp(static_cast<int>(storage.number("box_wall_opacity", 30)), 10, 90); };
+            row.text = [value] { return std::to_string(value()) + "%"; };
+            row.change = [this, value](int direction) {
+                storage.load();
+                storage.set("box_wall_opacity", static_cast<double>(std::clamp(value() + 10 * direction, 10, 90)));
+                storage.save();
+            };
+            rows.push_back(std::move(row));
+        }
         { // the same three values as the setup page's Difficulty row (Play Mode's Easy / Normal / Hardcore)
             assets::HostSettingRow row;
             row.title = "Difficulty";

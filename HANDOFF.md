@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SCORING BOXES: BOUNDING BOX WALLS (2026-12-20, branch `scoring-box-walls` from origin/main 6d5fc71e, worktree
+  .claude/worktrees/box-walls; asked through another session, user: "make a thing for the scoring boxes so there are like walls u can
+  see ... same colour as the box ... a toggle called like bounding box walls ... change the oppacity"). research/PARTY_PLAY.md 31.
+- Game Settings > Mods > Better Party Play: Bounding Box Walls (off by default) and Wall Opacity (10-90 %, 30 to start with), under
+  Scoring Boxes. The box's faces in the outline's colour; off = as before.
+- Checked: build/game Release clean; ctest -E world_query_candidate 263/263 (mods_builtin checks the new rows); hidden Party Play at
+  The Kink with walls at 30 % and 70 % (pictures in the shared notes folder), SHUTDOWN clean, validation 0.
+- Not checked: by hand, online rounds (same draw call), the view from inside a box.
+- State: pushed to main.
+
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.

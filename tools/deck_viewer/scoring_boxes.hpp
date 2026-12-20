@@ -2,6 +2,9 @@
 // ==== Better Party Play ==== "Scoring Boxes" (HOST; user 2026-12-07: "im not seeing any scoring boxes on any maps"): a Spot
 // Battle's SpotVolumes, which TU3 never draws, as their twelve edges (user: no blue fill, just the outline). World-ribbon triangles of the plain
 // `indicator` program (depth tested, no depth write) with the white texture. Display only.
+// "Bounding Box Walls" (user 2026-12-20: "walls u can see and not just the outline ... same colour as the box ... change the oppacity"):
+// with `wall_alpha` > 0 the six faces too, see-through in the outline's colour. Same pipeline: alpha blended, no depth write (the skater
+// stays drawn through them), depth tested (world geometry hides them), no culling (seen from inside the box too).
 #pragma once
 #include "skate3/assets/park_world_data.hpp"
 #include "skate3/assets/apt_renderer.hpp"
@@ -28,7 +31,7 @@ inline V3 hud_colour() {
 
 
 inline void append(const skate3::assets::ArenaTriggerVolume& box, const V3& eye, std::vector<skate3::render::RibbonVertex>& out,
-                   std::vector<skate3::render::RibbonBatch>& batches, const V3& colour = kRetailCyan) {
+                   std::vector<skate3::render::RibbonBatch>& batches, const V3& colour = kRetailCyan, float wall_alpha = 0.f) {
     // a box wider than a world (a challenge pack's "area": "anywhere", challenge_packs.hpp kAnywhere) has no outline to show
     if (std::max({box.half_extent[0], box.half_extent[1], box.half_extent[2]}) > 5000.f) return;
     const std::uint32_t first = static_cast<std::uint32_t>(out.size());
@@ -53,6 +56,11 @@ inline void append(const skate3::assets::ArenaTriggerVolume& box, const V3& eye,
             out.push_back(v);
         }
     };
+    if (wall_alpha > 0.f) // the six faces, before the edges so the edges blend over them
+        for (int k = 0; k < 3; ++k) {
+            const int j = 1 << (k + 1) % 3, l = 1 << (k + 2) % 3;
+            for (int side : {0, 1 << k}) quad(corner(side), corner(side | j), corner(side | j | l), corner(side | l), wall_alpha);
+        }
     for (int k = 0; k < 3; ++k) // the twelve edges, each a strip turned to the camera, at least about two pixels wide
         for (int i = 0; i < 8; ++i) {
             if (i >> k & 1) continue;

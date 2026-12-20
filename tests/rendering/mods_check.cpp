@@ -200,6 +200,20 @@ int main() {
                   "switched on, it is saved as the mod's flag");
             boxes().change(1);
             check(boxes().text() == "Off", "and back off");
+            const auto row = [](const char* title) {
+                const auto& all = assets::host_settings();
+                const int at = all.find("core:mods/party-play-plus");
+                if (at >= 0) for (const auto& r : all.screens[static_cast<std::size_t>(at)].rows) if (r.title == title) return r;
+                throw std::runtime_error(std::string("no ") + title + " row on Better Party Play's page");
+            };
+            check(row("Bounding Box Walls").text() == "Off", "Better Party Play: Bounding Box Walls is off with nothing saved");
+            check(row("Wall Opacity").text() == "30%", "Wall Opacity starts at 30%");
+            row("Wall Opacity").change(-1); row("Wall Opacity").change(-1); row("Wall Opacity").change(-1);
+            check(row("Wall Opacity").text() == "10%", "Wall Opacity stops at 10%");
+            for (int i = 0; i < 10; ++i) row("Wall Opacity").change(1);
+            check(row("Wall Opacity").text() == "90%" &&
+                      read(priv / "mod-data" / "party-play-plus" / "storage.txt").find("box_wall_opacity\tn:90") != std::string::npos,
+                  "and at 90%, saved as the mod's number");
         }
         // ---- Realistic Mod: off by default (the request is stock), on = its saved settings asked of the game, off = stock again
         check(!info("realistic-mod").enabled && !info("realistic-mod").loaded && !modding::realistic_request().on &&

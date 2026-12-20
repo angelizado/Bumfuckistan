@@ -1229,6 +1229,13 @@ User: "the press a to start toggle doesnt work in 1 up my guy fix that shi".
   its own cyan (HUD Colours at Retail or switched off: as before). `scoring_boxes::hud_colour()` reads `assets::apt_hud_palette()`
   every drawn frame, so a change in the menu shows at once; Party Play and online share the one draw (main.cpp draw_indicators).
   Alpha unchanged. Checked: hidden Party Play runs at The Kink with Red (swatch 4), Lime (9) and Retail.
+- **Bounding Box Walls (2026-12-20, branch `scoring-box-walls`; user: "walls u can see and not just the outline of the box ... same
+  colour as the box ... a toggle called like bounding box walls ... change the oppacity").** Two rows under Scoring Boxes on the mod's
+  page: Bounding Box Walls (`box_walls`, off by default) and Wall Opacity (`box_wall_opacity`, 10..90 % in 10s, 30 to start with),
+  read twice a second in draw_indicators. With walls on, `scoring_boxes::append` adds the six faces at that alpha in the outline's
+  colour, before the edges, in the same ribbon batch: alpha blended, depth tested, no depth write, no culling (seen from inside too).
+  From outside the near and far faces stack, so 70 % looks almost solid. Only shows while Scoring Boxes is on. Checked: hidden Party
+  Play at The Kink, walls at 30 % and 70 %, validation 0.
 
 ## 32. The Party Play map: no Custom Maps tab, the Game row (2026-12-09, branch `online-sync`)
 
