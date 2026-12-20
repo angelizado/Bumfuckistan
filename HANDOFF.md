@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE.PARK STYLE "APPLY TO ALL" NO LONGER SOFTLOCKS (2026-12-20, branch `park-material-all` from CE main bc94102a, worktree
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "choosing an objects material and selecting "apply to all" softlocks the game"). Not merged.
+- The quick menu's Style list: X applied the style, then returned true. For a RetailScreen that means "leave", but TU3's ReceiveInput 1
+  only means "handled", so the host popped the screen without closed(). The editor stayed in mode 6 and ignored every key. Now X applies
+  to every held or grouped piece and the list stays up, like the colour grid's X; B keeps the applied style (pause_submenus.cpp).
+- Checked: a hidden StartPark run (catalogue, hold a quarter pipe, Properties, Style, preview Industrial, X, B, B, X). Before the fix,
+  "FE pop overlay" came at X and every later key read mode 6. After it, the menu stays until B and the editor answers the last X (mode 2).
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.
