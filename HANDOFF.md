@@ -22,6 +22,21 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+LAUNCHER SETTINGS SEARCH; COSMETIC BUILDER AND DEVELOPER MODE ALWAYS ON; BUILDER DEFAULTS TO THE GAME SHADER (2026-12-20, branch
+  `launcher-settings-search` from CE main bc94102a, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "in settings in the launcher add
+  a search make it index everything also make the cosmetic builder and remove devoloper mode toggle and just have it on always like dont
+  even put in the config just force it always to true in the code", "ye always have the cosmetic builder there also have the default
+  cosmetic builder be the game shader not the pbr one"). Not merged.
+- Settings: a "Search settings" box over the tabs (main_window.py _search_settings, widgets.py filter_setting_rows). It matches a row's
+  name, description, config key and choices, hides emptied cards, section titles and tabs, and switches to the first tab with a match.
+  GameSettingsPanel applies it again after a config.ini reload.
+- Developer mode is gone from the launcher (no toggle, no settings.json ui.developer_mode, no --developer-mode passed). Cosmetic Builder
+  and Export Assets are always in the sidebar; the Developer tab keeps the [dev] settings. The game's PauseMenuHost::developer_mode() is
+  true in code (Ctrl+C item codes in Edit Skater); --developer-mode is still accepted (a no-op).
+- Cosmetic Builder: a new item's Shading is "Game's own shader" (BuilderItem.shading = "game"). Packs and projects made before keep theirs.
+- Checked: launcher pytest 297 passed offscreen plus the window-size test on the real platform (it fails offscreen on CE main too: no
+  fonts). New tests cover the search and the default; the developer-mode tests are now "always there". Picture: the "fps" search leaves
+  Game with its four rows. NOT checked: the launcher exe rebuilt (build.bat), or the game run with the new flag.
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.

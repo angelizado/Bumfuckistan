@@ -35,7 +35,7 @@ from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, ROLE_BADGE, ROLE_GROUP, ROL
                         badge_for, picture_for, tile)
 from .titlebar import TitleBar
 from .tray import TrayController
-from .widgets import SettingsCard, ToggleSwitch, section_title, setting_row
+from .widgets import SettingsCard, ToggleSwitch, filter_setting_rows, section_title, setting_row
 
 MOD_FILTERS = ("all", "enabled", "builtin", "installed")  # the Mods page's All / Enabled / Built in / Installed buttons
 # ==== support ==== the launch page's orange Support us button (user, 2026-12-09) opens this in the browser
@@ -227,6 +227,11 @@ class MainWindow(QMainWindow):
     # Launch = which skate 3.exe and how it starts, Developer = the mod-making tools and the [dev] testing settings
     def _build_settings_tabs(self) -> None:
         tabs = self.ui.settingsTabs
+        # ==== settings search ==== (user 2026-12-20) one box over every tab: the rows whose words match, the tabs without any hidden
+        self.settings_search = QLineEdit(); self.settings_search.setObjectName("settingsSearch")
+        self.settings_search.setPlaceholderText("Search settings"); self.settings_search.setClearButtonEnabled(True)
+        self.ui.settingsLayout.insertWidget(self.ui.settingsLayout.indexOf(tabs), self.settings_search)
+        self.settings_search.textChanged.connect(self._search_settings)
         self.game_settings = GameSettingsPanel(); tabs.addTab(self.game_settings, "Game")
         launch = QWidget(); layout = QVBoxLayout(launch); layout.setContentsMargins(0, 0, 10, 0); layout.setSpacing(8)
         self.exe_edit = QLineEdit(); self.exe_edit.setPlaceholderText("skate 3.exe")
@@ -245,6 +250,18 @@ class MainWindow(QMainWindow):
         self._add_update_rows(card)
         layout.addWidget(card); layout.addStretch(1)
         tabs.addTab(launch, "Launch"); tabs.setCurrentIndex(0)
+
+    def _search_settings(self, text: str) -> None:
+        tabs = self.ui.settingsTabs
+        hits = []
+        for i in range(tabs.count()):
+            page = tabs.widget(i)
+            for panel in [page, *page.findChildren(GameSettingsPanel)]:
+                if isinstance(panel, GameSettingsPanel): panel.search = text  # its rows are rebuilt when config.ini changes
+            hits.append(filter_setting_rows(page, text))
+        query = bool(text.strip())
+        for i, n in enumerate(hits): tabs.setTabVisible(i, not query or n > 0 or not any(hits))  # no match at all: every tab stays
+        if query and any(hits) and not hits[tabs.currentIndex()]: tabs.setCurrentIndex(next(i for i, n in enumerate(hits) if n))
 
     # ==== updates ==== (user, 2026-12-07: "checks for updates on launch and then asks the user to download the new version",
     # "make auto updating disablable and all test builds have that off", "keep the last build for rollback"; backend/updater.py)
@@ -372,20 +389,20 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Roll back", f"Skate 3 is back to {build}."); self.verify_async(); self._refresh_update_rows()
         self._work(lambda: self.updater.roll_back(self.services.launcher.running), done, lambda exc: QMessageBox.warning(self, "Roll back", str(exc)))
 
-    # ==== Cosmetic Builder ==== developer mode (Settings > Developer, settings.json ui.developer_mode): the builder's sidebar button
-    # and page (gui/cosmetic_builder_page.py, backend/cosmetic_builder.py)
+    # ==== Cosmetic Builder ==== the builder's sidebar button and page (gui/cosmetic_builder_page.py, backend/cosmetic_builder.py);
+    # always shown (user 2026-12-20: no developer mode toggle)
     def _add_cosmetic_builder(self) -> None:
         work = self.services.paths.data / "cosmetic_builder"; work.mkdir(parents=True, exist_ok=True)
         self.cosmetic_builder = CosmeticBuilderPage(lambda: str(self.services.settings.get("game.executable") or ""), self._install_built_pack, work)
         self.COSMETIC_BUILDER_PAGE = self.ui.pages.addWidget(self.cosmetic_builder)
         self.cosmetic_builder_button = QPushButton("✎  Cosmetic Builder")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.ui.controllersButton) + 1, self.cosmetic_builder_button)
-        # ==== Export Assets ==== (developer mode too) an Edit Skater item's model as a .glb / .obj (gui/export_assets_page.py)
+        # ==== Export Assets ==== an Edit Skater item's model as a .glb / .obj (gui/export_assets_page.py)
         self.export_assets = ExportAssetsPage(lambda: str(self.services.settings.get("game.executable") or ""), work / "exports")
         self.EXPORT_ASSETS_PAGE = self.ui.pages.addWidget(self.export_assets)
         self.export_assets_button = QPushButton("⇩  Export Assets")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cosmetic_builder_button) + 1, self.export_assets_button)
-        # ==== CFSS Importer ==== (every player, not developer mode) an RPCS3 .cfss skater package as a cosmetics pack + a Swap Skater
+        # ==== CFSS Importer ==== (every player) an RPCS3 .cfss skater package as a cosmetics pack + a Swap Skater
         self.cfss_importer = CfssImporterPage(lambda: str(self.services.settings.get("game.executable") or ""), self._install_built_pack,
                                               self.services.paths.data / "cfss_import")
         self.CFSS_IMPORTER_PAGE = self.ui.pages.addWidget(self.cfss_importer)
@@ -404,25 +421,9 @@ class MainWindow(QMainWindow):
         self.reel_button = QPushButton("●  Reel")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.saved_skaters_button) + 1, self.reel_button)
         developer = QWidget(); layout = QVBoxLayout(developer); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
-        self.developer_mode_box = ToggleSwitch(bool(self.services.settings.load()["ui"].get("developer_mode", False)))
-        layout.addWidget(section_title("Tools"))
-        card = SettingsCard()
-        card.add_row(setting_row("Developer mode", "Shows the Cosmetic Builder in the sidebar: it makes a cosmetics pack from your images and a "
-                                 "form, previews each item on the game's own skater and installs the pack here or exports it as an .sce; and Export Assets: "
-                                 "an Edit Skater item's model (by its alias or item code) as a .glb or an .obj.",
-                                 self.developer_mode_box))
-        layout.addWidget(card); layout.addSpacing(10)
         self.testing_settings = GameSettingsPanel(developer=True)  # config.ini's [dev] keys
         layout.addWidget(self.testing_settings, 1)
         self.ui.settingsTabs.addTab(developer, "Developer")
-        self.developer_mode_box.toggled.connect(self.set_developer_mode)
-        self.cosmetic_builder_button.setVisible(self.developer_mode_box.isChecked())
-        self.export_assets_button.setVisible(self.developer_mode_box.isChecked())
-
-    def set_developer_mode(self, on: bool) -> None:
-        settings = self.services.settings.load(); settings["ui"]["developer_mode"] = bool(on); self.services.settings.save(settings)
-        self.cosmetic_builder_button.setVisible(bool(on)); self.export_assets_button.setVisible(bool(on))
-        if not on and self.ui.pages.currentIndex() in (self.COSMETIC_BUILDER_PAGE, self.EXPORT_ASSETS_PAGE): self.navigate(self.SETTINGS_PAGE)
 
     def _enable_imported_pack(self, mod_id: str) -> None: # ==== Saved Skaters ==== an imported skater's pack, on in the active profile
         self.services.mods.set_enabled(mod_id, self.services.settings.get("active_profile"), True, confirmed=True)

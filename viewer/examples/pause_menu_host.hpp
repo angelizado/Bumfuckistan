@@ -4603,7 +4603,7 @@ private:
     // mode (the launcher's Settings > Developer passes --developer-mode): a Ctrl+C keycap and "Copy item code" at the top left (under the
     // FPS counter when it shows); for a few seconds after a copy, the code copied and the item's name.
 public:
-    static bool& developer_mode(){static bool on=false;return on;}
+    static bool& developer_mode(){static bool on=true;return on;} // (user 2026-12-20: always on, no setting; --developer-mode is a no-op now)
     // Ctrl+C over an item list: the highlighted item's code into `clipboard` (main.cpp, the system clipboard). True when it copied.
     bool copy_cas_item_code(const std::function<void(const std::string&)>& clipboard){
         if(!developer_mode()||!cas_open()||typing())return false;

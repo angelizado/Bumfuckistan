@@ -109,3 +109,42 @@ def test_names_and_lines_do_not_repeat_themselves() -> None:
     assert _title_and_text(speed) == ("Online speed", "The game runs 3.3% faster.")
     trail = Setting("", "skate_barrier_break", "off", "S.K.A.T.E. barrier break (on / off): Skate 2's rule.", "switch")
     assert _title_and_text(trail) == ("S.K.A.T.E. barrier break", "Skate 2's rule.")
+
+
+def test_settings_search_hides_what_does_not_match(qtbot, tmp_path: Path) -> None:
+    """User, 2026-12-20: "in settings in the launcher add a search make it index everything": a row's name, description, config
+    key and choices are searched, any case; a rebuild (config.ini changed) keeps the search; an empty search shows every row."""
+    from PyQt5.QtWidgets import QLabel
+    from gui.game_settings_panel import GameSettingsPanel
+    from gui.widgets import filter_setting_rows
+    path = tmp_path / "config.ini"
+    path.write_text(CONFIG, encoding="utf-8")
+    panel = GameSettingsPanel()
+    qtbot.addWidget(panel)
+    panel.set_file(path)
+    def shown() -> set[str]:
+        return {label.toolTip() for label in panel.findChildren(QLabel) if label.objectName() == "settingName" and label.isVisibleTo(panel)}
+    everything = shown()
+    assert {"max_fps", "exposure_ev", "online_speed"} <= everything
+    assert filter_setting_rows(panel, "uncapped") == 1 and shown() == {"max_fps"}        # its description
+    assert filter_setting_rows(panel, "ONLINE_SPEED") == 1 and shown() == {"online_speed"}  # its config key
+    assert filter_setting_rows(panel, "no such setting") == 0 and not shown()
+    panel.search = "brightness"
+    panel._reload()
+    assert shown() == {"exposure_ev"}
+    assert filter_setting_rows(panel, "") == len(everything) and shown() == everything
+
+
+def test_settings_search_box_picks_the_tab(qtbot, services) -> None:
+    """The box over the Settings tabs: tabs without a match are hidden and the first with one is shown; cleared, all come back."""
+    from gui.main_window import MainWindow
+    window = MainWindow(services)
+    qtbot.addWidget(window)
+    tabs = window.ui.settingsTabs
+    names = [tabs.tabText(i) for i in range(tabs.count())]
+    launch = names.index("Launch")
+    window.settings_search.setText("log files")
+    assert tabs.currentIndex() == launch and [tabs.isTabVisible(i) for i in range(tabs.count())].count(True) == 1
+    window.settings_search.setText("")
+    assert all(tabs.isTabVisible(i) for i in range(tabs.count()))
+
