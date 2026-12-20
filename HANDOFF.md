@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+OBJECT DROPPER OPENS WITHOUT THE BOARD, AND WITH ITS SOUND (2026-12-20, branch `dropper-open` from CE main 56d3a645, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "if you dont got your board in your hand or on it you cant open
+  object dropper also theres a sound when you open object dropper thats missing")
+- Off the board without it (a kickout, a runout, a board left behind), LB + B did nothing: flow 122's stop check and start ring
+  read the board's body (main.cpp world_spawner::tick's Frame), which rolled on (no stop within 4 s) or, 30 m away, is hidden 1000 m
+  up (no start spot). TU3 reads the local Actor (vt+0x10 / +0x14 / +0x18, Actor::GetVelocity 82592940). Now the Frame is
+  local_skater (the board while on it or beside it, else the skater's body; LocalSkater gained `away`) and, when away, the facing
+  is the skater's own animation root At axis.
+- The edit entry's sound (PhonelistHUD::ReceiveInput 826682B0 mask 64: GlobalFEPlaySound 0xF338B735 before flow 121 / 122, as the
+  Reset All Props row already played it) now plays on LB + B in the open world and in a park: the record is sp_object_dropper.
+- Checked: full build exit 0, ctest -E world_query_candidate 265 / 265; hidden University runs: the scripted kickout (ollie_kickout.txt, the skater ends standing NoBoard 5.7 m from the board)
+  then LB + B (--dropper-open-at): flow 122 speed^2 0.00004, start spot, PushState(55), the dropper opens at the skater; with sound
+  (--audio-out null) FE_SOUND_PLAY sp_object_dropper sample 303; standing on the board still opens at once.
+- State: committed on `dropper-open`, not merged.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
 - viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the
