@@ -35,7 +35,7 @@ HAWAII FIVE-UP NO LONGER LOADS TO A BLACK SCREEN (2026-12-20, branch `hawaii-fiv
   skate3_challenge_lab --spatial: the 10 round locators were MISSING, now found; a hidden Party Play run of 1up_dwmc_01
   (2 players): both placed, the round's "Player 1 ready! Press A" over the world (was black with the HUD). Not checked: an online
   round of it (same index: online_challenge.hpp load()), the later rounds by hand.
-- State: committed on `hawaii-five-up`, not merged.
+- State: MERGED into CE main 9e140bd2 (user: "Merge all five"; build clean, ctest 266 / 266), not pushed. No playtest has it yet.
 THE REPLAY EDITOR PLAYS THE GAME'S SOUND (2026-12-20, branch `replay-sound` from CE main 5a0c3fe4, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "also replays dont play audio")
 - It never had any: the editor drew the recorded poses only (research/REPLAY_EDITOR.md listed audio replay as not ported).
@@ -57,7 +57,7 @@ THE REPLAY EDITOR PLAYS THE GAME'S SOUND (2026-12-20, branch `replay-sound` from
   ride's sound again, onset correlation 0.73 / 0.83 for the two halves at the same lag (43.68 / 43.66 s: 1x, no drift); the
   editor paused is quiet. Not checked: by ear, the picture's sync measured in game, a live (not demo) ride, the Advanced
   Editor (it plays through the same playhead), online.
-- State: committed on `replay-sound`, not merged.
+- State: MERGED into CE main ea256717 (user: "Merge all five"; build clean, ctest 266 / 266), not pushed. No playtest has it yet.
 MODS > OTHER: LINES CLOSED UP; VERBOSE LOGGING IN THE LAUNCHER ALONE (2026-12-20, branch `other-page-tidy` from CE main 746c4d0c,
   worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "verbose logging have it as a toggle in the
   launcher only also make the spacing on the other thing closer please as its getting a bit filled")
@@ -85,7 +85,7 @@ VERBOSE LOGGING AND THE SHADER COMPILE TRACE (2026-12-20, branch `verbose-log` f
 - State: MERGED into CE main (fast-forward from bc94102a; user 2026-12-20: "Merge it"). Not pushed; no playtest has it yet: the
   testers get it with the next playtest build.
 SKATE.PARK STYLE "APPLY TO ALL" NO LONGER SOFTLOCKS (2026-12-20, branch `park-material-all` from CE main bc94102a, worktree
-  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "choosing an objects material and selecting "apply to all" softlocks the game"). Not merged.
+  .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "choosing an objects material and selecting "apply to all" softlocks the game"). MERGED into CE main 5d42a364 (user: "Merge all five"; build clean, ctest 266 / 266), not pushed.
 - The quick menu's Style list: X applied the style, then returned true. For a RetailScreen that means "leave", but TU3's ReceiveInput 1
   only means "handled", so the host popped the screen without closed(). The editor stayed in mode 6 and ignored every key. Now X applies
   to every held or grouped piece and the list stays up, like the colour grid's X; B keeps the applied style (pause_submenus.cpp).
@@ -95,7 +95,7 @@ LAUNCHER SETTINGS SEARCH; COSMETIC BUILDER AND DEVELOPER MODE ALWAYS ON; BUILDER
   `launcher-settings-search` from CE main bc94102a, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters; user: "in settings in the launcher add
   a search make it index everything also make the cosmetic builder and remove devoloper mode toggle and just have it on always like dont
   even put in the config just force it always to true in the code", "ye always have the cosmetic builder there also have the default
-  cosmetic builder be the game shader not the pbr one"). Not merged.
+  cosmetic builder be the game shader not the pbr one"). MERGED into CE main e1324c92 (user: "Merge all five"; build clean, ctest 266 / 266), not pushed.
 - Settings: a "Search settings" box over the tabs (main_window.py _search_settings, widgets.py filter_setting_rows). It matches a row's
   name, description, config key and choices, hides emptied cards, section titles and tabs, and switches to the first tab with a match.
   GameSettingsPanel applies it again after a config.ini reload.
@@ -108,7 +108,7 @@ LAUNCHER SETTINGS SEARCH; COSMETIC BUILDER AND DEVELOPER MODE ALWAYS ON; BUILDER
   Game with its four rows. NOT checked: the launcher exe rebuilt (build.bat), or the game run with the new flag.
 "SAVED YOUR PB" SHOWS OFFLINE TOO (2026-12-20, branch `pb-notice-offline` from CE main bc94102a, worktree .CLAUDE WORKSPACES\skate3-ce-edit-skaters;
   user: "saved pb text thing only works in online you need to render the chat box to show it just dont allow the user to type in it while
-  you in party play"). Not merged.
+  you in party play"). MERGED into CE main 9d7e7e3b (user: "Merge all five"; build clean, ctest 266 / 266), not pushed.
 - The PB auto-demo's line went to the chat box only in an online game, otherwise to the event log movie, which never showed. It now goes to
   the chat box everywhere (main.cpp finish_saves). The chat box is drawn offline too; typing still needs the online server's chat, so
   nobody can type in it in Party Play. The online code cleared the chat box every frame while online was on and no game was running; it
