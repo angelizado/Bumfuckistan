@@ -136,9 +136,10 @@ struct Context {
 // 3.exe carries it packed, tools/playtest_files.txt, unpacked into gamedata\cache\files, the working folder; a dev run from the
 // checkout reads the repository's own), else <exe folder>/mods/graphics-overhaul/glow-paint (the dev build's post-build copy).
 // User 2026-12-02: the lights must come with the two exes ("driftys street lights still dont work" after copying only those).
-inline fs::path shipped_glow_paint() {
+// Graphics Overhaul's shipped presets and their skies (modding/data/graphics-overhaul/presets, skies) are found the same way.
+inline fs::path shipped_mod_data(const fs::path& packed_name, const fs::path& exe_name) {
     std::error_code ec;
-    const fs::path packed = fs::path("modding") / "data" / "glow-paint";
+    const fs::path packed = fs::path("modding") / "data" / packed_name;
     if (io::is_directory(packed,ec)) {
         auto full = fs::absolute(packed,ec);
         return ec ? packed : full;
@@ -147,11 +148,13 @@ inline fs::path shipped_glow_paint() {
     wchar_t exe[32768];
     const DWORD n = GetModuleFileNameW(nullptr,exe,static_cast<DWORD>(std::size(exe)));
     if (n == 0 || n >= std::size(exe)) return {};
-    return fs::path(std::wstring(exe,n)).parent_path() / "mods" / "graphics-overhaul" / "glow-paint";
+    return fs::path(std::wstring(exe,n)).parent_path() / "mods" / "graphics-overhaul" / exe_name;
 #else
     return {};
 #endif
 }
+inline fs::path shipped_glow_paint() { return shipped_mod_data("glow-paint", "glow-paint"); }
+inline fs::path shipped_looks() { return shipped_mod_data("graphics-overhaul", "looks"); } // presets/ and skies/
 
 // One built-in mod: what it is, and what it does while it is switched on.
 class Mod {
@@ -760,8 +763,11 @@ class GraphicsOverhaul final : public Mod {
 
     void read_presets(const fs::path& select = {}) {
         presets_.clear();
+        // the player's own, then the shipped ones (Sunny Day, Golden Hour, ...: modding/data/graphics-overhaul) not shadowed by a name
+        const fs::path shipped = shipped_looks();
+        for (const fs::path& dir : {data_dir / "presets", shipped.empty() ? fs::path{} : shipped / "presets"}) {
         std::error_code ec;
-        for (io::directory_iterator it(data_dir / "presets", ec), end; !ec && it != end; it.increment(ec)) {
+        for (io::directory_iterator it(dir, ec), end; !dir.empty() && !ec && it != end; it.increment(ec)) {
             std::error_code item_error;
             if (it->path().extension() != ".txt" || !it->is_regular_file(item_error)) continue;
             Storage preset;
@@ -776,7 +782,9 @@ class GraphicsOverhaul final : public Mod {
                 else if (stem == "night-1") name = "Night 1";
                 else if (stem == "night-2") name = "Night 2";
             }
-            if (valid_preset_name(name)) presets_.push_back({std::move(name), preset.file});
+            if (valid_preset_name(name) && std::none_of(presets_.begin(), presets_.end(), [&](const SavedPreset& p) { return lower(p.name) == lower(name); }))
+                presets_.push_back({std::move(name), preset.file});
+        }
         }
         std::sort(presets_.begin(), presets_.end(), [](const SavedPreset& a, const SavedPreset& b) {
             return lower(a.name) < lower(b.name);
@@ -840,8 +848,15 @@ class GraphicsOverhaul final : public Mod {
             preset_status_ = "Invalid preset";
             return;
         }
-        const auto sky = from_utf8(preset.text("sky", ""));
+        auto sky = from_utf8(preset.text("sky", ""));
         std::error_code ec;
+        if (!sky.empty() && !io::is_regular_file(data_dir / "skies" / sky, ec) && sky == sky.filename() && !shipped_looks().empty()) {
+            // a shipped preset's sky is copied into skies/ (then the Sky row has it too); a player's own file of that name is used as it is
+            std::string error;
+            const fs::path packed = shipped_looks() / "skies" / sky;
+            if (io::is_regular_file(packed, ec) && assets::is_custom_sky_file(packed))
+                if (const auto copied = import_sky(packed, error)) sky = from_utf8(*copied);
+        }
         if (!sky.empty() && (sky != sky.filename() || !assets::is_custom_sky_file(sky) ||
                              !io::is_regular_file(data_dir / "skies" / sky, ec))) {
             preset_status_ = "Sky missing";
@@ -849,6 +864,7 @@ class GraphicsOverhaul final : public Mod {
         }
         const auto previous = cfg_;
         read_appearance(preset);
+        if (!sky.empty()) cfg_.sky = to_utf8(sky);
         auto updated = storage;
         write_appearance(updated);
         try {
@@ -2261,6 +2277,21 @@ public:
         // User 2026-12-07; online too 2026-12-10
         rows.push_back(toggle_row("Scoring Boxes", [this] { storage.load(); return storage.flag("show_boxes", false); },
                                   [this](bool on) { storage.load(); storage.set("show_boxes", on); storage.save(); }));
+        // the boxes' faces as see-through walls in the outline's colour, and how see-through (scoring_boxes.hpp); user 2026-12-20
+        rows.push_back(toggle_row("Bounding Box Walls", [this] { storage.load(); return storage.flag("box_walls", false); },
+                                  [this](bool on) { storage.load(); storage.set("box_walls", on); storage.save(); }));
+        {
+            assets::HostSettingRow row;
+            row.title = "Wall Opacity";
+            const auto value = [this] { storage.load(); return std::clamp(static_cast<int>(storage.number("box_wall_opacity", 30)), 10, 90); };
+            row.text = [value] { return std::to_string(value()) + "%"; };
+            row.change = [this, value](int direction) {
+                storage.load();
+                storage.set("box_wall_opacity", static_cast<double>(std::clamp(value() + 10 * direction, 10, 90)));
+                storage.save();
+            };
+            rows.push_back(std::move(row));
+        }
         { // the same three values as the setup page's Difficulty row (Play Mode's Easy / Normal / Hardcore)
             assets::HostSettingRow row;
             row.title = "Difficulty";

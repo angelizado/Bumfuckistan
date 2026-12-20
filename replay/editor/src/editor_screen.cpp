@@ -1274,7 +1274,7 @@ void EditorScreen::controller_popup() { // HOST: the controller cam (EditorModel
         if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
     }, true);
 }
-void EditorScreen::on_off_popup(const std::string& name, bool now, std::function<void(bool)> set) { // HOST: HUD / Fisheye Border
+void EditorScreen::on_off_popup(const std::string& name, bool now, std::function<void(bool)> set) { // HOST: HUD / Other Fisheye / Fisheye Border
     open_popup({std::string("#Off") + (now ? "" : "  (current)"), std::string("#On") + (now ? "  (current)" : "")}, "#" + name, [this, name, set](int picked) {
         if (picked < 0 || picked > 1 || !set) return;
         events.push_back("ReplayEditor: " + name + (picked ? " On" : " Off"));
@@ -1316,7 +1316,10 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
         host.emplace_back(std::string("#Controller: ") + kNames[now], [this] { controller_popup(); });
     }
     if (model_.hud && model_.set_hud) host.emplace_back(std::string("#HUD: ") + (model_.hud() ? "On" : "Off"), [this] { on_off_popup("HUD", model_.hud(), model_.set_hud); });
-    if (model_.fisheye_border && model_.set_fisheye_border)
+    if (model_.other_fisheye && model_.set_other_fisheye)
+        host.emplace_back(std::string("#Other Fisheye: ") + (model_.other_fisheye() ? "On" : "Off"),
+                          [this] { on_off_popup("Other Fisheye", model_.other_fisheye(), model_.set_other_fisheye); });
+    if (model_.fisheye_border && model_.set_fisheye_border && (!model_.other_fisheye || model_.other_fisheye())) // (only the CE fisheye has one)
         host.emplace_back(std::string("#Fisheye Border: ") + (model_.fisheye_border() ? "On" : "Off"),
                           [this] { on_off_popup("Fisheye Border", model_.fisheye_border(), model_.set_fisheye_border); });
     const int shift = static_cast<int>(host.size());

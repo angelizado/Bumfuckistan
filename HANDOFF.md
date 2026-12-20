@@ -304,6 +304,59 @@ GRAPHICS OVERHAUL: THREE REFLECTION SOURCES, SIDE BAR; WEATHER: SIDE BAR, WEATHE
   `.TESTING BUILDS\Skate 3 Community Edition - Reflections and Side Bar`, build 507826 (2026-12-20, user: "just make a test
   folder"): the user's game data copied in, launcher repointed, updates off; launcher pytest 297 passed; smoke SHUTDOWN clean
   presented=900, validation 0 (its first start compiles the shaders once: the map shader changed).
+GRAPHICS OVERHAUL: DRIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
+  graphics overhaul settings as a preset"). research/modding/SKY_FILES.md "Shipped looks".
+- His gamedata mod-data storage.txt (read only) as a shipped preset; his 16k Qwantani sky is the shipped Moonlit Night.exr (same HDRI).
+  Depth of Field, Surface Detail and Ambient Occlusion are not part of presets.
+- Checked: build/game Release clean, ctest -E world_query_candidate 264/264, hidden University shot. State: pushed to main.
+
+GRAPHICS OVERHAUL: RED NIGHT PRESET (2026-12-20, branch `hdri-presets`; user: "make a red night preset where all the lights are red and the
+  sky is dark as fuck", "more red"). research/modding/SKY_FILES.md "Shipped looks".
+- Skies re-saved as DWAA (15.5 -> 7.8 MB, visually the same, the game's reader checked); Red Night stays ZIP.
+- Seventh shipped look: red street lamps at full, a very dark red-tinted copy of the Qwantani night sky (Red Night.exr, 1.3 MB), heavy fog.
+- Checked: ctest mods_builtin; hidden University shot. Not checked: other maps, by hand. State: pushed to main.
+
+INSTANT MARKER TELEPORT (2026-12-20, branch `hdri-presets`, worktree .claude/worktrees/hdri-presets; user: "add instant marker teleport
+  to other mods pls too", "Skip the marker hold", "and none of the static stuff when teleporting just make it instant"). research/SESSION_MARKER.md.
+- Game Settings > Mods > Other: Instant Marker Teleport (off by default; config.ini instant_marker_teleport, --instant-marker-teleport).
+  On: the first held tick of LB + D-pad up returns (SessionMarker::host_instant), progress 0 so no static; once per hold, safe / 0.5 m /
+  challenge rules unchanged. Off = retail.
+- Checked: build/game Release (but tools/neon_dump, broken on origin/main); ctest -E world_query_candidate 264/264 (session_marker_tests
+  and playtest_config_tests cover it); hidden University runs, a 3-frame LB + up tap: teleports with the option, nothing without.
+- Not checked: by hand, the static's absence on screen, demo playback (the option is not in a demo's header), online.
+- State: pushed to main.
+
+REPLAY EDITOR: RETAIL 10 MM, "OTHER FISHEYE" ROW (2026-12-20, branch `replay-10mm-retail` from origin/main e243d531, worktree
+  .claude/worktrees/replay-10mm; asked through another session, user: "add back the original 10mm camera in replay not the current one
+  but have the one in the game now be a toggle called other fisheye", "i mean in replay editor").
+- The normal editor's lens under 24 mm is retail's again: a plain perspective, FOV 2 atan(15.96 / lens) (10 mm = 115.8 deg vertical),
+  no lens pass (evidence: research/REPLAY_EDITOR.md, the lens paragraph). The CE fisheye is now the menu's "Other Fisheye: On / Off" row
+  (after HUD, default Off, session only like Fisheye Border; Fisheye Border shows only while it is On). Render Video: --render-other-fisheye.
+- Test hook: SKATE3_TEST_EDITOR_OTHER_FISHEYE=0|1 (beside SKATE3_TEST_EDITOR_LENS / _BORDER). The dev exe needs --physical-skater for
+  a hidden demo's editor to get recorded frames.
+- Checked: build/game Release clean; ctest -E world_query_candidate 263/263; hidden --demo-play University at 10 mm, Other Fisheye off
+  (straight lines, full frame) and on (the round fisheye as before). Not checked: by hand with a pad (the row itself), Render Video.
+
+GRAPHICS OVERHAUL: SIX SHIPPED SKY PRESETS (2026-12-20, branch `hdri-presets` from origin/main, worktree .claude/worktrees/hdri-presets;
+  asked through another session, user: "make some graphics overhaul presets to ship using the hdris i got in my downloads").
+  Details: research/modding/SKY_FILES.md "Shipped looks".
+- Game Settings > Mods > Graphics Overhaul > Presets lists Sunny Day, Golden Hour, Overcast, Moonlit Night, Big Sky, Bright Morning
+  beside the player's own (modding/data/graphics-overhaul: Poly Haven CC0 skies at 2k half EXR, 14 MB; docs/licenses/PolyHaven-HDRIs-CC0.txt).
+- Checked: build/game Release (all but tools/neon_dump, already broken on origin/main: missing world_district.hpp); ctest -E world_query_candidate
+  264/264 after the mods_builtin fix; hidden University shots of each look.
+- Not checked: other maps, by hand, a packed playtest build. Left out: hdri-skies.com 751 / 763 / 809 (redistribution unconfirmed).
+- State: pushed to main.
+
+SCORING BOXES: BOUNDING BOX WALLS (2026-12-20, branch `scoring-box-walls` from origin/main 6d5fc71e, worktree
+  .claude/worktrees/box-walls; asked through another session, user: "make a thing for the scoring boxes so there are like walls u can
+  see ... same colour as the box ... a toggle called like bounding box walls ... change the oppacity"). research/PARTY_PLAY.md 31.
+- Game Settings > Mods > Better Party Play: Bounding Box Walls (off by default) and Wall Opacity (10-90 %, 30 to start with), under
+  Scoring Boxes. The box's faces in the outline's colour; off = as before.
+- Checked: build/game Release clean; ctest -E world_query_candidate 263/263 (mods_builtin checks the new rows); hidden Party Play at
+  The Kink with walls at 30 % and 70 % (pictures in the shared notes folder), SHUTDOWN clean, validation 0.
+- Not checked: by hand, online rounds (same draw call), the view from inside a box.
+- State: pushed to main.
+
 PLAYTEST 665924 (2026-12-19, CE main 170687ff; user: "right as long as everything is in main, par the pi thing rebuild playtest please").
   Rebuilt in place from everything in CE main (all but pi-equals-1) plus GitHub main 73e7d8b5 (Driifty: every marquee item for
   female skaters, research notes), merged as 170687ff. A first rebuild (441757, 9072f869) came before that merge and was replaced.

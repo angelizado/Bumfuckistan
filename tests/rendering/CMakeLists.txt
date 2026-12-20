@@ -175,6 +175,10 @@ if(WIN32 AND SKATE3_BUILD_DECK_VIEWER) # skate3_modding is built with the deck v
     target_compile_options(skate3_mods_check PRIVATE /bigobj) # one large test file: past the object format's 65,279 sections
   endif()
   if(SKATE3_HAVE_GAME_FILES)
+    # Graphics Overhaul's shipped looks next to the exe (as the deck viewer's copy; the check loads one)
+    add_custom_command(TARGET skate3_mods_check POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_LIST_DIR}/../../modding/data/graphics-overhaul"
+              "$<TARGET_FILE_DIR:skate3_mods_check>/mods/graphics-overhaul/looks")
     add_test(NAME mods_builtin COMMAND skate3_mods_check)
   endif()
 endif()

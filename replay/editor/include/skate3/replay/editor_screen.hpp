@@ -69,6 +69,9 @@ struct EditorModel {
     // (the trick display, a round's score bar, timer, leaderboard ...) over the replay as it was at the tick on screen.
     std::function<bool()> hud;
     std::function<void(bool)> set_hud;
+    // HOST (user, 2026-12-20): "Other Fisheye" On / Off: under 24 mm the CE fisheye instead of retail's plain wide lens (default Off).
+    std::function<bool()> other_fisheye;
+    std::function<void(bool)> set_other_fisheye;
     // HOST (user, 2026-12-18): "Fisheye Border" On / Off: the black round the lens under 24 mm (editor_host.hpp apply_lens_fisheye).
     std::function<bool()> fisheye_border;
     std::function<void(bool)> set_fisheye_border;

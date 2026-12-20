@@ -1,0 +1,19 @@
+Graphics Overhaul's built-in sky presets (modding/data/graphics-overhaul/skies/*.exr, presets/*.txt)
+
+Source: Poly Haven (https://polyhaven.com), "Pure Sky" HDRIs, downloaded at 4k-16k as Radiance .hdr and averaged down to
+2048 x 1024 half-float OpenEXR for the Community Edition (values clipped at 65000, the half-float limit), then re-saved
+with DWAA compression by Blender 5.3 (Red Night stays ZIP).
+Licence: Creative Commons Zero v1.0 Universal (CC0 1.0), public domain dedication (https://polyhaven.com/license): free to use,
+share, modify and distribute, commercially or not; credit not required, given anyway.
+Legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+File               Poly Haven asset                                   Authors
+Sunny Day.exr      kloofendal_48d_partly_cloudy_puresky (2022-11-19)  Greg Zaal (original), Jarod Guest (sky edits)
+Golden Hour.exr    belfast_sunset_puresky (2022-10-19)                Dimitrios Savva (photography), Greg Zaal (processing), Jarod Guest (sky edits)
+Overcast.exr       overcast_soil_puresky (2024-04-17)                 Sergej Majboroda (original), Jarod Guest (sky edits)
+Moonlit Night.exr  qwantani_night_puresky (2025-08-22)                Greg Zaal (photography), Jarod Guest (processing)
+Red Night.exr      qwantani_night_puresky, tinted deep red at 1024 x 512 by the Community Edition (same authors)
+Big Sky.exr        wasteland_clouds_puresky (2023-01-08)              Sergej Majboroda (original), Jarod Guest (sky edits)
+Bright Morning.exr kloppenheim_06_puresky (2022-11-26)                Greg Zaal (original), Jarod Guest (sky edits)
+
+Each asset's page: https://polyhaven.com/a/<asset>

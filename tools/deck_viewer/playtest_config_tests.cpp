@@ -47,6 +47,7 @@ int main() {
         require(lf(read_bytes(fresh)).find("living_world") == std::string::npos, "default text has no living_world (removed 2026-12-11)");
         // ==== no board magnetism ==== off in the default file; on reads
         require(config.no_board_magnetism && !*config.no_board_magnetism, "default file has no_board_magnetism = off");
+        require(config.instant_marker_teleport && !*config.instant_marker_teleport, "default file has instant_marker_teleport = off");
         {
             const auto on = dir / "magnet.ini";
             write_bytes(on, "no_board_magnetism = on\n");
