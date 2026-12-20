@@ -77,11 +77,22 @@ THE REPLAY EDITOR PLAYS THE GAME'S SOUND (2026-12-20, branch `replay-sound` from
   editor paused is quiet. Not checked: by ear, the picture's sync measured in game, a live (not demo) ride, the Advanced
   Editor (it plays through the same playhead), online.
 - State: MERGED into CE main ea256717 (user: "Merge all five"; build clean, ctest 266 / 266), not pushed. No playtest has it yet.
+VERBOSE LOGGING'S SWITCH ON THE LAUNCHER'S GAME TAB (2026-12-20, branch `verbose-game-tab` from CE main 5a0c3fe4, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "move verbose out the dev tab as if you look at bug
+  reports branch thats actually gone now")
+- `verbose_log` is one of config.ini's own settings now (after `fullscreen`), not a `[dev]` key: the launcher sorts a key into Settings >
+  Game or > Developer by its section. The game writes the key into a file without it at its start (as vsync and fullscreen); the
+  launcher adds it to an older file too (game_settings_panel.py GAME_KEYS_ADDED), never a second line of it.
+- Checked: the launcher's tests 297 passed; full build exit 0, ctest -E world_query_candidate 264 / 264; a hidden run on an older
+  config: the key and its comment written above the first [section]. Not checked: the launcher window by hand, the launcher exe
+  (not rebuilt). `launcher-settings-search` (in test-dec20, not in main) also edits game_settings_panel.py and its test: expect a
+  small merge there.
+- State: committed on `verbose-game-tab`, NOT merged, not pushed: waits for the user's word.
 MODS > OTHER: LINES CLOSED UP; VERBOSE LOGGING IN THE LAUNCHER ALONE (2026-12-20, branch `other-page-tidy` from CE main 746c4d0c,
   worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "verbose logging have it as a toggle in the
   launcher only also make the spacing on the other thing closer please as its getting a bit filled")
-- The Verbose Logging row is out of Mods > Other (tools/deck_viewer/main.cpp); the launcher's Settings > Developer switch, config.ini
-  `[dev] verbose_log` and `--verbose-log` stay, read at the game's start.
+- The Verbose Logging row is out of Mods > Other (tools/deck_viewer/main.cpp); the launcher's switch, config.ini `verbose_log` and
+  `--verbose-log` stay, read at the game's start (the switch then moved to Settings > Game: the entry above).
 - A settings grid taller than the screen closes its lines up to fit, text with them (pause_menu_host.hpp render_settings_grid,
   "closer lines"): Mods > Other's eleven lines a side ran about 100 units past a 720-high screen (title cut off, buttons at the
   edge); now 12 units spare above and below (lines 62 -> 51, text 0.82). A card that fits, and a page with its own line height, as before.
