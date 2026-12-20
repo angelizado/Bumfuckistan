@@ -69,7 +69,7 @@ void json_tests() {
     check_equal(activity_json(game_activity("296086", 1700000000)),
                 "{\"details\":\"Playtest build 296086\",\"timestamps\":{\"start\":1700000000},"
                 "\"assets\":{\"large_image\":\"com_icon\",\"large_text\":\"Skate 3 Community Edition\"},"
-                "\"buttons\":[{\"label\":\"Join the playtest Discord\",\"url\":\"https://discord.gg/CKrTgvYRrY\"}]}",
+                "\"buttons\":[{\"label\":\"Join the playtest Discord\",\"url\":\"https://discord.gg/6TwX3RkGuw\"}]}",
                 "playtest activity");
     check_equal(activity_json(game_activity("", 1700000000)),
                 "{\"timestamps\":{\"start\":1700000000},\"assets\":{\"large_image\":\"com_icon\",\"large_text\":\"Skate 3 Community Edition\"}}",
