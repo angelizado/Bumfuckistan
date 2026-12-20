@@ -93,6 +93,7 @@ User: "make some graphics overhaul presets to ship using the hdris i got in my d
   | Golden Hour | belfast_sunset_puresky | 180 (sun in view at spawn) | -1 | Sun 3500 K, Sun Rays 7, God Rays 5, medium smog fog, bloom 6 |
   | Overcast | overcast_soil_puresky | 0 | auto | medium grey fog from 40 m, density 130 % |
   | Moonlit Night | qwantani_night_puresky | 0 | -5 | Street Lamps on (6), bloom 7, God Rays 4 (lamp shafts), night-blue fog 40 % |
+  | Red Night (2026-12-20, user: "a red night preset where all the lights are red and the sky is dark as fuck", "more red") | Red Night.exr: qwantani_night tinted red (B 0.05, G 0.06 of the luminance), 1024 x 512, 1.3 MB | 0 | -6 | lamps on at 10 in red (hue 0), bloom 6, heavy fog in the sky's colour (density 160 %, from 10 m), God Rays 6. The grey sky with red lamps and red fog stayed grey-pink (the ambient is the sky's): the red sky is what turns it red |
   | Big Sky | wasteland_clouds_puresky | 90 (side-lit) | -1 | Sun Rays 6, God Rays 6, blue fog |
   | Bright Morning | kloppenheim_06_puresky | 90 | -1 | Sun Rays 5, light fog from 100 m |
   At rotation 0 / 180 Big Sky's and Bright Morning's low sun washed the view out white; Moonlit Night at -2 read as grey day.

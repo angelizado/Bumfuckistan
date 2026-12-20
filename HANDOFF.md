@@ -22,6 +22,11 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GRAPHICS OVERHAUL: RED NIGHT PRESET (2026-12-20, branch `hdri-presets`; user: "make a red night preset where all the lights are red and the
+  sky is dark as fuck", "more red"). research/modding/SKY_FILES.md "Shipped looks".
+- Seventh shipped look: red street lamps at full, a very dark red-tinted copy of the Qwantani night sky (Red Night.exr, 1.3 MB), heavy fog.
+- Checked: ctest mods_builtin; hidden University shot. Not checked: other maps, by hand. State: pushed to main.
+
 INSTANT MARKER TELEPORT (2026-12-20, branch `hdri-presets`, worktree .claude/worktrees/hdri-presets; user: "add instant marker teleport
   to other mods pls too", "Skip the marker hold", "and none of the static stuff when teleporting just make it instant"). research/SESSION_MARKER.md.
 - Game Settings > Mods > Other: Instant Marker Teleport (off by default; config.ini instant_marker_teleport, --instant-marker-teleport).
