@@ -7,6 +7,7 @@
 #include "skate3/assets/mesh_simplify.hpp"
 #include "skate3/assets/xenos_texture.hpp"
 #include "skate3/assets/zlib_inflate.hpp"
+#include "skate3/viewer/custom_map_world.hpp"
 #include "skate3/viewer/map_pack.hpp"
 #include <algorithm>
 #include <cmath>
@@ -237,6 +238,12 @@ int main() {
             check(upright, "no triangle is flipped (" + std::to_string(down) + " turned over, " + std::to_string(level) + " flat)");
             const auto none = skate3::assets::simplify::simplify(grid, tris, std::vector<std::uint8_t>(grid.size(), 1), 10, 1e-6);
             check(none.indices.size() == tris.size(), "with every vertex locked nothing changes");
+        }
+
+        { // ==== custom maps ==== a .blend from another player is exported with the Python it carries switched off
+            const std::wstring command = v::custom_map_export_command("blender.exe", "map.blend", "export_map.py", "out.s3cm");
+            const auto off = command.find(L"--disable-autoexec"), blend = command.find(L"map.blend");
+            check(off != std::wstring::npos && blend != std::wstring::npos && off < blend, "a .blend map is exported with auto-run Python off, set before the file is read");
         }
 
         // ==== a pack ====

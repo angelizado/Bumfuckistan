@@ -118,6 +118,12 @@ std::optional<unsigned long> run_hidden_command(std::wstring command, const fs::
     return run_hidden(std::move(command), log, timeout_seconds, error);
 }
 
+// --disable-autoexec before the .blend: a map from another player must not run the Python it carries (drivers, registered texts),
+// whatever the player's own Blender preference says; the exporter (--python) still runs.
+std::wstring custom_map_export_command(const fs::path& blender, const fs::path& blend, const fs::path& script, const fs::path& cache) {
+    return quoted(blender) + L" -b --disable-autoexec " + quoted(blend) + L" --python " + quoted(script) + L" -- " + quoted(cache);
+}
+
 std::string custom_map_exporter_script() {
     std::string text;
     for (unsigned i = 0; i < data::custom_map_exporter_line_count; ++i) { text += data::custom_map_exporter_lines[i]; text += '\n'; }
@@ -295,7 +301,7 @@ double export_blend(const fs::path& blend, const std::string& name, const fs::pa
     say("CUSTOM_MAP exporting " + blend.string() + " with " + io::plain_path(*blender).string());
     const auto began = std::chrono::steady_clock::now();
     std::string error;
-    const std::wstring command = quoted(*blender) + L" -b " + quoted(blend) + L" --python " + quoted(script_file) + L" -- " + quoted(cache);
+    const std::wstring command = custom_map_export_command(*blender, blend, script_file, cache);
     const auto code = run_hidden(command, log, settings.timeout_seconds, error);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
     // The exporter's own lines (S3MAP ...) say what went wrong in words meant for the player.

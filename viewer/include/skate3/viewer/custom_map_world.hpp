@@ -137,6 +137,9 @@ std::optional<assets::custom_map::File> custom_map_last_markers(const std::files
 
 // The exporter script built into the exe (tools/blender/skate3_map_tools/export_map.py), as text.
 std::string custom_map_exporter_script();
+// The Blender command line that exports `blend` to `cache` with the exporter `script` (auto-run Python in the .blend is off).
+std::wstring custom_map_export_command(const std::filesystem::path& blender, const std::filesystem::path& blend, const std::filesystem::path& script,
+                                       const std::filesystem::path& cache);
 
 // The map's solid triangles for the physics: TU3's collision builder run on them (skate3/park_collision.hpp
 // bake_world_collision: welded, with the edge bytes that let wheels roll over seams), each with its material's surface word.

@@ -1628,6 +1628,12 @@ Glb read_glb(const std::filesystem::path& path) {
     return out;
 }
 double number(const Json* j, double fallback = 0.0) { return j && std::holds_alternative<double>(j->v) ? std::get<double>(j->v) : fallback; }
+// A count, offset or stride of a glb: a whole number that fits the file (a glb is under 4 GiB), so the size sums below cannot wrap.
+std::size_t whole(const Json* j) {
+    const double v = number(j);
+    if (!(v >= 0.0 && v <= 4294967295.0)) throw std::runtime_error("a count or offset out of range");
+    return static_cast<std::size_t>(v);
+}
 const Json& entry(const Json& j, const char* list, double index) {
     const auto* a = j.at(list);
     const auto i = static_cast<std::size_t>(index);
@@ -1637,7 +1643,7 @@ const Json& entry(const Json& j, const char* list, double index) {
 // An accessor's values as doubles, `width` per element (normalized integers as 0..1 / -1..1).
 std::vector<double> accessor(const Glb& g, double index, std::size_t width) {
     const auto& a = entry(g.json, "accessors", index);
-    const auto count = static_cast<std::size_t>(number(a.at("count")));
+    const auto count = whole(a.at("count"));
     const auto type = a.at("type") && a.at("type")->str() ? *a.at("type")->str() : std::string();
     const std::size_t comps = type == "SCALAR" ? 1 : type == "VEC2" ? 2 : type == "VEC3" ? 3 : type == "VEC4" ? 4 : type == "MAT4" ? 16 : 0;
     if (comps != width) throw std::runtime_error("an accessor is " + type + " where " + std::to_string(width) + " components were expected");
@@ -1650,8 +1656,8 @@ std::vector<double> accessor(const Glb& g, double index, std::size_t width) {
     if (!a.at("bufferView")) return out; // all zero (sparse accessors are not read)
     const auto& view = entry(g.json, "bufferViews", number(a.at("bufferView")));
     if (number(view.at("buffer")) != 0) throw std::runtime_error("an external buffer (export a .glb: one file)");
-    const auto base = static_cast<std::size_t>(number(view.at("byteOffset"))) + static_cast<std::size_t>(number(a.at("byteOffset")));
-    const auto stride = view.at("byteStride") ? static_cast<std::size_t>(number(view.at("byteStride"))) : size * width;
+    const auto base = whole(view.at("byteOffset")) + whole(a.at("byteOffset"));
+    const auto stride = view.at("byteStride") ? whole(view.at("byteStride")) : size * width;
     if (count && base + (count - 1) * stride + size * width > g.bin.size()) throw std::runtime_error("an accessor runs past the buffer");
     for (std::size_t i = 0; i < count; ++i)
         for (std::size_t k = 0; k < width; ++k) {
@@ -1932,7 +1938,7 @@ FullCharacterGlb read_full_character_glb(const std::filesystem::path& file) {
             std::optional<SkateTexture> decoded;
             if (img.at("bufferView")) {
                 const auto& view = entry(g.json, "bufferViews", number(img.at("bufferView")));
-                const auto at = static_cast<std::size_t>(number(view.at("byteOffset"))), len = static_cast<std::size_t>(number(view.at("byteLength")));
+                const auto at = whole(view.at("byteOffset")), len = whole(view.at("byteLength"));
                 if (at + len > g.bin.size()) throw std::runtime_error("an image runs past the buffer");
                 const std::span<const unsigned char> bytes(g.bin.data() + at, len);
                 if (auto full = decode_image_memory(bytes, 0, 0)) {
