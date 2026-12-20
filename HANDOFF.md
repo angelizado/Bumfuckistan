@@ -49,6 +49,9 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
 - NOT checked: Return to Edit / Esc back into the editor (the user's game started before that run); by hand: WASD / mouse look,
   orbit / pan / zoom drags, gizmo drags, key capture (hidden runs have no real keyboard or mouse); a packed .sce through the launcher's
   Import SCE (only the unit test's ZIP checks); four players on four seats; online with seats.
+- Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 888422 = cddda6df
+  (tools/make_test_folder.py; the user's game data copied from My version, launcher updates off; sce-release-888422.sig beside it).
+  No hidden run of its exe yet (the user's game was running).
 - State: committed on `challenge-maker`, not merged.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
