@@ -888,17 +888,17 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 
 ### Challenge Maker (in the game)
 
-Game Settings > Mods > Custom Challenges > Challenge Maker makes these files in the game: pick New Challenge (or a saved one to edit),
-name it, pick its type (1 Up, Session Spot, Many (Manual Map), Revert Map, S.K.A.T.E. or Hall of Meat), skate to where it starts and
-press A on Set Start Here (the start's world is the one you are in), and if you like on Set Waiting Spot Here and Set Spot Centre Here,
-then the Spot Size (Anywhere or a box) and the Time Limit. Save keeps it, Save and Play starts a Party Play game of it at once (with your
-Party Play page's players, skaters and settings), Delete (A twice) removes it. They are saved as the pack "My Challenges" (`my-challenges`
-in the packs' first folder: `gamedata\challenges` from the launcher), so they are in Party Play under My Challenges right away and on the
-Challenge Map and online after the next launch.
+Game Settings > Mods > Custom Challenges > Challenge Maker makes these files in the game. Its page: Challenge (New Challenge or a saved
+one to edit), Open Editor (below: the name, type, spots, size and time are all set there), Delete (A twice) and Pack as .sce. They are
+saved as the pack "My Challenges" (`my-challenges` in the packs' first folder: `gamedata\challenges` from the launcher), so they are in
+Party Play under My Challenges right away and on the Challenge Map and online after the next launch. Types: 1 Up, Session Spot, Many
+(Manual Map), Revert Map, S.K.A.T.E. and Hall of Meat.
 
-Pack as .sce asks for a name and writes `<name>.sce` beside the packs' folder (`gamedata\<name>.sce` from the launcher; the page shows
-the path): your saved challenges as a pack other players add with the launcher's Import SCE. Its challenges are named after the pack, so
-they never clash with the other player's own My Challenges.
+Pack as .sce opens a card of your saved challenges, the same card as Select Random's Custom Selection: the chosen ones glow (all of them
+at first). A or a click chooses one or leaves it out, X chooses all / clears all, Tab or the bar at the top searches. Y (Pack, or a click
+on it) asks for a name and writes `<name>.sce` with the chosen ones beside the packs' folder (`gamedata\<name>.sce` from the launcher; the
+page shows the path): a pack other players add with the launcher's Import SCE. Its challenges are named after the pack, so they never
+clash with the other player's own My Challenges.
 
 Open Editor is the mouse and keyboard editor. Your skater is hidden and the camera is free:
 

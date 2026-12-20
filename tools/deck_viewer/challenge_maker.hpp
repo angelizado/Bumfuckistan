@@ -179,10 +179,13 @@ inline bool remove(const std::filesystem::path& dir, const std::string& id) {
 // ==== pack as .sce ==== (user, 2026-12-20: "allow you to pack your challenges into a SCE for distribution to other clients") the saved
 // challenges as a .sce the launcher's Import SCE takes (launcher/backend/mod_validator.py: a plain ZIP of info.json, thumb.png and mod/),
 // written beside the packs' folder as "<name>.sce". Its id and its challenges' ids come from `name` ("Rail Spots": pack rail_spots,
-// my_gap -> rail_spots_gap), so they never clash with the receiver's own My Challenges. Returns the file, empty (and `why`) when not.
-inline std::filesystem::path pack_sce(const std::filesystem::path& dir, const std::string& name, std::string& why) {
+// my_gap -> rail_spots_gap), so they never clash with the receiver's own My Challenges. `ids`: the saved ones packed (empty: all; the
+// Pack as .sce card's choice, 2026-12-20). Returns the file, empty (and `why`) when not.
+inline std::filesystem::path pack_sce(const std::filesystem::path& dir, const std::string& name, std::string& why, const std::vector<std::string>& ids = {}) {
     auto all = list(dir);
     if (all.empty()) { why = "save a challenge first"; return {}; }
+    if (!ids.empty()) std::erase_if(all, [&](const ModChallenge& c) { return std::find(ids.begin(), ids.end(), c.id) == ids.end(); });
+    if (all.empty()) { why = "choose a challenge first"; return {}; }
     std::string slug, file_name;
     for (const unsigned char c : name) {
         if (std::isalnum(c)) slug += static_cast<char>(std::tolower(c));

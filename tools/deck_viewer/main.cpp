@@ -6629,10 +6629,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             mod_host.maker_world = [&] { return worlds.district_of(options.map); };
             mod_host.party_running = [&] { return maker_party && *maker_party; };
             mod_host.maker_leave_test = [&](std::array<float, 4> at) { maker_leave = at; };
-            mod_host.maker_pack = [own](const std::string& name, std::string& why) {
-                const auto file = viewer::challenge_maker::pack_sce(own, name, why).u8string();
+            mod_host.maker_pack = [own](const std::string& name, const std::vector<std::string>& ids, std::string& why) {
+                if (ids.empty()) { why = "choose a challenge first"; return std::string(); } // (pack_sce's empty: all)
+                const auto file = viewer::challenge_maker::pack_sce(own, name, why, ids).u8string();
                 std::cout << "CHALLENGE_MAKER " << (file.empty() ? "not packed: " + why : "packed " + std::string(file.begin(), file.end())) << '\n';
                 return std::string(file.begin(), file.end());
+            };
+            mod_host.maker_pick_pack = [&](std::vector<std::pair<std::string, std::string>> mine, std::function<void(const std::string&, const std::vector<std::string>&)> pack) {
+                if (menu) menu->open_pack_picker(mine, std::move(pack));
             };
             mod_host.maker_menu = [&](const std::string& page) {
                 if (!menu) return;

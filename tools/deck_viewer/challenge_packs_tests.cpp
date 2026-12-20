@@ -171,6 +171,15 @@ int main(int argc, char** argv) {
                   zip.find("rail_spots_seats") != std::string::npos && zip.find("\"my_") == std::string::npos && zip.find("PK\x05\x06") != std::string::npos,
               "Pack as .sce: a ZIP of info.json, thumb.png and mod/challenges.json beside the packs' folder, ids named after the pack");
         std::filesystem::remove(sce);
+        const auto two = mk::pack_sce(dir, "Two", pack_why, {id1, id3});
+        std::ifstream two_in(two, std::ios::binary);
+        const std::string two_zip((std::istreambuf_iterator<char>(two_in)), std::istreambuf_iterator<char>());
+        two_in.close();
+        check(two_zip.find("\"two_rail_spot\"") != std::string::npos && two_zip.find("\"two_seats\"") != std::string::npos &&
+                  two_zip.find("two_rail_spot_2") == std::string::npos && two_zip.find("two_gap") == std::string::npos,
+              "Pack as .sce with ids: only the chosen ones");
+        std::filesystem::remove(two);
+        check(mk::pack_sce(dir, "X", pack_why, {"my_nothing"}).empty() && !pack_why.empty(), "none of the ids saved: no .sce, and why");
         check(mk::pack_sce(mk::folder({root / "none"}), "X", pack_why).empty() && !pack_why.empty(), "nothing saved: no .sce, and why");
         std::filesystem::remove_all(root);
     }

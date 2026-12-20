@@ -92,7 +92,9 @@ struct ModHost {
     // the saved one's id (empty: not saved); here = the skater's position and heading now; world = the world the skater is in;
     // play = start a Party Play game of a saved one with the Party Play page's picks (players, skaters, Better Party Play's choices; it
     // closes the pause menu and reloads the world); party_running = a Party Play game runs now; leave_test = end it at once, back to free
-    // skate at that spot (x, y, z, heading); pack = the saved ones as "<name>.sce" (its path; empty and why when not)
+    // skate at that spot (x, y, z, heading); pack = the saved ones with those ids as "<name>.sce" (its path; empty and why when not);
+    // pick_pack = Select Random's Custom Selection card over the menu on the saved ones (id, title): its Pack gives the pack's typed
+    // name and the ids chosen
     std::function<std::vector<ModChallenge>()> maker_list;
     std::function<std::string(const ModChallenge&)> maker_save;
     std::function<bool(const std::string&)> maker_delete;
@@ -101,7 +103,8 @@ struct ModHost {
     std::function<bool(const std::string&)> maker_play;
     std::function<bool()> party_running;
     std::function<void(std::array<float, 4>)> maker_leave_test;
-    std::function<std::string(const std::string& name, std::string& why)> maker_pack;
+    std::function<std::string(const std::string& name, const std::vector<std::string>& ids, std::string& why)> maker_pack;
+    std::function<void(std::vector<std::pair<std::string, std::string>>, std::function<void(const std::string& name, const std::vector<std::string>& ids)>)> maker_pick_pack;
     std::function<void(const std::string& page)> maker_menu; // opens the pause menu on the mod's page ("maker")
 };
 

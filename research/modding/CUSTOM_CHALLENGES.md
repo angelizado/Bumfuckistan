@@ -115,12 +115,13 @@ a fixed 16 x 12 x 16 m box round the start for now (a size field would be the ed
 User: "a in game challenge maker that i can make my own session spots 1ups and many and revert maps if i want in game". HOST.
 
 - **Where:** Game Settings > Mods > Custom Challenges > Challenge Maker (modding/src/builtin_mods.cpp CustomChallenges::maker_screen,
-  host rows only: nothing runs until a row is used). Rows: Challenge (New Challenge or a saved one to edit), Name (the text entry),
-  Type, Set Start Here, Set Waiting Spot Here, Set Spot Centre Here (not for a 1 Up), Spot Size (Anywhere, 8 x 4 x 8, 16 x 12 x 16,
-  32 x 16 x 32, 64 x 24 x 64 m), Time Limit (the game's own, 10 s .. 10 min), Save, Save and Play, Delete (A twice).
-- **Spots** are the skater's deck position and heading when A is pressed (`ModHost::maker_here`, main.cpp: lab.body() position,
-  atan2(forward.x, forward.z)), as Smokey's trainer took them; the world is `WorldDirectory::district_of` the map. Not the GodHand:
-  standing there is the whole placement.
+  host rows only: nothing runs until a row is used). Rows: Challenge (New Challenge or a saved one to edit), Open Editor, Delete (A
+  twice), Pack as .sce. (2026-12-20, user: "remove all of these except open editor ... also remove save and play and save": the Name,
+  Type, Set Start / Waiting Spot / Spot Centre Here, Spot Size, Time Limit, Save and Save and Play rows went; the editor sets them all.
+  "Anywhere" for a boundary type is only in files written before: the editor always places a box.)
+- **Spots** are placed in the editor (below); the world is `WorldDirectory::district_of` the map. `ModHost::maker_here` (the
+  skater's deck position and heading, main.cpp: lab.body() position, atan2(forward.x, forward.z)) is now only where Return to Edit
+  puts you back.
 - **Types** are the comp players' words on the game's own rules: 1 Up (type 32), Session Spot (53 + CumulativeScoring), Many = a
   "manual map" (`manual_spot`: 53 + SetManualAndWalkAsConnector true, so Host::custom_manuals_rule gives manuals keep the line, as
   Rock Blocks (Manual), research/PARTY_PLAY.md 33), Revert Map (`spot_battle`: the plain Spot Battle, manuals do not keep, as Library
@@ -128,8 +129,7 @@ User: "a in game challenge maker that i can make my own session spots 1ups and m
   spot is set, so every existing pack keeps its key.
 - **Saved** as the pack `my-challenges` ("My Challenges") in the packs' first folder (tools/deck_viewer/challenge_maker.hpp; written to
   a `.new` file, then renamed over the old one). Party Play lists it at once (its lists are read at each opening); the Challenge Map /
-  online registration read the packs at launch, so there after a restart. Save and Play: PauseMenuHost::request_party_play, The Legend
-  for each player (one with Better Party Play, else two).
+  online registration read the packs at launch, so there after a restart.
 - **Place in World** (2026-12-17, pad: the debug camera, a Lamp Editor panel, a Place list on the left) was replaced on 2026-12-20 by
   the Challenge Editor below (git show c680a75b / b4abdccc for the old code).
 
@@ -167,14 +167,20 @@ pressing escape do the same thing ... allow you to pack your challenges into a S
   them, so every existing pack keeps its key. Types S.K.A.T.E. (4) and Hall of Meat (33) are on the maker's list now too (the format
   had them).
 - **Test:** saved, then Party Play with the Party Play page's picks (PartyPlaySetupScreen::start_at: its players, their skaters, Better
-  Party Play's difficulty / cutscenes; PauseMenuHost::test_party_play, also Save and Play's path now; take_party_play_request toggles
+  Party Play's difficulty / cutscenes; PauseMenuHost::test_party_play; take_party_play_request toggles
   the pause stack only when it is open). The world reloads, so the mods start again: the draft and the editor are static in
   CustomChallenges, a scene counter tells the game's scene (Return to Edit at the bottom left, Esc too: ModHost::maker_leave_test,
   main.cpp leaves as Exit Party Play does, back at the skater's spot from when the editor opened) from the scene after it (the editor
   opens again with its camera where it was).
-- **Pack as .sce** (page row, a text entry for the pack's name): challenge_maker.hpp pack_sce writes a stored ZIP (info.json,
-  thumb.png - the launcher's validator needs one: a plain 64 x 64 tile, render::encode_png_rgba - and mod/challenges.json) as
-  `<name>.sce` beside the packs' folder; pack id and challenge ids from the name (my_gap -> rail_spots_gap).
+- **Pack as .sce** (page row): challenge_maker.hpp pack_sce writes a stored ZIP (info.json, thumb.png - the launcher's validator
+  needs one: a plain 64 x 64 tile, render::encode_png_rgba - and mod/challenges.json) as `<name>.sce` beside the packs' folder; pack
+  id and challenge ids from the name (my_gap -> rail_spots_gap). Which ones (2026-12-20, user: "allow me to select multiple custom
+  challenges that ive made, use the same kinda UI thats use for custom random selections"): the row opens Select Random's Custom
+  Selection card (ModHost::maker_pick_pack -> PauseMenuHost::open_pack_picker; RandomPicker::pack set = the pack card) on the saved
+  ones, all chosen at first, the left-out ones kept for the process (pack_off_); none chosen is allowed while choosing. Y (Pack)
+  opens the menu search's entry as "Name the Pack" ("My Challenges" in it); its accepted words give the mod the name and the chosen
+  ids (ModHost::maker_pack's `ids`). Pad Y on the card was not read before (its Search / Save Current hints did nothing on a pad);
+  it is now, for all three.
 
 ## Checks
 

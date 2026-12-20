@@ -3413,11 +3413,8 @@ public:
 private:
     // ==== challenge maker ==== (user, 2026-12-17: "a in game challenge maker that i can make my own session spots 1ups and many and
     // revert maps if i want in game") make, save, play, edit and delete the player's own challenges (tools/deck_viewer/challenge_maker.hpp
-    // saves them as the "My Challenges" pack). The page's Set ... Here rows take where the skater stands; Open Editor is the mouse and
-    // keyboard editor (challenge_editor.hpp, 2026-12-20). HOST: nothing runs until used.
-    struct Size { const char* name; std::array<float, 3> half; };
-    static constexpr std::array<Size, 4> kSizes{{{"Small (8 x 4 x 8 m)", {4.f, 2.f, 4.f}}, {"Medium (16 x 12 x 16 m)", {8.f, 6.f, 8.f}},
-                                                 {"Large (32 x 16 x 32 m)", {16.f, 8.f, 16.f}}, {"Huge (64 x 24 x 64 m)", {32.f, 12.f, 32.f}}}};
+    // saves them as the "My Challenges" pack). The page picks one; Open Editor (challenge_editor.hpp, 2026-12-20) makes and changes it
+    // (user, 2026-12-20: the page's other rows went: "remove all of these except open editor"). HOST: nothing runs until used.
     // kept for the process: the editor's Test reloads the world (a new scene starts the mods again) and comes back to the same draft
     static inline modding::ModChallenge draft_;
     static inline int picked_ = 0; // 0: a new challenge, else saved_[picked_ - 1]
@@ -3462,13 +3459,6 @@ private:
         saved_ = host().maker_list ? host().maker_list() : std::vector<modding::ModChallenge>{};
         if (picked_ > static_cast<int>(saved_.size())) picked_ = 0;
     }
-    bool one_up() const { return draft_.type == "1up"; }
-    static std::string at_text(const std::optional<std::array<float, 4>>& s) {
-        if (!s) return {};
-        char t[64];
-        std::snprintf(t, sizeof t, "%.0f, %.0f, %.0f", (*s)[0], (*s)[1], (*s)[2]);
-        return t;
-    }
     bool save_draft() {
         if (!host().maker_save) { status_ = "Not available here"; return false; }
         const auto saved = host().maker_save(draft_);
@@ -3502,69 +3492,7 @@ private:
             shown();
         });
         rows.push_back(std::move(pick));
-        assets::HostSettingRow name;
-        name.title = "Name";
-        name.text = [this] { return draft_.title.empty() ? std::string("(none)") : draft_.title; };
-        name.typed_initial = [this] { return draft_.title; };
-        name.typed = [this](const std::string& t) { draft_.title = t; status_.clear(); shown(); };
-        name.max_length = 40;
-        rows.push_back(std::move(name));
-        rows.push_back(selector_row("Type", [] {
-            std::vector<std::string> v;
-            for (const auto& k : kChallengeKinds) v.push_back(k.name);
-            return v;
-        }, [] {
-            for (std::size_t i = 0; i < kChallengeKinds.size(); ++i) if (draft_.type == kChallengeKinds[i].type) return static_cast<int>(i) + 1;
-            return 1;
-        }, [this](int i) { draft_.type = kChallengeKinds[static_cast<std::size_t>(i - 1)].type; shown(); }));
-        rows.push_back(action([this] { return draft_.start ? "Start: " + at_text(draft_.start) + " (A: move it here)" : std::string("Set Start Here"); }, [this] {
-            const auto here = host().maker_here ? host().maker_here() : std::nullopt;
-            if (!here) { status_ = "No skater to take the spot from"; return; }
-            draft_.start = here;
-            draft_.world = host().maker_world ? host().maker_world() : std::string();
-            status_ = "Start set in " + draft_.world;
-        }));
-        rows.push_back(action([] { return draft_.waits[0] ? "Waiting Spot: " + at_text(draft_.waits[0]) + " (A: move it here)" : std::string("Set Waiting Spot Here (now: the start)"); }, [this] {
-            if (const auto here = host().maker_here ? host().maker_here() : std::nullopt) { draft_.waits[0] = here; status_ = "Waiting spot set"; }
-        }));
-        rows.push_back(action([this] {
-            if (one_up()) return std::string("Spot: a 1 Up scores anywhere");
-            return draft_.spot ? "Spot Centre: " + at_text(draft_.spot) + " (A: move it here)" : std::string("Set Spot Centre Here (now: the start)");
-        }, [this] {
-            if (one_up()) return;
-            if (const auto here = host().maker_here ? host().maker_here() : std::nullopt) { draft_.spot = here; status_ = "Spot centre set"; }
-        }));
         rows.push_back(action([] { return std::string("Open Editor (mouse and keyboard)"); }, [this] { editor_.open(host(), true); }));
-        rows.push_back(selector_row("Spot Size", [] {
-            std::vector<std::string> v{"Anywhere"};
-            for (const auto& z : kSizes) v.push_back(z.name);
-            const auto& h = draft_.area_half;
-            char custom[64]; // a size made in the editor
-            std::snprintf(custom, sizeof custom, "Custom (%.0f x %.0f x %.0f m)", h[0] * 2.f, h[1] * 2.f, h[2] * 2.f);
-            v.push_back(custom);
-            return v;
-        }, [this] {
-            if (draft_.anywhere) return 1;
-            for (std::size_t i = 0; i < kSizes.size(); ++i) if (draft_.area_half == kSizes[i].half) return static_cast<int>(i) + 2;
-            return static_cast<int>(kSizes.size()) + 2;
-        }, [this](int i) {
-            draft_.anywhere = i == 1;
-            if (i >= 2 && i < static_cast<int>(kSizes.size()) + 2) draft_.area_half = kSizes[static_cast<std::size_t>(i - 2)].half;
-            shown();
-        }));
-        rows.push_back(selector_row("Time Limit", [] {
-            std::vector<std::string> v;
-            for (const int t : kChallengeTimes) v.push_back(challenge_time_text(t));
-            return v;
-        }, [] {
-            for (std::size_t i = 0; i < kChallengeTimes.size(); ++i) if (static_cast<int>(draft_.time_limit) == kChallengeTimes[i]) return static_cast<int>(i) + 1;
-            return 1;
-        }, [this](int i) { draft_.time_limit = kChallengeTimes[static_cast<std::size_t>(i - 1)]; shown(); }));
-        rows.push_back(action([] { return std::string("Save"); }, [this] { save_draft(); }));
-        rows.push_back(action([] { return std::string("Save and Play"); }, [this] {
-            if (!save_draft()) return;
-            if (!host().maker_play || !host().maker_play(draft_.id)) status_ = "Saved, but it cannot be played here (its world's map is missing?)";
-        }));
         rows.push_back(action([this] { return delete_armed_ ? std::string("Delete: press A again to delete it") : std::string("Delete"); }, [this] {
             if (draft_.id.empty()) { status_ = "Not saved yet"; return; }
             if (!delete_armed_) { delete_armed_ = true; return; }
@@ -3572,22 +3500,24 @@ private:
             if (host().maker_delete && host().maker_delete(draft_.id)) { status_ = "Deleted \"" + draft_.title + "\""; say("deleted " + draft_.id); draft_ = {}; picked_ = 0; reload(); }
             else status_ = "Could not delete it";
         }));
-        assets::HostSettingRow pack; // ==== pack as .sce ==== (user, 2026-12-20) the saved challenges as one file other players import
-        pack.title = "Pack as .sce";
-        pack.text = [] { return std::string("A: name the pack"); };
-        pack.typed_initial = [] { return std::string("My Challenges"); };
-        pack.typed = [this](const std::string& name) {
-            std::string why;
-            const auto file = host().maker_pack ? host().maker_pack(name, why) : std::string();
-            status_ = file.empty() ? "Not packed: " + (why.empty() ? std::string("not available here") : why) : "Packed: " + file;
-            say(status_);
-            shown();
-        };
-        pack.max_length = 40;
-        rows.push_back(std::move(pack));
+        // ==== pack as .sce ==== (user, 2026-12-20: "when clicking pack as SCE, allow me to select multiple custom challenges that ive made,
+        // use the same kinda UI thats use for custom random selections") the saved ones on Select Random's card; its Pack names the file
+        rows.push_back(action([] { return std::string("Pack as .sce"); }, [this] {
+            reload();
+            if (saved_.empty()) { status_ = "Not packed: save a challenge first"; return; }
+            if (!host().maker_pick_pack || !host().maker_pack) { status_ = "Not available here"; return; }
+            std::vector<std::pair<std::string, std::string>> mine;
+            for (const auto& c : saved_) mine.emplace_back(c.id, c.title);
+            host().maker_pick_pack(std::move(mine), [pack = host().maker_pack](const std::string& name, const std::vector<std::string>& ids) {
+                std::string why; // (no `this`: the mod restarts with each world)
+                const auto file = pack(name, ids, why);
+                status_ = file.empty() ? "Not packed: " + why : "Packed: " + file;
+                ++assets::host_settings().values_revision;
+            });
+        }));
         assets::HostSettingRow note;
         note.label = true;
-        note.title_now = [] { return status_.empty() ? std::string("Set ... Here: where your skater stands. Open Editor: fly and place with the mouse") : status_; };
+        note.title_now = [] { return status_.empty() ? std::string("Open Editor: make or change the challenge picked above") : status_; };
         note.title = note.title_now();
         rows.push_back(std::move(note));
         return screen("maker", "Challenge Maker", std::move(rows));
