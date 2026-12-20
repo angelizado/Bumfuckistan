@@ -913,9 +913,12 @@ Open Editor is the mouse and keyboard editor. Your skater is hidden and the came
   that makes it Custom (kept for next time). Esc keeps the old key.
 - Right: what the type needs: the Start, Waiting Spot 1 to 4 (each player's own spot while he waits; the ones you leave out stand
   beside the first) and the Scoring Boundary (not for a 1 Up). Click one to pick it. One not placed yet follows the mouse in white;
-  click the world to put it there. A placed one carries a gizmo: drag an arrow to move it, the ring to turn it, and (the boundary only,
-  with the scale tool) a handle to size the box. Clicking a marker in the world picks it too.
-- Right, under it: the name (click it and type), the turn time (< >), Save and Exit.
+  click the world to put it there. A placed one carries a gizmo: drag an arrow to move it along that axis, a square between two arrows
+  to move it across both, the ball in the middle to move it across the screen, the ring to turn it, and (the boundary only, with the
+  scale tool) a handle to size the box. Clicking a marker in the world picks it too.
+- Right, under it: the name (click it and type), the turn time (< > step through the usual times; click the box between them and type
+  seconds, `90`, or minutes:seconds, `1:30`, then Enter; `0` is the game's own), Save and Exit.
+- A double click does not switch fullscreen while the editor is up.
 - Bottom left: Test saves it and starts Party Play with your Party Play page's players and settings. In the game, Return to Edit (bottom
   left) or Esc ends it and puts you back in the editor where you were.
 - Esc closes a popup, stops typing or cancels a drag, else goes back to the Challenge Maker page.

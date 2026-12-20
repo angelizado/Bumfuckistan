@@ -9,8 +9,9 @@
 //  - left: the challenge's type (switching keeps everything placed, so a slip costs nothing; Reset Options clears it) and the key set
 //    (Blender, Substance, Maya or Custom: click an action's row, click the box, press the new key or mouse button);
 //  - right: what the type needs (its start, a waiting spot for each of the four seats, the scoring boundary but for a 1 Up), click one to
-//    pick it (one not placed yet goes where the world is clicked); under it the name, the turn time, Save and Exit;
-//  - the picked one carries a gizmo: move arrows, a rotate ring (its heading), scale handles (the boundary only);
+//    pick it (one not placed yet goes where the world is clicked); under it the name, the turn time (< > or typed), Save and Exit;
+//  - the picked one carries a gizmo: move arrows, squares between them (two axes at once) and a ball (along the view), a rotate ring
+//    (its heading), scale handles (the boundary only), its lines about 3 px wide;
 //  - Test at the bottom left (CustomChallenges saves it and starts Party Play; tick_test draws Return to Edit there, Esc does the same).
 // Drawn through the Lamp Editor panel (assets::LampEditorPanel free_layout, lines, camera, hide_player), read from ModPad's keys and
 // mouse. HOST: the retail game has no challenge editor.
@@ -39,7 +40,7 @@ constexpr std::uint32_t rgba(std::uint8_t r, std::uint8_t g, std::uint8_t b, std
     return std::uint32_t{r} | std::uint32_t{g} << 8 | std::uint32_t{b} << 16 | std::uint32_t{a} << 24;
 }
 inline constexpr std::uint32_t green = rgba(60, 255, 60), blue = rgba(70, 120, 255), yellow = rgba(255, 220, 0), white = rgba(255, 255, 255),
-                               red = rgba(255, 60, 60), orange = rgba(255, 150, 30), dim_yellow = rgba(255, 220, 0, 90);
+                               red = rgba(255, 60, 60), orange = rgba(255, 150, 30), dim_yellow = rgba(255, 220, 0, 90), grey = rgba(200, 200, 200);
 } // namespace editor_colour
 
 // The types the maker makes (tools/deck_viewer/challenge_packs.hpp type_of) in the comp players' words; boundary: it has a scoring spot.
@@ -136,7 +137,7 @@ public:
         waited_ = 0;
         drag_.reset();
         camera_drag_ = -1;
-        typing_ = capture_ = reset_armed_ = false;
+        typing_ = typing_time_ = capture_ = reset_armed_ = false;
         popup_ = -1;
         if (fresh || !camera_set_) {
             camera_set_ = false;
@@ -182,11 +183,14 @@ public:
         else if (pressed(kEsc)) {
             if (popup_ >= 0) popup_ = -1;
             else if (typing_) typing_ = false;
+            else if (typing_time_) typing_time_ = false; // (the time stays as it was)
             else if (drag_) { item(c, selected_) = drag_->spot0; c.area_half = drag_->half0; drag_.reset(); }
             else r.close = true;
         }
         if (click_) typing_ = false; // a click anywhere ends typing (the name field's own click starts it again below)
+        if (click_ && typing_time_) end_time(c);
         if (typing_) type_frame(c, dt);
+        if (typing_time_) time_frame(c);
 
         // the panels (they take the click first; nothing under them reaches the world)
         draw_left(c, status, r);
@@ -201,7 +205,7 @@ public:
         if (camera_drag_ >= 0 && !down(keys()[static_cast<std::size_t>(camera_drag_)].key)) camera_drag_ = -1;
         camera_frame(*view, pivot_of(c), dt, over_ui);
 
-        if (!capture_ && !typing_) {
+        if (!capture_ && !typing_ && !typing_time_) {
             if (camera_drag_ < 0 && !drag_) camera_drag_ = drag_started(over_ui);
             if (camera_drag_ >= 0) { click_ = false; popup_ = -1; }
             if (camera_drag_ != look) keys_frame(c, *view, host, status, r);
@@ -246,8 +250,10 @@ private:
     using Shape = assets::LampEditorPanel::Shape;
     struct View { Vec3 origin, forward, right, up; float upp; }; // upp: world units a UI pixel at distance 1
     enum class Tool { move, rotate, scale };
-    // a gizmo drag: handle 0-2 the move arrows (x, y, z), 3 the ring, 4-6 the boundary's scale handles (its right, up, forward)
-    struct Drag { int handle = -1; Spot spot0{}; std::array<float, 3> half0{}; float from = 0.f; };
+    // a gizmo drag: handle 0-2 the move arrows (x, y, z), 3 the ring, 4-6 the boundary's scale handles (its right, up, forward), 7-9 the
+    // move squares (the plane across world axis 0-2), 10 the ball (the plane facing the camera); normal / hit0: a square's or the ball's
+    // plane and where the mouse met it at the start
+    struct Drag { int handle = -1; Spot spot0{}; std::array<float, 3> half0{}; float from = 0.f; Vec3 normal{}, hit0{}; };
     static constexpr Colour kInk{.025f, .033f, .045f, .96f}, kCard{.067f, .086f, .11f, .98f}, kHover{.11f, .16f, .2f, 1.f},
                             kFocus{.15f, .27f, .33f, 1.f}, kEdge{.31f, .77f, .84f, 1.f}, kFaded{.21f, .27f, .31f, .95f};
     static constexpr std::uint8_t kLmb = 1, kRmb = 2, kMmb = 4, kBackspace = 0x08, kEnter = 0x0D, kShift = 0x10, kCtrl = 0x11, kAlt = 0x12,
@@ -257,7 +263,9 @@ private:
                                                               "Rotate tool", "Scale tool", "Frame selected", "Place at mouse", "Clear selected", "Save"};
     static constexpr int kItems = 6; // 0 the start, 1-4 the waiting spots, 5 the scoring boundary
     static constexpr std::uint32_t kGreen = editor_colour::green, kBlue = editor_colour::blue, kYellow = editor_colour::yellow,
-                                   kWhite = editor_colour::white, kRed = editor_colour::red, kOrange = editor_colour::orange, kDim = editor_colour::dim_yellow;
+                                   kWhite = editor_colour::white, kRed = editor_colour::red, kOrange = editor_colour::orange, kDim = editor_colour::dim_yellow,
+                                   kGrey = editor_colour::grey;
+    static constexpr float kSquareFrom = .22f, kSquareTo = .42f, kBall = .08f; // the move squares' span and the ball's radius, of the gizmo's size
 
     // this frame
     const ModPad* pad_ = nullptr;
@@ -276,6 +284,8 @@ private:
     Tool tool_ = Tool::move;
     std::optional<Drag> drag_;
     bool typing_ = false, capture_ = false, capture_ready_ = false, reset_armed_ = false;
+    bool typing_time_ = false; // (user, 2026-12-20: "for the time limit in the editor, have it so i can type the in there alongside the arrows")
+    std::string time_text_;   // typed: seconds ("90") or minutes:seconds ("1:30")
     std::uint8_t capture_mod_ = 0;
     float backspace_held_ = 0.f;
 
@@ -340,6 +350,20 @@ private:
             if ((before == 0.f || (backspace_held_ > .4f && std::floor(backspace_held_ / .05f) != std::floor(before / .05f))) && !c.title.empty()) c.title.pop_back();
         } else backspace_held_ = 0.f;
         if (pressed(kEnter)) typing_ = false;
+    }
+    void time_frame(ModChallenge& c) {
+        for (const char ch : pad_->typed) if (((ch >= '0' && ch <= '9') || ch == ':') && time_text_.size() < 5) time_text_ += ch;
+        if (pressed(kBackspace) && !time_text_.empty()) time_text_.pop_back();
+        if (pressed(kEnter)) end_time(c);
+    }
+    // the typed time taken (nothing typed: the time stays): 0 the game's own, at most an hour
+    void end_time(ModChallenge& c) {
+        typing_time_ = false;
+        if (time_text_.empty()) return;
+        const auto colon = time_text_.find(':');
+        const int a = std::atoi(time_text_.substr(0, colon).c_str()), b = colon == std::string::npos ? 0 : std::atoi(time_text_.substr(colon + 1).c_str());
+        c.time_limit = std::clamp(colon == std::string::npos ? a : a * 60 + b, 0, 3600);
+        log.push_back("editor time " + std::to_string(static_cast<int>(c.time_limit)));
     }
 
     // ---- the camera
@@ -480,6 +504,28 @@ private:
         return std::atan2(h.x - c.x, h.z - c.z) * 57.29578f;
     }
     Vec3 scale_tip(const Spot& s, const std::array<float, 3>& half, int k) const { return at(s) + heading_axis(s[3], k) * half[static_cast<std::size_t>(k)]; }
+    // a move square's corners: across the two world axes that are not k, between the arrows
+    static std::array<Vec3, 4> square(Vec3 ce, float size, int k) {
+        const Vec3 a = world_axis((k + 1) % 3) * size, b = world_axis((k + 2) % 3) * size;
+        return {ce + a * kSquareFrom + b * kSquareFrom, ce + a * kSquareTo + b * kSquareFrom, ce + a * kSquareTo + b * kSquareTo, ce + a * kSquareFrom + b * kSquareTo};
+    }
+    // where the mouse ray meets the plane through c across n (nullopt: behind the camera or edge-on)
+    static std::optional<Vec3> plane_hit(Vec3 c, Vec3 n, Vec3 ro, Vec3 rd) {
+        const float den = render::dot(n, rd);
+        if (std::abs(den) < 1e-3f) return std::nullopt;
+        const float t = render::dot(c - ro, n) / den;
+        if (t <= 0.f) return std::nullopt;
+        return ro + rd * t;
+    }
+    static bool inside(const std::array<float, 2>& p, const std::array<std::array<float, 2>, 4>& q) { // a convex quad, either winding
+        int left = 0;
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto& a = q[i];
+            const auto& b = q[(i + 1) % 4];
+            left += (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) >= 0.f ? 1 : 0;
+        }
+        return left == 0 || left == 4;
+    }
     int handle_under_mouse(const View& v, const ModChallenge& c, const Spot& s) const {
         if (!pad_->pointer) return -1;
         const auto p = *pad_->pointer;
@@ -493,7 +539,24 @@ private:
             if (const float d = segment_distance(p, *pa, *pb); d < best_d) { best_d = d; best = id; }
         };
         switch (tool_for(selected_)) {
-        case Tool::move: for (int k = 0; k < 3; ++k) seg(ce, ce + world_axis(k) * size, k); break;
+        case Tool::move:
+            if (const auto pc = project(v, ce)) { // the ball first, then a square, then an arrow
+                const float z = std::max(.05f, render::dot(ce - v.origin, v.forward));
+                if (std::hypot(p[0] - (*pc)[0], p[1] - (*pc)[1]) < size * kBall / (z * v.upp) + 3.f) return 10;
+            }
+            for (int k = 0; k < 3; ++k) {
+                std::array<std::array<float, 2>, 4> q{};
+                bool seen = true;
+                const auto corners = square(ce, size, k);
+                for (std::size_t i = 0; i < 4; ++i) {
+                    const auto pt = project(v, corners[i]);
+                    seen = seen && pt.has_value();
+                    if (pt) q[i] = *pt;
+                }
+                if (seen && inside(p, q)) return 7 + k;
+            }
+            for (int k = 0; k < 3; ++k) seg(ce, ce + world_axis(k) * size, k);
+            break;
         case Tool::rotate: for (int k = 0; k < 48; ++k) seg(ring_point(ce, size, k), ring_point(ce, size, k + 1), 3); break;
         case Tool::scale:
             for (int k = 0; k < 3; ++k)
@@ -530,6 +593,15 @@ private:
     void drag_frame(ModChallenge& c, const View& v) {
         if (!drag_ || !pad_->pointer || selected_ < 0) return;
         const Vec3 rd = ray(v, *pad_->pointer);
+        if (drag_->handle >= 7) { // a square or the ball: the item follows the mouse across that plane
+            auto& s = item(c, selected_);
+            if (!s) { drag_.reset(); return; }
+            if (const auto h = plane_hit(at(drag_->spot0), drag_->normal, v.origin, rd)) {
+                const Vec3 p = at(drag_->spot0) + (*h - drag_->hit0);
+                s = Spot{p.x, p.y, p.z, drag_->spot0[3]};
+            }
+            return;
+        }
         bool ok = false;
         const float now = drag_measure(*drag_, v.origin, rd, ok);
         if (!ok) return;
@@ -569,7 +641,13 @@ private:
             if (hovered >= 0) {
                 Drag g{hovered, **picked, c.area_half, 0.f};
                 bool ok = false;
-                g.from = drag_measure(g, v.origin, ray(v, *pad_->pointer), ok);
+                const Vec3 rd = ray(v, *pad_->pointer);
+                if (hovered >= 7) {
+                    g.normal = hovered == 10 ? v.forward : world_axis(hovered - 7);
+                    const auto h = plane_hit(at(g.spot0), g.normal, v.origin, rd);
+                    ok = h.has_value();
+                    g.hit0 = h.value_or(Vec3{});
+                } else g.from = drag_measure(g, v.origin, rd, ok);
                 if (ok) drag_ = g;
             } else if (const int m = marker_under_mouse(v, c); m >= 0) {
                 selected_ = m;
@@ -602,33 +680,61 @@ private:
         const float size = gizmo_size(v, ce);
         const std::uint32_t axis_colour[3]{kRed, kGreen, kBlue};
         switch (tool_for(selected_)) {
+        // (user, 2026-12-20: "inbetween the arrows in the gimble render a square where you can move it along those directions and a ball in
+        // the centre that moves around all, make the gimble lines thicker maybe like 3px wide")
         case Tool::move:
-            for (int k = 0; k < 3; ++k) arrow(ce, ce + world_axis(k) * size, lit == k ? kWhite : axis_colour[k], true);
+            for (int k = 0; k < 3; ++k) arrow(ce, ce + world_axis(k) * size, lit == k ? kWhite : axis_colour[k], true, &v);
+            for (int k = 0; k < 3; ++k) { // a square filled with lines across it, in the colour of the axis it is not on
+                const auto q = square(ce, size, k);
+                for (int i = 0; i <= 8; ++i) {
+                    const float t = static_cast<float>(i) / 8.f;
+                    line(q[0] + (q[3] - q[0]) * t, q[1] + (q[2] - q[1]) * t, lit == 7 + k ? kWhite : axis_colour[k], true, &v);
+                }
+            }
+            for (int ring = 1; ring <= 4; ++ring) { // the ball: a disc facing the camera, filled with rings
+                const float radius = size * kBall * static_cast<float>(ring) / 4.f;
+                for (int k = 0; k < 16; ++k) {
+                    const float a0 = static_cast<float>(k) * .3926991f, a1 = static_cast<float>(k + 1) * .3926991f;
+                    line(ce + (v.right * std::cos(a0) + v.up * std::sin(a0)) * radius, ce + (v.right * std::cos(a1) + v.up * std::sin(a1)) * radius,
+                         lit == 10 ? kWhite : kGrey, true, &v);
+                }
+            }
             break;
         case Tool::rotate:
-            for (int k = 0; k < 48; ++k) line(ring_point(ce, size, k), ring_point(ce, size, k + 1), lit == 3 ? kWhite : kOrange, true);
-            line(ce, ce + heading_axis(s[3], 2) * size, lit == 3 ? kWhite : kOrange, true);
+            for (int k = 0; k < 48; ++k) line(ring_point(ce, size, k), ring_point(ce, size, k + 1), lit == 3 ? kWhite : kOrange, true, &v);
+            line(ce, ce + heading_axis(s[3], 2) * size, lit == 3 ? kWhite : kOrange, true, &v);
             break;
         case Tool::scale:
             for (int k = 0; k < 3; ++k) {
                 const Vec3 tip = scale_tip(s, c.area_half, k);
                 const float cube = size * .08f;
-                line(ce, tip, lit == 4 + k ? kWhite : axis_colour[k], true);
-                box({tip.x, tip.y, tip.z, s[3]}, {cube, cube, cube}, lit == 4 + k ? kWhite : axis_colour[k], true);
+                line(ce, tip, lit == 4 + k ? kWhite : axis_colour[k], true, &v);
+                box({tip.x, tip.y, tip.z, s[3]}, {cube, cube, cube}, lit == 4 + k ? kWhite : axis_colour[k], true, &v);
             }
             break;
         }
     }
-    void line(Vec3 a, Vec3 b, std::uint32_t colour, bool top) { lines_.push_back({{a.x, a.y, a.z}, {b.x, b.y, b.z}, colour, top}); }
-    void arrow(Vec3 a, Vec3 b, std::uint32_t colour, bool top) {
-        line(a, b, colour, top);
+    // wide (the gizmo's): three lines side by side across the screen, .6 UI units apart (about 3 px wide at 1080 / 1440 p)
+    void line(Vec3 a, Vec3 b, std::uint32_t colour, bool top, const View* wide = nullptr) {
+        Vec3 side = wide ? render::cross(b - a, wide->forward) : Vec3{};
+        const float len = render::length(side);
+        if (!wide || len < 1e-6f) { lines_.push_back({{a.x, a.y, a.z}, {b.x, b.y, b.z}, colour, top}); return; }
+        side = side * (1.f / len);
+        const float za = std::max(.05f, render::dot(a - wide->origin, wide->forward)) * wide->upp, zb = std::max(.05f, render::dot(b - wide->origin, wide->forward)) * wide->upp;
+        for (const float o : {-.6f, 0.f, .6f}) {
+            const Vec3 pa = a + side * (o * za), pb = b + side * (o * zb);
+            lines_.push_back({{pa.x, pa.y, pa.z}, {pb.x, pb.y, pb.z}, colour, top});
+        }
+    }
+    void arrow(Vec3 a, Vec3 b, std::uint32_t colour, bool top, const View* wide = nullptr) {
+        line(a, b, colour, top, wide);
         const Vec3 d = b - a;
         const float len = render::length(d);
         if (len < 1e-4f) return;
         const Vec3 dir = d * (1.f / len);
         const Vec3 side = render::normalize(render::cross(dir, std::abs(dir.y) < .9f ? Vec3{0.f, 1.f, 0.f} : Vec3{1.f, 0.f, 0.f}));
-        line(b, b - dir * (len * .22f) + side * (len * .1f), colour, top);
-        line(b, b - dir * (len * .22f) - side * (len * .1f), colour, top);
+        line(b, b - dir * (len * .22f) + side * (len * .1f), colour, top, wide);
+        line(b, b - dir * (len * .22f) - side * (len * .1f), colour, top, wide);
     }
     void marker(const Spot& s, std::uint32_t colour, bool top) { // a ring on the ground, a post and the way it faces
         const Vec3 p = at(s), up{0.f, .1f, 0.f};
@@ -639,13 +745,13 @@ private:
         }
         arrow(p + up, p + up + heading_axis(s[3], 2) * 2.f, colour, top);
     }
-    void box(const Spot& s, const std::array<float, 3>& half, std::uint32_t colour, bool top) {
+    void box(const Spot& s, const std::array<float, 3>& half, std::uint32_t colour, bool top, const View* wide = nullptr) {
         const Vec3 c = at(s), r = heading_axis(s[3], 0) * half[0], u = Vec3{0.f, half[1], 0.f}, f = heading_axis(s[3], 2) * half[2];
         const auto corner = [&](int i) { return c + r * ((i & 1) ? 1.f : -1.f) + u * ((i & 2) ? 1.f : -1.f) + f * ((i & 4) ? 1.f : -1.f); };
         for (int i = 0; i < 8; ++i)
             for (const int bit : {1, 2, 4})
-                if (!(i & bit)) line(corner(i), corner(i | bit), colour, top);
-        if (half[0] > .5f) arrow(c, c + heading_axis(s[3], 2) * std::max(1.5f, half[2]), colour, top);
+                if (!(i & bit)) line(corner(i), corner(i | bit), colour, top, wide);
+        if (half[0] > .5f) arrow(c, c + heading_axis(s[3], 2) * std::max(1.5f, half[2]), colour, top, wide);
     }
     void world_label(const View& v, Vec3 p, const std::string& words, bool lit) {
         if (const auto pt = project(v, p)) labels_.push_back({{(*pt)[0] - 80.f, (*pt)[1] - 11.f, 160.f, 22.f}, {1.f, 1.f, 1.f, lit ? 1.f : .7f}, words, 17.f, 1});
@@ -765,20 +871,34 @@ private:
         text({x + 12.f, y + 36.f, 90.f, 28.f}, "Name", 16.f);
         fill(name, typing_ ? kFocus : over(name) ? kHover : kCard);
         fill({name.x, name.y + name.height - 2.f, name.width, 2.f}, typing_ ? kEdge : kFaded);
-        const bool caret = typing_ && (++blink_ / 30) % 2 == 0;
+        const bool blink = (++blink_ / 30) % 2 == 0, caret = typing_ && blink;
         text({name.x + 8.f, name.y, name.width - 16.f, name.height}, c.title.empty() && !typing_ ? "click to name it" : c.title + (caret ? "|" : ""), 16.f, 0,
              c.title.empty() && !typing_ ? .5f : 1.f);
         if (clicked(name)) typing_ = true;
         text({x + 12.f, y + 70.f, 90.f, 28.f}, "Time Limit", 16.f);
-        std::size_t t = 0;
-        for (std::size_t k = 0; k < kChallengeTimes.size(); ++k) if (static_cast<int>(c.time_limit) == kChallengeTimes[k]) t = k;
-        const auto step = [&](int by) {
-            t = (t + static_cast<std::size_t>(by + static_cast<int>(kChallengeTimes.size()))) % kChallengeTimes.size();
-            c.time_limit = kChallengeTimes[t];
-        };
-        if (button({name.x, y + 70.f, 28.f, 28.f}, "<")) step(-1);
-        if (button({name.x + name.width - 28.f, y + 70.f, 28.f, 28.f}, ">")) step(1);
-        text({name.x + 28.f, y + 70.f, name.width - 56.f, 28.f}, challenge_time_text(static_cast<int>(c.time_limit)), 16.f, 1);
+        // < > the listed time under / over it (a typed one too), round to the game's own; the box between them: click and type
+        const int now = static_cast<int>(c.time_limit);
+        if (button({name.x, y + 70.f, 28.f, 28.f}, "<")) {
+            int to = kChallengeTimes.back();
+            for (const int k : kChallengeTimes) if (k < now) to = k;
+            c.time_limit = to;
+        }
+        if (button({name.x + name.width - 28.f, y + 70.f, 28.f, 28.f}, ">")) {
+            int to = 0;
+            for (const int k : kChallengeTimes) if (k > now) { to = k; break; }
+            c.time_limit = to;
+        }
+        const Rect time{name.x + 30.f, y + 70.f, name.width - 60.f, 28.f};
+        fill(time, typing_time_ ? kFocus : over(time) ? kHover : kCard);
+        fill({time.x, time.y + time.height - 2.f, time.width, 2.f}, typing_time_ ? kEdge : kFaded);
+        if (!typing_time_) text(time, challenge_time_text(now), 16.f, 1);
+        else if (time_text_.empty()) text(time, blink ? "type s or m:ss|" : "type s or m:ss", 15.f, 1, .5f);
+        else text(time, time_text_ + (blink ? "|" : ""), 16.f, 1);
+        if (clicked(time)) {
+            typing_time_ = true;
+            time_text_.clear();
+            status = "Time Limit: seconds (90) or m:ss (1:30), Enter";
+        }
         const float half = (width - 30.f) / 2.f;
         if (button({x + 12.f, y + 108.f, half, 34.f}, "Save")) r.save = true;
         if (button({x + 18.f + half, y + 108.f, half, 34.f}, "Exit")) r.close = true;
@@ -803,7 +923,7 @@ private:
         text({r.x, r.y + 22.f, r.width, 22.f}, "Hold " + k(look) + ": look, " + k(fly_forward) + k(fly_left) + k(fly_back) + k(fly_right) + " fly, " + k(fly_down) +
                     " / " + k(fly_up) + " down / up, wheel: closer   Esc: back to the menu", 14.f, 0, .8f);
     }
-    int blink_ = 0; // frames, for the name field's caret
+    int blink_ = 0; // frames, for the typing fields' caret
 };
 
 } // namespace skate3::modding

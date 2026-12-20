@@ -160,7 +160,19 @@ pressing escape do the same thing ... allow you to pack your challenges into a S
   The type is only a field of one draft: switching never clears anything. Gizmo: move along world X / Y / Z (closest point of the axis
   to the mouse ray), the ring turns the heading (the mouse ray on the level plane), the boundary's scale handles size its half sizes
   along its own axes (height keeps the bottom). Placing: the collision hit under the mouse (ModHost::raycast, 500 m; else 10 m out),
-  heading = the camera's; the boundary stands on the ground 1 m into it.
+  heading = the camera's; the boundary stands on the ground 1 m into it. (2026-12-20, user: "inbetween the arrows in the gimble render a
+  square where you can move it along those directions and a ball in the centre that moves around all, make the gimble lines thicker
+  maybe like 3px wide") Move squares (handles 7-9: .22-.42 of the gizmo's size across the two other world axes, filled with lines,
+  the colour of the axis they are not on) and a ball (handle 10: a disc facing the camera, filled with rings) drag the item across a
+  plane: the square's, or the one facing the camera at the drag's start (the mouse ray against it, the move = hit - first hit). Hover
+  order: ball, square, arrow. The gizmo's lines are three lines side by side across the screen, .6 UI units apart (render's debug
+  lines are 1 px; about 3 px at 1080 / 1440 p).
+- **Time Limit typed** (2026-12-20, user: "have it so i can type the in there alongside the arrows"): the box between < > takes
+  digits and ":" ("90" or "1:30"; nothing typed keeps the time, 0 = the game's own, at most an hour); Enter or a click elsewhere takes
+  it, Esc drops it. < > go to the listed time under / over the current one, so a typed time steps on from where it is.
+- **No double-click fullscreen** (2026-12-20, user: "disable that while in the editor"): main.cpp's
+  set_double_click_fullscreen is off while any Lamp Editor panel is up (the Challenge Editor, its Test button, the Lamp Editor, the
+  Glow Painter), as it is under a menu.
 - **Several waiting spots (format):** `"waits"` (up to 4 spots); `"wait"` is still written as the first. challenge_packs.hpp
   Challenge::waits -> party_play::Host::Custom::waits -> custom_location's spawn slots for the waiting fields (TurnBasedWaitingLocation,
   WaitLocationRotation), seat k = player k; missing seats keep the side-by-side slots. The online key adds `/waits=` only when a pack has

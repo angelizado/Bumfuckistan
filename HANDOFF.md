@@ -42,6 +42,11 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
   (all chosen at first; A / click choose, X all / none, Tab search); Y (Pack) names it and writes `<name>.sce` with the chosen ones beside
   the packs' folder (stored ZIP: info.json, thumb.png, mod/challenges.json; pack and challenge ids from the name). Pad Y on that card
   was not read before (its Search / Save Current did nothing on a pad); it is now.
+- Editor, later the same day (user: "for the time limit in the editor, have it so i can type the in there alongside the arrows ...
+  double clicking makes it change from fullscreen disable that while in the editor ... inbetween the arrows in the gimble render a
+  square ... and a ball in the centre that moves around all, make the gimble lines thicker maybe like 3px wide"): the Time Limit box
+  between < > takes seconds or m:ss (Enter; Esc drops it); move squares (two axes) and a centre ball (the camera's plane) on the
+  gizmo, its lines drawn three wide (~3 px); main.cpp turns double-click fullscreen off while any Lamp Editor panel is up.
 - Engine hooks (HOST): LampEditorPanel free_layout / shapes / lines / camera / hide_player / lock_cursor; ModPad keys / mouse_dx / dy /
   wheel / typed; ModHost party_running / maker_leave_test / maker_pack (with ids) / maker_pick_pack (maker_show gone);
   PartyPlaySetupScreen::start_at; PauseMenuHost::test_party_play / open_pack_picker (request_party_play gone).
@@ -50,7 +55,9 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
   (--challenges-dir scratch): the editor opens (debug camera, skater hidden), Reset Options, type switch, start + 2 waiting spots +
   boundary placed by clicks, saved (file: wait + waits + spot), screenshot looked at; Test: saved, Party Play with the page's picks (1
   player, Better Party Play), travelled, the box and 3 start / wait locations placed, its ready screen came up. After the page trim
-  and the Pack card: build clean, ctest -R "challenge|mods" 22 / 22 (challenge_packs: packing only the chosen ids).
+  and the Pack card: build clean, ctest -R "challenge|mods" 22 / 22 (challenge_packs: packing only the chosen ids); after the time box /
+  gizmo squares and ball / fullscreen switch: build clean, the same 22 / 22. Not seen in a game: the gizmo's new handles, line width
+  and the typed time.
 - NOT checked: Return to Edit / Esc back into the editor (the user's game started before that run); by hand: WASD / mouse look,
   orbit / pan / zoom drags, gizmo drags, key capture (hidden runs have no real keyboard or mouse); a packed .sce through the launcher's
   Import SCE (only the unit test's ZIP checks); four players on four seats; online with seats. The Pack card in a game at all (the
