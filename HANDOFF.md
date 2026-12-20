@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CHALLENGE MAP: THE SKATE 1 AND SKATE IT TABS LIST THEIR TELEPORTS DIRECTLY (2026-12-20, branch `location-tabs-flat` from CE main
+  8aaf7c7c, worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "for skate 1 and skate it you dont gotta
+  list it like this where its a sub option you can just list the teleports on the challenge map list directly leave skate 2/3
+  like it is tho")
+- mission_host.hpp populate_map (==== location tabs ====): the Skate 1 tab lists San Van's places under its section headers
+  (Spots ...) and the Skate It tab its levels, instead of one "San Van (34)" / "Skate It (14)" row to open. Skate 3, Skate 2 and
+  Custom Maps tabs, and a map with one game only, as before.
+- Checked: full build exit 0 and ctest -E world_query_candidate 265 / 265 (with `marker-props` on a throwaway merge); hidden
+  University runs with SKATE1_DATA / SKATE_IT_DATA on the user's ISOs (read only): the Skate 1
+  tab opens on Spots / Art Gallery, Cathedral, City Hall ...; the Skate It tab on Barcelona, Community Center, Danny Way's Mega
+  Park ... (pictures: session notes map-tab-skate1-flat.png / map-tab-skateit-flat.png); A, A on Barcelona travels to Skate It's
+  Barcelona.
+- State: committed on `location-tabs-flat`, not merged.
 DISCORD STATUS: THE INVITE BUTTON GOES TO THE NEW SERVER LINK (2026-12-20, branch `discord-invite` from CE main e14fee6f,
   worktree `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "update the discord link in the RPC to link to this
   https://discord.gg/6TwX3RkGuw")
