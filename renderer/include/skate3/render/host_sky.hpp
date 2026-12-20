@@ -405,9 +405,9 @@ inline std::atomic<bool>& host_sky_pending_storage() { static std::atomic<bool> 
 inline bool host_sky_pending() { return host_sky_pending_storage().load(std::memory_order_relaxed); }
 inline void set_host_sky_pending(bool on) { host_sky_pending_storage().store(on, std::memory_order_relaxed); }
 // ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings and it adds like alot of debug shi we might
-// need but also add in there shader compilation messages so i know what causes it") config.ini [dev] verbose_log, Mods > Other >
-// Verbose Logging, --verbose-log: more in the log (each shader's compile step by step, VERBOSE lines, the frame statistics).
-// Set by the game, read anywhere.
+// need but also add in there shader compilation messages so i know what causes it") config.ini [dev] verbose_log (the launcher's
+// Settings > Developer switch), --verbose-log: more in the log (each shader's compile step by step, VERBOSE lines, the frame
+// statistics). Set by the game at its start, read anywhere.
 inline std::atomic<bool>& verbose_log_storage() { static std::atomic<bool> on{false}; return on; }
 inline bool verbose_log() { return verbose_log_storage().load(std::memory_order_relaxed); }
 inline void set_verbose_log(bool on) { verbose_log_storage().store(on, std::memory_order_relaxed); }

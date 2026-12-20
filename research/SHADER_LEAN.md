@@ -1313,13 +1313,13 @@ and it adds like alot of debug shi we might need but also add in there shader co
     mask), the whole base set; how many run and the slots; the memory left.
   - `still running:` every 30 s while one runs: each set, for how long, the memory left (physical and commit). Also while a load
     waits for the start-up set or a map's base set.
-- **With Verbose Logging** (`render::verbose_log()`; config.ini `[dev] verbose_log`, `--verbose-log`, Mods > Other > Verbose
-  Logging, the launcher's Settings > Developer):
+- **With Verbose Logging** (`render::verbose_log()`; config.ini `[dev] verbose_log`, the launcher's Settings > Developer switch;
+  `--verbose-log`; read at the game's start. The row it first had in Mods > Other was taken out the same day, user: "verbose
+  logging have it as a toggle in the launcher only"):
   - `set begin:` (workers, libraries, lean, cache only, programs), `library character / world / lean world begin` / `end ms=`,
     `pipeline <name> begin` / `end ms=`, from the compile threads; `still running:` every 5 s.
-  - the frame statistics as with SKATE3_RENDER_STATS=1 and SKATE3_GPU_PASSES=1 (read when the renderer is made: from the next
-    start when switched on in the game), a `VERBOSE hh:mm:ss frame= fps= tick= free_ram_mb= commit_free_mb=` line every 10 s, and
-    the log flushed every second.
+  - the frame statistics as with SKATE3_RENDER_STATS=1 and SKATE3_GPU_PASSES=1, a `VERBOSE hh:mm:ss frame= fps= tick= free_ram_mb=
+    commit_free_mb=` line every 10 s, and the log flushed every second.
   - Lines from the compile threads can land inside another thread's half-written line (the game's log is many threads on one
     stdout); that is why they are not always on.
 - **Reading a stuck log.** The last `library ... begin` or `pipeline ... begin` without its `end` is what never came back; its

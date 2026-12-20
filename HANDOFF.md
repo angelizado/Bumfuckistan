@@ -22,12 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+MODS > OTHER: LINES CLOSED UP; VERBOSE LOGGING IN THE LAUNCHER ALONE (2026-12-20, branch `other-page-tidy` from CE main 746c4d0c,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "verbose logging have it as a toggle in the
+  launcher only also make the spacing on the other thing closer please as its getting a bit filled")
+- The Verbose Logging row is out of Mods > Other (tools/deck_viewer/main.cpp); the launcher's Settings > Developer switch, config.ini
+  `[dev] verbose_log` and `--verbose-log` stay, read at the game's start.
+- A settings grid taller than the screen closes its lines up to fit, text with them (pause_menu_host.hpp render_settings_grid,
+  "closer lines"): Mods > Other's eleven lines a side ran about 100 units past a 720-high screen (title cut off, buttons at the
+  edge); now 12 units spare above and below (lines 62 -> 51, text 0.82). A card that fits, and a page with its own line height, as before.
+- Checked: full build exit 0, ctest -E world_query_candidate 264 / 264; a hidden run's picture of the page before / after (the
+  session notes folder: other-page-before-after.jpg). Not checked: the mouse on the closer lines by hand, the Party Play setup page
+  (it fits, so it should be unchanged).
+- State: committed on `other-page-tidy`, NOT merged, not pushed: waits for the user's word.
 VERBOSE LOGGING AND THE SHADER COMPILE TRACE (2026-12-20, branch `verbose-log` from CE main bc94102a, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance-bugs session; user: "im getting reports from people of there shader
   compile just getting stuck can you add verbose logging option in the settings and it adds like alot of debug shi we might need
   but also add in there shader compilation messages so i know what causes it")
 - Always in the log: `SHADER_COMPILE` lines (the system, each set's start, what still runs every 30 s), flushed at once.
-- Verbose Logging (config.ini `[dev] verbose_log`, `--verbose-log`, Mods > Other, the launcher's Settings > Developer): every
+- Verbose Logging (config.ini `[dev] verbose_log`, `--verbose-log`, the launcher's Settings > Developer; its Mods > Other row was
+  taken out again: the entry above): every
   library and pipeline as it begins and ends, RENDER_STATS / GPU_PASSES, a VERBOSE line every 10 s, the log flushed every second.
   research/SHADER_LEAN.md 34 (how to read a stuck log); docs/MODDING.md "Other".
 - Checked: Full build exit 0, ctest -E world_query_candidate 264 / 264 (the config key's round trip is in other_settings_tests; the VERBOSE line then moved out of the controllers' block, main.cpp only, and the dev exe was rebuilt); the launcher's test_game_settings 5 passed. Cold hidden runs at University (640 x 360, mods off, a shader salt each): the plain log has 6 SHADER_COMPILE lines (the system, four starts, one still-running at 30 s) and no VERBOSE or RENDER_STATS line; with --verbose-log 189 SHADER_COMPILE lines, 5 VERBOSE, 15 RENDER_STATS; a third run switched the row on through the menu (OTHER verbose logging on, a VERBOSE line 10 s later, verbose_log = on written into its config.ini). All exit 0, validation 0.

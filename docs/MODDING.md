@@ -84,7 +84,8 @@ game at once where it can and writes its key back to `config.ini` (the keys are 
 launcher and the game agree. A row for something the game reads when a map loads says `(next map)` until the map you go to
 next has it.
 
-The page is two columns of settings with a faint line between them. Up and down walk the settings (the left column, then the
+The page is two columns of settings with a faint line between them; with more settings than fit the screen its lines close up
+(text and all) until the whole card shows. Up and down walk the settings (the left column, then the
 right one) and the highlighted one glows; left and right change its value, as in the game's own settings lists (its chevrons
 show it), **A** steps to the next value, **B** goes back.
 
@@ -106,12 +107,12 @@ show it), **A** steps to the next value, **B** goes back.
 | World Objects | `world_dmos` | next map |
 | Speed Wobble | `speed_wobble_strength` | next map |
 | Speed Camera Shake | `speed_camera_shake` | next map |
-| Verbose Logging | `verbose_log` | at once: every shader as it compiles and a VERBOSE line every 10 s; the frame statistics from the next start |
 
-**Verbose Logging** is for bug reports (the launcher has the same switch under Settings > Developer, for a game that will not get
-as far as its menus). With it on, `gamedata\last_run.log` also holds every shader library and pipeline as its compile begins and
-ends, a `VERBOSE` line every 10 seconds (the time of day, the frame rate, the memory left) and, from the next start, the frame
-statistics (`RENDER_STATS`, `GPU_PASSES`); the log is written to disk every second, so a game you have to close still leaves it.
+**Verbose logging** is for bug reports. Its switch is in the launcher alone (Settings > Developer; `verbose_log` under `[dev]` in
+`config.ini`) and the game reads it when it starts. With it on, `gamedata\last_run.log` also holds every shader library and
+pipeline as its compile begins and ends, a `VERBOSE` line every 10 seconds (the time of day, the frame rate, the memory left) and
+the frame statistics (`RENDER_STATS`, `GPU_PASSES`); the log is written to disk every second, so a game you have to close still
+leaves it.
 Turn it on, play until the problem shows, close the game and send that file before you start the game again (the next start
 empties it). Without the switch the log still says which shader set started compiling and, every 30 seconds, which ones are
 still running (`SHADER_COMPILE` lines).

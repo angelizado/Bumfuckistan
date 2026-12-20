@@ -4818,8 +4818,14 @@ private:
         constexpr float frame=7.f;
         float cell_w=352.f,cell_h=grid->line_height>0.f?grid->line_height:60.f,pad=26.f,title_h=64.f,foot_h=52.f;
         if(art){const float s=art_panel_w/art_w;cell_w=(art_panel_w-40.f)/static_cast<float>(columns);cell_h=grid->line_height>0.f?grid->line_height:62.f;pad=20.f;title_h=art_top*s;foot_h=(art_h-art_foot)*s;}
-        const float body_w=cell_w*static_cast<float>(columns),panel_w=art?art_panel_w:body_w+2.f*pad,body_h=cell_h*static_cast<float>(lines);
         const float search_h=shown.search?52.f:0.f; // ==== Custom Selection ==== the search bar over the cells
+        // ==== closer lines ==== (user 2026-12-20: "make the spacing on the other thing closer please as its getting a bit filled") a card
+        // taller than the screen (Mods > Other's eleven settings a side ran 100 units past it: the title cut off, the buttons at the
+        // very edge) closes its lines up until it fits with 12 units to spare above and below, each line's text with them; a card that
+        // fits is as before. Not a page with its own line height (the picker's).
+        const float squeeze=grid->line_height>0.f?1.f:std::clamp((720.f-24.f-((art?title_h+28.f+foot_h:title_h+16.f+foot_h)+search_h))/(cell_h*static_cast<float>(lines)),.7f,1.f);
+        cell_h*=squeeze;
+        const float body_w=cell_w*static_cast<float>(columns),panel_w=art?art_panel_w:body_w+2.f*pad,body_h=cell_h*static_cast<float>(lines);
         const float panel_h=(art?title_h+body_h+28.f+foot_h:title_h+body_h+16.f+foot_h)+search_h;
         const float left=.5f*(width-panel_w),top=.5f*(720.f-panel_h);
         const float body_top=top+title_h+(art?10.f:0.f)+search_h,body_left=left+pad,body_bottom=body_top+body_h+8.f;
@@ -4869,7 +4875,8 @@ private:
                 pause_batches.push_back({first,static_cast<std::uint32_t>(pause_vertices.size())-first,false});};
             halo(bars,glow_tint({.12f,.5f,1.f,1.f}));
             bars(0.f,0.f,glow_tint(c));};
-        constexpr float title_size=26.5f,value_size=21.5f,text_inset=24.f;
+        const float title_size=26.5f*squeeze,value_size=21.5f*squeeze; // (==== closer lines ====)
+        constexpr float text_inset=24.f;
         // the cells run down the left column, then down the right one (the cursor walks them in that order)
         const int per_column=lines;
         constexpr Rgba dim{.22f,.333f,.44f,.45f},dim_value{.06f,.275f,.44f,.45f}; // a disabled cell (a player past the count)
@@ -4890,12 +4897,12 @@ private:
         for(int i=0;i<count;++i){
             const auto& cell=grid->cells[static_cast<std::size_t>(i)];
             const int column=placed?std::max(0,cell.column):i/per_column,line=placed?std::max(0,cell.line):i%per_column;
-            const float x=body_left+static_cast<float>(column)*cell_w,y=body_top+static_cast<float>(line)*cell_h+6.f;
-            if(layout){const float hit=y+3.f+.5f*title_size-.5f*cell_h;layout->cells.push_back({x,hit,x+cell_w,hit+cell_h});} // a line round its title
-            const float tx=x+text_inset,ty=y+3.f,vy=y+31.f;
+            const float x=body_left+static_cast<float>(column)*cell_w,y=body_top+static_cast<float>(line)*cell_h+6.f*squeeze;
+            if(layout){const float hit=y+3.f*squeeze+.5f*title_size-.5f*cell_h;layout->cells.push_back({x,hit,x+cell_w,hit+cell_h});} // a line round its title
+            const float tx=x+text_inset,ty=y+3.f*squeeze,vy=y+31.f*squeeze;
             const float room=cell_w-2.f*text_inset-12.f;
             const std::string mouse_cell="settings.Item"+std::to_string(i); // ==== mouse ==== the cell as a row of the menus (menu_mouse)
-            note_host_drawn(mouse_cell,0,x,y-6.f,x+cell_w,y-6.f+cell_h);note_host_drawn(mouse_cell+".mText",cell.selected?9:19,x,y-6.f,x+cell_w,y-6.f+cell_h);
+            note_host_drawn(mouse_cell,0,x,y-6.f*squeeze,x+cell_w,y-6.f*squeeze+cell_h);note_host_drawn(mouse_cell+".mText",cell.selected?9:19,x,y-6.f*squeeze,x+cell_w,y-6.f*squeeze+cell_h);
             const std::string title=fitted(cell.title,title_size,room),value=fitted(cell.value,value_size,room);
             if(cell.selected){
                 glow_text(title,tx,ty,title_size,{.25f,.65f,1.f,.95f});
@@ -4916,7 +4923,7 @@ private:
                             v.uv[0]=mirror?1.f-static_cast<float>(k[0]):static_cast<float>(k[0]);v.uv[1]=static_cast<float>(k[1]);
                             v.colour[0]=v.colour[1]=v.colour[2]=1.f;v.colour[3]=alpha;v.texture=b.slot|glow_flags;pause_vertices.push_back(v);}
                         pause_batches.push_back({first,6,false});};
-                    constexpr float size=18.f,gap=7.f; // the chevron's 16 x 16 at about the value's cap height
+                    const float size=18.f*squeeze;constexpr float gap=7.f; // the chevron's 16 x 16 at about the value's cap height
                     const auto& l=*retail_arrow_left_;
                     const auto& r=retail_arrow_right_?*retail_arrow_right_:l;
                     // one bitmap for both sides, pointing right (highlight_selector draws mArrowleft turned round)

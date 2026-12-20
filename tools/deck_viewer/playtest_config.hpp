@@ -279,7 +279,7 @@ inline constexpr const char* fullscreen_description =
     "border); off = a normal window. Alt+Enter switches between them while playing.";
 
 // ==== vsync switch ==== the comment save_setting writes above vsync in a file that lacks it (and the Mods > Other row's).
-// ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings") the key's comment, as the game writes it into an older file
+// ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings") the key's comment (the launcher adds the key to an older file)
 inline constexpr const char* verbose_log_description =
     "Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the frame times and the memory. Turn it on, play until the problem shows, then send the log.";
 inline constexpr const char* vsync_description =
