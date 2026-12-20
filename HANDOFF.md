@@ -133,7 +133,7 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
   onto the collision under the mouse (ModHost::raycast, as placing; the boundary stands on it; over the sky it stays), was the plane
   facing the camera. Then (user: "also the scale gimble is missing the squares and centre circle too"): the scale gizmo has squares
   (two of the box's axes) and a circle round the centre (all three), sized by the mouse's screen distance from the centre. On
-  `challenge-maker`, not merged.
+  `challenge-maker`, merged in 62f548f0.
 - Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Challenge Editor` (CE main checkout), build 851481 = `challenge-maker`
   f9631a16 (CE main 8aaf7c7c + the Packed note fix + the ball snap / scale squares and circle; refreshed in place: 642146, 487344,
   851481; the user's own state there - challenges made while testing, profile, PBs, config.ini, mod-data - checked byte-identical
@@ -141,7 +141,7 @@ CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO 
 - Hidden runs (dev exe, after f9631a16): the ball drag took the Start to the ground under the mouse (301.1, 75.0 -> 295.9, 74.0);
   the move gizmo's squares / ball drawn; with vk=S on a placed boundary the scale gizmo's circle and squares drawn (screenshots looked
   at). Not dragged in a run: the scale squares / circle (the measure is the mouse's screen distance from the centre).
-- State: MERGED into CE main d53f4f8d (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not yet seen in a game: the typed time, the fullscreen switch, Return to Edit, a launcher import of a packed .sce. The Packed note fix and the gizmo follow-up are on `challenge-maker` after it, NOT merged.
+- State: MERGED into CE main d53f4f8d (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not yet seen in a game: the typed time, the fullscreen switch, Return to Edit, a launcher import of a packed .sce. The Packed note fix and the gizmo follow-up (c2375821) MERGED into CE main 62f548f0 (user: "Merge it"; build clean, ctest 266 / 266), not pushed.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
 - viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the
