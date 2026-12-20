@@ -12,6 +12,7 @@
 #include "skate3/assets/host_settings.hpp"
 #include "skate3/modding/christmas.hpp"
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -52,8 +53,9 @@ struct ModPaintPick {
 struct ModChallenge {
     std::string id;              // the file's id ("my_rail_spot"); empty: a new one (the save gives it one)
     std::string title, world;    // world: the district / world stream the start is in
-    std::string type = "1up";    // "1up", "session_spot", "manual_spot" or "spot_battle" (a revert map)
-    std::optional<std::array<float, 4>> start, wait, spot; // x, y, z, heading in degrees (wait / spot nullopt: the start)
+    std::string type = "1up";    // "1up", "session_spot", "manual_spot", "spot_battle" (a revert map), "skate" or "hall_of_meat"
+    std::optional<std::array<float, 4>> start, spot; // x, y, z, heading in degrees (spot nullopt: the start)
+    std::array<std::optional<std::array<float, 4>>, 4> waits; // each waiting player's spot by seat (none placed: the start)
     std::array<float, 3> area_half{8.f, 6.f, 8.f};         // the spot's half sizes in metres
     bool anywhere = false;       // the spot is everywhere (as Smokey's sessions)
     double time_limit = 0.0;     // seconds a turn, 0: the retail game's own
@@ -88,17 +90,19 @@ struct ModHost {
     std::function<std::string()> challenge_packs_folder;
     // ==== challenge maker ==== the player's own challenges (saved as the "My Challenges" pack in the packs' folder); save returns
     // the saved one's id (empty: not saved); here = the skater's position and heading now; world = the world the skater is in;
-    // play = start a Party Play game of a saved one (it closes the pause menu)
+    // play = start a Party Play game of a saved one with the Party Play page's picks (players, skaters, Better Party Play's choices; it
+    // closes the pause menu and reloads the world); party_running = a Party Play game runs now; leave_test = end it at once, back to free
+    // skate at that spot (x, y, z, heading); pack = the saved ones as "<name>.sce" (its path; empty and why when not)
     std::function<std::vector<ModChallenge>()> maker_list;
     std::function<std::string(const ModChallenge&)> maker_save;
     std::function<bool(const std::string&)> maker_delete;
     std::function<std::optional<std::array<float, 4>>()> maker_here;
     std::function<std::string()> maker_world;
     std::function<bool(const std::string&)> maker_play;
-    // Place in World (the Challenge Maker flies the debug camera): the draft's markers drawn in the world, `selected` (0 start, 1 waiting
-    // spot, 2 spot box) brighter, and `ghost` = the selected marker where it would go (x, y, z, heading); nullptr: draw nothing
-    std::function<void(const ModChallenge*, int selected, std::optional<std::array<float, 4>> ghost)> maker_show;
-    std::function<void(const std::string& page)> maker_menu; // opens the pause menu on the mod's page ("maker", "maker-place")
+    std::function<bool()> party_running;
+    std::function<void(std::array<float, 4>)> maker_leave_test;
+    std::function<std::string(const std::string& name, std::string& why)> maker_pack;
+    std::function<void(const std::string& page)> maker_menu; // opens the pause menu on the mod's page ("maker")
 };
 
 // One frame of controller input (XInput layout: wButtons bits, triggers 0..255).
@@ -110,6 +114,12 @@ struct ModPad {
     std::optional<std::array<float, 2>> pointer; // UI coordinates at a logical height of 720
     bool pointer_down = false;
     float view_width = 1280.f;
+    // ==== challenge editor ==== the keyboard and mouse while an editor panel is up (not in hidden runs): Windows virtual-key codes held,
+    // the mouse buttons as VK_LBUTTON 1, VK_RBUTTON 2, VK_MBUTTON 4; the cursor's move this frame in window pixels; wheel notches
+    // (+ = rolled away); the text typed (printable ASCII)
+    std::bitset<256> keys;
+    float mouse_dx = 0.f, mouse_dy = 0.f, wheel = 0.f;
+    std::string typed;
 };
 
 // ==== plugins ==== A mod that comes from an installed pack (a plugin mod: docs/MODDING.md "Plugin mods", tools/deck_viewer/plugin_host.hpp),

@@ -147,6 +147,31 @@ int main(int argc, char** argv) {
         all[0].title = "Renamed";
         check(mk::save(dir, all[0], why) == id1 && mk::list(dir).size() == 3 && mk::list(dir)[0].title == "Renamed", "an edited one keeps its id and place");
         check(mk::remove(dir, id2) && mk::list(dir).size() == 2 && !mk::remove(dir, id2), "delete removes only that one");
+        auto seats = one;
+        seats.id.clear();
+        seats.title = "Seats";
+        seats.type = "skate";
+        seats.waits = {std::array<float, 4>{10.f, 0.f, 0.f, 0.f}, std::nullopt, std::array<float, 4>{12.f, 0.f, 0.f, 90.f}, std::nullopt};
+        const auto id3 = mk::save(dir, seats, why);
+        const auto with_seats = cp::load({root}, false);
+        const cp::Challenge* read3 = nullptr;
+        for (const auto& c : with_seats[0].challenges) if (c.id == "cc_" + id3) read3 = &c;
+        const auto back = mk::list(dir).back();
+        check(read3 && read3->type == 4 && read3->waits.size() == 2 && near(read3->wait.position[0], 10.f) && near(read3->waits[1].heading, 90.f) &&
+                  back.type == "skate" && back.waits[0] && back.waits[1] && near((*back.waits[1])[0], 12.f) && !back.waits[2] &&
+                  with_seats[0].challenges[0].waits.empty(),
+              "waiting spots by seat: the placed ones in order as \"waits\" (\"wait\" = the first); one or none writes no \"waits\"");
+        std::string pack_why;
+        const auto sce = mk::pack_sce(dir, "Rail Spots!", pack_why);
+        std::ifstream in(sce, std::ios::binary);
+        const std::string zip((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        check(sce.filename() == "Rail Spots!.sce" && zip.starts_with("PK\x03\x04") && zip.find("thumb.png") != std::string::npos &&
+                  zip.find("\x89PNG") != std::string::npos && zip.find("mod/challenges.json") != std::string::npos &&
+                  zip.find("rail_spots_seats") != std::string::npos && zip.find("\"my_") == std::string::npos && zip.find("PK\x05\x06") != std::string::npos,
+              "Pack as .sce: a ZIP of info.json, thumb.png and mod/challenges.json beside the packs' folder, ids named after the pack");
+        std::filesystem::remove(sce);
+        check(mk::pack_sce(mk::folder({root / "none"}), "X", pack_why).empty() && !pack_why.empty(), "nothing saved: no .sce, and why");
         std::filesystem::remove_all(root);
     }
     if (argc > 1) { // ---- the Smokey's Challenges pack ----

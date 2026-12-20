@@ -878,6 +878,8 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
   `DIST_MaloofMoneyCupDLC`, Skate 2's `SanVanelona` and DLC worlds `DLC_Community_Center`, `DLC_School`, `DLC_Parkade`,
   `DLC_Rob_Fantasy_Plaza`, `DLC_MaloofMoneyCup`, ...). A world's record name (`dist_artgallerydlc`) is found too.
 - `start` / `wait`: a position in the world (metres) and a heading in degrees (0 faces +z, 90 faces +x); `wait` is optional (the start).
+- `waits`: up to four spots, each waiting player's own (player 1 at the first, ...; optional). Without it every waiting player stands
+  beside `wait`. The Challenge Editor writes `wait` as the first of them too, for older builds.
 - `time_limit`: seconds a turn (optional: the game's own for its kind).
 - `area`: the spot round the start (optional): `[x, y, z]` half sizes in metres, or `"anywhere"` (a line scores wherever it is landed and
   nothing is out of bounds, as in a 1-Up). Without it, a 16 x 12 x 16 m box. A Spot Battle's line must touch it to score; S.K.A.T.E.'s
@@ -887,18 +889,36 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 ### Challenge Maker (in the game)
 
 Game Settings > Mods > Custom Challenges > Challenge Maker makes these files in the game: pick New Challenge (or a saved one to edit),
-name it, pick its type (1 Up, Session Spot, Many (Manual Map) or Revert Map), skate to where it starts and press A on Set Start Here
-(the start's world is the one you are in), and if you like on Set Waiting Spot Here and Set Spot Centre Here, then the Spot Size
-(Anywhere or a box) and the Time Limit. Save keeps it, Save and Play starts a Party Play game of it at once, Delete (A twice) removes
-it. They are saved as the pack "My Challenges" (`my-challenges` in the packs' first folder: `gamedata\challenges` from the launcher), so
-they are in Party Play under My Challenges right away and on the Challenge Map and online after the next launch; share the folder (or
-zip it as a .sce) to share them.
+name it, pick its type (1 Up, Session Spot, Many (Manual Map), Revert Map, S.K.A.T.E. or Hall of Meat), skate to where it starts and
+press A on Set Start Here (the start's world is the one you are in), and if you like on Set Waiting Spot Here and Set Spot Centre Here,
+then the Spot Size (Anywhere or a box) and the Time Limit. Save keeps it, Save and Play starts a Party Play game of it at once (with your
+Party Play page's players, skaters and settings), Delete (A twice) removes it. They are saved as the pack "My Challenges" (`my-challenges`
+in the packs' first folder: `gamedata\challenges` from the launcher), so they are in Party Play under My Challenges right away and on the
+Challenge Map and online after the next launch.
 
-Place in World flies the camera instead (as the Glow Painter; its controls unchanged: the sticks fly and look, RT faster, D-pad up /
-down rises and sinks). A drops what is picked where the crosshair is (shown in white there first), facing where the camera faces:
-Start (green), Waiting Spot (blue) or Spot Box (yellow; a 1 Up has none). Y opens the Place list on the left (the camera holds
-still): D-pad up / down picks, left / right on Box Width / Length / Height sizes the box (it stands on the ground, its bottom 1 m
-under it), A or Y goes back to flying. B goes back to the Challenge Maker page to save.
+Pack as .sce asks for a name and writes `<name>.sce` beside the packs' folder (`gamedata\<name>.sce` from the launcher; the page shows
+the path): your saved challenges as a pack other players add with the launcher's Import SCE. Its challenges are named after the pack, so
+they never clash with the other player's own My Challenges.
+
+Open Editor is the mouse and keyboard editor. Your skater is hidden and the camera is free:
+
+- Hold the right mouse button to look, with W A S D to fly, Q / E down / up and Shift faster; the wheel moves closer. The key set's
+  orbit, pan and zoom drags move round the picked item.
+- Left, top: the challenge's type. Switching keeps everything you placed (switch back and it is all there); Reset Options (click it
+  twice) clears the placements and the time.
+- Left, under it: Keys. Blender, Substance, Maya or Custom. Blender: middle mouse orbits (Shift pans, Ctrl zooms), G / R / S move /
+  rotate / scale, Numpad . frames the picked item, X clears it. Substance and Maya: Alt + left / middle / right mouse orbit / pan / zoom, F
+  frames, Delete clears; Maya's tools are W / E / R, Substance's 1 / 2 / 3. All three: T drops the picked item at the mouse, Ctrl + S
+  saves. Click an action's row, click the box in the popup and press the new key or mouse button (with Ctrl / Shift / Alt if you like):
+  that makes it Custom (kept for next time). Esc keeps the old key.
+- Right: what the type needs: the Start, Waiting Spot 1 to 4 (each player's own spot while he waits; the ones you leave out stand
+  beside the first) and the Scoring Boundary (not for a 1 Up). Click one to pick it. One not placed yet follows the mouse in white;
+  click the world to put it there. A placed one carries a gizmo: drag an arrow to move it, the ring to turn it, and (the boundary only,
+  with the scale tool) a handle to size the box. Clicking a marker in the world picks it too.
+- Right, under it: the name (click it and type), the turn time (< >), Save and Exit.
+- Bottom left: Test saves it and starts Party Play with your Party Play page's players and settings. In the game, Return to Edit (bottom
+  left) or Esc ends it and puts you back in the editor where you were.
+- Esc closes a popup, stops typing or cancels a drag, else goes back to the Challenge Maker page.
 
 The launcher refuses a pack without `mod/challenges.json` or with a file that is not format-1 JSON, and warns about entries the game
 leaves out (the game's log says the same). See `research/modding/CUSTOM_CHALLENGES.md`.

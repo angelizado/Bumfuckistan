@@ -6541,9 +6541,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // (==== plugins ==== a plugin mod has no config.ini key: local/mods.txt keeps its switch)
             if(!exposure_config.empty()&&!mod.config_key.empty()){try{playtest_config::save_mod(exposure_config,mod.config_key,mod.enabled);}catch(const std::exception& e){std::cout<<"CONFIG "<<mod.config_key<<" not saved: "<<e.what()<<'\n';}}
         });
-        struct MakerShown{skate3::modding::ModChallenge c;int selected=-1;std::optional<std::array<float,4>> ghost;};
-        std::optional<MakerShown> maker_shown; // ==== challenge maker ==== Place in World's markers (drawn each frame by the world spawner's tick)
         DeckLab* maker_lab=nullptr; // ==== challenge maker ==== the skater the Challenge Maker takes its spots from (set once the lab exists)
+        const std::unique_ptr<party_play::Host>* maker_party=nullptr; // ==== challenge editor ==== this scene's Party Play game (set once it is declared)
+        std::optional<std::array<float,4>> maker_leave; // ==== challenge editor ==== Return to Edit: leave the test game, back at this spot
+        bool editor_hides_player=false; // ==== challenge editor ==== the editor's panel hides the skater (set_player_hidden follows it)
         skate3::modding::ModHost mod_host{[&] { return menu && menu->cas_open(); },
                               [&](const std::filesystem::path& file) {
                                   if (!(menu && menu->cas_open())) return false;
@@ -6626,8 +6627,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 return std::array<float, 4>{f(d[4]), f(d[5]), f(d[6]), std::atan2(f(d[24]), f(d[26])) * 57.29578f};
             };
             mod_host.maker_world = [&] { return worlds.district_of(options.map); };
-            mod_host.maker_show = [&](const skate3::modding::ModChallenge* c, int selected, std::optional<std::array<float, 4>> ghost) {
-                if (c) maker_shown = MakerShown{*c, selected, ghost}; else maker_shown.reset();
+            mod_host.party_running = [&] { return maker_party && *maker_party; };
+            mod_host.maker_leave_test = [&](std::array<float, 4> at) { maker_leave = at; };
+            mod_host.maker_pack = [own](const std::string& name, std::string& why) {
+                const auto file = viewer::challenge_maker::pack_sce(own, name, why).u8string();
+                std::cout << "CHALLENGE_MAKER " << (file.empty() ? "not packed: " + why : "packed " + std::string(file.begin(), file.end())) << '\n';
+                return std::string(file.begin(), file.end());
             };
             mod_host.maker_menu = [&](const std::string& page) {
                 if (!menu) return;
@@ -6639,8 +6644,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for (auto& [list, row] : viewer::challenge_packs::locations(viewer::challenge_packs::load(roots, false)))
                     if (row.challenge == std::string(viewer::challenge_packs::kPrefix) + id) {
                         std::cout << "CHALLENGE_MAKER play " << row.challenge << '\n';
-                        menu->request_party_play(std::move(row));
-                        return true;
+                        return menu->test_party_play(std::move(row));
                     }
                 return false;
             };
@@ -8105,6 +8109,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #if defined(SKATE3_HAS_MISSIONS)
         // ==== Party Play ==== TU3's party rounds (party_play_host.hpp, research/PARTY_PLAY.md): the challenge runtime and its game.
         std::unique_ptr<party_play::Host> party;
+        maker_party=&party; // ==== challenge editor ====
         // ==== online ==== an online challenge round (online_challenge.hpp), made when the server starts one
         std::unique_ptr<online_challenge::Host> online_host;std::int32_t online_last_score_tick=-1;
         double online_dpo_a=-1,online_dpo_b=-1;std::string online_dpo_text_a,online_dpo_text_b;bool online_hom_bail=false; // the round's DPO values and texts, this bail seen (as Party Play's)
@@ -18702,6 +18707,29 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         }
                     }
                 }
+                { // ==== challenge editor ==== the keyboard, mouse and typed text for an editor panel; while it drags a look / orbit the
+                  // cursor is hidden and held where the drag began (its move is the drag)
+                    static std::optional<POINT> held_at;
+                    static POINT last_cursor{};
+                    const bool panel_up = !light_panel.title.empty();
+                    POINT cursor{};
+                    const bool foreground = !options.hidden && win32 && GetForegroundWindow() == static_cast<HWND>(win32->native().hwnd) && GetCursorPos(&cursor);
+                    const bool lock = panel_up && foreground && light_panel.lock_cursor;
+                    if (lock && !held_at) { held_at = cursor; ShowCursor(FALSE); }
+                    if (!lock && held_at) { last_cursor = *held_at; held_at.reset(); ShowCursor(TRUE); }
+                    if (panel_up) {
+                        for (int vk = 8; vk < 256; ++vk) mod_pad.keys[static_cast<std::size_t>(vk)] = viewer.key_down(vk); // (vk= in a hidden run too)
+                        const auto mouse = viewer.mouse_input();
+                        mod_pad.keys[VK_LBUTTON] = options.hidden ? mod_pad.pointer_down : mouse.left; // (lamp-pointer= in a hidden run)
+                        mod_pad.keys[VK_RBUTTON] = mouse.right;
+                        mod_pad.keys[VK_MBUTTON] = mouse.middle;
+                        mod_pad.wheel = mouse.wheel;
+                        if (win32) for (const wchar_t c : win32->consume_text()) if (c >= 0x20 && c < 0x7f) mod_pad.typed += static_cast<char>(c);
+                        if (lock) { mod_pad.mouse_dx = static_cast<float>(cursor.x - held_at->x); mod_pad.mouse_dy = static_cast<float>(cursor.y - held_at->y); SetCursorPos(held_at->x, held_at->y); }
+                        else if (foreground) { mod_pad.mouse_dx = static_cast<float>(cursor.x - last_cursor.x); mod_pad.mouse_dy = static_cast<float>(cursor.y - last_cursor.y); }
+                    }
+                    if (foreground && !lock) last_cursor = cursor;
+                }
                 namespace mc=viewer::manual_cam;
                 // ==== debug camera ==== an On the Graphics Overhaul had saved for its old Debug Camera row comes over once
                 if(assets::take_carried_debug_camera_setting()&&!debug_camera_enabled)set_debug_camera(true,"the Graphics Overhaul's old setting");
@@ -18773,7 +18801,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             p.speed = key(VK_SHIFT);
                         }
                     }
-                    if (!light_panel.modal)
+                    if (const auto& at = light_panel.camera) // ==== challenge editor ==== it flies the camera itself (last frame's pose)
+                        debug_cam->frame = mc::from_view({(*at)[0],(*at)[1],(*at)[2]},{(*at)[3],(*at)[4],(*at)[5]},{0.f,1.f,0.f},debug_cam->frame.fov_degrees);
+                    else if (!light_panel.modal)
                         mc::step(debug_cam->frame,p,*debug_cam_tuning,static_cast<float>(frame_seconds)*30.f,false); // INFERRED 30 Hz presentation
                     { // the view the renderer draws (sub_82672178: mManualCam; GetFOVY 827A0DD8: its mFOV)
                         const auto an=mc::angles(debug_cam->frame);auto& v=debug_cam->camera;debug_cam->previous=v;
@@ -19348,11 +19378,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // (cChallengeAssetManager::UnloadAll), sets GM_SinglePlayer, ResetGame and re-applies the career skater, with no world
                     // reload and no teleport (StateLoading 0x82708308 / 0x82708390): the career skater where the player stands. HOST: the
                     // same district reload as the end screen's exit, at the skater's position.
-                    const bool leave_now=party_pause_row=="exit";if(leave_now){party_pause_row.clear();party_after_end="exit";std::cout<<"PARTY_PLAY exit party play (pause row)"<<std::endl;}
+                    // ==== challenge editor ==== Return to Edit (Esc) in a test game leaves the same way, back where the editor was
+                    const bool leave_now=party_pause_row=="exit"||maker_leave;if(leave_now){party_pause_row.clear();party_after_end="exit";std::cout<<"PARTY_PLAY exit party play ("<<(maker_leave?"return to edit":"pause row")<<")"<<std::endl;}
                     if(leave_now||(party->finished()&&(party_after_end=="exit"||party_after_end=="settings"))){
                         carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
                         MapTravelRequest back{};back.map=options.map;back.party_play=false;
                         {std::ostringstream at;at<<f(lab.body()[4])<<','<<f(lab.body()[5])<<','<<f(lab.body()[6]);back.spawn_at=at.str();back.skate_with=true;}
+                        if(maker_leave){std::ostringstream at;at<<(*maker_leave)[0]<<','<<(*maker_leave)[1]<<','<<(*maker_leave)[2];back.spawn_at=at.str();back.spawn_yaw=std::to_string((*maker_leave)[3]);maker_leave.reset();}
                         back.party_settings=party_after_end=="settings";
                         std::cout<<"PARTY_PLAY leaving ("<<party_after_end<<")\n";
                         menu->set_trick_display_hidden(false);if(auto* abd=menu->hud_abd_screen())abd->show(false); // the carried menu's HUD as the free world has it
@@ -25223,7 +25255,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         render_stream_focus=std::array<Vec3,2>{take_camera.position,hips};
                         static bool said=false;if(!said){said=true;std::cout<<"DEMO render: the editor's camera from "<<p<<" of the clip (type "<<static_cast<int>(replay::camera_type(take.camera.intervals[static_cast<std::size_t>(take.camera.at(p))].selectors))<<")\n";}}
                 }
-                if((park_editor::hand&&park_editor::hand->active())||plugin_possess||(g_location_photos&&!g_location_photos->current.empty()))viewer.set_character_joint_poses({}); // the editor: the skater is unspawned (==== plugins ==== a plugin mod has the player: his skater not drawn; ==== location photos ==== nor in the photos: set_player_hidden only takes his board)
+                if(const bool hide=assets::lamp_editor_panel().hide_player;hide!=editor_hides_player){viewer.set_player_hidden(hide||plugin_possess);editor_hides_player=hide;} // ==== challenge editor ==== the board too
+                if((park_editor::hand&&park_editor::hand->active())||plugin_possess||editor_hides_player||(g_location_photos&&!g_location_photos->current.empty()))viewer.set_character_joint_poses({}); // the editor: the skater is unspawned (==== plugins ==== a plugin mod has the player: his skater not drawn; ==== location photos ==== nor in the photos: set_player_hidden only takes his board)
                 else if(!nis_player_joints.empty())viewer.set_character_joint_poses(std::move(nis_player_joints)); // ==== cutscenes ==== the player in the cast
                 else viewer.set_character_joint_poses(std::move(joints));
                 cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== (the Smoke row)
@@ -25836,22 +25869,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 world_spawner::tick(viewer,*menu,{{f(d[4]),f(d[5]),f(d[6])},{f(d[24]),f(d[25]),f(d[26])},{f(d[8]),f(d[9]),f(d[10])},spawner_pad,
                                                   options.screenshot?1.0/60.0:frame_seconds,steps/60.0});
             }
-            if(maker_shown){ // ==== challenge maker ==== Place in World: start (green), waiting spot (blue), spot box (yellow); the selected one on top
-                namespace dc=skate3::render::debug_colour;using skate3::render::DebugDepth;auto& dd=viewer.draw();
-                const auto basis=[](float heading){const float h=heading*0.017453292f,sx=std::sin(h),cz=std::cos(h);
-                    return skate3::render::Basis{Vec3{cz,0.f,-sx},Vec3{0.f,1.f,0.f},Vec3{sx,0.f,cz}};};
-                const auto marker=[&](const std::array<float,4>& at,int kind,std::uint32_t colour,DebugDepth depth){
-                    const Vec3 p{at[0],at[1],at[2]};const auto b=basis(at[3]);
-                    if(kind==2){const auto& h=maker_shown->c.area_half;dd.box(p,{h[0],h[1],h[2]},b,colour,depth);
-                        dd.arrow(p,p+b[2]*std::max(1.5f,h[2]),colour,depth);return;}
-                    dd.line(p,p+Vec3{0.f,2.f,0.f},colour,depth);dd.circle(p,{0.f,1.f,0.f},.6f,colour,depth);
-                    dd.arrow(p+Vec3{0.f,.1f,0.f},p+Vec3{0.f,.1f,0.f}+b[2]*2.f,colour,depth);};
-                const auto& c=maker_shown->c;const int sel=maker_shown->selected;
-                const std::uint32_t colours[3]{dc::green,dc::blue,dc::yellow};
-                const std::optional<std::array<float,4>> placed[3]{c.start,c.wait,c.type=="1up"?std::nullopt:c.spot};
-                for(int k=0;k<3;++k)if(placed[k])marker(*placed[k],k,colours[k],k==sel?DebugDepth::on_top:DebugDepth::tested);
-                if(maker_shown->ghost&&sel>=0&&sel<3)marker(*maker_shown->ghost,sel,dc::white,DebugDepth::on_top);
-            }
+            for(const auto& l:assets::lamp_editor_panel().lines) // ==== challenge editor ==== its markers and gizmo
+                viewer.draw().line(Vec3{l.from[0],l.from[1],l.from[2]},Vec3{l.to[0],l.to[1],l.to[2]},l.rgba,l.on_top?skate3::render::DebugDepth::on_top:skate3::render::DebugDepth::tested);
             if(menu)menu->replay_trace_=replay_trace; // also the BACK_REPLAY refusals while the editor is closed
             { // ==== christmas ==== the bulbs as cards facing the camera (christmas_pack.hpp): added to the picture (ONE / ONE), depth-tested;
               // those outside the view or past kCardReach left out, at most kMostCards (the nearest). Far bulbs are a few pixels: past

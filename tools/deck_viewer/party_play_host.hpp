@@ -242,6 +242,7 @@ public:
     // CumulativeScoring: custom_party_play.hpp custom_games).
     struct Custom {
         std::string id; int type = 4; sa::ParkRows area{}; std::array<float, 3> half{}; sa::ParkRows start{}, wait{};
+        std::vector<sa::ParkRows> waits; // the waiting players' own spots by seat (a pack's "waits"); empty: side by side at `wait`
         std::optional<sa::ParkRows> boundary; std::array<float, 3> boundary_half{};
         std::vector<std::pair<std::string, V>> fields;
         std::string title; // the box's s3_title: the game's title in the HUD (the leaderboard's Mission.GetTitle) as "#" text
@@ -304,13 +305,15 @@ public:
         if (v.kind == V::Kind::Number) { char n[32]; std::snprintf(n, sizeof n, "%g", v.n); return n; }
         return v.s;
     }
-    // A location of the box's: a spot per player, side by side (0, +1.5, -1.5, +3 m along its x axis).
-    static void custom_location(sa::MissionSpatialIndex& index, const std::string& name, const sa::ParkRows& at) {
+    // A location of the box's: a spot per player, side by side (0, +1.5, -1.5, +3 m along its x axis); `seats`: the first players' own spots.
+    static void custom_location(sa::MissionSpatialIndex& index, const std::string& name, const sa::ParkRows& at,
+                                const std::vector<sa::ParkRows>& seats = {}) {
         sa::ParkLocation l;
         l.name = name;
         l.rows = at;
         l.source = "custom map";
-        for (int k = 0; k < 4; ++k) {
+        for (std::size_t k = 0; k < 4; ++k) {
+            if (k < seats.size()) { l.spawn_slots.push_back(seats[k]); continue; }
             auto slot = at;
             const float side = (k % 2 ? 1.f : -1.f) * 1.5f * static_cast<float>((k + 1) / 2);
             for (std::size_t c = 0; c < 3; ++c) slot[3][c] += at[0][c] * side;
@@ -353,18 +356,18 @@ public:
             if (taken) fields += std::string(fields.empty() ? "" : ", ") + f + " " + std::to_string(taken) + (boundary ? " (boundary)" : " (box)");
         }
         std::set<std::string> placed; // the first field that names a location decides what it is
-        const auto names = [&](const char* field, const sa::ParkRows& at) {
+        const auto names = [&](const char* field, const sa::ParkRows& at, const std::vector<sa::ParkRows>& seats = {}) {
             const auto v = self.field(field);
             if (!v) return;
             const auto use = [&](const V& value) { // a tLocationID value is a table with its Locator's name
                 const auto* locator = value.kind == V::Kind::String ? &value : value.get("Locator");
-                if (locator && locator->kind == V::Kind::String && !locator->s.empty() && placed.insert(locator->s).second) custom_location(index, locator->s, at);
+                if (locator && locator->kind == V::Kind::String && !locator->s.empty() && placed.insert(locator->s).second) custom_location(index, locator->s, at, seats);
             };
             use(*v);
             for (const auto& i : v->items) use(i);
         };
-        names("TurnBasedWaitingLocation", custom.wait);
-        names("WaitLocationRotation", custom.wait);
+        names("TurnBasedWaitingLocation", custom.wait, custom.waits);
+        names("WaitLocationRotation", custom.wait, custom.waits);
         for (const char* field : {"TurnBasedAttemptSpawnPoint", "StartLocation", "StartLocationRotation", "Location", "MapStartLocation"}) names(field, custom.start);
         if (!start_locator.empty() && placed.insert(start_locator).second) custom_location(index, start_locator, custom.start);
         std::string line = custom.id + ": " + std::to_string(volumes.size()) + " volumes are the map's box";

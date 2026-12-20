@@ -22,6 +22,7 @@ inline ::party_play::Host::Custom custom_of(const Challenge& c) {
     g.title = c.title;
     g.start = rows_of(c.start);
     g.wait = rows_of(c.wait);
+    for (const auto& w : c.waits) g.waits.push_back(rows_of(w));
     g.area = c.spot ? rows_of(*c.spot) : g.start;
     g.half = c.area_half;
     if (c.time_limit) g.fields.emplace_back("TimeLimit", ::party_play::V::number(*c.time_limit));

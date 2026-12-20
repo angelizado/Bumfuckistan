@@ -1491,16 +1491,15 @@ public:
     }
     // ==== Party Play ==== A on Start (the setup page): the challenge whose district and start the host travels to (the pause stack closes).
     std::optional<assets::PartyPlaySetupScreen::Location> take_party_play_request(){
-        if(party_play_request_)pause_fe->toggle();
+        if(party_play_request_&&pause_fe->active())pause_fe->toggle(); // (the Challenge Editor's Test asks with the menu closed)
         return std::exchange(party_play_request_,std::nullopt);}
     const std::vector<std::string>& party_play_recipes()const{return party_play_recipes_;} // each player's pro (the request's)
-    // ==== challenge maker ==== Save and Play: a Party Play game of that location now, The Legend for every player (one with Better
-    // Party Play, else Party Play's two), the settings' defaults
     void reload_party_locations(){if(party_setup_)party_setup_->reload_locations();} // ==== challenge maker ==== a saved / deleted challenge
-    void request_party_play(assets::PartyPlaySetupScreen::Location at){
-        party_play_request_=std::move(at);
-        party_play_recipes_=party_better_?std::vector<std::string>{"player"}:std::vector<std::string>{"player","player"};
-        party_play_physics_=-1;party_play_round_=0;party_play_cutscenes_=-1;}
+    // ==== challenge editor ==== Test / Save and Play (user, 2026-12-20: "it will load you in with your PP settings"): that location with the
+    // Party Play page's picks, as A on its Start row. False without Party Play (no "play" pack).
+    bool test_party_play(assets::PartyPlaySetupScreen::Location at){
+        if(!party_setup_||!party_setup_->start)return false;
+        party_setup_->start(party_setup_->start_at(std::move(at)));return true;}
     // The party's locations per event, from the game data (the deck viewer's challenge database and missions.big locators).
     std::function<std::array<std::vector<assets::PartyPlaySetupScreen::Location>,4>()> party_play_locations;
     // ==== Party Play setup ==== a Party Play row's details on the map (main.cpp, from MissionHost::party_place): the challenge's
@@ -5724,7 +5723,14 @@ public:
         const auto marker_on_screen = [&](const std::array<float,2>& point) {
             return point[0] > 14.f && point[0] < w - 14.f && point[1] > 14.f && point[1] < 631.f;
         };
-        if (!panel.modal) {
+        if (panel.free_layout) { // ==== challenge editor ==== the editor lays out its own boxes and text
+            for (const auto& s : panel.shapes) {
+                if (s.text.empty()) { quad(s.rect, s.colour); continue; }
+                const float tw = s.align ? hud_label_width(s.text, s.size) : 0.f;
+                const float x = s.align == 1 ? s.rect.x + (s.rect.width - tw) * .5f : s.align == 2 ? s.rect.x + s.rect.width - tw : s.rect.x;
+                draw_hud_label(s.text, x, s.rect.y + (s.rect.height - s.size) * .5f, s.size, false, s.colour[3]);
+            }
+        } else if (!panel.modal) {
             if (!panel.paint_mode) {
                 quad({w/2.f - 8.f,359.f,16.f,2.f},white);
                 quad({w/2.f - 1.f,352.f,2.f,16.f},white);

@@ -72,6 +72,25 @@ void PartyPlaySetupScreen::prepare() {
     }
 }
 
+PartyPlaySetupScreen::Start PartyPlaySetupScreen::start_at(const Location& at) {
+    prepare();
+    if (load_saved) saved_ = load_saved();
+    saved_.difficulty = std::clamp(saved_.difficulty, 0, 2);
+    restore_skaters(); // (as open: the players and their skaters picked this process)
+    Start s;
+    s.location = at;
+    for (std::size_t e = 0; e < locations_.size(); ++e)
+        for (const auto& l : locations_[e]) if (l.challenge == at.challenge) s.event = static_cast<int>(e);
+    s.players = players_;
+    s.recipes = recipes();
+    if (party_plus) {
+        s.difficulty = saved_.difficulty;
+        s.cutscenes = saved_.cutscenes ? 1 : 0;
+    }
+    events.push_back("PartyPlaySetup start_at " + at.challenge + " with " + std::to_string(players_) + " players");
+    return s;
+}
+
 void PartyPlaySetupScreen::reload_locations() {
     if (!prepared_ || !load_locations) return;
     locations_ = load_locations();

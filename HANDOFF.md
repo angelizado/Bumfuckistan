@@ -22,6 +22,34 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CHALLENGE EDITOR: MOUSE + KEYBOARD GUI, WAITING SPOTS BY SEAT, TEST / RETURN TO EDIT, PACK AS .SCE (2026-12-20, branch `challenge-maker`
+  from CE main 56d3a645, worktree `.CLAUDE WORKSPACES\skate3-ce-challenge-maker`; user: "right so were gonna make this a proper gui,
+  firstly hide the player character completly and put the user in freecam with WASD controls ... in the menu that currently pops up for
+  challenge maker, have that allow you to pack your challenges into a SCE for distribution to other clients"). Builds on Drifty's
+  Challenge Maker (73582c66, c680a75b, 7f27b511, b4abdccc). Details: research/modding/CUSTOM_CHALLENGES.md "The Challenge Editor";
+  docs/MODDING.md "Challenge Maker (in the game)".
+- Game Settings > Mods > Custom Challenges > Challenge Maker > Open Editor (replaces Place in World): skater hidden, free camera (hold
+  right mouse: look + WASD / Q E / Shift), left the type (switching keeps what is placed; Reset Options clears it) and the key set
+  (Blender / Substance / Maya / Custom: click a row, click the box, press the key; saved in the mod's storage), right what the type needs
+  (Start, Waiting Spot 1-4, Scoring Boundary but for a 1 Up) with name / turn time / Save / Exit under it, gizmo on the picked one (move
+  arrows, rotate ring, scale handles for the boundary only), Test bottom left (saves, Party Play with the Party Play page's picks; in
+  the game Return to Edit or Esc ends it and reopens the editor where it was). S.K.A.T.E. and Hall of Meat are on the type lists now.
+- Format: optional `"waits"` (up to 4, by seat; `"wait"` still written as the first) -> Host::Custom::waits -> the waiting locators'
+  spawn slots. Online key adds `/waits=` only when a pack has them (existing packs keep their keys).
+- Page: Pack as .sce (text entry for the name) writes `<name>.sce` beside the packs' folder (stored ZIP: info.json, thumb.png,
+  mod/challenges.json; pack and challenge ids from the name). Save and Play also uses the Party Play page's picks now.
+- Engine hooks (HOST): LampEditorPanel free_layout / shapes / lines / camera / hide_player / lock_cursor; ModPad keys / mouse_dx / dy /
+  wheel / typed; ModHost party_running / maker_leave_test / maker_pack (maker_show gone); PartyPlaySetupScreen::start_at;
+  PauseMenuHost::test_party_play (request_party_play gone).
+- Checked: build/game Release clean (/W4 /WX); ctest -E world_query_candidate 264 / 265 (mods_builtin's random-weather odds check
+  failed once under -j 6, passed alone twice); challenge_packs (seats written / read back, Pack as .sce's ZIP). Hidden University runs
+  (--challenges-dir scratch): the editor opens (debug camera, skater hidden), Reset Options, type switch, start + 2 waiting spots +
+  boundary placed by clicks, saved (file: wait + waits + spot), screenshot looked at; Test: saved, Party Play with the page's picks (1
+  player, Better Party Play), travelled, the box and 3 start / wait locations placed, its ready screen came up.
+- NOT checked: Return to Edit / Esc back into the editor (the user's game started before that run); by hand: WASD / mouse look,
+  orbit / pan / zoom drags, gizmo drags, key capture (hidden runs have no real keyboard or mouse); a packed .sce through the launcher's
+  Import SCE (only the unit test's ZIP checks); four players on four seats; online with seats.
+- State: committed on `challenge-maker`, not merged.
 PB LEADERBOARD: ALWAYS EVERY SESSION; NO Y SWITCH, NO VIEW LABEL (2026-12-20, CE main session, on main; user: "remove the this session
   for PB, just have it be all sessions constantly and remove the text saying all sessions")
 - viewer/examples/pb_overlay.hpp: open() with no key shows every session (it no longer picks the session being played); a key (the

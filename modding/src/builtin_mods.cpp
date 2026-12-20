@@ -9,6 +9,7 @@
 #include "skate3/modding/pb_leaderboard.hpp"
 #include "lamp_lists.hpp"
 #include "glow_painter.hpp"
+#include "challenge_editor.hpp"
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/host_graphics.hpp"
 #include "skate3/assets/memcard_save.hpp"
@@ -3364,6 +3365,10 @@ private:
 class CustomChallenges final : public Mod {
 public:
     void start() override {
+        ++scene_;
+        test_wait_ = 0;
+        editor_.preset = std::clamp(static_cast<int>(storage.number("editor_preset", 0.0)), 0, 3);
+        editor_.read_keys(storage.text("editor_keys", ""));
         std::vector<assets::HostSettingRow> rows;
         const auto label = [&](std::function<std::string()> text) {
             assets::HostSettingRow row;
@@ -3385,139 +3390,70 @@ public:
         screens.push_back(screen("custom-challenges", "Custom Challenges", std::move(rows)));
         screens.push_back(maker_screen());
     }
-    void stop() override { if (placing_) stop_placing({}); }
-    void frame(double dt) override { if (placing_) place_frame(static_cast<float>(dt)); }
+    void stop() override { editor_.close(); }
+    void frame(double dt) override {
+        for (const auto& line : std::exchange(editor_.log, {})) say(line);
+        if (test_scene_ >= 0) { test_frame(); return; }
+        if (!editor_.active) return;
+        const auto r = editor_.tick(game->pad, game->previous_pad, host(), draft_, status_, static_cast<float>(dt));
+        if (r.keys_changed) {
+            storage.set("editor_preset", static_cast<double>(editor_.preset));
+            storage.set("editor_keys", editor_.keys_text());
+            storage.save();
+        }
+        if (r.save) save_draft();
+        if (r.test) start_test();
+        if (r.close) {
+            editor_.close();
+            if (host().maker_menu) host().maker_menu("maker");
+            shown();
+        }
+    }
 
 private:
     // ==== challenge maker ==== (user, 2026-12-17: "a in game challenge maker that i can make my own session spots 1ups and many and
     // revert maps if i want in game") make, save, play, edit and delete the player's own challenges (tools/deck_viewer/challenge_maker.hpp
-    // saves them as the "My Challenges" pack). The spots are where the skater stands when A is pressed. HOST: nothing runs until used.
-    struct Kind { const char* type; const char* name; };
-    static constexpr std::array<Kind, 4> kKinds{{{"1up", "1 Up"}, {"session_spot", "Session Spot"}, {"manual_spot", "Many (Manual Map)"},
-                                                 {"spot_battle", "Revert Map"}}};
+    // saves them as the "My Challenges" pack). The page's Set ... Here rows take where the skater stands; Open Editor is the mouse and
+    // keyboard editor (challenge_editor.hpp, 2026-12-20). HOST: nothing runs until used.
     struct Size { const char* name; std::array<float, 3> half; };
     static constexpr std::array<Size, 4> kSizes{{{"Small (8 x 4 x 8 m)", {4.f, 2.f, 4.f}}, {"Medium (16 x 12 x 16 m)", {8.f, 6.f, 8.f}},
                                                  {"Large (32 x 16 x 32 m)", {16.f, 8.f, 16.f}}, {"Huge (64 x 24 x 64 m)", {32.f, 12.f, 32.f}}}};
-    modding::ModChallenge draft_;
+    // kept for the process: the editor's Test reloads the world (a new scene starts the mods again) and comes back to the same draft
+    static inline modding::ModChallenge draft_;
+    static inline int picked_ = 0; // 0: a new challenge, else saved_[picked_ - 1]
+    static inline std::string status_;
+    static inline ChallengeEditor editor_;
+    // a test: scene_ counts the scenes (one start() each); test_scene_ = the scene it was asked in (-1: none). The game is the next
+    // scene; when no game runs after it (Return to Edit, Esc or its own end) the editor opens again
+    static inline int scene_ = 0, test_scene_ = -1, test_wait_ = 0;
+    static inline bool test_ran_ = false;
     std::vector<modding::ModChallenge> saved_;
-    int picked_ = 0; // 0: a new challenge, else saved_[picked_ - 1]
     bool delete_armed_ = false;
-    std::string status_;
 
-    // ---- Place in World (user, 2026-12-17: "more like the glow painter tho where i can move the camera arround placing things"): the
-    // debug camera flies (as the Lamp Editor / Glow Painter), A drops the selected marker where the crosshair hits, its heading the
-    // camera's; LB / RB size the spot box along the axis X picks. The markers are drawn in the world (main.cpp maker_show).
-    static constexpr std::array<const char*, 3> kMarkers{"Start", "Waiting Spot", "Spot Box"};
-    bool placing_ = false, flying_ = false, owns_camera_ = false, placed_ = false, listing_ = false;
-    int marker_ = 0; // the side list's row
-    float size_held_ = 0.f; // seconds D-pad left / right held (repeats after 0.4 s)
-
-    void start_placing(int marker) {
-        placing_ = true;
-        flying_ = placed_ = listing_ = false;
-        marker_ = marker;
-        owns_camera_ = !assets::debug_camera_active();
-        assets::request_debug_camera_state(true); // the pause menu closes with it (main.cpp)
-        say("place in world");
+    // ==== challenge editor ==== Test (user, 2026-12-20: "it will load you in with your PP settings lets you test it when in testing, have
+    // a button that says return to edit and have pressing escape do the same thing"): saved, then Party Play with the Party Play page's picks
+    void start_test() {
+        if (!save_draft()) return;
+        if (!host().maker_play || !host().maker_play(draft_.id)) { status_ = "Saved, but Party Play cannot run it here"; return; }
+        editor_.close();
+        test_scene_ = scene_;
+        test_wait_ = 0;
+        test_ran_ = false;
+        say("test " + draft_.id);
     }
-    void stop_placing(const std::string& to_menu) { // to_menu: the page to open after ("": none)
-        placing_ = flying_ = false;
+    void test_frame() {
+        if (host().party_running && host().party_running()) {
+            test_ran_ = true;
+            if (editor_.tick_test(game->pad, game->previous_pad) && host().maker_leave_test)
+                host().maker_leave_test(editor_.skater.value_or(draft_.start.value_or(std::array<float, 4>{})));
+            return;
+        }
+        // the travel, then the game's own start: wait for it (not for ever: a game that never comes gives the editor back)
+        if (!test_ran_ && ++test_wait_ < (scene_ == test_scene_ ? 300 : 1800)) return;
+        if (!test_ran_) status_ = "The test did not start";
+        test_scene_ = -1;
         assets::set_lamp_editor_panel({});
-        if (host().maker_show) host().maker_show(nullptr, -1, std::nullopt);
-        if (owns_camera_) assets::request_debug_camera_state(false);
-        owns_camera_ = false;
-        if (!to_menu.empty() && host().maker_menu) host().maker_menu(to_menu);
-        shown();
-    }
-    // The selected marker where the crosshair hits (x, y, z, heading in degrees); nullopt without a camera.
-    std::optional<std::array<float, 4>> aimed(int marker) const {
-        const auto view = host().camera_view ? host().camera_view() : std::nullopt;
-        if (!view) return std::nullopt;
-        const auto [x, y, z, fx, fy, fz] = *view;
-        std::array<float, 3> at{x + fx * 10.f, y + fy * 10.f, z + fz * 10.f};
-        if (const auto hit = host().raycast ? host().raycast({x, y, z}, {fx, fy, fz}, 300.f) : std::nullopt) at = {(*hit)[0], (*hit)[1], (*hit)[2]};
-        const float heading = std::abs(fx) + std::abs(fz) > 1e-4f ? std::atan2(fx, fz) * 57.29578f : 0.f;
-        if (marker == 2) at[1] += draft_.area_half[1] - 1.f; // the box stands on the ground (1 m below it, so a skater on it is inside)
-        return std::array<float, 4>{at[0], at[1], at[2], heading};
-    }
-    // The side list's rows: the markers, then (not for a 1 Up) the box's three sizes.
-    std::vector<std::string> side_rows() const {
-        std::vector<std::string> rows{kMarkers[0], kMarkers[1]};
-        if (one_up()) return rows;
-        rows.push_back(kMarkers[2]);
-        const auto& h = draft_.area_half;
-        char t[48];
-        for (const auto& [name, i] : {std::pair{"Width", 0}, std::pair{"Length", 2}, std::pair{"Height", 1}}) {
-            std::snprintf(t, sizeof t, "Box %s   <  %.0f m  >", name, h[static_cast<std::size_t>(i)] * 2.f);
-            rows.push_back(t);
-        }
-        return rows;
-    }
-    void resize(std::size_t axis, float step) { // axis 0 width, 1 height, 2 length; the box's bottom stays where it was
-        auto& h = draft_.area_half;
-        const float bottom = draft_.spot ? (*draft_.spot)[1] - h[1] : 0.f;
-        h[axis] = std::clamp(h[axis] + step, 1.f, 100.f);
-        if (draft_.spot) (*draft_.spot)[1] = bottom + h[1];
-        draft_.anywhere = false;
-    }
-    // Flying: the camera's own controls, A drops the picked row's marker, Y opens the list, B the Challenge Maker page. The list
-    // (Y): the camera holds still (a modal panel), D-pad up / down picks, left / right sizes the box, A or Y goes back to flying.
-    void place_frame(float dt) {
-        if (!assets::debug_camera_active()) { if (flying_) stop_placing({}); return; } // (the camera opens a frame late)
-        flying_ = true;
-        const auto rows = side_rows();
-        const int count = static_cast<int>(rows.size());
-        if (marker_ >= count) marker_ = 0;
-        const bool was_listing = listing_; // (the A that closes the list drops nothing)
-        if (listing_) {
-            if (game->pressed(kA) || game->pressed(kY) || game->pressed(kB)) { listing_ = false; placed_ = false; }
-            if (game->pressed(kUp) || game->pressed(kDown)) marker_ = (marker_ + (game->pressed(kDown) ? 1 : -1) + count) % count;
-            const int size = static_cast<int>(game->down(kRight)) - static_cast<int>(game->down(kLeft));
-            if (size && marker_ >= 3) { // repeats after 0.4 s
-                const float before = size_held_;
-                size_held_ += dt;
-                if (before == 0.f || (size_held_ > .4f && std::floor((size_held_ - .4f) / .08f) != std::floor((std::max(before, .4f) - .4f) / .08f)))
-                    resize(std::array<std::size_t, 3>{0, 2, 1}[static_cast<std::size_t>(marker_ - 3)], static_cast<float>(size));
-            } else size_held_ = 0.f;
-        } else {
-            if (game->pressed(kB)) { stop_placing("maker"); return; }
-            if (game->pressed(kY)) listing_ = true;
-        }
-        const int drawn = std::min(marker_, 2); // the size rows show the box
-        const auto ghost = aimed(drawn);
-        if (!was_listing && game->pressed(kA) && ghost) {
-            if (drawn == 0) { draft_.start = ghost; draft_.world = host().maker_world ? host().maker_world() : std::string(); }
-            else if (drawn == 1) draft_.wait = ghost;
-            else { draft_.spot = ghost; draft_.anywhere = false; }
-            status_ = std::string(kMarkers[static_cast<std::size_t>(drawn)]) + " placed";
-            placed_ = true;
-            say(status_ + " at " + at_text(ghost));
-        }
-        if (host().maker_show) host().maker_show(&draft_, drawn, ghost);
-
-        assets::LampEditorPanel panel;
-        panel.title = "Challenge Maker";
-        const auto button = [&](int slot, const char* label, const char* glyph) {
-            panel.widgets.push_back({{26.f + 147.f * static_cast<float>(slot), 651.f, 139.f, 42.f}, assets::LampEditorWidgetKind::button,
-                                     label, {}, glyph, {}, 0.f, false, true});
-        };
-        if (listing_) {
-            panel.modal = true; // the camera holds still (main.cpp)
-            panel.side_title = "Place";
-            panel.side_items = rows;
-            for (std::size_t k = 0; k < 3 && k < panel.side_items.size(); ++k)
-                if ((k == 0 ? draft_.start : k == 1 ? draft_.wait : draft_.spot)) panel.side_items[k] += "  (placed)";
-            panel.side_selected = marker_;
-            panel.detail = marker_ >= 3 ? "D-pad left / right: size" : "D-pad up / down: pick";
-            button(0, "Choose", "A");
-            button(1, "Back", "B");
-        } else {
-            panel.detail = "Placing: " + std::string(kMarkers[static_cast<std::size_t>(drawn)]) + (placed_ ? "  /  Placed" : "");
-            button(0, "Drop", "A");
-            button(1, "Place menu", "Y");
-            button(2, "Done", "B");
-        }
-        assets::set_lamp_editor_panel(std::move(panel));
+        editor_.open(host(), false);
     }
 
     const ModHost& host() const { return game->host; }
@@ -3575,12 +3511,12 @@ private:
         rows.push_back(std::move(name));
         rows.push_back(selector_row("Type", [] {
             std::vector<std::string> v;
-            for (const auto& k : kKinds) v.push_back(k.name);
+            for (const auto& k : kChallengeKinds) v.push_back(k.name);
             return v;
-        }, [this] {
-            for (std::size_t i = 0; i < kKinds.size(); ++i) if (draft_.type == kKinds[i].type) return static_cast<int>(i) + 1;
+        }, [] {
+            for (std::size_t i = 0; i < kChallengeKinds.size(); ++i) if (draft_.type == kChallengeKinds[i].type) return static_cast<int>(i) + 1;
             return 1;
-        }, [this](int i) { draft_.type = kKinds[static_cast<std::size_t>(i - 1)].type; shown(); }));
+        }, [this](int i) { draft_.type = kChallengeKinds[static_cast<std::size_t>(i - 1)].type; shown(); }));
         rows.push_back(action([this] { return draft_.start ? "Start: " + at_text(draft_.start) + " (A: move it here)" : std::string("Set Start Here"); }, [this] {
             const auto here = host().maker_here ? host().maker_here() : std::nullopt;
             if (!here) { status_ = "No skater to take the spot from"; return; }
@@ -3588,8 +3524,8 @@ private:
             draft_.world = host().maker_world ? host().maker_world() : std::string();
             status_ = "Start set in " + draft_.world;
         }));
-        rows.push_back(action([this] { return draft_.wait ? "Waiting Spot: " + at_text(draft_.wait) + " (A: move it here)" : std::string("Set Waiting Spot Here (now: the start)"); }, [this] {
-            if (const auto here = host().maker_here ? host().maker_here() : std::nullopt) { draft_.wait = here; status_ = "Waiting spot set"; }
+        rows.push_back(action([] { return draft_.waits[0] ? "Waiting Spot: " + at_text(draft_.waits[0]) + " (A: move it here)" : std::string("Set Waiting Spot Here (now: the start)"); }, [this] {
+            if (const auto here = host().maker_here ? host().maker_here() : std::nullopt) { draft_.waits[0] = here; status_ = "Waiting spot set"; }
         }));
         rows.push_back(action([this] {
             if (one_up()) return std::string("Spot: a 1 Up scores anywhere");
@@ -3598,12 +3534,12 @@ private:
             if (one_up()) return;
             if (const auto here = host().maker_here ? host().maker_here() : std::nullopt) { draft_.spot = here; status_ = "Spot centre set"; }
         }));
-        rows.push_back(action([] { return std::string("Place in World (fly the camera, Y: what to place, A drops)"); }, [this] { start_placing(0); }));
-        rows.push_back(selector_row("Spot Size", [this] {
+        rows.push_back(action([] { return std::string("Open Editor (mouse and keyboard)"); }, [this] { editor_.open(host(), true); }));
+        rows.push_back(selector_row("Spot Size", [] {
             std::vector<std::string> v{"Anywhere"};
             for (const auto& z : kSizes) v.push_back(z.name);
             const auto& h = draft_.area_half;
-            char custom[64]; // a size made with Place in World's LB / RB
+            char custom[64]; // a size made in the editor
             std::snprintf(custom, sizeof custom, "Custom (%.0f x %.0f x %.0f m)", h[0] * 2.f, h[1] * 2.f, h[2] * 2.f);
             v.push_back(custom);
             return v;
@@ -3616,15 +3552,14 @@ private:
             if (i >= 2 && i < static_cast<int>(kSizes.size()) + 2) draft_.area_half = kSizes[static_cast<std::size_t>(i - 2)].half;
             shown();
         }));
-        static constexpr std::array<int, 16> kTimes{0, 10, 15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 180, 240, 300, 600}; // seconds, 0: the game's own
         rows.push_back(selector_row("Time Limit", [] {
             std::vector<std::string> v;
-            for (const int t : kTimes) v.push_back(t ? std::to_string(t) + " s" : std::string("The game's own"));
+            for (const int t : kChallengeTimes) v.push_back(challenge_time_text(t));
             return v;
-        }, [this] {
-            for (std::size_t i = 0; i < kTimes.size(); ++i) if (static_cast<int>(draft_.time_limit) == kTimes[i]) return static_cast<int>(i) + 1;
+        }, [] {
+            for (std::size_t i = 0; i < kChallengeTimes.size(); ++i) if (static_cast<int>(draft_.time_limit) == kChallengeTimes[i]) return static_cast<int>(i) + 1;
             return 1;
-        }, [this](int i) { draft_.time_limit = kTimes[static_cast<std::size_t>(i - 1)]; shown(); }));
+        }, [this](int i) { draft_.time_limit = kChallengeTimes[static_cast<std::size_t>(i - 1)]; shown(); }));
         rows.push_back(action([] { return std::string("Save"); }, [this] { save_draft(); }));
         rows.push_back(action([] { return std::string("Save and Play"); }, [this] {
             if (!save_draft()) return;
@@ -3637,9 +3572,22 @@ private:
             if (host().maker_delete && host().maker_delete(draft_.id)) { status_ = "Deleted \"" + draft_.title + "\""; say("deleted " + draft_.id); draft_ = {}; picked_ = 0; reload(); }
             else status_ = "Could not delete it";
         }));
+        assets::HostSettingRow pack; // ==== pack as .sce ==== (user, 2026-12-20) the saved challenges as one file other players import
+        pack.title = "Pack as .sce";
+        pack.text = [] { return std::string("A: name the pack"); };
+        pack.typed_initial = [] { return std::string("My Challenges"); };
+        pack.typed = [this](const std::string& name) {
+            std::string why;
+            const auto file = host().maker_pack ? host().maker_pack(name, why) : std::string();
+            status_ = file.empty() ? "Not packed: " + (why.empty() ? std::string("not available here") : why) : "Packed: " + file;
+            say(status_);
+            shown();
+        };
+        pack.max_length = 40;
+        rows.push_back(std::move(pack));
         assets::HostSettingRow note;
         note.label = true;
-        note.title_now = [this] { return status_.empty() ? std::string("Set ... Here: where your skater stands. Place in World: fly and drop them") : status_; };
+        note.title_now = [] { return status_.empty() ? std::string("Set ... Here: where your skater stands. Open Editor: fly and place with the mouse") : status_; };
         note.title = note.title_now();
         rows.push_back(std::move(note));
         return screen("maker", "Challenge Maker", std::move(rows));

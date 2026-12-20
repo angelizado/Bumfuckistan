@@ -15,6 +15,8 @@
 // "area" (optional) is the spot round the start: [x, y, z] half sizes in metres, or "anywhere" (a line counts wherever it is and
 // nothing is out of bounds, as in a 1-Up: Smokey's sessions came from 1-Ups, which have no spot); without it a 16 x 12 x 16 m box.
 // "spot" (optional, {"position", "heading"}): the area's centre and facing when it is not round the start (the in-game Challenge Maker).
+// "waits" (optional, up to 4 spots): each waiting player's own spot, by seat (the Challenge Editor); "wait" is still written as the first,
+// for builds that read only it. Without it every waiting player stands beside "wait".
 //
 // The launcher copies each enabled pack into gamedata\challenges\<id>; the playtest layout passes that folder as --challenges-dir (a
 // checkout's game: `challenges` beside the exe, where the build puts Smokey's Challenges, and local\challenges). The game reads every folder
@@ -58,6 +60,7 @@ struct Challenge {
     bool manual = false;      // "manual_spot": a Spot Battle whose manuals keep the line going (SetManualAndWalkAsConnector true)
     std::optional<double> time_limit; // seconds a turn (nullopt: the retail record's TimeLimit)
     Spot start, wait;
+    std::vector<Spot> waits; // each waiting player's spot by seat ("waits", at most 4); empty: all beside `wait`
     std::array<float, 3> area_half{8.f, 6.f, 8.f}; // the spot round the start ("area"; kAnywhere: anywhere)
     std::optional<Spot> spot; // the area's centre ("spot"), nullopt: the start
 };
@@ -161,7 +164,10 @@ inline std::vector<Challenge> parse(const std::string& text, const std::string& 
             const auto start = detail::spot(c.get("start"));
             if (!start) { why("no start position"); continue; }
             ch.start = *start;
-            ch.wait = detail::spot(c.get("wait")).value_or(*start);
+            if (const auto* w = c.get("waits"); w && w->is_array())
+                for (const auto& s : w->a)
+                    if (const auto seat = detail::spot(&s); seat && ch.waits.size() < 4) ch.waits.push_back(*seat);
+            ch.wait = detail::spot(c.get("wait")).value_or(ch.waits.empty() ? *start : ch.waits[0]);
             ch.spot = detail::spot(c.get("spot"));
             if (const auto t = c.number("time_limit", 0.0); t >= 1.0) ch.time_limit = std::min(t, 99.0 * 60.0 + 59.0);
             if (const auto* a = c.get("area")) {
