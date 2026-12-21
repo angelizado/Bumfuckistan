@@ -75,6 +75,7 @@ SKATE 2 MAP NO LONGER CRASHES ON INTEL / AMD GPUS (2026-12-21, branch `skate2-ba
 - Checked (hidden, scratch profile, build/game Release on NVIDIA): San Vanelona loads, `input_bank=14816 (1024x4084)` (4100 rows after
   the visual map's copies), SHUTDOWN clean, validation_messages=0. ctest 264 / 264 (worktree tree, configured before local / private).
 - NOT checked: on an Intel or AMD GPU (none here).
+- MERGED into CE main bee1e5d1 (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 EDIT SKATER: A MARQUEE CUT UNDER A HAT (2026-12-21, branch `marquee-hat-hair` from CE main 25260063, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "is it possible to use the same deforming target the backpack uses to
   stick the mesh to the body to get like the skate 1/2 MQ hair to always go under the hat", "build it get screenshots of loads of
