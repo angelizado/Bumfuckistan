@@ -432,6 +432,8 @@ struct ShadowUniform {
     std::uint32_t host_lamp_volume_mask[4];
     std::uint32_t host_lamp_dense[8][4];  // per grid row a bit per cell: read there
     std::uint32_t host_lamp_filled[8][4]; // worked out there (those cells and two rings round them)
+    float host_lamp_skater_at[4];         // ==== skater lamps ==== his bounds (xyz, w radius^2; 0 none), and the lamps that can reach them
+    std::uint32_t host_lamp_skater[4];
 };
 static_assert(sizeof(ShadowUniform) <= shadow_uniform_stride);
 // ==== weather ==== weather_fall.vert / weather_bolt.vert's block (renderer/shaders/weather.glsl, std140)
@@ -1445,7 +1447,9 @@ struct VulkanRenderer::Impl {
     // other RENDER_STATS window, so a block's cost is read inside one run (the GPU is shared with the user's game)
     std::uint32_t force_off_ab = 0;
     // SKATE3_LAMP_PARTS_AB=<bits> (HOST measurement, research/PERFORMANCE.md section 23): every other RENDER_STATS window 1 = the lamps'
-    // lights weigh nothing, 2 = their heads (nothing reaches a pixel; the lamp block stays compiled in: its standing cost)
+    // lights weigh nothing, 2 = their heads (nothing reaches a pixel; the lamp block stays compiled in: its standing cost), 8 = the
+    // skater's pixels walk their whole cell's lamps (not only the ones in reach), 40 = a dynamic pixel reads its highlight inputs
+    // where no lamp reaches it too (48: the skater's lamps as before 2026-12-21); + 100 = in every window (for a still)
     std::uint32_t lamp_parts_ab = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t m = 0;
         if (_dupenv_s(&v, &n, "SKATE3_LAMP_PARTS_AB") == 0 && v) m = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 16)); std::free(v); return m; }();
     // ==== lamp volume ==== SKATE3_LAMP_VOLUME=0: every lamp in map.frag's per-pixel loop, as before it; =ab (HOST measurement): the
@@ -3369,6 +3373,7 @@ struct VulkanRenderer::Impl {
         stats_map_fragments = stats_pixels = 0;
         stats_gpu_frames = 0;
         if (cull_ab || proxy_ab || weather_ab || alpha_ab || prepass_ab || lamp_volume_mode == 2 || lamp_parts_ab) ab_off = !ab_off;
+        if (lamp_parts_ab & 0x100u) ab_off = true;
         // (each mask's own shader set first: a mask that changed every window never settled, so its set never compiled)
         else if (force_off_ab && map_variant_in_use_exact && !map_variant_in_use_nearest) ab_off = !ab_off;
     }
@@ -5221,7 +5226,7 @@ struct VulkanRenderer::Impl {
         }
     }
 
-    static void build_lamp_grid(ShadowUniform& u, Vec3 camera) {
+    static void build_lamp_grid(ShadowUniform& u, Vec3 camera, const std::array<float, 4>& skater) {
         const int lights = static_cast<int>(u.host_lamp_params[0]);
         const int heads = static_cast<int>(u.host_lamp_params[3]);
         std::array<float, host_max_lamps> ranges{};
@@ -5271,6 +5276,22 @@ struct VulkanRenderer::Impl {
                 }
         };
         for (int i = 0; i < lights; ++i) stamp(u.host_lamps[i], ranges[i], i, 0);
+        // ==== skater lamps ==== (map.frag host_dynamic_lamps; research/PERFORMANCE.md section 23) the lamps that can reach the
+        // skater's bounds, half a metre added for the board at his feet: his pixels walk these and not every lamp of their cell
+        // (a cell takes each lamp that reaches any of it, at any height). The same ranges as the cells' stamps, in 3D.
+        if (skater[3] > 0.f) {
+            const float bounds = skater[3] + 0.5f;
+            std::uint64_t in_reach = 0;
+            for (int i = 0; i < lights; ++i) {
+                const float dx = u.host_lamps[i][0] - skater[0], dy = u.host_lamps[i][1] - skater[1], dz = u.host_lamps[i][2] - skater[2];
+                const float most = ranges[i] + bounds;
+                if (u.host_lamps[i][3] > 0.f && dx * dx + dy * dy + dz * dz <= most * most) in_reach |= std::uint64_t{1} << i;
+            }
+            u.host_lamp_skater_at[0] = skater[0]; u.host_lamp_skater_at[1] = skater[1]; u.host_lamp_skater_at[2] = skater[2];
+            u.host_lamp_skater_at[3] = bounds * bounds;
+            u.host_lamp_skater[0] = static_cast<std::uint32_t>(in_reach);
+            u.host_lamp_skater[1] = static_cast<std::uint32_t>(in_reach >> 32);
+        }
         for (int i = 0; i < heads; ++i) stamp(u.host_lamp_heads[i], head_range, i, 2);
         { // HOST diagnostic (SKATE3_LAMP_STATS=1): every 600 grids, the lamps per cell and the lamp kinds
             static const bool stats = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_LAMP_STATS") == 0 && v && *v == '1'; std::free(v); return on; }();
@@ -5516,6 +5537,7 @@ struct VulkanRenderer::Impl {
             // bit 1: the early alpha test (map.frag, after the back-face discard; SKATE3_EARLY_ALPHA=0: only the late one)
             static const bool early_alpha = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_EARLY_ALPHA") == 0 && v && *v == '0'; std::free(v); return !off; }();
             u.flags[2] = (lamp_union ? 1u : 0u) | (early_alpha && !(alpha_ab && ab_off) ? 2u : 0u); // (=ab: by RENDER_STATS window)
+            if ((lamp_parts_ab & 0x40u) && ab_off) u.flags[2] |= 4u; // (HOST measurement: map.frag reads a dynamic pixel's highlight inputs with no lamp in reach too)
         }
         { // ==== online ==== the other players' boards (only with the deck's own shade on: the same setting)
             const std::size_t others = p.deck_occlusion.enabled ? std::min(p.deck_occlusion.others.size(), DeckOcclusionParams::kMaxOtherDecks) : 0;
@@ -5829,7 +5851,8 @@ struct VulkanRenderer::Impl {
                 u.host_lamp_params[2] = l.lamp_brightness;
                 const bool lamps_lit = l.street_lamps == 2 || (u.host_sky[0] != 0.f && l.sky_median * l.sky_scale < 0.175f);
                 if (u.host_lamp_params[0] > 0.f || u.host_lamp_params[3] > 0.f) {
-                    build_lamp_grid(u, p.camera_position);
+                    build_lamp_grid(u, p.camera_position, p.host_skater_bounds);
+                    if ((lamp_parts_ab & 8u) && ab_off) u.host_lamp_skater_at[3] = 0.f; // (HOST measurement)
                     fit_lamp_volume(u, p.camera_position, p.view_projection); // ==== lamp volume ====
                     if (night_lit && l.light_bloom > 0.f) build_halo_bands(u, p);
                 }

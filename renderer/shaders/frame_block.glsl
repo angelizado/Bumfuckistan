@@ -142,4 +142,8 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     // pixel reads it there); filled: those and two rings round them (the cells lamp_volume.frag works out)
     uvec4 host_lamp_dense[8];
     uvec4 host_lamp_filled[8];
+    // ==== skater lamps ==== (map.frag host_dynamic_lamps) the skater's bounds (xyz, w the square of their radius; 0: none) and
+    // the lamps that can reach them (host_lamps' bits)
+    vec4 host_lamp_skater_at;
+    uvec4 host_lamp_skater;
 } s3_frame;

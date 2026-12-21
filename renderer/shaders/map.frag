@@ -590,6 +590,17 @@ uvec2 host_lamp_mask(vec3 p, bool heads) {
 #endif
     return own;
 }
+// ==== skater lamps ==== (research/PERFORMANCE.md section 23; user 2026-12-21: "Do the skater with a comparison photo") The lamps a
+// dynamic pixel walks: its grid cell's, and inside the skater's bounds only the ones that can reach those bounds (vk_renderer.cpp
+// build_lamp_grid). The same light: a lamp left out reaches no point in them, so the walk passed over it anyway, after working
+// its range out. (A cell is 3 to 9 m wide and takes every lamp that reaches any of it, at any height: at Skate 2's densest
+// lamps 6 of the cell's 26 reached the skater, and walking the other 20 was 0.21 ms of a 1.2 ms frame.)
+uvec2 host_dynamic_lamps(vec3 p) {
+    uvec2 lamps = host_lamp_mask(p, false);
+    const vec3 from_skater = p - s3_frame.host_lamp_skater_at.xyz;
+    if (s3_frame.host_lamp_skater_at.w > 0.0 && dot(from_skater, from_skater) <= s3_frame.host_lamp_skater_at.w) lamps &= s3_frame.host_lamp_skater.xy;
+    return lamps;
+}
 vec3 host_head_display_colour(int i, vec3 fallback) {
     const uint colour = s3_frame.host_head_colours[i >> 2][i & 3];
     return (colour & (1u << 27)) != 0u ? sqrt(unpack_lamp_colour(colour)) : fallback;
@@ -713,13 +724,12 @@ vec3 host_visible_lamp_light(vec3 n, vec3 p, float strength, bool world_receiver
 //    without native character material inputs.
 // Both in host_lamp_light's units. HOST display choices.
 const float host_dynamic_wrap = 0.15;
-void host_lamp_dynamic(vec3 n, vec3 g, vec3 v, vec3 p, float strength, vec4 specular, bool native_specular,
+void host_lamp_dynamic(vec3 n, vec3 g, vec3 v, vec3 p, float strength, uvec2 lamps, vec4 specular, bool native_specular,
                        vec3 spec_normal, vec3 strand, out vec3 diffuse, out vec3 highlight) {
     vec3 d = vec3(0.0), h = vec3(0.0), ground = vec3(0.0);
     const vec3 lamp_base = host_source_colour(vec3(1.0, 0.78, 0.52), s3_frame.host_lamp_temperature);
     const vec3 to_skater = s3_frame.host_skater_bounds.xyz - p;
     const float shadow_range = s3_frame.host_skater_bounds.w > 0.0 ? 1.0 - smoothstep(14.0 * 14.0, 18.0 * 18.0, dot(to_skater, to_skater)) : 0.0;
-    uvec2 lamps = host_lamp_mask(p, false);
     while ((lamps.x | lamps.y) != 0u) {
         const int i = host_next_light(lamps);
         vec3 l;
@@ -786,7 +796,7 @@ vec3 host_skin_response(vec3 n, vec3 v, vec3 l, float base_wrap) {
 vec3 host_skin_lamps(vec3 n, vec3 v, vec3 p, float strength) {
     vec3 sum = vec3(0.0);
     const vec3 lamp_base = host_source_colour(vec3(1.0, 0.78, 0.52), s3_frame.host_lamp_temperature);
-    uvec2 lamps = host_lamp_mask(p, false);
+    uvec2 lamps = host_dynamic_lamps(p);
     while ((lamps.x | lamps.y) != 0u) {
         const int i = host_next_light(lamps);
         vec3 l;
@@ -2958,6 +2968,11 @@ void main() {
             host_lamp_share = ((host_lamps_lit > 0.0 ? host_visible_lamp_light(hn, world_position, host_lamps_lit, true) : vec3(0.0)) +
                                (host_neon_on ? host_neon_light(hn, world_position) : vec3(0.0))) / host_full_light(hn, dynamic_sun, true);
         else {
+            // ==== skater lamps ==== the lamps that can reach this pixel: with none (and no neon) there is no highlight to work
+            // out, so the material's inputs for one (two more texture reads on every pixel of the skater) are left unread
+            // (frame flags.z bit 2, SKATE3_LAMP_PARTS_AB=40: read all the same, HOST measurement)
+            const uvec2 reaching = host_lamps_lit > 0.0 ? host_dynamic_lamps(world_position) : uvec2(0u);
+            const bool lit_here = (reaching.x | reaching.y) != 0u || host_neon_on || (s3_frame.flags.z & 4u) != 0u;
             // the normal map's detail and the gloss map where this pixel's path sampled them (not a translated world program's)
             const bool detail = !native_world && m2.y != 0u && dot(char_n, char_n) > 0.5;
             // a Custom Cosmetics PBR item: its own mapped normal, and its gloss from its roughness
@@ -2967,7 +2982,7 @@ void main() {
             bool native_specular = false;
             vec3 spec_normal = dn, strand = vec3(0.0);
 #ifdef SKATE3_NATIVE_LAMP_SPECULAR
-            if (native_character) {
+            if (native_character && lit_here) {
                 native_specular = true;
                 specular = vec4(0.0);
                 const uint program = s3_native_word(m3.w, 7);
@@ -3027,8 +3042,8 @@ void main() {
                 }
             }
             vec3 lamp_diffuse = vec3(0.0);
-            if (host_lamps_lit > 0.0)
-                host_lamp_dynamic(dn, hn, to_camera, world_position, host_lamps_lit, specular, native_specular,
+            if ((reaching.x | reaching.y) != 0u)
+                host_lamp_dynamic(dn, hn, to_camera, world_position, host_lamps_lit, reaching, specular, native_specular,
                                   spec_normal, strand, lamp_diffuse, host_lamp_highlight);
             if (host_neon_on) { // Neon Indicators' light, with the same material highlight strength (specular.rgb)
                 vec3 neon_diffuse, neon_highlight;
