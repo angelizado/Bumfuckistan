@@ -136,6 +136,18 @@ constexpr const char* kSkate1Xml = R"(<?xml version="1.0" standalone="yes" ?>
         <ud n="FE"><FE.assetCost value="20.000000" /><FE.sponsorshipID value="" /></ud>
         <sp id="0x0000001003e3874b" chn="diffuse" />
     </mat>
+    <mat id="0x0000000703e3874a" type="normalSpecMapBoardMaterialClass">
+        <ud n="FE"><FE.assetCost value="0.000000" /><FE.lockGroup value="" /><FE.inGameMatVar value="" /></ud>
+        <sp id="0x0000001103e3874b" chn="diffuse" />
+    </mat>
+    <mat id="0x0000000803e3874a" type="normalSpecMapBoardMaterialClass">
+        <ud n="FE"><FE.assetCost value="75.000000" /><FE.lockGroup value="zero_promodel2" /><FE.inGameMatVar value="board_zero_bk01_material" /></ud>
+        <sp id="0x0000001203e3874b" chn="diffuse" />
+    </mat>
+    <mat id="0x0000000903e3874a" type="normalSpecMapBoardMaterialClass">
+        <ud n="FE"><FE.assetCost value="0.000000" /><FE.inGameMatVar value="" /></ud>
+        <sp id="0x0000001303e3874b" chn="diffuse" />
+    </mat>
     <mat id="0x0000000403e3874a" type="HairCACafroMaterialClass">
         <ud n="FE"><FE.assetCost value="0.000000" /></ud>
         <sp id="0x0000000d03e3874b" chn="diffuse" /><sp id="0x0000000e03e3874b" chn="transparency" />
@@ -196,6 +208,11 @@ constexpr const char* kSkate1Xml = R"(<?xml version="1.0" standalone="yes" ?>
         <mod id="0xc3fd2066e1360194" n="cachair_bald">
             <ud n="FE"><FE.IsInner value="0" /><FE.female value="0" /></ud>
             <lod idx="0" id="0x0000000000000203" arenaid="0x0000290f03e38744"><matinst><matvar id="0x0000000403e3874a" n="blinn64" /></matinst></lod>
+        </mod>
+    </comp>
+    <comp n="SkateBoard">
+        <mod id="0x4444444444444444" n="skateboard_trim_LOD">
+            <lod idx="0" id="0x0000000000000301" arenaid="0x0000300003e38744"><matinst><matvar id="0x0000000703e3874a" n="board_zero_bk01_material" /><matvar id="0x0000000803e3874a" n="board_zero_bk01c_material" /><matvar id="0x0000000903e3874a" n="board_haptard_01_material" /></matinst></lod>
         </mod>
     </comp>
 </compositeasset>
@@ -323,9 +340,9 @@ void synthetic() {
           "a material id Skate 3 holds is not replaced (the Skate 2 pants' picture, which would have shown Skate 3's texture, is dropped)");
 
     const auto s1 = merge_foreign_cas(merged, parse(kSkate1Xml), CosmeticSource::skate1, taken, &s1stats);
-    check(s1.size() == 10 && s1stats.body == 1,
+    check(s1.size() == 11 && s1stats.body == 1,
           "Skate 1: jacket, two tees, shorts, wristband, belt, the afro and its hat cut, a cornrows hat cut, the bare torso (a body skin, for the body base; the "
-          "bald cut has no hat twin): " + std::to_string(s1.size()));
+          "bald cut has no hat twin), the deck: " + std::to_string(s1.size()));
     const auto bare = merged.models.find(foreign_model_id(CosmeticSource::skate1, 0xa5cf455ff0d839a7ull));
     check(bare != merged.models.end() && bare->second.attribute("IsSkinned") == "True" && bare->second.attribute("ArmModelRequired") == "shoulder" &&
               bare->second.attribute("TopType").empty(),
@@ -361,7 +378,7 @@ void synthetic() {
     const auto skate3_parts = db.parts.size();
     const auto n2 = db.add_foreign_parts(merged, s2, CosmeticSource::skate2);
     const auto n1 = db.add_foreign_parts(merged, s1, CosmeticSource::skate1);
-    check(n2 == 3 && n1 == 10 && db.parts.size() == skate3_parts + n2 + n1,
+    check(n2 == 3 && n1 == 13 && db.parts.size() == skate3_parts + n2 + n1,
           "the part rows: Skate 2 " + std::to_string(n2) + " (the tee's skinned variant is left out; the arm is a body row), Skate 1 " + std::to_string(n1) +
               " (one colour of each hair cut: the colour row tints it; the bare torso a body row)");
     std::vector<const cac::Part*> hair_rows;
@@ -404,6 +421,30 @@ void synthetic() {
         if (p.source == CosmeticSource::skate1 && p.slot == cac::belt) belt_part = &p;
     check(belt_part && db.gender(*belt_part) == cac::PartDb::unisex && belt_part->thumbnail == "belt/belts_canvas_belts_canvas_yl01_material",
           "a Skate 1 belt is a Belt part for anyone (Edit Skater's Belts list in Accessories)");
+    // Skate 1's decks: the shop's clean deck names its worn twin (FE.inGameMatVar); in Skate 3's words the worn one is used in game (no
+    // list shows it) and each names the other, so each deck is listed once, clean, and ridden worn (user 2026-12-21)
+    const cac::Part *worn_deck = nullptr, *clean_deck = nullptr, *single_deck = nullptr;
+    for (const auto& p : db.parts) {
+        if (p.source != CosmeticSource::skate1 || p.slot != cac::skate_board) continue;
+        const auto& v = db.text(p, cac::material_variant_name);
+        (v == "board_zero_bk01_material" ? worn_deck : v == "board_zero_bk01c_material" ? clean_deck : single_deck) = &p;
+    }
+    check(worn_deck && clean_deck && single_deck && worn_deck->flag(cac::is_used_in_game) && !clean_deck->flag(cac::is_used_in_game) &&
+              !single_deck->flag(cac::is_used_in_game) && db.text(*clean_deck, cac::alternate_material_name) == "board_zero_bk01_material" &&
+              db.text(*worn_deck, cac::alternate_material_name) == "board_zero_bk01c_material" && db.text(*single_deck, cac::alternate_material_name).empty(),
+          "a Skate 1 deck pair: the worn one used in game, each the other's alternate; a deck without a twin stays as it is");
+    check(std::count_if(db.parts.begin(), db.parts.end(), [](const cac::Part& p) {
+              return p.source == CosmeticSource::skate1 && p.slot == cac::skate_board && !p.flag(cac::is_used_in_game);
+          }) == 2,
+          "the Skate 1 decks a list shows: the clean deck and the one without a twin, not the worn copy");
+    if (worn_deck && clean_deck && single_deck) { // a save from an older build that picked the worn copy: Edit Skater shows its clean twin (the game rides the worn one again)
+        CacRecordData saved;
+        saved.installed[cac::skate_board] = {std::strtoull(worn_deck->model.c_str(), nullptr, 16), std::strtoull(worn_deck->material.c_str(), nullptr, 16)};
+        const cac::AttribDb no_attrib;
+        check(cac::record_from_save(saved, db, no_attrib).installed[cac::skate_board] == clean_deck->index, "a saved worn Skate 1 deck loads as its clean twin");
+        saved.installed[cac::skate_board] = {std::strtoull(single_deck->model.c_str(), nullptr, 16), std::strtoull(single_deck->material.c_str(), nullptr, 16)};
+        check(cac::record_from_save(saved, db, no_attrib).installed[cac::skate_board] == single_deck->index, "and a deck without a twin as itself");
+    }
     // custom pack parts are the custom source; undershirts of a Skate 1 tee are not made
     cac::Part custom = db.parts.front();
     custom.model = "0000000000000001";

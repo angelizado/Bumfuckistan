@@ -1509,6 +1509,12 @@ CacPartId part_id(const PartDb& db, int index) {
 constexpr std::array<int, 13> kColourPart{hat, hair, rostral, arm, leg, outer_torso, -1, -1, -1, outer_torso, sock, -1, pants};
 // The part a stamp key is printed on (0 hat, 1 shirt, 2 board, 3 upper tattoo, 4 lower tattoo).
 constexpr std::array<int, 5> kStampPart{hat, outer_torso, skate_board, arm, leg};
+// An in-game twin a saved record holds (an older build listed Skate 1's worn decks beside their clean ones; user 2026-12-21): its
+// display part, as Correct gives the Create-A-Skater screen (goingIntoGame false); going into the game swaps the worn one back in
+void display_twins(const PartDb& db, Record& r) {
+    const Assembler a{db};
+    for (const int s : {feet, skate_board, skate_wheel}) r.installed[static_cast<std::size_t>(s)] = a.game_twin(r.installed[static_cast<std::size_t>(s)], false);
+}
 } // namespace
 
 cac::Record cac::record_from_save(const CacRecordData& d, const PartDb& db, const AttribDb& attrib, const Record& defaults) {
@@ -1519,6 +1525,7 @@ cac::Record cac::record_from_save(const CacRecordData& d, const PartDb& db, cons
     for (int s = 0; s < slot_count; ++s)
         if (const auto& id = d.installed[static_cast<std::size_t>(s)]; id.valid())
             if (const auto* p = db.find(hex16(id.model), hex16(id.material)); p && p->slot == s) r.installed[static_cast<std::size_t>(s)] = p->index;
+    display_twins(db, r);
     r.truck = d.truck;
     r.wheel = d.wheel;
     r.stance = static_cast<int>(d.stance);
@@ -1969,6 +1976,7 @@ bool CasSession::ensure_loaded() {
             const auto s = std::find(kSlotNames.begin(), kSlotNames.end(), c[1]) - kSlotNames.begin();
             if (s < slot_count) saved_parts.emplace_back(static_cast<int>(s), c[2], c[3]);
         }
+        display_twins(parts, record);
         have = true;
     }
     // PORT POLICY (not TU3): a part the .xml lists but TU3's part table has not (the two pedestrian_low variants,

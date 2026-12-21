@@ -22,6 +22,21 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+EDIT SKATER: SKATE 1 DECKS LISTED ONCE, CLEAN IN THE MENU, WORN IN GAME (2026-12-21, branch `skate1-board-dedupe` from origin/main 87d60b45,
+  worktree .CLAUDE WORKSPACES\skate3-ce-s1boards, side session of local_64223dc8; user: "make sure there arent dirty and clean copies of the
+  same board in the skate 1 board tab just show the dirty in game and clean in edit skater"). research/CREATE_A_SKATER.md "Skate 1's worn decks".
+- Skate 1's big_cac.xml pairs 75 decks (FE.inGameMatVar on the clean `board_<x>c_material` names the worn `board_<x>_material`); CE listed both.
+  pair_skate1_twins (foreign_cosmetics.cpp) puts them in Skate 3's words (worn one IsUsedInGame, each the other's AlternateMaterialName), so the
+  retail list filter and Correct (GetInGamePart / GetDisplayOnlyPart) do the rest. display_twins (create_skater.cpp): a saved worn copy loads as
+  its clean twin. Skate 2 and Skate 3 decks already carry those fields (no copies there; nothing changed).
+- Checked: build/game Release clean (no warnings), ctest -E world_query_candidate 263 / 263 (foreign_cosmetics: the pair, the list count, a saved
+  worn deck); hidden runs (scratch profile, cosmetics_sources skate1): Decks list 158 entries before, 83 after; picked Alienworkshop Bk02c,
+  record.txt holds 807b (clean), the in-game profile 807a (worn); a tick-paced kickflip on University shows the worn graphic. Pictures: notes
+  folder skate1-boards-dedupe.jpg.
+- Not checked: a real old save holding a worn copy (unit test only); online with a second client; replays. The Edit Skater preview does not swap
+  in hidden runs ("could not swap the skater in place", same on the old build).
+- State: pushed to main after 14:00 (user: "dont push till 2" pm), rebased on 997c5a99.
+
 GRAPHICS OVERHAUL: MENU TIDY, PRESETS FIRST (2026-12-21, branch `go-presets-top` from origin/main 87d60b45, worktree
   .claude/worktrees/go-presets-top; asked through the CE main session, user: "in the graphics overhaul could u put presets at the top
   pls dont push anything yet tho till 2", "clean up the menus a little re arrange things and make sure the tabs dont get too bloated").
