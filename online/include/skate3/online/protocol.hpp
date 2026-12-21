@@ -43,6 +43,7 @@ namespace option {
 inline constexpr std::uint8_t INFINITE_ROUNDS = 1; // Spot Battle: no last round, on until the host ends it (0 off, 1 on)
 inline constexpr std::uint8_t ROUND_LOCK = 2;      // 1-Up: every round at the start of this round (1..), 0 off
 inline constexpr std::uint32_t MAX_ROUND_LOCK = 32;
+inline constexpr std::uint8_t CUSTOM_PHYSICS = 3; // any game, any phase (the Rust port's server from branch custom-physics): the host lets players skate with their own physics settings (Realistic Mod), 0 off, 1 on; told to every joiner, off too
 }
 // GameReset's reset type.
 namespace reset {

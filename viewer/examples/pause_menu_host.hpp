@@ -2503,7 +2503,7 @@ public:
     // Map, Start Challenge, Player List, Quit Session ...); out of it, the mode it had before. Changed only while the pause
     // stack is closed. `mode` empty: not in an online game.
     std::string take_online_action(){if(!online_host_action_.empty())return std::exchange(online_host_action_,{});return pause_fe->take_online_action();}
-    std::string online_host_action_; // Host Actions' sub-option ("HostPrivacy")
+    std::string online_host_action_; // Host Actions' sub-option ("HostPrivacy", "HostCustomPhysics", "CopyLobbyCode")
     // ==== EA Nation sign-in ==== whether the Online Challenge Map row may open its screen now (PauseFrontEnd::online_map_ready)
     void set_online_map_ready(std::function<bool()> ready){pause_fe->online_map_ready=std::move(ready);}
     // The Challenge Map screen is about to open (true: by the Online Challenge Map row): the host fills its listings.
@@ -2544,8 +2544,9 @@ public:
     }
     // ==== online 0.3.6 ==== the host's Challenge Options (lobby) and End Challenge (an Infinite Rounds battle in play) rows
     // and the host's lobby code under Host Actions (0: none)
-    void set_online_host_rows(bool options,bool end,std::uint32_t code){
+    void set_online_host_rows(bool options,bool end,std::uint32_t code,int custom_physics){ // custom_physics: Host Actions' Allow (0) / Disable (1) Custom Physics line, -1 none
         if(pause_fe->active()&&!pause_fe->closed())return;
+        crossbar_model->facts.online_custom_physics=custom_physics;
         crossbar_model->facts.online_code=code;crossbar_model->facts.online_code_copied=false; // the menu is down: "- Copied" goes
         if(crossbar_model->facts.online_options==options&&crossbar_model->facts.online_end==end)return;
         crossbar_model->facts.online_options=options;crossbar_model->facts.online_end=end;
@@ -4382,7 +4383,9 @@ private:
         }
         pause_fe->sub_option_selected=[this](const assets::CrossbarItem& item,int sub){
             if(item.sub_option_kind==2&&!crossbar_model->mode().variants.empty()){ // ==== online ==== Host Actions: Make Session Private / Public
-                if(sub==1){ // ==== lobby codes ==== (user 2026-12-15) A copies the lobby code (main.cpp); the menu stays up, the line reads "- Copied"
+                const bool physics_line=crossbar_model->facts.online_custom_physics>=0; // ==== custom physics ==== (a server with the option)
+                if(physics_line&&sub==1){online_host_action_="HostCustomPhysics";std::cout<<"ONLINE_HUB sub-option 1 Host Actions: custom physics\n";return true;} // (main.cpp)
+                if(sub==(physics_line?2:1)){ // ==== lobby codes ==== (user 2026-12-15) A copies the lobby code (main.cpp); the menu stays up, the line reads "- Copied"
                     online_host_action_="CopyLobbyCode";crossbar_model->facts.online_code_copied=true;
                     if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
                     return false;}

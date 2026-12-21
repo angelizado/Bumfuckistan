@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CUSTOM PHYSICS: THE HOST LETS REALISTIC MOD PLAY ONLINE; PARTY PLAY STOCK (2026-12-21, branch `custom-physics` from CE main c16e5627,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-custom-physics`, side session of CE main; user: "add a host option where people can allow custom
+  physics, still force physics modes in party play, so people that want to play with realistic mod on online can but host has to allow
+  it", "add it to wispps server", "Stock in Party Play", "make it so this still works with the current server version and will just
+  show up when the server updates and allows it")
+- Server side (needs Wispp): Rust port branch `custom-physics` (34d5355 + 9e6d11c on upstream 0.3.9 3fdf82a, worktree
+  `.CLAUDE WORKSPACES\skate2-custom-physics`, not pushed): challenge option CUSTOM_PHYSICS = 3, the game's, any phase, told to every
+  joiner (off too); the moderation panel's new Client column (Skate 3 / Skate 2). cargo test -p skate2-net --lib 180 / 180.
+- CE: Host Actions gets Allow / Disable Custom Physics (between Make Session Private and the lobby code) only once the server has said
+  the option's state; on today's server there is no line and play is stock. realistic_sync: in a game the Realistic Mod's request when
+  the host allows it, else stock; Party Play: always stock (the scene, from its first tick). research/ONLINE.md "Custom Physics",
+  research/modding/REALISTIC_MOD.md, docs/MODDING.md "Recordings and online". Test aid env SKATE3_ONLINE_TEST_CUSTOM_PHYSICS=<s>.
+- Checked (hidden runs, local servers, test names): two games on the custom-physics server: the host stock until it allowed (its
+  --realistic tuning on at tick 623), a later joiner heard it on joining (on at tick 11); the menu line read Allow, A sent it, then it
+  read Disable; on the 0.3.8 server Host Actions had no such line; a Party Play run with --realistic had no tuning at all.
+  Build clean, ctest 265 / 265 (this fresh tree has no online_skate2_grafts; nothing here touches it). Shots: session notes
+  custom-physics-*.png.
+- NOT checked: play by hand; a change mid-round; the panel page in a browser (its unit test renders the column).
+- Committed on `custom-physics`, NOT merged, not pushed. The server branch has to go to Wispp (upstream) before the line shows for anyone.
 PB LEADERBOARD: A 1-UP'S ROUNDS ARE SESSIONS OF THEIR OWN (2026-12-21, branch `pb-1up-rounds` from CE main 22ed79b0, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "for 1ups, pbs should do by round")
 - tools/deck_viewer/main.cpp pb_frame: a 1-Up's run goes into the session "<mode>|<challenge>|<map>|round N", titled "<title> Round N".

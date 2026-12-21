@@ -89,6 +89,7 @@ struct CrossbarFacts {
     bool online_options = false, online_end = false;
     std::uint32_t online_code = 0; // ==== lobby codes ==== the host's lobby code (0: none), Host Actions' second line
     bool online_code_copied = false; // ==== lobby codes ==== A on that line copied it (this menu opening): "- Copied" (localize cuts " (...)")
+    int online_custom_physics = -1; // ==== custom physics ==== the game's Custom Physics: Host Actions' second line reads Disable (1) or Allow (0); -1 the server has no such option: no line
     // ==== Better Party Play ==== an Infinite Rounds Spot Battle in play: "#Party Play"'s End Challenge row (user 2026-12-04: "add
     // infinite rounds ... in party play")
     bool party_end = false;

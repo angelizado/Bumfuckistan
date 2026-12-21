@@ -1893,6 +1893,26 @@ since 2026-12-07: "Joining a 1-Up in play" below), and the host may end any chal
 RUN: two hidden clients on a local 0.3.7 server built from the tag with the release key: signed in, the items extension granted,
 the host told its lobby code, the second client's listing decoded and joined (HANDOFF.md).
 
+### Custom Physics (2026-12-21, branch custom-physics)
+
+- User: "add a host option where people can allow custom physics, still force physics modes in party play, so people that want to
+  play with realistic mod on online can but host has to allow it"; then "add it to wispps server" and "Stock in Party Play".
+- The server (Rust port, branch `custom-physics` from upstream 0.3.9 3fdf82a, worktree `.CLAUDE WORKSPACES\skate2-custom-physics`):
+  challenge option `CUSTOM_PHYSICS` = 3, 0 / 1, the game's (not its challenge's): set by the host in any phase, kept when the
+  challenge changes, told to every member (`ChallengeOption`) and to every joiner after `GameJoined`, off too. A Skate 2 game ignores
+  the option (its handler returns on an unknown one); so does an older build of this port. User: "make it so this still works with
+  the current server version and will just show up when the server updates and allows it": the line shows only once the server has
+  said the option's state (`Session::custom_physics_offered`); an upstream server never does, so there is no line and play is stock. The same branch adds the moderation panel's Client column: Skate 3 for a connection whose connect asked
+  for the custom items extension (only this port does), else Skate 2.
+- HOST: Host Actions' second line on such a server, Allow Custom Physics / Disable Custom Physics (what it does next, as the privacy
+  line), then the lobby code line (`CrossbarFacts::online_custom_physics`: -1 no line, 0, 1). A sends the option (main.cpp `HostCustomPhysics`) and closes the menu; the label follows the server's answer
+  (`CrossbarFacts::online_custom_physics`, set while the menu is down). Every member's event log reads "The host has allowed custom
+  physics." / "The host has turned custom physics off."
+- `realistic_sync`: in a game, the Realistic Mod's request when `Session::custom_physics()`, else stock; signed in out of a game:
+  stock; Party Play: stock. Demos keep recording the tuning in force (`set realistic` / `realistic_changes`), so an online run made with
+  the mod plays back with it.
+- Test aid: env `SKATE3_ONLINE_TEST_CUSTOM_PHYSICS=<seconds>` (the host asks for it that long into a game).
+
 ### Lobby codes and the session list (2026-12-08, branch claude/epic-khayyam-1402ff)
 
 - The server gives every game a six-digit code (100000 to 999999), told to its host only. `JoinByCode` joins private games too; five
