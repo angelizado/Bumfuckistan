@@ -148,6 +148,7 @@ int main() {
         clip_header.clip = std::make_pair(std::uint64_t{120}, std::uint64_t{240});
         clip_header.checks_every = 60;
         clip_header.unverifiable = "a challenge ran";
+        clip_header.owner = {0x01, 0xab, 0x00, 0xff}; // ==== demo owner ==== the sealed box's bytes, as hex
         std::vector<std::uint8_t> track(5000);
         for (std::size_t i = 0; i < track.size(); ++i) track[i] = static_cast<std::uint8_t>(i * 7 % 251);
         const std::vector<demo::Teleport> events{first, second};
@@ -160,7 +161,7 @@ int main() {
         check(demo::save(v2, clip_header, rows, events, notes, track, &error), "a v2 clip is written (" + error + ")");
         check(!fs::exists(dir / "clip.s3demo.part"), "no part file is left");
         const demo::File clip = demo::read(v2);
-        check(clip.header == clip_header, "the v2 header comes back: clip range, checks, why it cannot be verified");
+        check(clip.header == clip_header, "the v2 header comes back: clip range, checks, why it cannot be verified, the owner line");
         check(clip.rows.size() == rows.size() && clip.complete, "every tick of the history comes back, complete");
         bool same = true, kept = true;
         for (std::size_t i = 0; i < rows.size(); ++i) {

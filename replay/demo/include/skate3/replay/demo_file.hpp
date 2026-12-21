@@ -41,6 +41,9 @@
 //   unverifiable <reason>          something in the run a re-run cannot repeat (the clip still plays from its track)
 //   thumb <hex>                    (since 2026-12-19, optional) a JPEG of the clip, 320 x 180: skate.Reel's picture (main.cpp
 //                                  reel_thumbnail; older builds skip the line)
+//   owner <hex>                    (since 2026-12-21, optional) who recorded the run (the online name and the machine's hardware IDs)
+//                                  sealed to the moderators' key (online/demo_owner.hpp; read with tools/demo_id); a re-saved demo
+//                                  keeps its recorder's line
 // then the events ("e" lines: the teleports, and since 2026-12-06 the round events "e <tick> <kind> <value>": hold 1|0,
 // bail_limit <hex float>|-, round_set <challenge>|<hull,hull...> or -, bounds <place>|-, online 1|0, and a party's frame events
 // party_start, party_ready skip|a, party_skip_nis, party_reset, party_restart_challenge, party_end_challenge, party_choice <n>;
@@ -114,6 +117,7 @@ struct Header {
     std::vector<std::string> world;                               // v2: "world <text>" lines: the props the run started with (main.cpp)
     std::vector<std::pair<std::string, std::string>> settings; // the "set" lines, in order
     std::vector<std::uint8_t> thumb;                              // ==== skate.Reel ==== "thumb <hex>": a JPEG of the clip (empty: none)
+    std::vector<std::uint8_t> owner;                              // ==== demo owner ==== "owner <hex>": who recorded it, sealed (online/demo_owner.hpp)
     const std::string* setting(std::string_view key) const {
         for (const auto& [k, v] : settings) if (k == key) return &v;
         return nullptr;
@@ -165,6 +169,7 @@ inline void write_header_lines(std::ostream& out, const Header& header) {
     if (!header.unverifiable.empty()) out << "unverifiable " << header.unverifiable << '\n';
     for (const auto& line : header.world) out << "world " << line << '\n';
     if (!header.thumb.empty()) out << "thumb " << to_hex(header.thumb) << '\n';
+    if (!header.owner.empty()) out << "owner " << to_hex(header.owner) << '\n';
     out << "profile " << lines << '\n';
     std::istringstream profile(header.profile);
     for (std::string line; std::getline(profile, line);) {
@@ -308,6 +313,7 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
         else if (key == "unverifiable") file.header.unverifiable = value;
         else if (key == "world") file.header.world.push_back(value);
         else if (key == "thumb") file.header.thumb = from_hex(value);
+        else if (key == "owner") file.header.owner = from_hex(value);
         else if (key == "build") file.header.build = value;
         else if (key == "map") file.header.map = value;
         else if (key == "physics") file.header.physics = value;

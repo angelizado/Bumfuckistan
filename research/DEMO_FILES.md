@@ -750,6 +750,31 @@ verifiable", whatever its re-run shows; a demo with no seal still verifies, with
 (user: "allow old demos to still be verified atm just warn the user that it was before seals"). Format and rules: replay/demo demo_file.hpp "seals"; which runs seal: main.cpp `history_seal`;
 players' text: docs/DEMOS.md. Limits: the key sits in the exe, and an outside tool feeding a virtual pad still gets sealed.
 
+## Owner line (2026-12-21, branch demo-owner-id)
+
+User: "make demo files include id that is sent off to servers normally get so we can catch people who are cheating in party play,
+make a local exe file drag it on gives the hwid and username if it can get it from the server private tool".
+
+- Every run's history header gets `owner <hex>` when it begins (main.cpp, before `history.begin`), so every clip of the run (F9,
+  F10, Auto Save PB Demos, Party Play and online alike) carries it; a demo loaded and saved again keeps its own header, so the line
+  stays its recorder's. It is in the header, so an official build's seal covers it. Older builds skip the line.
+- What it holds: the online name the game is set to (`online_settings.name`, config.ini `online_name`) and this machine's hardware
+  IDs (`online::hardware::local()`: the HMAC digests the 0.3.8 sign-in sends and a server's hwid-bans.json holds; never a serial
+  number). A shared demo must not give anyone those IDs (a server trusts them: copied, they would frame a player for a ban), so the
+  line is a sealed box (`online/demo_owner.hpp`: ephemeral X25519, HKDF-SHA256, ChaCha20-Poly1305, the online library's own
+  primitives) to the moderators' public key; a fresh box per run, so two runs' lines differ.
+- The reader: `skate3_demo_id.exe` (online/tools/demo_id.cpp), never shipped. Its secret key, `demo-id.key`, lives only beside it
+  (build-dist\demo-id (private)\, ignored); `--new-key` made it once and printed the public half now in online/src/demo_owner.cpp.
+  Dropped demos: build, map, sealed or not, the online name, each hardware ID with its kind, whether the server's hwid-bans.json
+  (put beside the exe) already bans one of them and under what name, and an entry to paste into hwid-bans.json. The server keeps
+  names only for bans (no record of every player's IDs), so the name a demo itself carries is what the tool shows for anyone else.
+- Checked: online_net_tests (round trip, another key refused, a changed or cut box refused, fresh per box, a long name cut to 64
+  bytes); demo_file_tests (the line round trips). A hidden Party Play 1-Up (1up_univ_01, --online-name DemoIdTest,
+  SKATE3_TEST_PB_DEMO) saved "Test PB.s3demo" with a 254-digit owner line; the tool read DemoIdTest and the machine's two IDs; with a
+  hwid-bans.json holding one of them (upper case) it said "BANNED already, under ..."
+- Limits: a custom build can leave the line out or seal anything into it (only a sealed demo is trustworthy); lose demo-id.key and
+  no owner line can be read again.
+
 ## To repeat
 
 ```

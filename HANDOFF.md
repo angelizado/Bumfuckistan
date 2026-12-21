@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DEMOS CARRY WHO RECORDED THEM, SEALED; A PRIVATE READER (2026-12-21, branch `demo-owner-id` from CE main 3f69096e, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make demo files include id that is sent off to servers normally get
+  so we can catch people who are cheating in party play, make a local exe file drag it on gives the hwid and username ... private tool")
+- Every run's history header gets `owner <hex>` (main.cpp before history.begin): the online name and the machine's hardware IDs
+  (online::hardware::local(), the digests the sign-in sends and hwid-bans.json holds), sealed to the moderators' public key
+  (online/demo_owner.hpp: X25519 + HKDF + ChaCha20-Poly1305, the online library's own code; fresh per run). Every clip of the run carries
+  it; a re-saved demo keeps its recorder's line; the seal covers it; older builds skip it.
+- Reader: online/tools/demo_id.cpp -> skate3_demo_id.exe, copied with its secret key (demo-id.key, made with --new-key; NEVER in the repo)
+  and a README into CE main's build-dist\demo-id (private)\ (ignored). Drag demos on: name, IDs, ban match if hwid-bans.json is beside
+  it, a paste-ready ban entry. research/DEMO_FILES.md "Owner line".
+- Checked: online_net_tests, demo_file_tests; a hidden Party Play 1-Up (--online-name DemoIdTest) saved a PB demo whose owner line the
+  tool read (DemoIdTest + 2 IDs); a ban file holding one ID read "BANNED already". ctest 265 / 265 (build\game Release).
+- NOT checked: an online-session demo (same header path); the server's real hwid-bans.json (the tool reads the format moderation.rs
+  writes). docs/DEMOS.md does not tell players demos carry this (the user's call).
 STREET LAMPS FROM A VOLUME, THE SKATER'S LAMPS; SKATE 2 AND SKATE IT UNDER DYNAMIC LIGHTING (2026-12-21, branch `lights-perf` from CE main 9998c581,
   worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "the lights driiftys added drop your fps
   by near 100-200fps depending on the area theres gotta be a better way", "skate 2 ... rendering is like so much worse after the
