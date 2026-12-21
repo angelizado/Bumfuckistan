@@ -40,7 +40,9 @@ CUSTOM PHYSICS: THE HOST LETS REALISTIC MOD PLAY ONLINE; PARTY PLAY STOCK (2026-
   Build clean, ctest 265 / 265 (this fresh tree has no online_skate2_grafts; nothing here touches it). Shots: session notes
   custom-physics-*.png.
 - NOT checked: play by hand; a change mid-round; the panel page in a browser (its unit test renders the column).
-- Committed on `custom-physics`, NOT merged, not pushed. The server branch has to go to Wispp (upstream) before the line shows for anyone.
+- MERGED into CE main 44f38860 (user: "ye merge and push to my fork then do the PR"; build clean, ctest 266 / 266), not pushed. The
+  server branch is pushed to the user's fork (l-S4M-l/skate2-rust-port `custom-physics`); the PR to skate6743/skate2-rust-port is opened
+  by the CE main session (body: session notes custom-physics-pr-body.md). The line shows for nobody until Wispp merges and deploys it.
 PB LEADERBOARD: A 1-UP'S ROUNDS ARE SESSIONS OF THEIR OWN (2026-12-21, branch `pb-1up-rounds` from CE main 22ed79b0, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "for 1ups, pbs should do by round")
 - tools/deck_viewer/main.cpp pb_frame: a 1-Up's run goes into the session "<mode>|<challenge>|<map>|round N", titled "<title> Round N".
