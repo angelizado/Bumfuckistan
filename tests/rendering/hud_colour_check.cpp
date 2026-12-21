@@ -364,6 +364,41 @@ int main() {
             const auto party_boxes = boxes();
             check(party_boxes.contains("player_1") && !green(party_boxes.at("player_1")) && party_boxes.contains("player_2"),
                   "Party Play keeps the game's colours");
+            // ==== Death Race ==== TU3's race board (RankNameTime 4) of eight, the last racer first: a finisher its time, a racing leader
+            // "--", the others their gap with its sign, a level racer the "leader" words; a row for every racer
+            assets::HudLeaderboardScreen::Data race;
+            race.layout = 4; race.online = true; race.title = "#Race"; race.count = 8;
+            for (int i = 0; i < 8; ++i) {
+                assets::HudLeaderboardScreen::Row r;
+                r.name = "#Racer " + std::to_string(i); r.index = i; r.rank = 8 - i; r.fvalue2 = i == 7 || i == 6 ? 0. : 3.5 * (7 - i);
+                race.rows.push_back(r);
+            }
+            const auto texts = [&] { // the drawn texts by row clip
+                board->set(race);
+                for (int i = 0; i < 60; ++i) board->update(1. / 60.);
+                std::map<std::string, std::set<std::u16string>> out;
+                assets::set_apt_draw_trace([&](const assets::AptDrawTraceItem& drawn) {
+                    if (!drawn.text) return;
+                    for (const auto* at = drawn.instance; at; at = at->parent())
+                        if (at->name().starts_with("player_")) { out[at->name()].insert(drawn.instance->text()); break; }
+                });
+                std::vector<render::UiVertex> v; std::vector<render::UiBatch> b;
+                board->render(v, b);
+                assets::set_apt_draw_trace({});
+                return out;
+            };
+            auto race_shown = texts();
+            for (const auto& [row, drawn] : race_shown) {
+                std::cout << row << ':';
+                for (const auto& text : drawn) { std::cout << " ["; for (const auto ch : text) std::cout << static_cast<char>(ch); std::cout << ']'; }
+                std::cout << '\n';
+            }
+            check(race_shown.size() == 8, "the race board draws a row for each of eight racers");
+            check(race_shown["player_0"].contains(u"Racer 7") && race_shown["player_0"].contains(u"--"), "the racing leader's row shows --");
+            check(race_shown["player_2"].contains(u"+07.00") && race_shown["player_7"].contains(u"+24.50"), "the others show their gap to the leader");
+            race.rows[7].flag = true; race.rows[7].fvalue2 = 68.25; // the leader finished
+            race_shown = texts();
+            check(race_shown["player_0"].contains(u"1:08.25"), "a finished racer's row shows the race time");
             board->show(false);
         }
         assets::set_apt_hud_palette({});

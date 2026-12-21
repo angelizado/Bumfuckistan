@@ -2,6 +2,7 @@
 // Original hud2/leaderboardhud APT script API (see hud_leaderboard.hpp). The movie draws everything.
 #include "skate3/assets/hud_leaderboard.hpp"
 #include "skate3/assets/apt_script.hpp"
+#include "skate3/assets/hud_party.hpp" // time_text
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -113,10 +114,12 @@ std::string HudLeaderboardScreen::value_text(const Row& r) const {
     const unsigned k = static_cast<unsigned>(data_.layout - 4);
     char text[64];
     if (k == 0) {
-        const double t = std::max(0.0, r.fvalue2);
-        const int whole = static_cast<int>(t);
-        std::snprintf(text, sizeof text, "#%d:%02d.%02d", whole / 60, whole % 60, static_cast<int>((t - whole) * 100.0)); // PROVISIONAL time layout
-        return text;
+        // RECOVERED (8265E158..8265E1A0): a finished racer (row+59) its time; the leader "#--"; another the gap to the leader with its
+        // sign (BuildTimeFormatString's flag 2), ID_RACE_LEADER while level (|gap| <= 1.19e-7, 0x8265DDF8).
+        if (r.flag) return "#" + HudHomScoringScreen::time_text(r.fvalue2);
+        if (r.rank == 1) return "#--";
+        if (std::fabs(r.fvalue2) <= 1.1920929e-7) return "ID_RACE_LEADER";
+        return "#+" + HudHomScoringScreen::time_text(r.fvalue2);
     }
     if (k == 2 || k == 5 || k == 6) {
         std::snprintf(text, sizeof text, "%.1f", std::max(0.0, r.fvalue));

@@ -22,6 +22,28 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ONLINE DEATH RACE ON SKATE 3'S OWN SCRIPT, HALL OF MEAT'S RETAIL BATTLES (2026-12-21, CE main; side session of Core: S3CE; user: "i want you
+  to do a full sweep and implementation of both the hall of meet and deathrace game modes online pls ask any clarifying questiosn").
+  research/ONLINE_HOM_DEATHRACE.md has the sweep, the user's answers (retail's script; both Hall of Meat lists, retail first; retail
+  rules only; up to 8 players) and what was built.
+- Death Race: retail's 11 online races (race_univ_01..04, race_indu_01..03, race_dwtn_01_ol / 02 / 03_ol, Danny Way's) run on TU3's
+  race_shared under this port's own key, so Community Edition players only: grid, gates, places, rematch and the race times table.
+  The Skate 2-graph race stays behind `--online-skate2 ...race`.
+- Hall of Meat: with Skate 2 data the retail battles no longer leave the list; the spots shared with Skate 2 PC follow under their own
+  heading. The round scores bone + bonus, as Party Play and the HUD (it sent the bone score alone).
+- Scoring and HUD check (user: "can u pls overlook the scoring system and hud for hall of meat and deathrace pls"; section 7 of the note,
+  from TU3's code): the race's places and gaps are live and follow Skate 3's rules (leader "--", others "+gap", a finisher's time; they
+  stood at 0:00.00); race times in hundredths, DNF without one (online); all 8 players get a board row in every online mode (was 6);
+  the online Hall of Meat bail screen has its bonus rows (speed, drop, air, duration, rotation). Hall of Meat's scoring was right.
+- Checked: build/game Release clean on the merged tree (origin a758ca09); ctest -E world_query_candidate 267 / 267 (new:
+  online_death_race_eight, online_hall_of_meat; online_challenges_lab now plays the races too). Two hidden games on a local 0.3.8 server
+  (throwaway key): race_univ_01 to the race times table, both games on the same round ticks, places 1 / 2; hom_univ_01 three rounds, a
+  scored bail every turn, the same results on both, rematch. Both run again after the HUD fixes, screenshots looked at; the race board of
+  eight by skate3_hud_colour_check (run by hand).
+- NOT checked: by hand; more than two games at once (eight racers only in the lab); a player leaving mid-race; the list with Skate 2 data
+  (shared heading) on screen; the official server. Not drawn: the race finish camera.
+- Open: the Rust port is at 0.3.9 upstream, this client speaks 0.3.8 (not looked into).
+- State: pushed to main.
 DEMOS CARRY WHO RECORDED THEM, SEALED; A PRIVATE READER (2026-12-21, branch `demo-owner-id` from CE main 3f69096e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make demo files include id that is sent off to servers normally get
   so we can catch people who are cheating in party play, make a local exe file drag it on gives the hwid and username ... private tool")
@@ -1728,7 +1750,7 @@ Example: `git show 8c13399c:HANDOFF.md | sed -n '87,98p'` prints the PLAYSTATION
 - ONLINE: MAIN MERGED IN (2026-11-18) - 8c13399c L1167-1175
 - SKATE 2 WORLD + THE ONLINE CHALLENGE MAP'S SKATE 2 TAB (2026-11-17) - 8c13399c L1177-1201; research/SKATE2_WORLD.md
 - ONLINE: OTHER PLAYERS' SOUND, SCORE BAR, DROPPER, NO AUTO START (2026-11-17) - 8c13399c L1202-1211; research/ONLINE.md
-- ONLINE DEATH RACE, WORK IN PROGRESS (2026-11-17) - 8c13399c L1213-1226; research/ONLINE.md; open: Death Race offered only with --online-skate2 ...race; no race finished in any run
+- ONLINE DEATH RACE, WORK IN PROGRESS (2026-11-17) - 8c13399c L1213-1226; research/ONLINE.md; the Skate 2-graph race only (TU3's own races: top entry 2026-12-21); open: offered only with --online-skate2 ...race; no race finished in any run
 - ONLINE: OTHER PLAYERS' OWN SKATERS + EDIT SKATER (2026-11-17) - 8c13399c L1227-1251; research/ONLINE.md
 - ONLINE: SPAWN STANCE + LEAVE CHALLENGE (2026-11-16) - 8c13399c L1253-1262; research/ONLINE.md
 - ONLINE TEXT CHAT + THE EVENT LOG (2026-11-16) - 8c13399c L1264-1275; research/ONLINE.md

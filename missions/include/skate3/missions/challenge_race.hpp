@@ -35,10 +35,14 @@ struct RaceManager {
         float total_distance = 0.f;
     };
     // One row of the leaderboard HUD the update writes (UpdateHUD): which fields changed is the caller's to note.
-    struct HudRow { int player = 0; std::optional<int> rank; std::optional<float> time; bool disconnected = false; };
+    struct HudRow { int player = 0; std::optional<int> rank; std::optional<float> time; bool disconnected = false, finished = false; };
 
     std::vector<Leg> legs;
     bool tracking = false; // TrackingRace
+    // Skate 3's own manager (TU3 Update 0x82560170, UpdateHUD 0x82560468, GetDistanceToFinish 0x82560790) where it differs from
+    // Skate 2's: a gate already behind the racer is passed over, the splits run on after the leader's finish, and the board gets
+    // every racer's split (the leader's 0) with its finished flag, never the leader's running time.
+    bool tu3 = false;
     V3 start_point{}, end_point{};
     std::vector<Player> players;
     int frames_since_last_hud_update = 0, hud_leader_id = 0;
@@ -80,10 +84,11 @@ struct RaceManager {
     float distance_to_finish(const V3& position, std::uint32_t leg, std::uint32_t gate) const {
         if (leg >= legs.size()) return 0.f;
         const Leg& current = legs[leg];
-        const std::size_t next = static_cast<std::size_t>(gate) + 1;
+        std::size_t next = static_cast<std::size_t>(gate) + 1;
         float distance = 0.f;
-        // GetProjectedDistanceFromGate 0x825B10D8: to the gate along the direction from the gate before it (plain to the first).
-        if (next < current.gates.size()) {
+        // GetProjectedDistanceFromGate 0x825B10D8 (TU3 0x82560A88): to the gate along the direction from the gate before it (plain to
+        // the first); below 0 past the gate.
+        for (; next < current.gates.size(); ++next) {
             const V3& at = current.gates[next];
             if (next == 0) distance = length(position, at);
             else {
@@ -93,9 +98,12 @@ struct RaceManager {
                 constexpr float bad = 1.0e-6f; // Math::NormalizeSafe's kBadMagnitude (0x358637BD)
                 if (squared - bad * bad > 0.f) { const float inverse = 1.f / std::sqrt(squared); dx *= inverse; dy *= inverse; dz *= inverse; }
                 else dx = dy = dz = 0.f;
-                distance = std::fabs((at[0] - position[0]) * dx + (at[1] - position[1]) * dy + (at[2] - position[2]) * dz);
+                distance = (at[0] - position[0]) * dx + (at[1] - position[1]) * dy + (at[2] - position[2]) * dz;
             }
+            if (!tu3 || distance >= 0.f) break;
+            distance = 0.f;
         }
+        distance = std::fabs(distance);
         // GetDistanceFromEndGate 0x825B0DA8: gate to gate from the next one to the last.
         for (std::size_t k = next + 1; k < current.gates.size(); ++k) distance += length(current.gates[k - 1], current.gates[k]);
         for (std::size_t later = static_cast<std::size_t>(leg) + 1; later < legs.size(); ++later) distance += legs[later].total_distance;
@@ -128,12 +136,13 @@ struct RaceManager {
             sorted[j] = value;
         }
         const float leader = sorted.empty() ? 0.f : sorted.front().estimated_time_to_finish;
+        const float leader_finish = tu3 && !sorted.empty() && sorted.front().finished ? sorted.front().finished_time : 0.f;
         int rank = 1;
         for (const auto& entry : sorted)
             for (auto& player : players)
                 if (player.racer_id == entry.racer_id) {
                     player.rank = rank;
-                    player.estimated_split_time = player.estimated_time_to_finish - leader;
+                    player.estimated_split_time = player.estimated_time_to_finish - leader + (leader_finish > 0.f ? timer(player.race_timer_id) - leader_finish : 0.f);
                     ++rank;
                     break;
                 }
@@ -141,7 +150,7 @@ struct RaceManager {
         // finish times once finished); between, the leader's time alone.
         if (has_leaderboard) {
             if (frames_since_last_hud_update < kUpdateFrames) {
-                if (const auto* lead = hud_leader_id >= 0 && static_cast<std::size_t>(hud_leader_id) < players.size() ? &players[static_cast<std::size_t>(hud_leader_id)] : nullptr;
+                if (const auto* lead = !tu3 && hud_leader_id >= 0 && static_cast<std::size_t>(hud_leader_id) < players.size() ? &players[static_cast<std::size_t>(hud_leader_id)] : nullptr;
                     lead && !lead->finished && !lead->disconnected) {
                     HudRow row;
                     row.player = lead->racer_id;
@@ -153,8 +162,9 @@ struct RaceManager {
                     HudRow row;
                     row.player = player.racer_id;
                     row.rank = player.rank;
+                    row.finished = player.finished;
                     if (player.disconnected) { row.disconnected = true; row.time = 0.f; }
-                    else if (player.rank == 1) {
+                    else if (!tu3 && player.rank == 1) {
                         hud_leader_id = player.racer_id;
                         row.time = player.finished ? player.finished_time : timer(player.race_timer_id);
                     } else row.time = player.finished ? player.finished_time : player.estimated_split_time;

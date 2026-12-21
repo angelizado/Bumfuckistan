@@ -351,7 +351,10 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
         auto& lb = c.hud.leaderboard;
         if (lb.rows.empty()) lb.reset();
         lb.menu_type = geti(a, 1); // +556
-        lb.count = std::clamp(geti(a, 2), 0, static_cast<int>(lb.rows.size())); // +412
+        // +412. TU3 holds six rows (its games are six players); HOST: this port's online games hold eight, as the movie's row clips do
+        // (player_0 .. player_7), so a seventh and an eighth player get their rows too.
+        lb.count = std::clamp(geti(a, 2), 0, 8);
+        for (int i = static_cast<int>(lb.rows.size()); i < lb.count; ++i) { auto& r = lb.rows.emplace_back(); r.rank = i + 1; r.index = i; }
         lb.teams = getb(a, 3, false); // +562
         // Simulation::GetLocalPlayerID. ==== online ==== a network game: this game's own player, whoever the view is on. Not
         // local_player() (Online.GetLocalPlayerID), which follows Online.SwitchCamera: a board set up in the tick the camera went
@@ -713,6 +716,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
                     for (const auto& volume : triggers->items) gates.push_back(g.trigger_volume_centre(volume.s).value_or(RaceManager::V3{}));
                 legs.push_back(std::move(gates));
             }
+        c.race.tu3 = !g.skate2_graph();
         c.race.start_race(*start, legs);
         std::size_t gates = 0;
         for (const auto& leg : legs) gates += leg.size();
@@ -728,7 +732,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
         return {num(centre && base ? RaceManager::length(*base, *centre) : 0.0)};
     });
     // The race manager's update (cChallengeRaceManager::Update 0x825C2500), once a challenge tick after the timers: the ranks,
-    // and the rows of the leaderboard HUD it writes (rank, time; -1 in the int of a racer who left).
+    // and the rows of the leaderboard HUD it writes (rank, time, the finished flag; -1 in the int of a racer who left).
     rt.after_timers = [&rt, &c, &g] {
         const auto rows = c.race.update([&g](int id) { return g.tester_base(id); },
                                         [&rt](int id) { const auto f = rt.timer_frames(id); return f ? static_cast<float>(*f) * 0.016666668f : -1.0f; });
@@ -738,6 +742,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
             auto& r = c.hud.leaderboard.rows[static_cast<std::size_t>(row.player)];
             if (row.rank) r.rank = *row.rank;
             if (row.time) r.fvalue2 = *row.time; // the row's time (+20), which the RankNameTime layout shows
+            r.flag = row.finished || !c.race.tu3; // +59: a race time, not a gap (Skate 2's rows are shown as plain times)
             if (row.disconnected) r.value = -1;
         }
         ++c.hud.leaderboard.serial;
@@ -1173,6 +1178,7 @@ void HeadlessPartyGame::online_challenge_complete(ChallengeRuntime&, std::span<c
     };
     std::string line = "online complete";
     for (const auto& v : arguments) line += " " + dump(v, 3);
+    if (context) line += " board " + std::to_string(context->hud.leaderboard.count);
     log_.push_back(std::move(line));
 }
 

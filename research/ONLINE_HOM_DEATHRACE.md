@@ -107,5 +107,44 @@ DEATH_RACE 6 with min players 1 (`online_play.hpp`), and the Challenge Map's Dea
 - **Hall of Meat, hom_univ_01** (TU3's `hall_of_meat`): three rounds, a scored bail in each turn. The leaderboard and the final results
   are the same on both games (RacerB 600, RacerA 500: each player's best bail), every turn ends on the same round tick, then the
   results table and the rematch. A bail in the other player's turn (950 points) does not count.
+- Both modes again on the tree merged with origin a758ca09 (one race, one Hall of Meat): the same outcome, both games in step.
 - **Not run**: more than two games at once (eight racers only in the lab), a race ridden by hand, a player leaving mid-race, the
   shared Skate 2 spots (this PC's test run had no Skate 2 data), the finish camera (not drawn, gap 6).
+
+## 7. Scoring and HUD check (2026-12-21; user: "can u pls overlook the scoring system and hud for hall of meat and deathrace pls")
+
+RECOVERED from the mapped TU3 image (private/menu/tu3-mapped.bin, Capstone and tools/ppc_listing):
+
+- **Race manager.** StartRaceStats 0x82856708 -> StartRace 0x8255FDF0: each leg's gates are its SplitTimeTriggers (0x82560BC8), as in
+  Skate 2. Update 0x82560170 and UpdateHUD 0x82560468 differ from Skate 2's:
+  - Time to finish = distance along the course x 0.111111. A gate already behind the racer is passed over (0x82560790: the signed
+    projection 0x82560A88 below 0 moves on to the next gate).
+  - Split = own time to finish - the leader's, plus (own race timer - the leader's time) once the leader has finished.
+  - Every 30 updates the board gets, for EVERY racer, the place (+0), the finished flag (+59) and the time (+20): the race time once
+    finished, else the split. The leader's own split is 0; TU3 never writes the leader's running clock (Skate 2's does).
+- **The board's text** (0x8265E158, layout RankNameTime 4): finished -> the time; else place 1 -> `#--`; else the gap with a `+`
+  (BuildTimeFormatString 0x8290EB38, flag 2), ID_RACE_LEADER while |gap| <= 1.19e-7 (0x8265DDF8).
+- **The race times table** (0x8265E950 / 0x8265F660): BuildTimeFormatString with its hundredths; a time below 0 is ID_RACE_DNF.
+- **What an online race shows**: the script itself hides the position bar (HUD2.Show 15) and the timer (HUD2.Show 0) when the board comes
+  up, so the board alone is right.
+- **StartRaceStats' 4th argument** is an indicator group that follows the leader (0x82D4F470, AddFollowIndicator's list). Its only traced
+  reader is the replay serializer (research/FTL_LEADER.md), so nothing is drawn for it here.
+
+Found and fixed:
+
+1. The race manager never got the racers' positions on TU3's graph (the host kept a tick's frames for Skate 2 graphs only): every split
+   was 0, second place showed 0:00.00, and unfinished racers were placed by player number. Now the places and gaps are live.
+2. The manager followed Skate 2's rules. `RaceManager::tu3` follows Skate 3's (above); Skate 2's graph keeps its own.
+3. The board's time text was a guess (M:SS.cc). It is retail's now. INFERRED still: the format's field widths (`time_text`).
+4. The race times table, online and career, shows hundredths, and online DNF for a racer without a time.
+5. The board's data had TU3's six rows, so a seventh and an eighth player had none, in every online mode. The movie has eight row clips
+   (player_0 .. player_7): the data now grows to eight (HOST).
+6. The Hall of Meat bail HUD online showed the total alone. It now has the five rows Party Play has (speed, drop, air time, duration,
+   rotation), from the same meters.
+
+Run again after the fixes (two hidden games, local server): race_univ_01 with `--` and `+22.12` on both boards and 08.25 / 12.06 in the
+table; hom_univ_01 with a 1,033 bail shown as 100 bone + 933 air bonus and 1,291 / 1,033 on both boards. The unit test is
+`mission_objective_runtime` (death_race); the board of eight is in `skate3_hud_colour_check` (by hand).
+
+Looked at and right: Hall of Meat's score (bone + bonus, best of a player's three bails, own turn only), the total equal to the board
+after each turn, round and turn marks, the own row's highlight, the results table; the race's gate marks, "Gate Passed!" and finish text.

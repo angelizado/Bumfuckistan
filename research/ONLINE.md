@@ -574,7 +574,7 @@ and `online-deathrace-s3.md` (this port's side).
 - **The race manager** (`missions/include/skate3/missions/challenge_race.hpp`): the Rust port's race.rs
   (cChallengeRaceManager): legs of gate centres (a leg's SplitTimeTriggers: in Skate 3's races the finish volume alone),
   each racer's estimated time to finish = distance along the legs / 9, ranks by its sort (finished, racing, left), the
-  leaderboard rows every 30 updates. Updated once a tick after the timers (`ChallengeRuntime::after_timers`; the online host
+  leaderboard rows every 30 updates (Skate 3's own rules, where they differ: ONLINE_HOM_DEATHRACE.md 7). Updated once a tick after the timers (`ChallengeRuntime::after_timers`; the online host
   calls it after voting::update, before the effects, as system.rs orders them). HOST: plain float lengths where the Rust
   port uses its VMX stand-ins.
 - **Natives** (`challenge_natives.cpp`, "==== Death Race ===="): Race.* (11), Map.AddRaceGate / CheckPoint / Finish /

@@ -23,6 +23,7 @@
 #include "skate3/assets/hud_leaderboard.hpp"
 #include "skate3/assets/hud_dpo.hpp"
 #include "skate3/assets/end_challenge.hpp"
+#include "skate3/assets/hud_party.hpp"
 #include "skate3/assets/hud_timer.hpp"
 #include <array>
 #include <cstring>
@@ -1068,7 +1069,7 @@ public:
                     out.place = row.place; out.name = "#" + skater_name(row.player); out.number = row.number;
                     out.score = row.score < 0 ? std::string("#DNF") : assets::leaderboard_hud_value(0, row.score, 0.f);
                     out.status = row.status;
-                    if (row.time >= 0.f) out.time = "#" + assets::timer_hud_text(row.time);
+                    if (row.time >= 0.f) out.time = "#" + assets::HudHomScoringScreen::time_text(row.time); // 0x8265E950 / 0x8265F660: BuildTimeFormatString with hundredths
                     table.rows.push_back(std::move(out));
                 }
             std::stable_sort(table.rows.begin(), table.rows.end(), [](const auto& a, const auto& b) { return a.place < b.place; });

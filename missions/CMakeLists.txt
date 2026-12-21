@@ -94,8 +94,8 @@ if(BUILD_TESTING)
     set_tests_properties(online_challenges_lab PROPERTIES PASS_REGULAR_EXPRESSION "PARTY_ALL [0-9]+ challenges, 0 not finished")
     # ==== Death Race ==== an online race of eight (the server's most; TU3's online start scenes stop at six racers, the script takes the sixth's)
     add_test(NAME online_death_race_eight COMMAND skate3_challenge_lab "${_party_db}" race_univ_02 --party 8 --online --game-mode 5 --auto --frames 120000)
-    # passes on the script's result rows (player, place, race points, time ...) with the eighth racer placed eighth
-    set_tests_properties(online_death_race_eight PROPERTIES PASS_REGULAR_EXPRESSION "online complete .*\\{7, 8, 0, " FAIL_REGULAR_EXPRESSION "\\] ERROR|\\] MISSING|NOT FINISHED")
+    # passes on the script's result rows (player, place, race points, time ...) with the eighth racer placed eighth, and all eight on the board
+    set_tests_properties(online_death_race_eight PROPERTIES PASS_REGULAR_EXPRESSION "online complete .*\\{7, 8, 0, .* board 8" FAIL_REGULAR_EXPRESSION "\\] ERROR|\\] MISSING|NOT FINISHED")
     # ==== Hall of Meat ==== TU3's online battle (type 33): each turn's bail scores, and the result rows carry those points
     add_test(NAME online_hall_of_meat COMMAND skate3_challenge_lab "${_party_db}" hom_univ_01 --party 2 --online --game-mode 5 --auto --frames 60000)
     set_tests_properties(online_hall_of_meat PROPERTIES PASS_REGULAR_EXPRESSION "online complete \\{\\{0, 1, 5000, .*\\{1, 2, 3500, " FAIL_REGULAR_EXPRESSION "\\] ERROR|\\] MISSING|NOT FINISHED")

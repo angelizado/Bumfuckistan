@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "skate3/missions/challenge_race.hpp"
 #include "skate3/missions/runtime.hpp"
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <limits>
@@ -11,7 +13,23 @@ void require(bool value,const char* message){if(!value)throw std::runtime_error(
 Mission synthetic(std::string source){Mission m;m.id="synthetic";m.district="DIST_Test";m.objectives.push_back({"objective","objective","",std::move(source),"synthetic"});return m;}
 Frame known(){Frame f;f.in_sequence=f.sequence_completed=f.went_off_board=f.wiping_out=f.used_session_marker=false;f.trick_groups=f.trick_groups_this_frame=std::set<std::string>{};return f;}
 }
+// ==== Death Race ==== Skate 3's race manager (challenge_race.hpp, tu3): two racers on a straight course, gates at 90 and 180.
+void death_race(){
+    RaceManager race;race.tu3=true;race.add_player(0);race.add_player(1);race.players[0].race_timer_id=0;race.players[1].race_timer_id=1;
+    race.start_race({0,0,0},{{{90,0,0},{180,0,0}}});
+    std::array<float,2> x{100,45};float clock=5;std::vector<RaceManager::HudRow> rows;int written=0;
+    const auto run=[&]{for(int i=0;i<=RaceManager::kUpdateFrames;++i)if(auto r=race.update([&](int id){return RaceManager::V3{x[static_cast<std::size_t>(id)],0,0};},[&](int){return clock;});!r.empty()){rows=r;++written;}};
+    const auto near=[](float a,float b){return std::fabs(a-b)<1e-4f;};
+    run();
+    // racer 0 is 10 past the first gate without its trigger: that gate is passed over (80 left, not 10 + 90); 135 left for racer 1
+    require(written==1&&rows.size()==2,"race board not written once in 30 updates for every racer");
+    require(rows[0].rank==1&&rows[1].rank==2&&near(*rows[0].time,0)&&near(*rows[1].time,55.f/9.f),"race places or gap wrong");
+    race.players[0].finished=true;race.players[0].finished_time=8;clock=10;x={180,90};
+    run();
+    require(rows[0].finished&&near(*rows[0].time,8)&&!rows[1].finished&&near(*rows[1].time,90.f/9.f+2.f),"race gap after the leader's finish wrong");
+}
 int main(int argc, char** argv){try{
+    death_race();
     {
         // Alternative groups may share the same objective record while requiring different scores.
         Mission m=synthetic("return true");

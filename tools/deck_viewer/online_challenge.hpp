@@ -1638,6 +1638,8 @@ private:
                         if (f.player == static_cast<std::int32_t>(voter)) f.vote = score;
                     if (const auto p = pending_votes_.find(voter); p != pending_votes_.end() && p->second == score) pending_votes_.erase(p);
                 }
+        }
+        if (skate2_graph_ || challenge_.type == 19) { // ==== Death Race ==== TU3's race manager reads the racers' positions too (tester_base)
             for (auto& s : seats_) s.now.reset();
             for (const auto& f : frames) seats_[static_cast<std::size_t>(f.player)].now = f;
         }

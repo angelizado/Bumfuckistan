@@ -12762,7 +12762,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     pt.hom_bone_score=bail->score;for(const auto level:bail->levels)if(level>=assets::BailDamageLevel::break_part)++pt.bones_broken;
                     // Hall of Meat: BailScoringOutData word 299 = the bone score + the bonus sum 82DADA30, as Party Play (it sent the bone
                     // score alone while the homscoring HUD showed both; research/ONLINE_HOM_DEATHRACE.md 3)
-                    if(hom_bonus)pt.hom_bone_score=*pt.hom_bone_score+hom_bonus->bonus();}
+                    if(hom_bonus){pt.hom_bone_score=*pt.hom_bone_score+hom_bonus->bonus();party_hom_metrics=hom_bonus->metrics();}}
                 if(score_feed.loaded()){ // ==== online ==== the rest of what the facts read (online_facts_frame.hpp)
                     pt.physics=true;pt.score=&score_feed.module().state();pt.physical_state=rf::state_value(state);
                     pt.regular_stance=online_facts_regular_stance;pt.riding_fakie=online_facts_fakie;pt.riding_switch=online_facts_switch;
@@ -24980,7 +24980,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                     const auto online_num=[&](std::size_t k){return k<online_rr.values.size()&&online_rr.values[k].kind==party_play::V::Kind::Number?online_rr.values[k].n:0.0;};
                                     assets::EndChallengeTable::Row r;r.place=static_cast<int>(online_num(0));r.name="#"+online_rr.name;
                                     r.score=assets::leaderboard_hud_value(0,static_cast<int>(online_num(1)),0.f);r.number=static_cast<float>(online_num(2));r.status=online_rr.status;
-                                    if(online_rr.time>=0.f)r.time="#"+assets::timer_hud_text(online_rr.time);
+                                    // 0x8265F660 (R): BuildTimeFormatString with its hundredths; below 0 (no finish) ID_RACE_DNF
+                                    r.time=online_rr.time>=0.f?"#"+assets::HudHomScoringScreen::time_text(online_rr.time):std::string("ID_RACE_DNF");
                                     if(online_rr.name==online.nickname())online_table.self_rank=r.place;
                                     online_table.rows.push_back(std::move(r));}
                                 std::stable_sort(online_table.rows.begin(),online_table.rows.end(),[](const auto& a,const auto& b2){return a.place<b2.place;});
@@ -25203,13 +25204,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 for(const auto& online_dpo_missing:online_dpo->missing()){static std::set<std::string> online_dpo_told;if(online_dpo_told.insert(online_dpo_missing).second)std::cout<<"ONLINE_CHALLENGE score bar: no native "<<online_dpo_missing<<'\n';}
                             }
                             // Hall of Meat's bail score (hud2/homscoring, Party Play's host): up from the start of the local skater's bail while the
-                            // round has the HoM visuals on, the score each tick, down when the skater recovers. PROVISIONAL as Party Play's:
-                            // the score alone (here the round's own held HoM score, what its script reads), no metric or bonus rows.
+                            // round has the HoM visuals on, the score each tick (the round's own held HoM score, what its script reads) with
+                            // the five metric / bonus rows as Party Play's, down when the skater recovers.
                             if(auto* online_hom=menu->hud_homscoring_screen()){const bool online_bailing=online_idle_tick.wipeout_state;
-                                if(online_bailing&&!online_hom->showing()&&online_host->hom_visuals_enabled()&&!online_hom_bail){online_hom->set({});online_hom->show(true);std::cout<<"ONLINE_CHALLENGE HoM score shown\n";}
+                                if(online_bailing&&!online_hom->showing()&&online_host->hom_visuals_enabled()&&!online_hom_bail){party_hom_metrics={};online_hom->set({});online_hom->show(true);std::cout<<"ONLINE_CHALLENGE HoM score shown\n";}
                                 if(online_bailing)online_hom_bail=true;
-                                else if(online_hom_bail){online_hom_bail=false;if(online_hom->showing()){online_hom->show(false);std::cout<<"ONLINE_CHALLENGE HoM score hidden ("<<online_host->hom_wipeout_score()<<")\n";}}
-                                if(online_hom->showing()){assets::HudHomScoringScreen::Data online_hom_data;online_hom_data.score=static_cast<int>(online_host->hom_wipeout_score());online_hom->set(online_hom_data);}
+                                else if(online_hom_bail){online_hom_bail=false;if(online_hom->showing()){online_hom->show(false);const auto& online_hm=party_hom_metrics;
+                                    std::cout<<"ONLINE_CHALLENGE HoM score hidden ("<<online_host->hom_wipeout_score()<<"; bonus speed "<<online_hm.scores[0]<<", drop "<<online_hm.scores[1]<<", air "<<online_hm.scores[2]<<", duration "<<online_hm.scores[3]<<", rotation "<<online_hm.scores[4]<<")\n";}}
+                                if(online_hom->showing()){online_hom->units=menu->game_settings().units;assets::HudHomScoringScreen::Data online_hom_data;online_hom_data.score=static_cast<int>(online_host->hom_wipeout_score());
+                                    for(std::size_t online_i=0;online_i<5;++online_i){online_hom_data.bonus_scores[online_i]=party_hom_metrics.scores[online_i];online_hom_data.bonus_data[online_i]=party_hom_metrics.values[online_i];}
+                                    online_hom->set(online_hom_data);}
                             }
                             // HUD2.StartCountdown: the 3-2-1-GO (hud2/hudcountdown) follows the countdown timer's whole seconds
                             if(auto* cd=menu->hud_countdown_screen()){
