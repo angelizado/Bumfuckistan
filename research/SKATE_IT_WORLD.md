@@ -231,5 +231,9 @@ knows; the X Games mission arrows, `xgames_missions_V5` with an `arrow` texture:
 - The start: Skate It's freeskate_spawn_locator stands 0.4 .. 1.5 m above the ground; with the spawn's own 1 m drop London's and Plan
   B's skaters landed at 7 m/s and ran out. The level's start is put on the ground by TU3's Challenge Map arrival ray (WORLDS.md 2).
 - Culling: a cull on / off pair at the X Games spawn differs in 0.2 % of the pixels (mean 0.09): only back faces go.
-- Not checked: by hand with a pad; a Locations-list screenshot (the log lists 14 levels in the category); Dynamic Lighting / weather /
-  night with these levels; a test folder.
+- Not checked: by hand with a pad; a Locations-list screenshot (the log lists 14 levels in the category); weather / night with
+  these levels; a test folder.
+- Dynamic Lighting (2026-12-20, branch `lights-perf`): it replaced the lightmap with its grey live light, and a level's colours
+  are its colour table's (the albedo maps are near grey): every level drew grey. map.frag now keeps the table's colour at the
+  texel and takes the live light's level (the 512-texel ramp case of the live light's stand-in lightmap). Paris spawn: grey
+  before, the level's sand and stone again after, as with Dynamic Lighting off.

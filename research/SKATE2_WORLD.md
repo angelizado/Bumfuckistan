@@ -218,6 +218,14 @@ Before: San Vanelona had no grade (load_retail_colour_lut asks University's `cc_
   (SKATE1_WORLD.md 4b). Note: `--map-view lightmap` shows the lightmap without the composite's 1.41 gain, so it reads half these values.
   Both games' bakes shade far deeper than Skate 3's (shade / sun 0.06 Skate 2, 0.2 Skate 1, against 0.27): a single k keeps the sun /
   shade split and the game's sunlit brightness; the shade comes out a little lighter than the game's.
+- On the programs (2026-12-20, branch `lights-perf`; user: "skate 2 ... rendering is like so much worse after the shader
+  rewrite"): Dynamic Lighting whitens a program's lightmap (bank word 33, so selected = 1) and scales its exposure by the live
+  light, but the chromaticity map still multiplied in: the baked light's colour and level under any sky, the shade's blue.
+  The spawn's ground drew 65 / 77 / 98 (mean R / G / B) where the path before the programs drew 66 / 66 / 65. The programs'
+  chromaticity fetch (tools/generate_world_shader.py bridge `s2chroma`, map.frag s3_world_s2chroma_grad / _lod) now reads
+  1 / 4.5 while Dynamic Lighting lights the pixel, so selected^2 x chroma x 4.5 = 1 and the live light alone lights it: 72 / 72 /
+  73. With Dynamic Lighting off nothing changes. Left as the programs draw it: their highlights and reflections (the building
+  a little bluer than before the rewrite, the paving's pattern stronger).
 
 ## 4. Online (RECOVERED rules; see notes s2world-challenges.md)
 

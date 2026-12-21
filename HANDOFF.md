@@ -22,6 +22,32 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+STREET LAMPS FROM A VOLUME; SKATE 2 AND SKATE IT UNDER DYNAMIC LIGHTING (2026-12-21, branch `lights-perf` from CE main 9998c581,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "the lights driiftys added drop your fps
+  by near 100-200fps depending on the area theres gotta be a better way", "skate 2 ... rendering is like so much worse after the
+  shader rewrite")
+- Skate 2: with Dynamic Lighting on its programs kept the baked light's colour (the chromaticity map), the shade's blue under
+  any sky. They read a neutral colour while Dynamic Lighting lights the pixel (tools/generate_world_shader.py bridge, map.frag
+  s3_world_s2chroma_*): the spawn's ground 65 / 77 / 98 -> 72 / 72 / 73 (66 / 66 / 65 before the rewrite). research/SKATE2_WORLD.md 3g.
+- Skate It (found on the way): with Dynamic Lighting on every level drew grey; it keeps its colour table's colour now.
+  research/SKATE_IT_WORLD.md 7.
+- Street lamps: their light on the world comes from a volume drawn once a frame (lamp_volume.frag; map.frag host_lamp_volume)
+  where each pixel looped over every lamp in reach, in the frames whose lit grid cells hold more than 6.5 lamps. University
+  spawn at 1440p: 323 -> 353 fps with the lamps on (438 with them compiled out). No faster where few lamps reach a pixel
+  (DownTown's and Skate 2's spawns): the loop stays there. The frame block and the lamp functions moved into
+  renderer/shaders/frame_block.glsl and host_lamp_reach.glsl (both shaders include them). research/PERFORMANCE.md 23 has the
+  measurements, what was tried and dropped, and what is left (the skater's lamps 0.23 ms, the painted glow 0.27 ms).
+- New switches: SKATE3_LAMP_VOLUME=0 / ab, SKATE3_FORCE_OFF_AB=<hex>, SKATE3_LAMP_PARTS_AB=<bits> (measurement).
+- Checked: full build exit 0, ctest -E world_query_candidate 265 / 265 (with CE main c16e5627 merged in; before that mods_builtin
+  failed on the shipped presets, which main's b5a03530 fixed). Tick-paced stills: University by day on the user's settings and
+  Skate 2 with the mods off are the SAME FILE as CE main's exe; DownTown at night the same file as the loop (the volume is not
+  taken there); University at night, volume against loop, 0.2 .. 0.27 of 255 a channel on average (2.7 % of the pixels over
+  2), from 22 m up 0.2 .. 0.34 (a lamp's pool seen through the wide box's 4 m cells is a few levels off). No validation
+  message in any run.
+- Not checked: by hand with a pad; AMD / Intel GPUs (a 3D image drawn layer by layer: a device that cannot keeps the loop);
+  the volume's look on a custom map and in a skate.Park; the lamps' cost in the areas the user meant.
+- State: committed on `lights-perf`, NOT merged, not pushed. Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Lamps and Skate 2 Lighting`,
+  build 422969 (the user's game data copied in, updates off; its hidden smoke run exited clean).
 PB LEADERBOARD: A 1-UP'S ROUNDS ARE SESSIONS OF THEIR OWN (2026-12-21, branch `pb-1up-rounds` from CE main 22ed79b0, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "for 1ups, pbs should do by round")
 - tools/deck_viewer/main.cpp pb_frame: a 1-Up's run goes into the session "<mode>|<challenge>|<map>|round N", titled "<title> Round N".
