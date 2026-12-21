@@ -34,6 +34,7 @@ PB LEADERBOARD: A 1-UP'S ROUNDS ARE SESSIONS OF THEIR OWN (2026-12-21, branch `p
   overlay's sessions list shows the three rounds (notes pb-1up-rounds.png). ctest 263 / 264 in a fresh build tree (mods_builtin's random-weather odds check, then it passed alone twice; pb_book_units passes).
 - NOT checked: an online 1-Up (same code path, round from the same variable); 1-Up runs saved before this stay in their old all-rounds
   session (no migration).
+- MERGED into CE main 57ad4e29 (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 ONLINE HARDENING: TWO INPUT CHECKS (2026-12-20, branch `online-hardening`, worktree `..\.CLAUDE WORKSPACES\skate3-ce-online-hardening`, side session
 of CE main; user: "look over all our netcode and wispps")
 - A review of the online code and of the files players share. Two changes: a `.blend` map is exported with Blender's `--disable-autoexec`
