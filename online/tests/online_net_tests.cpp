@@ -7,6 +7,7 @@
 #include "skate3/online/client.hpp"
 #include "skate3/online/codec.hpp"
 #include "skate3/online/crypto.hpp"
+#include "skate3/online/demo_owner.hpp"
 #include "skate3/online/facts.hpp"
 #include "skate3/online/frames.hpp"
 #include "skate3/online/protocol.hpp"
@@ -1599,6 +1600,23 @@ void spectate_cycle() {
 
 // ==== hardware IDs ==== (0.3.8 hardware.rs) digests from Python's hmac (HMAC-SHA-256, key "skate2-pc hardware id v1", the kind
 // byte then the normalized value), and the Rust port's own placeholder / SMBIOS cases.
+// ==== demo owner ==== (demo_owner.hpp) a demo's owner line: sealed to a key, opened only with its secret half, refused changed
+void demo_owner() {
+    Key32 secret{}, other{};
+    check(random_bytes(secret) && random_bytes(other), "random keys");
+    DemoOwner owner{"Skater 1", {hardware::id_of(hardware::kind::MACHINE_ID, "0123456789abcdef0123"), hardware::id_of(hardware::kind::BOARD_SERIAL, "PF2ABC12")}};
+    const Bytes box = seal_demo_owner(owner, x25519_base(secret));
+    check(box.size() == 32 + 1 + 1 + 8 + 1 + 2 * 33 + 16, "a box: the ephemeral key, the payload, the tag");
+    check(open_demo_owner(box, secret) == owner, "the secret half opens it: the name and the IDs");
+    check(!open_demo_owner(box, other), "another key does not");
+    Bytes changed = box;
+    changed[40] ^= 1;
+    check(!open_demo_owner(changed, secret) && !open_demo_owner(ByteSpan(box).first(box.size() - 1), secret), "a changed or cut box is refused");
+    check(seal_demo_owner(owner, x25519_base(secret)) != box, "each box is fresh (its ephemeral key)");
+    DemoOwner none{std::string(80, 'x'), {}};
+    check(open_demo_owner(seal_demo_owner(none, x25519_base(secret)), secret)->name.size() == 64, "a long name is cut to 64 bytes; no IDs is a box too");
+}
+
 void hardware_ids() {
     namespace hw = hardware;
     const auto hex = [](const hw::HardwareId& id) {
@@ -1681,6 +1699,7 @@ int main(int argc, char** argv) {
     protocol_17();
     protocol_19();
     hardware_ids();
+    demo_owner();
     facts_scopes();
     for (const auto& [name, test] : {std::pair<const char*, void (*)()>{"custom items", custom_items}, {"custom items client", custom_items_client}}) {
         try { test(); } catch (const std::exception& e) { check(false, std::string(name) + " threw: " + e.what()); }

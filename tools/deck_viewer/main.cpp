@@ -88,6 +88,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "online_play.hpp" // ==== online ==== online play on the Skate 2 Rust port's servers
 #include "update_check.hpp" // ==== update check ==== Options > Check for Updates
 #include "skate3/online/spectate_cycle.hpp" // ==== online ==== LB + B spectate cycling
+#include "skate3/online/demo_owner.hpp" // ==== demo owner ==== who recorded a demo, sealed
 #include "board_wheel_spin.hpp" // ==== online ==== the other players' boards roll their wheels
 #include "online_boundary.hpp" // ==== online ==== an online game's play-area boundary (static near its edge, sent back outside)
 #if defined(SKATE3_HAS_MISSIONS)
@@ -16340,6 +16341,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)line+=(r+k?",":"")+hex(l.rows[r][k]);
                     h.world.push_back(line);}
             }
+            // ==== demo owner ==== (user 2026-12-21: "make demo files include id that is sent off to servers normally get so we can catch
+            // people who are cheating in party play") who recorded the run, sealed to the moderators' key: the online name and this
+            // machine's hardware IDs, read only by tools/demo_id; every clip of the run carries it, and a re-saved demo keeps its own
+            h.owner=skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local()});
             history.begin(std::move(h),history_seal);history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;history_physics_start=physics_mode;
             demo_round_noted=DemoRound{}; // ==== round events ==== a new run notes from a free skater with nothing of a round's
             // a teleport asked before the first tick (a map travel's arrival at a Challenge Map location: the new run puts the skater
