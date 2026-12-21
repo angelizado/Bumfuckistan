@@ -14,9 +14,14 @@ game but keep the flickit system no 2 analog stick bullshit". Players' page: doc
   (`modding::realistic_request()`). Off by default (`realistic_mod = off` in config.ini).
 - `tools/deck_viewer/main.cpp` `realistic_sync` (before every tick, at the top of `control_tick`) decides the tuning the tick runs with
   (`realistic_now`) and `realistic_apply` puts it into the player's objects, each value from a stock copy:
-  - live play: the mod's request (or the `--realistic` test switch); **online (signed in or in a game): always stock**. Each client
-    simulates only its own skater and sends poses (research/ONLINE.md), and the protocol is the Rust port's: no settings handshake
-    can be added without the server, so a tuned skater is never allowed online.
+  - live play: the mod's request (or the `--realistic` test switch); **online: stock, unless the game's host allows custom
+    physics** (signed in but not in a game: stock). Each client simulates only its own skater and sends poses (research/ONLINE.md),
+    so the host decides whether tuned skaters may play: Host Actions > Allow Custom Physics sends the Rust port server's challenge
+    option `CUSTOM_PHYSICS` (3), which the server tells every member and later joiners (`Session::custom_physics`; research/ONLINE.md
+    "Custom Physics"). User 2026-12-21: "add a host option where people can allow custom physics ... so people that want to play
+    with realistic mod on online can but host has to allow it".
+  - **Party Play: always stock** (user 2026-12-21, asked whether the mod should keep running there: "Stock in Party Play"): its
+    Difficulty sets Easy / Normal / Hardcore for the whole party (`party->running()` in `realistic_sync`).
   - a played demo / TAS run: the file's `set realistic <text>` (no line = stock: an old demo or one made without the mod) and its
     `set realistic_changes <tick>=<text>|...`, each change before its tick. The PC's own mod is never read in a playback.
   - a change in live play (a row moved in the pause menu) is applied before the next tick and added to the history's header

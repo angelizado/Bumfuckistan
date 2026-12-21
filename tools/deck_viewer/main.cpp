@@ -15062,7 +15062,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         // ==== Realistic Mod ==== before every tick: the tuning this tick runs with (realistic_now). A playback: the file's start and its
         // changes up to this tick. Live play: the mod's request, stock while online (each player's own game simulates only its own skater
-        // and sends poses, so a tuned skater online would play by other rules than everyone else: never). A live change is noted in the
+        // and sends poses, so a tuned skater online would play by other rules than everyone else) unless the game's host allows custom
+        // physics (Host Actions; ==== custom physics ====), and stock in Party Play, whose Difficulty sets the physics for the whole party
+        // (user 2026-12-21: "Stock in Party Play"). A live change is noted in the
         // history's header ("realistic_changes <tick>=<text>|...") so a clip that crosses it plays back with it.
         // ==== Realistic Mod ==== realistic_now into the player's simulation, each value from its stock copy (taken at the first change).
         // Stock tuning = every stock value put back, exactly. The player's objects only: Reda, the ghosts and the living world have their own.
@@ -15198,9 +15200,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(realistic_from_file){
                 want=realistic_file_start;
                 for(const auto& [at,t]:realistic_file_changes)if(at<=demo_tick)want=t;
-            }else if(!online_play::Session::instance().connected()&&!online_play::Session::instance().in_game()){
+            }else if(const auto& net_session=online_play::Session::instance();net_session.in_game()?net_session.custom_physics():!net_session.connected()){
+                bool party_on=!party_play_arg.empty(); // Party Play: stock, the whole scene (its first ticks come before the party runs)
+#if defined(SKATE3_HAS_MISSIONS)
+                party_on=party_on||(party&&party->running());
+#endif
+                if(!party_on){
                 if(realistic_later&&demo_tick>=realistic_later->first){realistic_cli=realistic_later->second;realistic_later.reset();} // (test switch)
-                want=realistic_cli?*realistic_cli:modding::realistic_request();}
+                want=realistic_cli?*realistic_cli:modding::realistic_request();}}
             if(want==realistic_now)return;
             realistic_now=want;
             realistic_apply();
@@ -23312,7 +23319,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu->set_online_mode(online_in?(online_for_menu.challenge_game()?"ONLINE_CHALLENGE":"ONLINE_FREESKATE"):"",online_in&&online_for_menu.is_host(),online_in&&online_for_menu.round_busy(),online_for_menu.game_private(),online_in&&online_for_menu.can_leave_challenge());
                 menu->set_party_play_plus(party_play_plus_on(mod_launcher)); // ==== Better Party Play ====
                 if(!menu->party_round_count)menu->party_round_count=[](const std::string& c){const auto& m=party_play::one_up_round_counts();const auto it=m.find(c);return it==m.end()?0:it->second;};
-                menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0); // ==== online 0.3.6 ====
+                menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0,online_for_menu.custom_physics_offered()?int(online_for_menu.custom_physics()):-1); // ==== online 0.3.6 ==== (==== custom physics ====)
                 menu->set_online_signed_in(online_for_menu.connected()); // ==== EA Nation sign-out ==== the Options tab's Sign in / Sign out row
                 { // ==== update check ==== the Check for Updates row's subtext is this build's version (its release's tag once known: the
                   // launcher's last answer, gamedata\launcher\update-releases.json, or a check's); a check's answer in Skate 3's own popup
@@ -24345,6 +24352,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             online_private_done=true;std::cout<<"ONLINE test: session private "<<(online.set_private(!online.game_private())?"asked":"refused")<<'\n';}
                         if(const auto online_colon=online_move_test.find(':');online_colon!=std::string::npos&&!online_move_done&&online.in_game()&&online.seconds_in_game()>std::atof(online_move_test.c_str())){
                             online_move_done=true;std::cout<<"ONLINE test: move to "<<online_move_test.substr(online_colon+1)<<' '<<(online.move_game(online_move_test.substr(online_colon+1))?"asked":"refused")<<'\n';}
+                        // ==== custom physics ==== env SKATE3_ONLINE_TEST_CUSTOM_PHYSICS=<seconds>: the host's Allow Custom Physics that long into a game
+                        static const std::string online_physics_test=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_CUSTOM_PHYSICS")==0&&e)v=e;std::free(e);return v;}();
+                        static bool online_physics_done=false;
+                        if(!online_physics_test.empty()&&!online_physics_done&&online.in_game()&&online.seconds_in_game()>std::atof(online_physics_test.c_str())){
+                            online_physics_done=true;std::cout<<"ONLINE test: custom physics "<<(online.set_challenge_option(online_play::net::option::CUSTOM_PHYSICS,1u)?"asked":"refused")<<'\n';}
                         // env SKATE3_ONLINE_TEST_START=<seconds>: the host's Start Challenge that long into a game
                         static const std::string online_start_test=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_START")==0&&e)v=e;std::free(e);return v;}();
                         static bool online_start_done=false;
@@ -24531,6 +24543,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                         [](int online_i){online_play::Session::instance().set_challenge_option(online_play::net::option::ROUND_LOCK,static_cast<std::uint32_t>(std::max(0,online_i)));},"#Round Lock");}
                                 else online_notices.push_back("Challenge Options change in the lobby");}
                             else if(online_action=="CopyLobbyCode"){if(const auto code=online.lobby_code())viewer.text_clipboard().set(std::to_string(code));} // ==== lobby codes ==== Host Actions' lobby code line
+                            else if(online_action=="HostCustomPhysics"){if(!online.set_challenge_option(online_play::net::option::CUSTOM_PHYSICS,online.custom_physics()?0u:1u))online_notices.push_back("Only the host changes the session");} // ==== custom physics ==== Host Actions: Allow / Disable Custom Physics (the label follows the server's answer)
                             else if(online_action=="HostPrivacy"){if(!online.set_private(!online.game_private()))online_notices.push_back("Only the host changes the session");} // Host Actions: Make Session Private / Public
                             else if(online_action=="OnlineChallengeMap")online_notices.push_back("The Online Challenge Map needs the Challenge Map screen (the game's data)");
                             // ==== EA Nation sign-in / sign-out ==== (user, 2026-11-27: "make the sign out of ea nation actually do summit")

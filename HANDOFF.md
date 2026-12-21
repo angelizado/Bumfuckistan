@@ -47,8 +47,7 @@ STREET LAMPS FROM A VOLUME, THE SKATER'S LAMPS; SKATE 2 AND SKATE IT UNDER DYNAM
   and take the rest from the volume (a slight tint on him at the University's densest lamps, 2.8 % of the frame's pixels over
   2 of 255, the most 37; next to nothing at DownTown's and Skate 2's). Old way -> new in one run, the skater on the ground:
   University's densest lamps 3.20 -> 2.90 ms (313 -> 344 fps), DownTown's 3.31 -> 2.91 (302 -> 344), Skate 2 (298, 897) 3.11 ->
-  3.00, Skate 2 (236, 361) 2.17 -> 2.04 (461 -> 490), University spawn 2.92 -> 2.81, DownTown spawn unchanged. Branch
-  `lights-perf-far-lamps` (3e78d753) is an earlier state of the same work: superseded, delete when this is merged.
+  3.00, Skate 2 (236, 361) 2.17 -> 2.04 (461 -> 490), University spawn 2.92 -> 2.81, DownTown spawn unchanged.
 - Switches: SKATE3_LAMP_VOLUME=0 / ab / all / world, SKATE3_FORCE_OFF_AB=<hex>, SKATE3_LAMP_PARTS_AB=<bits> (4 / 8 / 40 the
   skater's three changes the old way, + 100 in every window); SKATE3_LAMP_STATS=1 also lists where a map's lamps stand closest
   and how many reach the skater. A spawn for a measurement is a place only if the log's `WORLD arrival grounded at` changed
@@ -63,8 +62,29 @@ STREET LAMPS FROM A VOLUME, THE SKATER'S LAMPS; SKATE 2 AND SKATE IT UNDER DYNAM
   change as he moves); the launcher's tests (untouched); AMD / Intel GPUs (the fill draws a 3D image's layers from one draw, six
   ranges of them as six targets: a device without shaderOutputLayer or with under 6 colour targets keeps the loop); the
   volume's look on a custom map and in a skate.Park; other dense places than the ones measured.
-- State: committed on `lights-perf`, NOT merged, not pushed. Test folder: `.TESTING BUILDS\Skate 3 Community Edition - Lamps and
+- State: merged into CE main 2026-12-21 (the user: "Merge it"), not pushed. Test folder (made before the merge): `.TESTING BUILDS\Skate 3 Community Edition - Lamps and
   Skate 2 Lighting`, build 912234 (the user's game data copied in, updates off; its hidden smoke run exited clean).
+CUSTOM PHYSICS: THE HOST LETS REALISTIC MOD PLAY ONLINE; PARTY PLAY STOCK (2026-12-21, branch `custom-physics` from CE main c16e5627,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-custom-physics`, side session of CE main; user: "add a host option where people can allow custom
+  physics, still force physics modes in party play, so people that want to play with realistic mod on online can but host has to allow
+  it", "add it to wispps server", "Stock in Party Play", "make it so this still works with the current server version and will just
+  show up when the server updates and allows it")
+- Server side (needs Wispp): Rust port branch `custom-physics` (34d5355 + 9e6d11c on upstream 0.3.9 3fdf82a, worktree
+  `.CLAUDE WORKSPACES\skate2-custom-physics`, not pushed): challenge option CUSTOM_PHYSICS = 3, the game's, any phase, told to every
+  joiner (off too); the moderation panel's new Client column (Skate 3 / Skate 2). cargo test -p skate2-net --lib 180 / 180.
+- CE: Host Actions gets Allow / Disable Custom Physics (between Make Session Private and the lobby code) only once the server has said
+  the option's state; on today's server there is no line and play is stock. realistic_sync: in a game the Realistic Mod's request when
+  the host allows it, else stock; Party Play: always stock (the scene, from its first tick). research/ONLINE.md "Custom Physics",
+  research/modding/REALISTIC_MOD.md, docs/MODDING.md "Recordings and online". Test aid env SKATE3_ONLINE_TEST_CUSTOM_PHYSICS=<s>.
+- Checked (hidden runs, local servers, test names): two games on the custom-physics server: the host stock until it allowed (its
+  --realistic tuning on at tick 623), a later joiner heard it on joining (on at tick 11); the menu line read Allow, A sent it, then it
+  read Disable; on the 0.3.8 server Host Actions had no such line; a Party Play run with --realistic had no tuning at all.
+  Build clean, ctest 265 / 265 (this fresh tree has no online_skate2_grafts; nothing here touches it). Shots: session notes
+  custom-physics-*.png.
+- NOT checked: play by hand; a change mid-round; the panel page in a browser (its unit test renders the column).
+- MERGED into CE main 44f38860 (user: "ye merge and push to my fork then do the PR"; build clean, ctest 266 / 266), not pushed. The
+  server branch is pushed to the user's fork (l-S4M-l/skate2-rust-port `custom-physics`); the user opens the PR to skate6743/skate2-rust-port
+  themselves (a suggested body: session notes custom-physics-pr-body.md). The line shows for nobody until Wispp merges and deploys it.
 PB LEADERBOARD: A 1-UP'S ROUNDS ARE SESSIONS OF THEIR OWN (2026-12-21, branch `pb-1up-rounds` from CE main 22ed79b0, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "for 1ups, pbs should do by round")
 - tools/deck_viewer/main.cpp pb_frame: a 1-Up's run goes into the session "<mode>|<challenge>|<map>|round N", titled "<title> Round N".
