@@ -1376,6 +1376,12 @@ public:
     // ==== 0.3.6 challenge options ==== (the host's Challenge Options; ServerMessage ChallengeOption, sent again to a joiner)
     bool infinite_rounds() const { return infinite_rounds_; }
     std::uint32_t round_lock() const { return round_lock_; }
+    // ==== custom physics ==== the host's Host Actions > Allow Custom Physics (user 2026-12-21: "add a host option where people can allow custom physics ... so people that want to play with realistic mod on online can but host has to allow it"): each player's
+    // own physics settings (Realistic Mod) in this game, else stock. A server with the option tells every joiner its state, off
+    // too (offered); one without it never does: off, and Host Actions has no such line (user: "make it so this still works with
+    // the current server version and will just show up when the server updates and allows it").
+    bool custom_physics() const { return in_game_ && custom_physics_; }
+    bool custom_physics_offered() const { return in_game_ && custom_physics_known_; }
     bool challenge_ended() const { return challenge_ended_; }
     // For the round host (main.cpp): a player waits to join the Spot Battle in play, the host ended the challenge, the
     // state the battle about to load starts from, the round's user ids by player index.
@@ -2479,6 +2485,7 @@ private:
             items_.new_game(); // ==== online ==== custom items: the new game's manifests come after it
             items_manifest_at_ = -10.0;
             infinite_rounds_ = false; // ==== online 0.3.6 ==== the server says the game's options after GameJoined
+            custom_physics_ = custom_physics_known_ = false;
             lobby_code_ = 0; // ==== lobby codes ==== the host hears it after this
             code_join_ = false;
             round_lock_ = 0;
@@ -2564,6 +2571,11 @@ private:
                 if (round_lock_ != m.value && in_game_)
                     events_.push_back({"", "", m.value ? "The host has locked every round to round " + std::to_string(m.value) + "." : "The host has turned the round lock off."});
                 round_lock_ = static_cast<std::uint32_t>(m.value);
+            } else if (m.code == net::option::CUSTOM_PHYSICS) { // ==== custom physics ====
+                if (custom_physics_ != (m.value != 0) && in_game_)
+                    events_.push_back({"", "", m.value != 0 ? "The host has allowed custom physics." : "The host has turned custom physics off."});
+                custom_physics_ = m.value != 0;
+                custom_physics_known_ = true;
             }
             std::cout << "ONLINE challenge option " << int(m.code) << " = " << m.value << '\n';
             break;
@@ -3108,6 +3120,7 @@ private:
     std::optional<std::string> sign_in_notice_;
     bool infinite_rounds_ = false, challenge_ended_ = false, joining_wanted_ = false; // 0.3.6 (ChallengeOption / Ended / Joining)
     std::uint32_t round_lock_ = 0;
+    bool custom_physics_ = false, custom_physics_known_ = false; // ==== custom physics ==== ChallengeOption CUSTOM_PHYSICS (known: the server has the option)
     std::vector<std::uint8_t> carry_; // ChallengeCarry: the state the next Spot Battle loads with
     bool challenge_end_event_ = false;
     bool test_option_sent_ = false, test_end_sent_ = false; // test aids (test_extended_rounds)
