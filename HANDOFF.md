@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SLOW WALK STEP ONTO THE BOARD: NO FAKIE FLIP / BAIL FOR REGULAR (2026-12-21, branch `rollin-mount` from origin/main 87d60b45,
+  worktree .CLAUDE WORKSPACES\skate3-ce-rollin; user: "when in reg and sometimes pretty rarely in goofy when doing a slow walk to a roll
+  in ... throws u in fakie or makes u glitch out and bonce a little"; their demo `broken roll ins.s3demo`).
+- Cause: the 500 -> 100 ground mount (StepIntoMount) placed the root on the Biped's reckoning, not the ground reckoning TU3's
+  PhysicsGround Update completes first; a regular skater's root came out 180 deg off, GroundAnimation spun the deck round: fakie or a
+  bail. Fix: main.cpp `ground_entry_root` (shared with the air landing); `--host-mount-reckoning` = the old order.
+  research/MOUNT_STANCE.md "The slow walk's step onto the board".
+- Checked: build/game Release clean; ctest -E world_query_candidate 263/263; the user's demo (goofy and regular headers) and
+  scripts/offboard_step_mount.txt x3 timings in both stances (regular: bail -> rides forward; goofy unchanged); per-tick state hashes
+  equal to origin/main on clip_ride / walk remount / air mount / drop pickup (Nate pops and landings untouched).
+- Not checked: by hand; no TU3 recording has a step-on.
+- State: committed on `rollin-mount`; merge to main and push held until after 2 pm (user: "dont push anything untill 2pm").
+
 EDIT SKATER: SKATE 1 DECKS LISTED ONCE, CLEAN IN THE MENU, WORN IN GAME (2026-12-21, branch `skate1-board-dedupe` from origin/main 87d60b45,
   worktree .CLAUDE WORKSPACES\skate3-ce-s1boards, side session of local_64223dc8; user: "make sure there arent dirty and clean copies of the
   same board in the skate 1 board tab just show the dirty in game and clean in edit skater"). research/CREATE_A_SKATER.md "Skate 1's worn decks".
