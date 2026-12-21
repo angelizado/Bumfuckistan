@@ -8804,6 +8804,9 @@ struct VulkanRenderer::Impl {
                 d.samples = VK_SAMPLE_COUNT_1_BIT;
                 d.tiling = VK_IMAGE_TILING_OPTIMAL;
                 d.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+                if (std::max(p.width, p.height) > (cube ? limits.maxImageDimensionCube : limits.maxImageDimension2D)) // (Intel / AMD: 16384) a driver may fail it as out of memory
+                    throw std::runtime_error("Vulkan: texture '" + (is_white ? std::string("white") : texture(p.slot - 1).name) + "' is " + std::to_string(p.width) + "x" +
+                                             std::to_string(p.height) + ", more than this GPU takes (" + std::to_string(cube ? limits.maxImageDimensionCube : limits.maxImageDimension2D) + ")");
                 check(vkCreateImage(device, &d, nullptr, &t.image), "vkCreateImage(texture)");
                 VkMemoryRequirements req;
                 vkGetImageMemoryRequirements(device, t.image, &req);

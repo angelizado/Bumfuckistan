@@ -12,7 +12,7 @@ layout(set=0,binding=2) uniform sampler samplers[4];
 float native_strip(uint id,int index){return uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(id)],samplers[0]),ivec2(index,0),0)));}
 vec4 native_strip4(uint id,int index){return vec4(native_strip(id,index),native_strip(id,index+1),native_strip(id,index+2),native_strip(id,index+3));}
 // A world material's bank float (viewer/src/retail_world.cpp: 96 words per material, 256 words per row).
-float s3_bank_float(uint profile,uint material,uint word){uint index=(material-1u)*96u+word;return uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0)));}
+float s3_bank_float(uint profile,uint material,uint word){uint index=(material-1u)*96u+word;return uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%1024u,index/1024u),0)));}
 vec4 s3_bank_four(uint profile,uint material,uint word){return vec4(s3_bank_float(profile,material,word),s3_bank_float(profile,material,word+1u),s3_bank_float(profile,material,word+2u),s3_bank_float(profile,material,word+3u));}
 #endif
 // Visual map geometry from the converted .skate intermediate. Authored space, unchanged.
@@ -113,9 +113,9 @@ void main() {
         // / 29. HOST bridge: this uv is TU3's (u, 1 - v) (map.frag native inputs[0]), so the v term is subtracted here.
         uint profile=materials[3u*in_material+2u].w;
         uint index=(in_material-1u)*96u+28u;
-        float speed_u=uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0)));
+        float speed_u=uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%1024u,index/1024u),0)));
         index+=1u;
-        float speed_v=uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0)));
+        float speed_v=uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%1024u,index/1024u),0)));
         precise float du=s3_frame.water_time.x*speed_u;
         precise float dv=s3_frame.water_time.x*speed_v;
         precise float u=in_uv.x+du;
@@ -129,17 +129,17 @@ void main() {
         index+=2u;
         // ==== skate 2 programs ==== Skate 2's glare_defaultVS (translated listing 6..22) is the same card with one size for both axes,
         // i_glareScale (the row's word 20), and the depth of the point half of it toward the camera: word 30 = 2 of an 'S2PG' row.
-        const uint row_signature=packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0));
+        const uint row_signature=packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%1024u,index/1024u),0));
         if(row_signature==0x53315047u||row_signature==0x53325047u){ // 'S1PG' / 'S2PG'
             index-=1u;
-            const uint card=packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0));
+            const uint card=packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%1024u,index/1024u),0));
             if(card==1u||card==2u){
                 const vec2 corner=vec2(in_uv.x,1.0-in_uv.y)-0.5;
                 vec2 size=vec2(in_lightmap_uv.x,1.0-in_lightmap_uv.y);
                 float pull=0.25;
                 if(card==2u){
                     index-=10u;
-                    size=vec2(uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0))));
+                    size=vec2(uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%1024u,index/1024u),0))));
                     pull=0.5;
                 }
                 const mat4 vp=pc.view_projection;
@@ -187,7 +187,7 @@ void main() {
     if((materials[3u*in_material+1u].w&128u)!=0u){
         uint profile=materials[3u*in_material+2u].w;
         uint index=(in_material-1u)*96u+20u; // retail_world.cpp words_per_material
-        float anchor=uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%256u,index/256u),0)));
+        float anchor=uintBitsToFloat(packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%1024u,index/1024u),0)));
         // ==== skate 2 world ==== Skate 2's dome is centred on the eye in y too (SkyPresEntity::Update 0x827d4480: g_vViewPos)
         if((materials[3u*in_material+1u].w&16384u)!=0u)anchor=pc.camera_position.y;
         gl_Position=pc.view_projection*vec4(in_position+vec3(pc.camera_position.x,anchor,pc.camera_position.z),1);

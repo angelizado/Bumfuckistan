@@ -64,6 +64,17 @@ STREET LAMPS FROM A VOLUME, THE SKATER'S LAMPS; SKATE 2 AND SKATE IT UNDER DYNAM
   volume's look on a custom map and in a skate.Park; other dense places than the ones measured.
 - State: merged into CE main 2026-12-21 (the user: "Merge it"), not pushed. Test folder (made before the merge): `.TESTING BUILDS\Skate 3 Community Edition - Lamps and
   Skate 2 Lighting`, build 912234 (the user's game data copied in, updates off; its hidden smoke run exited clean).
+SKATE 2 MAP NO LONGER CRASHES ON INTEL / AMD GPUS (2026-12-21, branch `skate2-bank-width` from CE main 3b938d21, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "ive got reports from 2 users now that loading into skate 2
+  crashes there game", tester log on an Intel N95 / UHD Graphics: `vkCreateImage(texture) failed (VkResult -1)` in the map's textures)
+- Cause: the world material bank (`__native_world_inputs`, 96 words a material) was 256 texels wide, so San Vanelona's 43,725 materials
+  made it 16,397 rows tall: past the 16384 that Intel and AMD take (maxImageDimension2D; NVIDIA takes 32768). Now 1024 wide
+  (viewer/src/retail_world.cpp both banks, renderer/shaders/map.vert's 7 texelFetch reads); the words are linear, so nothing else moves.
+- vk_renderer.cpp: a texture bigger than the GPU takes now fails naming it and its size, instead of the driver's out-of-memory.
+  The NATIVE_WORLD line prints the bank's size.
+- Checked (hidden, scratch profile, build/game Release on NVIDIA): San Vanelona loads, `input_bank=14816 (1024x4084)` (4100 rows after
+  the visual map's copies), SHUTDOWN clean, validation_messages=0. ctest 264 / 264 (worktree tree, configured before local / private).
+- NOT checked: on an Intel or AMD GPU (none here).
 EDIT SKATER: A MARQUEE CUT UNDER A HAT (2026-12-21, branch `marquee-hat-hair` from CE main 25260063, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "is it possible to use the same deforming target the backpack uses to
   stick the mesh to the body to get like the skate 1/2 MQ hair to always go under the hat", "build it get screenshots of loads of
