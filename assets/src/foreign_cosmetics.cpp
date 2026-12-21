@@ -186,6 +186,30 @@ void normalise_skate1(CasDbMaterial& m) {
         a["EyebrowStyle"] = "style1";
     }
 }
+// Skate 1's decks come in pairs (RECOVERED, big_cac.xml: 75 pairs, all decks): the shop's clean deck "board_<x>c_material" (its
+// assetCost, its lockGroup) names the worn one the game rides with, "board_<x>_material", in FE.inGameMatVar. Put in Skate 3's words
+// (its decks' "_d" twins, research/SAVE_RECIPE_REGEN.md 4.1): the worn one IsUsedInGame (no list shows it; Correct swaps it in going
+// into the game, GetInGamePart 0x82DDBAD0), and each names the other as its AlternateMaterialName (GetDisplayOnlyPart 0x82DDC350).
+// (user 2026-12-21: "just show the dirty in game and clean in edit skater")
+void pair_skate1_twins(CasDb& into, const CasDbModel& m) {
+    std::unordered_map<std::string, std::uint64_t> by_name;
+    for (const auto& lod : m.lods)
+        if (lod.index == 0)
+            for (const auto& inst : lod.instances)
+                for (const auto& [id, name] : inst) by_name.emplace(name, id);
+    for (const auto& [name, id] : by_name) {
+        const auto clean = into.materials.find(id);
+        if (clean == into.materials.end()) continue;
+        const auto worn_name = clean->second.attribute("FE.inGameMatVar");
+        const auto worn_id = worn_name.empty() || worn_name == name ? by_name.end() : by_name.find(worn_name);
+        if (worn_id == by_name.end()) continue;
+        const auto worn = into.materials.find(worn_id->second);
+        if (worn == into.materials.end()) continue;
+        clean->second.attributes["AlternateMaterialName"] = worn_name;
+        worn->second.attributes["AlternateMaterialName"] = name;
+        worn->second.attributes["IsUsedInGame"] = "1";
+    }
+}
 
 } // namespace
 
@@ -254,6 +278,7 @@ std::vector<std::uint64_t> merge_foreign_cas(CasDb& into, CasDb from, CosmeticSo
             return l.index == 0 && std::any_of(l.instances.begin(), l.instances.end(), [](const auto& i) { return !i.empty(); });
         });
         if (!any) continue;
+        if (skate1) pair_skate1_twins(into, m);
         const auto id = m.asset_id;
         into.model_order.push_back(id);
         into.models.emplace(id, std::move(m));

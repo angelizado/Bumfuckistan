@@ -446,6 +446,45 @@ GRAPHICS OVERHAUL: THREE REFLECTION SOURCES, SIDE BAR; WEATHER: SIDE BAR, WEATHE
   `.TESTING BUILDS\Skate 3 Community Edition - Reflections and Side Bar`, build 507826 (2026-12-20, user: "just make a test
   folder"): the user's game data copied in, launcher repointed, updates off; launcher pytest 297 passed; smoke SHUTDOWN clean
   presented=900, validation 0 (its first start compiles the shaders once: the map shader changed).
+SLOW WALK STEP ONTO THE BOARD: NO FAKIE FLIP / BAIL FOR REGULAR (2026-12-21, branch `rollin-mount` from origin/main 87d60b45,
+  worktree .CLAUDE WORKSPACES\skate3-ce-rollin; user: "when in reg and sometimes pretty rarely in goofy when doing a slow walk to a roll
+  in ... throws u in fakie or makes u glitch out and bonce a little"; their demo `broken roll ins.s3demo`).
+- Cause: the 500 -> 100 ground mount (StepIntoMount) placed the root on the Biped's reckoning, not the ground reckoning TU3's
+  PhysicsGround Update completes first; a regular skater's root came out 180 deg off, GroundAnimation spun the deck round: fakie or a
+  bail. Fix: main.cpp `ground_entry_root` (shared with the air landing); `--host-mount-reckoning` = the old order.
+  research/MOUNT_STANCE.md "The slow walk's step onto the board".
+- Checked: build/game Release clean; ctest -E world_query_candidate 263/263; the user's demo (goofy and regular headers) and
+  scripts/offboard_step_mount.txt x3 timings in both stances (regular: bail -> rides forward; goofy unchanged); per-tick state hashes
+  equal to origin/main on clip_ride / walk remount / air mount / drop pickup (Nate pops and landings untouched).
+- Not checked: by hand; no TU3 recording has a step-on.
+- State: pushed to main 86364510 after 14:00 (user: "dont push anything untill 2pm"), rebased on e2c9cfbb.
+
+EDIT SKATER: SKATE 1 DECKS LISTED ONCE, CLEAN IN THE MENU, WORN IN GAME (2026-12-21, branch `skate1-board-dedupe` from origin/main 87d60b45,
+  worktree .CLAUDE WORKSPACES\skate3-ce-s1boards, side session of local_64223dc8; user: "make sure there arent dirty and clean copies of the
+  same board in the skate 1 board tab just show the dirty in game and clean in edit skater"). research/CREATE_A_SKATER.md "Skate 1's worn decks".
+- Skate 1's big_cac.xml pairs 75 decks (FE.inGameMatVar on the clean `board_<x>c_material` names the worn `board_<x>_material`); CE listed both.
+  pair_skate1_twins (foreign_cosmetics.cpp) puts them in Skate 3's words (worn one IsUsedInGame, each the other's AlternateMaterialName), so the
+  retail list filter and Correct (GetInGamePart / GetDisplayOnlyPart) do the rest. display_twins (create_skater.cpp): a saved worn copy loads as
+  its clean twin. Skate 2 and Skate 3 decks already carry those fields (no copies there; nothing changed).
+- Checked: build/game Release clean (no warnings), ctest -E world_query_candidate 263 / 263 (foreign_cosmetics: the pair, the list count, a saved
+  worn deck); hidden runs (scratch profile, cosmetics_sources skate1): Decks list 158 entries before, 83 after; picked Alienworkshop Bk02c,
+  record.txt holds 807b (clean), the in-game profile 807a (worn); a tick-paced kickflip on University shows the worn graphic. Pictures: notes
+  folder skate1-boards-dedupe.jpg.
+- Not checked: a real old save holding a worn copy (unit test only); online with a second client; replays. The Edit Skater preview does not swap
+  in hidden runs ("could not swap the skater in place", same on the old build).
+- State: pushed to main after 14:00 (user: "dont push till 2" pm), rebased on 997c5a99.
+
+GRAPHICS OVERHAUL: MENU TIDY, PRESETS FIRST (2026-12-21, branch `go-presets-top` from origin/main 87d60b45, worktree
+  .claude/worktrees/go-presets-top; asked through the CE main session, user: "in the graphics overhaul could u put presets at the top
+  pls dont push anything yet tho till 2", "clean up the menus a little re arrange things and make sure the tabs dont get too bloated").
+- Graphics Overhaul's page: Presets, Sun & Shadows (Dynamic Lighting / Shadows, Sun Temperature), Light Rays (the 2026-12-14 rays page,
+  renamed from "Lighting"), Street Lamps (lamps, Lamp Brightness / Temperature, Light Bloom), Sky, Fog (its six rows), Water (Live
+  Reflections no longer repeated there: Enhancements has it), Depth of Field, Enhancements, Editing Tools. Rows themselves unchanged.
+- Checked: build/game Release clean; ctest -E world_query_candidate 263/263 (mods_check walks every page in the new order).
+  A hidden screenshot of the page was not possible: the Mods panel opens (host= menu input) but is not in the --screenshot capture;
+  mods_check's visible-text dump of the page is the evidence. Not checked: by hand.
+- State: committed on the branch; not pushed before 14:00 (user's word).
+
 GRAPHICS OVERHAUL: DRIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
   graphics overhaul settings as a preset"). research/modding/SKY_FILES.md "Shipped looks".
 - His gamedata mod-data storage.txt (read only) as a shipped preset; his 16k Qwantani sky is the shipped Moonlit Night.exr (same HDRI).

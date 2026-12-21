@@ -526,6 +526,15 @@ other game's `createacharacter.big` is read in place (an extracted folder or the
   attributes become Skate 3's (`skate1_top_type` by the model's name, `skate1_arm_type` from skinModel1: wrist / bicept / shoulder, `skate1_leg_type`:
   thigh down under shorts, an open long-sleeved top asks for the undershirt; male cuts, shoes / hats / glasses / wrist items / board parts for anyone).
   PROVISIONAL: those name rules; a Skate 1 top's arm and leg types were not checked against a picture of Skate 1.
+- R / H (Skate 1's worn decks; 2026-12-21, user: "make sure there arent dirty and clean copies of the same board in the skate 1 board tab just show
+  the dirty in game and clean in edit skater"): big_cac.xml has 75 deck pairs on `skateboard_trim_LOD` (all its FE.inGameMatVar entries are decks):
+  the shop's clean `board_<x>c_material` (assetCost 75, a lockGroup) names the scuffed `board_<x>_material` (cost 0) in `FE.inGameMatVar`; the other
+  decks (`board_haptard_01`, `hero_skater_board`, some pro decks) have no twin. Skate 3's own decks pair the same way (its part table: 162 `_d` decks
+  IsUsedInGame 1, each pair naming the other as AlternateMaterialName; Skate 2's data marks its 107 `_d` decks IsUsedInGame itself, so its list
+  had no copies). `pair_skate1_twins` puts the pairs in
+  those words, so a list shows the clean one only, Correct (GetInGamePart 0x82DDBAD0) wears the scuffed one going into the game (rides, replays,
+  online: the sent profile text is the in-game one), and a save from an older build that picked a scuffed copy loads as its clean twin
+  (`display_twins`, GetDisplayOnlyPart 0x82DDC350; going into the game takes the scuffed one again). Before this every pair was listed twice.
 - H: the part rows (`PartDb::add_foreign_parts`, one per LOD 0 variant like `load(CasDb)`): `Part::source` (skate3 / skate2 / skate1 / custom, a pack's
   item is recognised by its marked ids in `PartDb::add`); never IsDefault (a slot's default part is Skate 3's), never locked or DLC, the compiled
   spellings (on -> 1, off / no -> 0), a wear-style group of their own game (`s2:` / `s1:` before StyleSubcategory, a hat's picture; Skate 1: its

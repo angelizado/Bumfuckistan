@@ -785,7 +785,7 @@ int main() {
         pump();
         check(!modding::realistic_request().on && !modding::realistic_control().running(),
               "the Realistic Mod switched off from the check again: stock asked, the window sees it off");
-        enum class GraphicsSection { lighting, sky, rays, water, dof, enhancements, tools, presets };
+        enum class GraphicsSection { presets, lighting, rays, lamps, sky, fog, water, dof, enhancements, tools }; // the page's order
         auto open_graphics_section = [&](GraphicsSection section) {
             open_mod("Graphics Overhaul");
             for (int k = 0; k < kOwnRows + static_cast<int>(section); ++k) press(assets::FeInput::down);
@@ -803,7 +803,8 @@ int main() {
 
         open_mod("Graphics Overhaul");
         print_shown("in Graphics Overhaul");
-        check(has(u"Enabled") && has(u"Lighting & Shadows") && has(u"Sky & Fog") && has(u"Lighting") && has(u"Water") && has(u"Enhancements") &&
+        check(has(u"Enabled") && has(u"Sun & Shadows") && has(u"Light Rays") && has(u"Street Lamps") && has(u"Sky") && has(u"Fog") && has(u"Water") &&
+                  has(u"Enhancements") && !has(u"Lighting & Shadows") && !has(u"Sky & Fog") &&
                   has(u"Editing Tools") && has(u"Presets") && has(u"Version") && has(u"By Skate 3 Community Edition") &&
                   !has(u"Dynamic Lighting") && !has(u"Scene Refinements") && !has(u"Lamp Editor"),
               "Graphics Overhaul opens to its groups, Presets and Enabled switch");
@@ -817,9 +818,8 @@ int main() {
         }
 
         open_graphics_section(GraphicsSection::lighting);
-        check(has(u"Dynamic Lighting") && has(u"Dynamic Shadows") && has(u"Sun Temperature") && has(u"Lamp Brightness") &&
-                  has(u"Lamp Temperature") && has(u"Light Bloom") && graphics_panel_fits(),
-              "Lighting & Shadows groups the world lighting and lamp controls within the viewport");
+        check(has(u"Dynamic Lighting") && has(u"Dynamic Shadows") && has(u"Sun Temperature") && !has(u"Lamp Brightness") && graphics_panel_fits(),
+              "Sun & Shadows groups the sun's lighting controls within the viewport");
         const int on_before = count(u"On");
         press(assets::FeInput::right);
         check(assets::host_graphics().dynamic_lighting && count(u"On") == on_before + 1, "Right on Dynamic Lighting turns it on");
@@ -832,7 +832,9 @@ int main() {
         check(has(u"2000 K") && assets::host_graphics().sun_temperature_kelvin == 2000 &&
                   warm_light.sun_temperature[0] > warm_light.sun_temperature[2] && warm_light.lamp_temperature[3] == 0.f,
               "Sun Temperature warms sunlight independently of the lamps");
-        press(assets::FeInput::down); // Street Lamps
+        open_graphics_section(GraphicsSection::lamps); // the cursor starts on Street Lamps
+        check(has(u"Lamp Brightness") && has(u"Lamp Temperature") && has(u"Light Bloom") && graphics_panel_fits(),
+              "Street Lamps groups the lamp controls within the viewport");
         check(has(u"Auto") && assets::host_graphics().street_lamps == 1, "Street Lamps starts on Auto");
         press(assets::FeInput::right);
         check(assets::host_graphics().street_lamps == 2 && render::host_lighting().street_lamps == 2,
@@ -870,22 +872,23 @@ int main() {
               "cancelled, the lamps keep the Kelvin (an old config without a colour loads as the Kelvin)");
 
         open_graphics_section(GraphicsSection::sky);
-        check(has(u"Sky Rotation") && has(u"Sky Brightness") && has(u"Fog") && has(u"Light") &&
-                  !has(u"Sun Temperature") && graphics_panel_fits(), "Sky & Fog groups sky and fog controls within the viewport");
+        check(has(u"Sky Rotation") && has(u"Sky Brightness") && !has(u"Fog Style") && !has(u"Sun Temperature") && graphics_panel_fits(),
+              "Sky groups the sky controls within the viewport");
         for (int k = 0; k < 2; ++k) press(assets::FeInput::down); // Sky Rotation
         press(assets::FeInput::right);
         check(assets::host_graphics().sky_rotation == 15, "Sky Rotation steps 15 degrees");
         press(assets::FeInput::left);
-        for (int k = 0; k < 2; ++k) press(assets::FeInput::down); // Fog
+        open_graphics_section(GraphicsSection::fog); // the cursor starts on Fog
+        check(has(u"Light") && !has(u"Sky Rotation"), "Fog has the fog rows, Light by default");
         press(assets::FeInput::right);
         check(assets::host_graphics().fog == 2 && has(u"Medium"), "Right on Fog picks Medium");
         press(assets::FeInput::left);
-        check(!has(u"Weather") && !has(u"Weather Intensity"), "Sky & Fog has no weather rows (the weather is its own mod)");
+        check(!has(u"Weather") && !has(u"Weather Intensity"), "Fog has no weather rows (the weather is its own mod)");
         // Fog Style / Density / Start / Brightness / Colour (user 2026-12-11: "make more fog settings for like darker fog"): the
         // defaults leave the retail-overhaul fog untouched; Dark darkens and tints it
         check(has(u"Fog Style") && has(u"Default") && has(u"Fog Density") && has(u"Fog Start") && has(u"Fog Brightness") && has(u"Fog Colour") &&
                   !render::host_lighting().fog_look.custom() && graphics_panel_fits(),
-              "Sky & Fog lists the fog look rows, Default (the fog as before) within the viewport");
+              "Fog lists the fog look rows, Default (the fog as before) within the viewport");
         press(assets::FeInput::down); // Fog Style
         press(assets::FeInput::right);
         {
@@ -896,7 +899,7 @@ int main() {
         press(assets::FeInput::left);
         check(!render::host_lighting().fog_look.custom() && has(u"Default"), "Left goes back to the Default fog");
         // The light shafts have a page of their own, Lighting (user 2026-12-14): both off by default
-        check(!has(u"Sun Rays") && !has(u"God Rays"), "Sky & Fog has no ray rows");
+        check(!has(u"Sun Rays") && !has(u"God Rays"), "Fog has no ray rows");
         check(render::host_lighting().sun_rays == 0.f && render::host_lighting().god_rays == 0.f, "Sun Rays and God Rays start off");
         open_graphics_section(GraphicsSection::rays);
         check(has(u"Sun Rays") && has(u"Ray Strength") && has(u"God Rays") && has(u"God Ray Strength") && graphics_panel_fits(),
@@ -1538,7 +1541,8 @@ int main() {
         open_graphics_section(GraphicsSection::water);
         print_shown("in Water");
         check(has(u"Water Shader") && has(u"Water Quality") && has(u"High") && has(u"Ocean") && has(u"Reflection Detail") && has(u"Fine Waves") &&
-                  has(u"Shore Foam") && has(u"Caustics") && has(u"Sun Glitter") && has(u"Whitecaps") && has(u"Crest Light") && graphics_panel_fits(),
+                  has(u"Shore Foam") && has(u"Caustics") && has(u"Sun Glitter") && has(u"Whitecaps") && has(u"Crest Light") && !has(u"Live Reflections") &&
+                  graphics_panel_fits(),
               "Water lists Water Shader, its quality presets and the sea's parts within the viewport, High by default");
         check(render::host_lighting().water.shader && render::host_lighting().water.ocean && render::host_lighting().water.reflection_detail == 2,
               "High: the overhaul's water, the ocean, 1280 x 720 reflections");
@@ -1560,12 +1564,12 @@ int main() {
         check(has(u"Low") && render::host_lighting().water.shader && render::host_lighting().water.reflection_detail == 0 && !render::host_lighting().water.fine_waves &&
                   !render::host_lighting().water.caustics && render::host_lighting().water.ocean,
               "Low keeps the ocean with the small reflection and none of its extras");
-        for (int k = 0; k < 5; ++k) press(assets::FeInput::down); // Shore Foam
+        for (int k = 0; k < 4; ++k) press(assets::FeInput::down); // Shore Foam
         press(assets::FeInput::right);
         check(render::host_lighting().water.shore_foam && has(u"Custom") &&
                   read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("water_shore_foam\tb:1") != std::string::npos,
               "Shore Foam switches on alone: the quality reads Custom, and it is saved");
-        for (int k = 0; k < 5; ++k) press(assets::FeInput::up); // Water Quality
+        for (int k = 0; k < 4; ++k) press(assets::FeInput::up); // Water Quality
         press(assets::FeInput::left); // from Custom: Ultra
         press(assets::FeInput::left); // High again
         check(has(u"High") && render::host_lighting().water.reflection_detail == 2 && render::host_lighting().water.caustics,
@@ -1652,7 +1656,7 @@ int main() {
         assets::host_graphics_tick();
         check(assets::host_graphics().ambient_occlusion, "Right turns Ambient Occlusion on again");
         press(assets::FeInput::back);
-        check(has(u"Lighting & Shadows") && has(u"Editing Tools") && !has(u"Scene Refinements"),
+        check(has(u"Sun & Shadows") && has(u"Editing Tools") && !has(u"Scene Refinements"),
               "Back from Enhancements returns to the Graphics Overhaul overview");
 
         open_graphics_section(GraphicsSection::tools);
