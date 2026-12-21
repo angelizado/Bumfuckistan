@@ -82,6 +82,7 @@ EDIT SKATER: A MARQUEE CUT UNDER A HAT (2026-12-21, branch `marquee-hat-hair` fr
   and the 2 women's under the women's cap (session notes hat-hair\). ctest 265 / 265 (build\game Release).
 - NOT checked: in a real game session / online (the same build path); Skate 1 / 2 cuts are unchanged (they have their own hat cuts).
   Known look: very dark short cuts (ai skater 08, Ray Barbee) show as a flat dark band at the nape under a cap.
+- MERGED into CE main 3b938d21 (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 CUSTOM PHYSICS: THE HOST LETS REALISTIC MOD PLAY ONLINE; PARTY PLAY STOCK (2026-12-21, branch `custom-physics` from CE main c16e5627,
   worktree `.CLAUDE WORKSPACES\skate3-ce-custom-physics`, side session of CE main; user: "add a host option where people can allow custom
   physics, still force physics modes in party play, so people that want to play with realistic mod on online can but host has to allow
