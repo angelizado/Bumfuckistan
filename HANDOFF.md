@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ONLINE HARDENING: TWO INPUT CHECKS (2026-12-20, branch `online-hardening`, worktree `..\.CLAUDE WORKSPACES\skate3-ce-online-hardening`, side session
+of CE main; user: "look over all our netcode and wispps")
+- A review of the online code and of the files players share. Two changes: a `.blend` map is exported with Blender's `--disable-autoexec`
+  (viewer/src/custom_map_world.cpp `custom_map_export_command`), and a glb's counts, offsets and strides are whole numbers of at most 2^32 - 1
+  (assets/src/custom_cosmetics.cpp `whole`). Nothing in `online/` changed.
+- Checked: build\game Release, `cmake --build build\game --config Release --target skate3_full_character_tests skate3_map_pack_tests -- /m:8`
+  (BelowNormal); both pass with their new cases (full_character test 6, the `.blend` command in map_pack_tests). maps\ExamplePlaza exported by
+  hand with Blender 5.2 and the new flag: "S3MAP OK", 476 triangles, as without it.
+- NOT checked: the game exe was not built or run from this worktree; skate3_custom_cosmetics_tests (needs game data) not run; Blender 4.2 not tried.
+- The findings and their reasons are in the session notes (online-security-audit-2026-12-20.md), kept out of the repo until a fixed build ships.
+- State: committed on `online-hardening`, not merged, not pushed.
 DRIFTY'S GITHUB MAIN MERGED; HIS SHIPPED GRAPHICS PRESETS LOAD (2026-12-20, CE main session, on main; user: "Merge and rebuild")
 - origin/main 87d60b45 (Drifty's 10 commits since our push 6d5fc71e: shipped sky presets + Red Night + Driftys Look, Glow Painter
   paint for Skate It / Rob's Fantasy Plaza / Parkade / Community Center / San Van, Instant Marker Teleport, the replay editor's
