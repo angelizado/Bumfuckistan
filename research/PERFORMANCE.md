@@ -1086,3 +1086,183 @@ outlasts a 40 s run, so a first run measures the base set: 4.3 ms of world pass)
 Same picture to the pixel (3,686,400 px), same cost. One map, two views; scratch `tree\xl.ps1` / `xl_all.ps1` (perf.ps1
 `-Main` runs CE main's dev exe from its own scratch working folder). Seen in passing, the same on both: a Skater XL map
 draws whole meshes (822 k triangles in that view, 2.06 ms of world pass): its cull is the Skater XL work's, not this branch's.
+
+## 23. The street lamps: what they cost, and their light on the world from a volume (2026-12-21, branch `lights-perf`)
+
+User: "the lights driiftys added drop your fps by near 100-200fps depending on the area theres gotta be a better way". The lights
+are the Glow Painter's painted lamps (render::GlowPaintPicker::painted_lamps; on the shipped paint University has 491, DownTown
+2053, Skate 2's San Vanelona 3082) and the lamp lists: the 64 nearest the camera light the frame (map.frag's OFF_LAMPS block).
+RTX 4070 Ti SUPER, 2560x1440 hidden, uncapped, the user's Graphics Overhaul and Weather settings with Street Lamps On, each map's
+spawn and game camera, the GPU otherwise idle (the runs made while the user played are left out but for the painted glow's).
+
+### Method: both modes inside one run
+
+- `SKATE3_FORCE_OFF_AB=<hex>`: SKATE3_FORCE_OFF's blocks out every other RENDER_STATS window (120 frames). It alternates only once
+  each mask's own shader set draws: a mask that changed every window never settled, its set never compiled, and the two modes drew
+  with different sets (the first attempt's "+329 us" was the base set against a lean one).
+- `SKATE3_LAMP_VOLUME=ab` (the volume against the loop) and `SKATE3_LAMP_PARTS_AB=<bits>` (1 the lamps' lights weigh nothing, 2
+  their heads, 4 / 8 / 40 the skater's lamps the old way: below; + 100 holds it in every window, for a still): data only, the
+  same pipelines.
+- With `SKATE3_GPU_TIMING=1`: each window against the mean of its two neighbours of the other mode, the median of those (40
+  windows a mode; scratch ab.py). The same mode moves by ~0.1 ms from run to run; inside a run the quartiles sit ~50 us apart.
+
+### What the lamps cost (University spawn: 64 lamps of 30 m, 8.7 m grid cells, 11.4 lamps a lit cell, at most 39)
+
+| | GPU ms a frame |
+|---|---|
+| lamps compiled out (OFF_LAMPS) | 2.28 |
+| lamps, every pixel's loop (before) | 3.10 .. 3.19 (438 -> 314 .. 323 fps) |
+| lamps, the volume | 2.80 .. 2.86 (350 .. 358 fps) |
+
+The painted glow (OFF_PAINT_GLOW) is another ~0.27 ms there (measured with the user's game on the GPU).
+
+What is left with the volume, 0.56 ms, by part (an experiment build with the shader salt's bits as compile-time switches, each
+compiled out by turns; not kept):
+
+- the lamps on dynamic receivers (host_lamp_dynamic and the inputs gathered for it: the skater, the board): 0.23 ms, for a few
+  per cent of the screen (no depth pre-pass, a highlight per lamp, 9 shadow taps x 3 lamps);
+- the world's lamp light (the volume's three lookups, the skater's shadow in it): 0.19 ms;
+- the heads' halo ~0.06 ms, their glow 0.05 .. 0.08 ms; Neon Indicators' light and Subsurface Skin's lamps: nothing measurable;
+- with every lamp's weight 0 (nothing lit, the block compiled in) the block still costs ~0.37 ms.
+
+### The volume (map.frag host_lamp_volume, lamp_volume.vert / .frag, vk_renderer.cpp fit_lamp_volume / record_lamp_volume)
+
+The lamps' light on a world pixel has no shadow but the skater's, so it depends on the place and the normal alone. Once a frame
+lamp_volume.frag sums it into two boxes of 64 x 16 x 64 cells round the camera (1 m cells, and 4 m cells; a box's corner is a
+whole number of its cells, so its cells stand still in the world), one 3D image 128 x 64 x 48 (RGBA16F). Per cell, for the lamps
+the volume holds: A = sum colour x reach x 0.4 / 1.4, D = sum luminance x reach x l / 1.4, and per axis and sign K = sum luminance
+x reach x max(-(0.4 +- l.axis) / 1.4, 0). The loop's light at normal n is sum colour x reach x max((0.4 + n.l) / 1.4, 0): its
+luminance is |A| + n.D wherever every lamp is in front of the surface (n.l > -0.4), and the K terms put back what the lamps
+behind would take off, exactly along the six axes and blended by n^2 between them; the colour is A's (one colour for a cell's
+lamps). A world pixel reads three texels in place of its loop. It holds the all-round street lamps (not a spotlight, a tube, a
+softbox, a custom map's Blender light, nor a lamp smaller than half size: those stay in the loop). The skater's shadow in the
+lamps' light is kept: the up to three lamps with a shadow tile are still worked out where the shadow falls. Outside the boxes
+(128 m to each side, 32 m up and down) the loop runs as before, with a blend over the wide box's last cells. Dynamic receivers
+(the skater, props) keep their own loop: their light has a highlight and their own facing.
+
+- **Where it is read: per cell of the lamp grid, not per frame.** Three lookups cost a pixel about what five lamps cost its loop.
+  A cell with 6 or more of the volume's lamps, in the camera's view, is `dense`: a pixel there reads the volume, eased over one
+  cell toward the cells that keep the loop (host_lamp_pays; in between both run, each for its share). The fill works out only
+  those cells and two rings round them (`filled`), and a pixel with no dense cell near leaves after one bit test.
+- **When a frame takes it at all**: when the saving outweighs the fill. `saved` = sum over the dense cells of (lamps - 5) x the
+  cell's share of the picture (min(1, 100 / distance^2)); taken above 5, dropped under 3. A frame-wide density could not tell the
+  places apart: the mean over the lit cells said 3.0 at a place the volume won 0.23 ms and 11.4 at another it won; the 5 x 5
+  cells round the camera said 12 at a place it lost and 2.4 at the place it won most.
+- **The fill is one pass**: a triangle an instance over each of the 16 layers (gl_Layer, shaderOutputLayer), its three parts as
+  three colour targets (three ranges of the image's layers), so a fragment works a cell's lamps out once. Sixteen passes with one
+  part a fragment cost 0.05 .. 0.07 ms where many cells were filled; now 0.02 .. 0.04 ms.
+- A device without shaderOutputLayer, or that does not draw into a 3D image's layers, keeps the loop (LAMP_VOLUME line in the
+  log). `SKATE3_LAMP_VOLUME=0`: off; `=ab`: by turns; `=all`: read in every cell.
+
+### The places measured (the build as it is; loop against volume by turns, GPU ms a frame)
+
+`SKATE3_LAMP_STATS=1` lists where a map's lamps stand closest (the lamps with the most others within 15 m): Skate 2's San
+Vanelona 21 at (417.8, -40.8, 319.1) and 19 at (236.2, -32.4, 361.1); DownTown 23 at (388.3, 35.1, 206.7); University 15 at
+(251.2, 75.1, -458.7). The skater spawned on the ground 4 m from the lamp (`--spawn x,y,z --spawn-ground`).
+
+**Spot A is not a place: read its rows as a test pattern.** There is no ground under the lamps at (418, 319) (the log's `WORLD
+arrival grounded at` keeps the y it was given, then `ROUND_RESPAWN ... a long fall's respawn` every 5 s): the skater fell and
+respawned in a loop with nothing else in the picture. Seen only when a still was taken there (2026-12-21). Its numbers are
+right for what they measure (a skater's pixels in a cell of 26 lamps, of which 0 .. 6 reach him) and wrong as "Skate 2's
+densest place". A place counts when the log's grounded y differs from the one asked for and no ROUND_RESPAWN follows.
+
+| place | lamps compiled out | loop (before) | as built | |
+|---|---|---|---|---|
+| University spawn (11.4 lamps a lit cell) | 2.28 | 3.15 (317 fps) | 2.87 (348 fps) | volume: world pass -0.33, fill +0.04 |
+| Skate 2 dense spot B (236, 361) | 1.57 (637 fps) | 2.46 (407 fps) | 2.21 (453 fps) | volume: world pass -0.33, fill +0.03 |
+| (spot A (418, 319): the skater falling, see above) | 0.83 | 1.18 | 1.21 | volume taken, nothing to gain: fill +0.02 |
+| DownTown spawn | | 2.42 | 2.41 | loop kept (saved 0.25) |
+| Skate 2 spawn | | 2.58 | 2.61 | loop kept (no dense cell in view) |
+
+CE main's exe against this branch's in plain runs at spot B: 2.34 .. 2.40 ms against 2.06 .. 2.27 ms.
+
+**Picture** (tick-paced stills, 720p, the shipped Moonlit Night preset without its rays): the volume against the loop differs at
+the University spawn by 0.2 .. 0.27 of 255 a channel on average, 2.7 % of the pixels by more than 2, 0.26 % by more than 8, 0.003 %
+by more than 32 (the most 77: a few pixels where lamps of two colours meet, and the tree's leaves by 3 .. 6); from 22 m up 0.2 ..
+0.34 (a lamp's pool seen through the wide box's 4 m cells is a few levels off); at Skate 2's spot B 0.03 on average, 0.17 % of the
+pixels by more than 2 (the most 19).
+
+### What the lamps cost at Skate 2's spot B before the skater's change (lamps against lamps compiled out, by pass)
+
+| | spot B (236, 361) |
+|---|---|
+| all the lamps | 0.63 .. 0.67 ms |
+| the skater's and the board's pass | 0.30 -> 0.56 ms (+0.26) |
+| the world's opaque pass | 0.82 -> 1.25 ms (+0.42) |
+
+(Spot A's column, "+0.39 ms, all of it the skater", was the falling skater: taken out.)
+
+### The skater's lamps (2026-12-21; user: "Do the skater with a comparison photo")
+
+A dynamic pixel (the skater, the board, props) walked every lamp of its grid cell in host_lamp_dynamic. What that costs, by
+switches since taken out (the falling skater of spot A: 26 lamps in the cell): no walk at all -0.29 ms; the lamps over 6 m
+passed over after their reach is worked out -0.02, before it -0.11; no highlight -0.01; no skin lamps 0; no lamp shadow on
+dynamic pixels 0 (+-0.02, at spot B too). So the cost is the walk and each lamp's reach, not what is done with a lamp's light.
+
+Three changes, the first two exact:
+
+1. **Only the lamps that can reach the skater** (frame block host_lamp_skater, build_lamp_grid; map.frag host_dynamic_lamps): a
+   pixel inside his bounds (+0.5 m for the board) walks the lamps whose range reaches those bounds, in 3D. A grid cell is 3 to
+   9 m wide and takes each lamp that reaches any of it at any height.
+2. **No lamp in reach: the highlight inputs are left unread** (the native character material's normal map and specular / diffuse
+   texel, read again for the lamps' highlight): no lamp, no highlight.
+3. **His far lamps from the volume** (lamp_volume.frag parts 4 .. 6, map.frag host_lamp_far, fit_lamp_volume): while 8 or more
+   lamps beyond his 4 strongest reach him (until 5 do; eased over 30 frames), dynamic pixels keep per-lamp light for those 4 (by
+   fit_lamp_shadows' score, so the three with a shadow tile are among them) and take the rest from three more parts of the
+   volume: per cell sum colour x reach, S = sum w l, Q = sum w (1.5 l l' - 0.5 I). Their light at normal n is the first three
+   zonal harmonics of the wrapped facing max((n.l + 0.15) / 1.15, 0): 0.2875 + 0.5319 n.l + 0.2596 (1.5 (n.l)^2 - 0.5); the
+   ground's bounce from S.y; one highlight from the mean direction S / |S| with |S| of the light. Offline (random lamps and
+   normals): 1.4 .. 2.6 % of the brightest side on average, 3.6 .. 7 % at the 95th percentile, 9 .. 16 % at most; the world's
+   axis terms at a body's normals 4 .. 6 %, 15 .. 19 %, 30 .. 47 % (they are exact on the ground and the walls). Read wherever the
+   volume was worked out (from half a cell inside the filled cells' edge), not only in the world's dense cells.
+
+1440p, lamps on, GPU ms a frame, in one run by turns (`SKATE3_LAMP_PARTS_AB`), the skater on the ground:
+
+| place | lamps reaching him | 1 + 2 (=48) | 3 alone (=4) | all (=4c) | his pass, all |
+|---|---|---|---|---|---|
+| University's densest lamps (251, -459) | 30 | 3.11 -> 3.15 (nothing) | 3.18 -> 2.93 | 3.20 -> 2.90 (313 -> 344 fps) | 0.87 -> 0.61 |
+| DownTown's densest lamps (388, 207) | 42 | 3.37 -> 3.20 | 3.25 -> 2.88 | 3.31 -> 2.91 (302 -> 344 fps) | 0.83 -> 0.43 |
+| Skate 2 (298, 897) | 14 | 3.21 -> 3.17 | 3.06 -> 2.99 | 3.11 -> 3.00 (322 -> 334 fps) | 0.55 -> 0.43 |
+| Skate 2 spot B (236, 361) | 16 | 2.25 -> 2.18 | 2.17 -> 2.08 | 2.17 -> 2.04 (461 -> 490 fps) | 0.61 -> 0.53 |
+| University spawn | 0 | 2.92 -> 2.88 | not on | 2.92 -> 2.81 (343 -> 356 fps) | 0.34 -> 0.28 |
+| Skate 2 spawn | | 2.63 -> 2.56 | not on | 2.56 -> 2.52 (391 -> 398 fps) | 0.32 -> 0.31 |
+| DownTown spawn | | 2.40 -> 2.43 (nothing) | not on | 2.42 -> 2.42 | 0.43 -> 0.43 |
+
+At spot B change 3 also took 0.07 .. 0.10 ms off the world's pass: the props there are dynamic pixels too.
+
+**Picture.** 1 + 2: tick-paced stills the same file as the build before them at spot B, the University and DownTown spawns by
+night and the University by day, and with the old way held on (`=148`) at the University's densest lamps. With 3: the old way
+(`=14c`) against as built at the University's densest lamps differs on the skater by 0.25 / 0.11 / 0.38 of 255 (R / G / B) on
+average over the frame, 2.8 % of the pixels by more than 2, 0.11 % by more than 8, the most 37 (a slight tint: one colour for
+a cell's far lamps); at DownTown's 0.02, 0.04 % by more than 2, the most 18; at spot B at most 2. The world's lookups were
+regrouped for it (host_lamp_volume_at): the University spawn's night still against the build before differs by at most 2 of
+255 in a few pixels; DownTown's spawn by night, the University by day and Skate 2 with the mods off are the same file.
+
+Not checked: in motion (the 30 frame ease, and the four lamps changing as he moves); other skaters and props away from the
+player (they take the volume's far lamps when the player's share is on, and are flatter for it); AMD / Intel.
+
+### Tried and dropped
+
+- Passing over the lamps further than 16 m inside the loop: -0.33 ms; every lamp's range 16 m (so the cell lists are short):
+  -0.47 ms. The loop's length is the cost, which the volume removes for the world.
+- The Blender lights' branch of host_lamp_reach behind a mask bit: the lean world shader went from 168 to 150 registers
+  (SKATE3_SHADER_STATS), the frame +26 us (quartiles -64 / +70): nothing. Register counts moved by +-9 between builds that only
+  took code out (150 / 152 / 159 / 161 for one shader): no guide to the time by themselves.
+- The dynamic receivers' code out of the lean world pipeline (their clusters to the whole one): the same frame time. Their cost is
+  the skater's own pixels, not the world shader carrying the code.
+- The volume for a whole frame by a density (the lit cells' mean, then the cells round the camera): lost 0.04 .. 0.09 ms where
+  few lamps reach a pixel, or missed the place it won 0.23 ms.
+- A range test at the top of host_lamp_reach (one more array, the lamp's reach squared): 0 .. -0.04 ms at five places: nothing.
+- The skater's far lamps from the volume in the world's dense cells, whatever their number: his pass 0.025 ms slower at spot B
+  and the University spawn (a pixel between a dense cell and a plain one did both). Hence the count of lamps reaching him.
+- A lighter lamp shadow on him: its nine taps for three lamps cost nothing to measure.
+
+### Left
+
+- The skater's pass at dense lamps is still 0.43 .. 0.61 ms against 0.3 without lamps: his four per-lamp lamps, the lookups, and
+  what a lit lamp list costs his shader at all (0.12 ms at the falling skater's spot with no walk).
+- Other skaters and props: no list of the lamps that reach each of them (only the player has one).
+- The world's lamp block where the volume is read: 0.42 ms at spot B (the lookups, the lamps outside the dense cells, the block's
+  standing cost).
+- The painted glow (0.27 ms at the University spawn: nine filtered taps of 4 texels each on a painted texture's pixels), the
+  halo and the head glow (~0.1 ms).

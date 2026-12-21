@@ -30,10 +30,12 @@ set(SKATE3_SHADER_SOURCES
   shaders/font_label.vert shaders/font_label.frag
   shaders/blur.vert shaders/blur.frag shaders/bloom.frag shaders/paint_emission.frag shaders/present.frag
   shaders/park_mask.frag shaders/park_edge.frag shaders/blur_masked.frag shaders/fisheye.frag shaders/replay_fx.frag
-  shaders/park_postfx.frag shaders/park_char_mark.frag shaders/ambient_occlusion.frag shaders/depth_of_field.frag shaders/sun_rays.frag shaders/god_rays.frag shaders/lamp_rays.frag shaders/map_depth.frag
+  shaders/park_postfx.frag shaders/park_char_mark.frag shaders/ambient_occlusion.frag shaders/depth_of_field.frag shaders/sun_rays.frag shaders/god_rays.frag shaders/lamp_rays.frag shaders/lamp_volume.frag shaders/lamp_volume.vert shaders/map_depth.frag
   shaders/shadow_caster_alpha.vert shaders/shadow_caster_alpha.frag)
 set(SKATE3_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(SKATE3_PAINT_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/paint_glow.glsl")
+# the frame block and the lamps' light, shared by map.frag and lamp_volume.frag (==== lamp volume ====)
+set(SKATE3_FRAME_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/frame_block.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_lamp_reach.glsl")
 set(SKATE3_SHADER_HEADERS)
 # Native shader equations (game-derived GLSL that map.frag / shadow_post.frag include; never committed).
 # World, shadow and character: the build makes them from your own shaders_final.big (tools/setup/generate_native_shaders.py,
@@ -155,6 +157,9 @@ foreach(shader IN LISTS SKATE3_SHADER_SOURCES)
   if(name STREQUAL "paint_emission.frag")
     list(APPEND _shader_dependencies "${SKATE3_PAINT_GLSL}")
   endif()
+  if(name STREQUAL "lamp_volume.frag")
+    list(APPEND _shader_dependencies ${SKATE3_FRAME_GLSL})
+  endif()
   add_custom_command(
     OUTPUT "${out}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${SKATE3_SHADER_OUT}"
@@ -229,7 +234,7 @@ foreach(variant_shader IN ITEMS world:map.frag character:map.frag world:map.vert
     COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror ${_shader_format} ${SKATE3_MAP_${variant}_FLAGS}
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" -o "${out}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" ${SKATE3_MAP_${variant}_DEPENDENCY}
-            "${SKATE3_PAINT_GLSL}"
+            "${SKATE3_PAINT_GLSL}" ${SKATE3_FRAME_GLSL}
     COMMENT "glslc ${shader} (${variant} variant)"
     VERBATIM)
   if(_shader_format)
