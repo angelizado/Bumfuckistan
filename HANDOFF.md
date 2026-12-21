@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PB LEADERBOARD: A 1-UP'S ROUNDS ARE SESSIONS OF THEIR OWN (2026-12-21, branch `pb-1up-rounds` from CE main 22ed79b0, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "for 1ups, pbs should do by round")
+- tools/deck_viewer/main.cpp pb_frame: a 1-Up's run goes into the session "<mode>|<challenge>|<map>|round N", titled "<title> Round N".
+  N is the 1up script's `vars.CurrentStartIndex` (the round's start spot, from 1; online's Round Lock pins it); a Better Party Play
+  round choice plays its spot as the only one, so N is the choice. The ghost and the pause menu's PBs follow the round's session.
+  research/modding/PB_LEADERBOARD.md "What a session and a run are".
+- Checked: lab `--one-up-online` (1up_univ_01, 1up_dwtn_04): CurrentStartIndex 1 1 1 2 2 2 3 3 3, locked 2 throughout. Hidden solo
+  Party Play 1up_univ_01, All Rounds, kickflip pad: "Round 1" 165 / 165, "Round 2" 754 / 930 / 562, "Round 3" 887 / 946 / 797, each
+  ranked in its round, the ghost's run start in the round's session; `--party-round 2`: both runs in "Round 2" at round 2's spot. The
+  overlay's sessions list shows the three rounds (notes pb-1up-rounds.png). ctest 263 / 264 in a fresh build tree (mods_builtin's random-weather odds check, then it passed alone twice; pb_book_units passes).
+- NOT checked: an online 1-Up (same code path, round from the same variable); 1-Up runs saved before this stay in their old all-rounds
+  session (no migration).
 ONLINE HARDENING: TWO INPUT CHECKS (2026-12-20, branch `online-hardening`, worktree `..\.CLAUDE WORKSPACES\skate3-ce-online-hardening`, side session
 of CE main; user: "look over all our netcode and wispps")
 - A review of the online code and of the files players share. Two changes: a `.blend` map is exported with Blender's `--disable-autoexec`

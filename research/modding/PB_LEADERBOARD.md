@@ -14,6 +14,11 @@ All HOST (Community Edition); nothing here is retail behaviour.
 - A **session** is a challenge on a map: `<mode>|<challenge id>|<map stem>`, mode `party` or `online` ("party|cc_s3c_berm_turn|DownTown",
   "party|1up_univ_01|University"). Its title is the challenge's (title_id, localized), its type Session Spot / Spot Battle / 1-Up / Hall
   of Meat / Own the Spot.
+- A **1-Up's round** is a session of its own (user, 2026-12-21: "for 1ups, pbs should do by round"): the key gets "|round N" and the
+  title " Round N" ("party|1up_univ_01|University|round 2", "John Cardiel - 1-Up Round 2"). N is the round's start spot, the 1up
+  script's `vars.CurrentStartIndex` from 1 (lab `--one-up-online`: 1 1 1 2 2 2 3 3 3 over three rounds; online's Round Lock pins
+  it); a Better Party Play round choice plays its spot as the only one, so N is the choice. The ghost and the pause menu's PBs follow
+  the round's session. 1-Up runs saved before this stay in their old all-rounds session.
 - A **run** is one turn of the player: from the challenge script's running state (`challenge_running` for spot_battle / hall_of_meat,
   `perform_run` for 1up) to its end state (`end_turn` / `end_run`), watched once a frame in main.cpp (`pb_frame`). Party Play: every
   local player's turns (`party->shown()`, the name `party->player_name`); online: this game's player's turns (`local_turn()`), and a game

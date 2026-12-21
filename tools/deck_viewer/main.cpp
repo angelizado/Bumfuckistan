@@ -16886,11 +16886,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // run starts now (-1: not one of this game's: another online player's).
         const auto pb_frame=[&]{
 #if defined(SKATE3_HAS_MISSIONS)
-            const auto watch=[&](const char* mode,auto& host,int player,const std::string& name_of_player){
+            const auto watch=[&](const char* mode,auto& host,int player,const std::string& name_of_player,int round_choice){
                 const auto& c=host.challenge();
                 const std::string map=options.map.stem().string();
-                const std::string key=std::string(mode)+"|"+c.name+"|"+map;
-                pb_key_now=key;
+                const std::string key=std::string(mode)+"|"+c.name+"|"+map; // the game (the watch's)
+                // a 1-Up's round is a session of its own (user 2026-12-21: "for 1ups, pbs should do by round"): its start spot, the script's
+                // CurrentStartIndex from 1 (lab: 1 1 1 2 2 2 3 3 3; online's Round Lock pins it); a Better Party Play round choice plays
+                // its spot as the only one (round_choice)
+                int round=0;
+                if(c.type==32)if(const auto v=host.runtime().var("CurrentStartIndex",1);v&&v->kind==party_play::V::Kind::Number&&v->n>=1)
+                    round=round_choice>0?round_choice:static_cast<int>(v->n);
+                const std::string session=round>0?key+"|round "+std::to_string(round):key;
+                pb_key_now=session;
                 if(&host!=pb_watch.host){pb_watch=PbWatch{};pb_watch.host=&host;}
                 auto& rt=host.runtime();auto& ctx=host.context();
                 if(rt.state_entries()==pb_watch.entries&&key==pb_watch.key)return;
@@ -16915,9 +16922,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const auto& deck=lab.body();pb_watch.at=std::array<float,3>{f(deck[4]),f(deck[5]),f(deck[6])};
                         // ==== PB Leaderboard ==== the PB ghost starts with a Party Play run, or an online turn of this game's player (from
                         // this tick, the run's first; player -1: another online player's turn, no ghost)
-                        if(player>=0){pb_ghost_state.key=key;pb_ghost_state.live_from=pb_watch.from;pb_ghost_state.live_at=*pb_watch.at;
+                        if(player>=0){pb_ghost_state.key=session;pb_ghost_state.live_from=pb_watch.from;pb_ghost_state.live_at=*pb_watch.at;
                             pb_ghost_state.read_at={}; // (the ghost's run is picked again for where this run begins)
-                            std::cout<<"PB_GHOST run starts at tick "<<pb_watch.from<<" at "<<(*pb_watch.at)[0]<<','<<(*pb_watch.at)[1]<<','<<(*pb_watch.at)[2]<<" ("<<key<<")\n";}}
+                            std::cout<<"PB_GHOST run starts at tick "<<pb_watch.from<<" at "<<(*pb_watch.at)[0]<<','<<(*pb_watch.at)[1]<<','<<(*pb_watch.at)[2]<<" ("<<session<<")\n";}}
                     return;}
                 pb_ghost_state.key.clear(); // (the run is over: its end, or a restart)
                 if(!ending||pb_watch.player<0)return;
@@ -16933,21 +16940,22 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(!score&&host.cumulative()&&ctx.hud.dpo.params_serial>0){score=ctx.hud.dpo.a;from_what="the DPO bar";}
                 if(!score&&c.type==53)if(const auto v=rt.var("TopSequence",1);v&&v->kind==party_play::V::Kind::Number){score=v->n;from_what="TopSequence";}
                 if(!score&&board(p)>pb_watch.board_before){score=board(p);from_what="the leaderboard";}
-                if(!score||*score<=0.0){std::cout<<"PB_LEADERBOARD "<<key<<": the run of player "<<p<<" scored nothing (board "<<board(p)<<", was "<<pb_watch.board_before
+                if(!score||*score<=0.0){std::cout<<"PB_LEADERBOARD "<<session<<": the run of player "<<p<<" scored nothing (board "<<board(p)<<", was "<<pb_watch.board_before
                                                 <<(score?", "+from_what+" 0":std::string())<<"): not in the book\n";return;}
                 const int layout=ctx.hud.leaderboard.menu_type;
                 const auto kind=layout==4?viewer::pb::Kind::time:layout==6||layout==9||layout==10?viewer::pb::Kind::distance:viewer::pb::Kind::points;
                 std::string title=c.title_id;
                 if(title.starts_with('#'))title.erase(0,1);
                 else if(menu&&!title.empty()){const auto text=menu->localize_utf8(title);if(!text.empty()&&text!=title)title=text;}
+                if(round>0)title+=" Round "+std::to_string(round);
                 const char* type=c.type==53?(host.cumulative()?"Session Spot":"Spot Battle"):c.type==32?"1-Up":c.type==33||c.type==31?"Hall of Meat":c.type==9?"Own the Spot":"Challenge";
                 ++pb_watch.game_runs;
                 if(pb_trace)std::cout<<"PB_LEADERBOARD score from "<<from_what<<'\n';
-                pb_record(viewer::pb::Session{key,title,type,options.map.filename().string(),mode,kind},name_of_player,
+                pb_record(viewer::pb::Session{session,title,type,options.map.filename().string(),mode,kind},name_of_player,
                           kind==viewer::pb::Kind::points?static_cast<std::int64_t>(std::llround(*score)):0,kind==viewer::pb::Kind::points?0.0:*score,pb_watch.from,history.ticks(),pb_watch.at);
             };
-            if(party&&party->running()){const int p=party->shown();watch("party",*party,p,p>=0?party->player_name(p):std::string());}
-            else if(online_host&&online_host->running()){auto& s=online_play::Session::instance();watch("online",*online_host,online_host->local_turn()?online_host->local():-1,s.nickname());}
+            if(party&&party->running()){const int p=party->shown();watch("party",*party,p,p>=0?party->player_name(p):std::string(),party->better?party->round_choice:0);}
+            else if(online_host&&online_host->running()){auto& s=online_play::Session::instance();watch("online",*online_host,online_host->local_turn()?online_host->local():-1,s.nickname(),0);}
             else{pb_key_now.clear();pb_ghost_state.key.clear();} // (the watch stays on the last game: its final online result may come later this frame)
 #endif
         };
