@@ -88,9 +88,17 @@ if(BUILD_TESTING)
     add_test(NAME manuals_rule_1up_univ_02 COMMAND skate3_challenge_lab "${_party_db}" 1up_univ_02 --manuals)
     set_tests_properties(manuals_rule_1up_univ_02 PROPERTIES PASS_REGULAR_EXPRESSION "MANUALS on")
     # ==== online ==== every placed challenge of the four graphs as a network game (the Online natives answer for one, game
-    # mode OnlineChallenge, the sync points released): each runs to its end with two players.
+    # mode OnlineChallenge, the sync points released): each runs to its end with two players. With them the online Death Races
+    # (race_shared, research/ONLINE_HOM_DEATHRACE.md), every racer riding the gates to the finish.
     add_test(NAME online_challenges_lab COMMAND skate3_challenge_lab "${_party_db}" x --party-all 2 --online --game-mode 5)
     set_tests_properties(online_challenges_lab PROPERTIES PASS_REGULAR_EXPRESSION "PARTY_ALL [0-9]+ challenges, 0 not finished")
+    # ==== Death Race ==== an online race of eight (the server's most; TU3's online start scenes stop at six racers, the script takes the sixth's)
+    add_test(NAME online_death_race_eight COMMAND skate3_challenge_lab "${_party_db}" race_univ_02 --party 8 --online --game-mode 5 --auto --frames 120000)
+    # passes on the script's result rows (player, place, race points, time ...) with the eighth racer placed eighth
+    set_tests_properties(online_death_race_eight PROPERTIES PASS_REGULAR_EXPRESSION "online complete .*\\{7, 8, 0, " FAIL_REGULAR_EXPRESSION "\\] ERROR|\\] MISSING|NOT FINISHED")
+    # ==== Hall of Meat ==== TU3's online battle (type 33): each turn's bail scores, and the result rows carry those points
+    add_test(NAME online_hall_of_meat COMMAND skate3_challenge_lab "${_party_db}" hom_univ_01 --party 2 --online --game-mode 5 --auto --frames 60000)
+    set_tests_properties(online_hall_of_meat PROPERTIES PASS_REGULAR_EXPRESSION "online complete \\{\\{0, 1, 5000, .*\\{1, 2, 3500, " FAIL_REGULAR_EXPRESSION "\\] ERROR|\\] MISSING|NOT FINISHED")
     # ==== Better Party Play ==== the mod's changes on the retail graphs, headless (tools/deck_viewer/party_play_tweaks_tests.cpp:
     # the 3-2-1 removed or kept, the round reset and its spawn hold, 1-Up's turn reload, the rounds). Built by hand until
     # 2026-12-07 (skate 3 cpp build/better-party-play/*.cmd).

@@ -747,6 +747,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     for (const char* n : {"AddRaceGate", "AddRaceCheckPoint", "AddRaceFinish"})
         add("Map", n, [&c](ChallengeRuntime&, Args) -> Out { return {handle("map", c.next_handle++)}; });
     add("Map", "RemoveRaceObject", none);
+    add("Icon", "SetVisibility", none); // TU3's race_shared shows / hides the gates' map icons (the handles above): no map icons here
     // The gates' ribbons: AddTriggerIndicator(group, volume, indicatorType, ribbon) / RemoveTriggerIndicator(group, volume) /
     // RemoveByType(group, type). Kept for the host to draw (ChallengeContext::trigger_indicators); no effect on the facts.
     add("VisualIndicators", "AddTriggerIndicator", [&c, &g](ChallengeRuntime&, Args a) -> Out {
@@ -813,19 +814,32 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     add("ChallengeReplay", "ResetReplayBuffer", none);
     add("ChallengeSave", "GetSaveData", [](ChallengeRuntime&, Args) -> Out { return {num(0)}; }); // the challenge's saved best: none online
     add("ChallengeSave", "SetSaveData", none);
-    add("AI", "LoadRaceHeatPaths", none);
+    // TU3's race_shared prints the count ("Loaded %d AI paths"): an online race has no AI racers, so 0. The Skate 2 graph keeps
+    // its nil (the Rust port's binding; that race is checked against it tick for tick).
+    add("AI", "LoadRaceHeatPaths", [&g](ChallengeRuntime&, Args) -> Out { return g.skate2_graph() ? Out{} : Out{num(0)}; });
     add("AI", "StartLapPaths", none);
+    // ==== Death Race ==== TU3's race_shared online: SimulPlay is the offline split-screen mode (TU3's offline answer: no,
+    // challenge/src/offline_natives.cpp); an online race keeps no personal best (as ChallengeSave above: HOST, nothing is saved).
+    add("SimulPlay", "IsInSimulPlay", ret_false);
+    add("ChallengeStatus", "GetHighScore", [](ChallengeRuntime&, Args) -> Out { return {num(0)}; });
+    add("ChallengeStatus", "SetHighScore", none);
+    add("Online", "SetLeaderboardTime", none); // race_shared's cleanup_heat: Xbox LIVE's race leaderboard (the servers here keep none)
     add("AI", "GetPathCount", [](ChallengeRuntime&, Args) -> Out { return {num(0)}; });
     for (const char* n : {"SetupObjectiveHUDData", "SetupDistanceHUDData", "ShowChallengeCompleteMessage", "ShowChallengeFailedMessage"}) add("HUD2", n, none);
     for (const char* n : {"FailAllObjectiveStatus", "ForceObjectiveComplete"}) add("Objectives", n, none);
-    add("FrontEnd", "Results_SetPlayerStatus", none);
-    // Results_SetPlayerTime(row, time): the race's results column (eResultsLBType DeathRace: place, name, time).
-    add("FrontEnd", "Results_SetPlayerTime", [&c, &g](ChallengeRuntime&, Args a) -> Out {
-        const int row = geti(a, 0);
-        if (row >= 0 && row < 8) {
-            if (c.results.rows.size() <= static_cast<std::size_t>(row)) c.results.rows.resize(static_cast<std::size_t>(row) + 1);
-            c.results.rows[static_cast<std::size_t>(row)].values = {num(getf(a, 1))};
-        }
+    // Results_SetPlayerStatus(row, text id) / Results_SetPlayerTime(row, time): a race's status and time columns (eResultsLBType
+    // DeathRace: place, name, time), beside the row Results_SetPlayerData wrote (race_shared writes both after it).
+    const auto result_row = [&c](int row) -> ChallengeResults::Row* {
+        if (row < 0 || row >= 16) return nullptr;
+        if (c.results.rows.size() <= static_cast<std::size_t>(row)) c.results.rows.resize(static_cast<std::size_t>(row) + 1);
+        return &c.results.rows[static_cast<std::size_t>(row)];
+    };
+    add("FrontEnd", "Results_SetPlayerStatus", [result_row](ChallengeRuntime&, Args a) -> Out {
+        if (auto* r = result_row(geti(a, 0))) r->status = gets(a, 1);
+        return {};
+    });
+    add("FrontEnd", "Results_SetPlayerTime", [result_row, &g](ChallengeRuntime&, Args a) -> Out {
+        if (auto* r = result_row(geti(a, 0))) r->time = static_cast<float>(getf(a, 1));
         g.hud_changed();
         return {};
     });
@@ -992,7 +1006,8 @@ void ChallengeFades::update(const Post& post) {
 }
 
 // ==================================================================== HeadlessPartyGame
-HeadlessPartyGame::HeadlessPartyGame(int players) : players_(std::clamp(players, 1, 4)) {}
+// Party Play holds 4 players, an online game 8 (online/protocol.hpp MAX_PLAYERS: the lab's --online rounds)
+HeadlessPartyGame::HeadlessPartyGame(int players) : players_(std::clamp(players, 1, 8)) {}
 
 std::string HeadlessPartyGame::player_name(int id) const {
     if (id < 0 || id >= players_) return {};
@@ -1077,8 +1092,39 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
         rt.post(msg, m);
     };
     const double skill_score = 5000.0 - 1500.0 * p;
+    // ==== Death Race ==== TU3's race_shared (not the Skate 2 graph's, which the lab ends by its time limit): every racer rides
+    // the heat's gates in order, then its legs' split triggers (the finish), player 0 fastest; each gate entered, then left.
+    if (st == "run_heat" && !skate2_mode && context && context->challenge_type == 19) {
+        if (f == 1) ++race_heat_;
+        std::vector<std::string> course;
+        if (const auto heats = self ? self->field("RaceHeats") : std::nullopt; heats && race_heat_ >= 1 && race_heat_ <= static_cast<int>(heats->items.size()))
+            if (const auto* legs = heats->items[static_cast<std::size_t>(race_heat_ - 1)].get("Legs"))
+                for (const auto& leg : legs->items) {
+                    if (const auto* gates = leg.get("Gates"))
+                        for (const auto& gate : gates->items)
+                            if (const auto* v = gate.get("GateVolume"); v && v->kind == V::Kind::String) course.push_back(v->s);
+                    if (const auto* splits = leg.get("SplitTimeTriggers"))
+                        for (const auto& v : splits->items) if (v.kind == V::Kind::String) course.push_back(v.s);
+                }
+        for (int racer = 0; racer < players_; ++racer)
+            for (std::size_t k = 0; k < course.size(); ++k) {
+                const int at = 40 + static_cast<int>(k) * 45 + racer * 10;
+                const auto message = [&](const char* name) {
+                    V m = V::table();
+                    m.set("VolumeID", V::string(course[k]));
+                    m.set("PlayerID", V::number(racer));
+                    log_.push_back(std::string("auto ") + name + " " + course[k] + " (racer " + std::to_string(racer) + ")");
+                    rt.post(name, m);
+                };
+                if (f == at) message("triggerentercollision");
+                if (f == at + 10) message("triggerexitcollision");
+            }
+        return;
+    }
     if (st == "wait_for_scoring" || st == "wait_for_copy" || st == "perform_run" || st == "challenge_running") at_[p].clear(); // skating off
-    const bool hom = skate2_mode ? context && context->challenge_type == 31 : self && self->field("ScoringBoundary") && !self->field("NumSequencesToEndTurn");
+    // Hall of Meat bails: types 31 / 33 (TU3's type 33 battles carry no ScoringBoundary), or a TU3 record shaped like one
+    const bool hom = (context && (context->challenge_type == 31 || context->challenge_type == 33)) ||
+                     (!skate2_mode && self && self->field("ScoringBoundary") && !self->field("NumSequencesToEndTurn"));
     if (st == "wait_for_leader" || st == "wait_for_follower") {
         if (f == 20) post("triggerexitcollision", {{"VolumeID", V::string(field_str("TurnBasedStartVolume"))}, {"PlayerID", V::number(p)}});
     } else if (st == "wait_for_scoring" || st == "wait_for_copy") {
@@ -1111,6 +1157,23 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
         if (f == 90) post("wipeoutalmostover", {{"PlayerID", V::number(p)}, {"TimeToTeleport", V::number(1)}});
         if (f == 120) post("wipeoutover", {{"PlayerID", V::number(p)}});
     }
+}
+
+void HeadlessPartyGame::online_challenge_complete(ChallengeRuntime&, std::span<const ChallengeValue> arguments) {
+    const std::function<std::string(const V&, int)> dump = [&dump](const V& v, int depth) -> std::string {
+        if (v.kind == V::Kind::Number) { std::ostringstream o; o << v.n; return o.str(); }
+        if (v.kind == V::Kind::String) return '"' + v.s + '"';
+        if (v.kind == V::Kind::Bool) return v.b ? "true" : "false";
+        if (v.kind == V::Kind::Nil) return "nil";
+        if (depth <= 0) return "{..}";
+        std::string out = "{";
+        for (const auto& item : v.items) out += (out.size() > 1 ? ", " : "") + dump(item, depth - 1);
+        for (const auto& [name, field] : v.fields) out += (out.size() > 1 ? ", " : "") + name + "=" + dump(field, depth - 1);
+        return out + "}";
+    };
+    std::string line = "online complete";
+    for (const auto& v : arguments) line += " " + dump(v, 3);
+    log_.push_back(std::move(line));
 }
 
 void HeadlessPartyGame::add_script_line(const std::string& line) {

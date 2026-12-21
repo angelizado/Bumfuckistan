@@ -362,7 +362,7 @@ public:
         if (t.wipeout_state) time_until_teleport_ = t.wipeout_time_until_teleport;
         f.time_until_wipeout_teleport = time_until_teleport_;
         if (wiping && t.hom_bone_score) hom_ = held_hom_ = *t.hom_bone_score;
-        f.hom_score = wiping || f.hom_bail_completed ? hom_ : 0u; // HOST: the bone score only (the bonus terms are not ported)
+        f.hom_score = wiping || f.hom_bail_completed ? hom_ : 0u; // the bail's Hall of Meat score: bone + bonus (main.cpp, hom_bail.hpp)
         if (!wiping && !f.hom_bail_completed) hom_ = 0;
         for (int k = 0; k < t.bones_broken && k < 25; ++k) f.hom_bail.bone_damage_levels[static_cast<std::size_t>(k)] = 2; // BreakPart
 

@@ -112,7 +112,8 @@ struct ChallengeResults {               // FrontEnd.Results_* (the challenge res
     int players = 0;
     std::string title;
     std::vector<std::string> columns;
-    struct Row { std::string name; std::vector<ChallengeValue> values; bool ignored = false; };
+    // ==== Death Race ==== status: Results_SetPlayerStatus (ID_CHALLENG_RESULT_STATUS_WON ...); time: Results_SetPlayerTime (-1 unset)
+    struct Row { std::string name; std::vector<ChallengeValue> values; bool ignored = false; std::string status; float time = -1.f; };
     std::vector<Row> rows;
     std::vector<int> end_options;       // FrontEnd.SetEndChallengeOption (eSk8BEEndMissionOptions)
     std::string dialog;                 // OpenContinueRetryDialog / OpenPressADialog: "continue_retry" / "press_a"
@@ -428,6 +429,13 @@ public:
     void hud_clock_started() override { ++clock_starts; }
     void online_round_sync_point(ChallengeRuntime&, int, const std::string&) override { delayed_.push_back({1, {"onlinesynccomplete", ChallengeValue::table()}}); }
     int min_players_for_voting() const override { return online_mode ? 99 : 3; } // as the online host: no voting
+    // ==== Death Race ==== the lab logs what a script reports (Online.OnlineChallengeComplete's arguments, its rows as written)
+    void online_challenge_complete(ChallengeRuntime&, std::span<const ChallengeValue> arguments) override;
+    // ==== Death Race ==== a headless race is tracked from the world's origin (Race.StartRaceStats needs its start location): the
+    // racers have no positions, so their places come from the finishing order alone
+    std::optional<std::array<float, 3>> location_position(const std::string& locator) const override {
+        return locator.empty() ? std::nullopt : std::optional<std::array<float, 3>>(std::array<float, 3>{});
+    }
     // ==== online ==== the lab's --skate2: a Skate 2 graph (ChallengeGame::skate2_graph). The lab also sets the runtime's
     // skate2_rules before start (frame() sets it too). Auto-play's airs land with no spin; the copying player's line holds the
     // armed pattern's trick.
@@ -466,6 +474,7 @@ private:
     double last_hom_ = 0;     // skate2_mode: HOM.GetHOMScore
     std::string policy_state_;
     int policy_frames_ = 0, set_trick_ = 10;
+    int race_heat_ = 0;       // ==== Death Race ==== the heat run_heat plays (counted at each entry)
     void policy(ChallengeRuntime&);
 };
 

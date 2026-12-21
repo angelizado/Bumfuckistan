@@ -115,13 +115,15 @@ struct ChallengeInfo {
 };
 
 // The challenge types the port runs (TU3's own graphs, as Party Play runs them) and their type on the wire; nullopt for
-// any other. eChallengeTypes: 32 1-Up, 4 S.K.A.T.E., 53 Spot Battle, 33 Hall of Meat (battle).
+// any other. eChallengeTypes: 32 1-Up, 4 S.K.A.T.E., 53 Spot Battle, 33 Hall of Meat (battle), 19 Death Race (race_shared: its
+// online branch, research/ONLINE_HOM_DEATHRACE.md; this port's own key, as the Rust port races on Skate 2's graph).
 inline std::optional<std::uint8_t> challenge_net_type(int game_type) {
     switch (game_type) {
     case 32: return net::challenge::ONE_UP;
     case 4: return net::challenge::SKATE;
     case 53: return net::challenge::OWN_THE_SPOT;
     case 33: return net::challenge::HALL_OF_MEAT;
+    case 19: return net::challenge::DEATH_RACE;
     default: return std::nullopt;
     }
 }

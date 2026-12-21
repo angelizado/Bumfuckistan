@@ -770,6 +770,9 @@ public:
         struct Type{std::string id,label,helper;std::vector<std::string> challenges;int net_type=-1;};
         std::vector<Type> types;
         std::vector<std::string> session_spots; // the retail Spot Battles that are Session Spots (CumulativeScoring): their own heading
+        // Hall of Meat: the spots shared with the Skate 2 port over its script (type 31, online_play ChallengeInfo::skate2), listed under a
+        // heading of their own after retail's battles (user 2026-12-21: both, retail first; research/ONLINE_HOM_DEATHRACE.md)
+        std::vector<std::string> shared_spots;
         struct Location{std::string name,world;}; // a district's freeskate_* collection
         std::vector<Location> free_skate;
         struct Session{std::string id,text,description,place;}; // id "join:<game>"; place: the collection its map icon comes from
@@ -1106,7 +1109,7 @@ public:
                     }
                     const std::size_t places_from=category.children.size();
                     std::size_t places_all=0; // the type's places in every game: it stays listed (at its row) whatever the filter
-                    std::vector<Item> rows,session_rows;
+                    std::vector<Item> rows,session_rows,shared_rows;
                     for(const auto& name:type.challenges){
                         // ==== Rock Blocks (Manual) ==== "<game>~manual" (party_play_host.hpp kManualVariants): its game's record, the
                         // two rows "<title> (Manual)" / "<title> (Revert)" as Party Play titles them
@@ -1120,12 +1123,14 @@ public:
                         if(m->start)row.map_offset=map_offset(m->district,(*m->start)[12],(*m->start)[14]);
                         place(row);
                         const bool session=std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end();
-                        (session?session_rows:rows).push_back(std::move(row));
+                        const bool shared=std::find(online.shared_spots.begin(),online.shared_spots.end(),name)!=online.shared_spots.end();
+                        (shared?shared_rows:session?session_rows:rows).push_back(std::move(row));
                     }
-                    places_all+=rows.size()+session_rows.size();
+                    places_all+=rows.size()+session_rows.size()+shared_rows.size();
                     if(shown(3)){
                         part(category,heading(type.id),std::move(rows));
                         part(category,"ID_PATH_NAME_SESSION_SPOT_BATTLE",std::move(session_rows));
+                        part(category,"Hall of Meat Spots: Shared with Skate 2 PC",std::move(shared_rows));
                     }
                     { // ==== skate 2 world ==== New San Van: Skate 2's own challenges of this type
                         std::vector<Item> skate2_rows;

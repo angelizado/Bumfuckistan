@@ -3358,6 +3358,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::filesystem::path character_model="private/skater-skinned.s3skater";bool draw_character=true;
         unsigned actor_test_copies=0; // --actor-test N: diagnostic copies of the posed character (living world actor pool render check)
         static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool no_invisible_walls=false; /* ==== no invisible walls ==== config.ini no_invisible_walls / --no-invisible-walls: the undrawn slabs at the map edges do not collide */ static bool instant_marker_teleport=false; /* ==== instant marker teleport ==== config.ini instant_marker_teleport / --instant-marker-teleport */ static bool no_board_magnetism=false; /* ==== no board magnetism ==== config.ini no_board_magnetism / --no-board-magnetism: an on-foot jump is not bent onto the board */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
+        static int online_race_gates=0; // ==== Death Race ==== --online-race-gates N (HOST test aid)
         static bool online_replay_editor=true; // ==== replay editor online ==== config.ini online_replay_editor / Mods > Other (default on)
         // ==== online ==== (user 2026-12-19: "turn off "you are spectating" text by default add it as a config only edit") the "Watching
         // <name>: B to stop, LB + B for the next" line when spectating starts: config.ini spectate_notice, off when unset
@@ -3714,6 +3715,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(std::getline(online_in,online_field,':')&&!online_field.empty())online_spec.flick=std::stoi(online_field);
                 if(std::getline(online_in,online_field,':'))online_spec.volume=online_field;
                 online_turn_trick=online_spec;continue;}
+            if(arg=="--online-race-gates"&&i+1<argc){online_race_gates=std::stoi(argv[++i]);continue;} // ==== Death Race ==== HOST test aid (online_challenge.hpp race_gate_every)
             if(arg=="--skate-out-of-bounds"){skate_out_of_bounds=true;continue;} // ==== skate out of bounds ==== (config.ini skate_out_of_bounds)
             if(arg=="--no-invisible-walls"){no_invisible_walls=true;continue;} // ==== no invisible walls ==== (config.ini no_invisible_walls)
             if(arg=="--instant-marker-teleport"){instant_marker_teleport=true;continue;} // ==== instant marker teleport ==== (config.ini instant_marker_teleport)
@@ -4418,6 +4420,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             for(const auto& c:online_db.challenges()){
                 const auto net_type=online_play::challenge_net_type(c.type);
                 if(!net_type||c.start_locator.empty())continue;
+                if(c.graph=="dummy")continue; // ==== Death Race ==== race_ind_01: a placeholder on the "dummy" graph (AvailableOnline set; retail's 11 online races leave it out)
                 std::string stem=c.world.starts_with("dist_")?c.world.substr(5):std::string();
                 // ==== skate 3 dlc ==== (user 2026-12-16: "skate 3 dlc maps are not on online") a DLC pack's game in its world (The Art
                 // Gallery, After Dark, Maloof 2010 NYC, Danny Way's) when this install has the world's map, on that map, under the keys the
@@ -4474,7 +4477,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         bool online_was_session=false; // the spot stays under its TU3 heading on the map (Session Spots) when its game is shared
                         for(const auto& online_c:online_list)if(online_c.name==g.name&&online_c.net_type==online_net)online_was_session=online_c.session_spot;
                         std::erase_if(online_list,[&](const online_play::ChallengeInfo& online_c){return online_c.name==g.name&&online_c.net_type==online_net;}); // this port's own game of the spot
-                        if(g.game_type==31)std::erase_if(online_list,[&](const online_play::ChallengeInfo& online_c){return online_c.net_type==online_net&&!online_c.skate2;}); // Hall of Meat: the shared games are other spots (type 31), this port's own (type 33) leave the list
+                        // Hall of Meat: the shared games are other spots (type 31); retail's own battles (type 33) stay, listed first (user
+                        // 2026-12-21: "both, retail first"; the Challenge Map heads the shared ones on their own: OnlineMap::shared_spots)
                         online_play::ChallengeInfo online_shared{g.name,g.key,online_net,online_stem,g.title_id};online_shared.skate2=true;online_shared.game_type=g.game_type;online_shared.session_spot=online_was_session;
                         online_list.push_back(std::move(online_shared));++online_s2_count;}
                     for(const auto& online_w:online_s2_warnings)std::cout<<"ONLINE Skate 2 games: "<<online_w<<'\n';
@@ -12755,7 +12759,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         pt.events=&score_feed.module().events();pt.went_off_board=t.went_off_board;
                         pt.sequence_completed=t.sequence_completed;pt.sequence_points=t.sequence_points;pt.air_spin_180=score_feed.module().state().finished.air_spin_180;}}
                 if(pt.wiping_out)if(const auto bail=stats_feed.bail_result()){
-                    pt.hom_bone_score=bail->score;for(const auto level:bail->levels)if(level>=assets::BailDamageLevel::break_part)++pt.bones_broken;}
+                    pt.hom_bone_score=bail->score;for(const auto level:bail->levels)if(level>=assets::BailDamageLevel::break_part)++pt.bones_broken;
+                    // Hall of Meat: BailScoringOutData word 299 = the bone score + the bonus sum 82DADA30, as Party Play (it sent the bone
+                    // score alone while the homscoring HUD showed both; research/ONLINE_HOM_DEATHRACE.md 3)
+                    if(hom_bonus)pt.hom_bone_score=*pt.hom_bone_score+hom_bonus->bonus();}
                 if(score_feed.loaded()){ // ==== online ==== the rest of what the facts read (online_facts_frame.hpp)
                     pt.physics=true;pt.score=&score_feed.module().state();pt.physical_state=rf::state_value(state);
                     pt.regular_stance=online_facts_regular_stance;pt.riding_fakie=online_facts_fakie;pt.riding_switch=online_facts_switch;
@@ -12775,14 +12782,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 online_host->sim_tick(pt);online_show_tick();
                 if(wipeout){auto online_bail_limit=online_host->running()?online_host->bail_limit_seconds():std::nullopt; // the round's wipeout limit, into the physics
-                    { // test aid (HOST): SKATE3_ONLINE_TEST_BAIL=<round tick>[:<limit seconds>] requests a wipeout (reason 16) at that tick of a round and can shorten the limit
-                        static const std::pair<long,float> online_bail_test=[]{char* e=nullptr;std::size_t n=0;std::pair<long,float> v{-1,0.f};
-                            if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_BAIL")==0&&e&&*e){char* online_rest=nullptr;v.first=std::strtol(e,&online_rest,10);if(online_rest&&*online_rest==':')v.second=std::strtof(online_rest+1,nullptr);}
+                    { // test aid (HOST): SKATE3_ONLINE_TEST_BAIL=<round tick>[:<limit seconds>[:<up m/s>]] requests a wipeout (reason 16) at that tick of a round and can shorten the limit (0 = keep). With <up m/s> it bails on every turn of this game's own, <round tick> ticks after the round lets the skater go, thrown up so the fall breaks bones
+                        static float online_bail_throw=0.f;static const std::pair<long,float> online_bail_test=[]{char* e=nullptr;std::size_t n=0;std::pair<long,float> v{-1,0.f};
+                            if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_BAIL")==0&&e&&*e){char* online_rest=nullptr;v.first=std::strtol(e,&online_rest,10);if(online_rest&&*online_rest==':')v.second=std::strtof(online_rest+1,&online_rest);if(online_rest&&*online_rest==':')online_bail_throw=std::strtof(online_rest+1,nullptr);}
                             std::free(e);return v;}();
                         static bool online_bail_done=false;static std::uint64_t online_bail_seen=0;
                         if(online_bail_test.second>0.f&&online_bail_limit)online_bail_limit=online_bail_test.second;
-                        if(online_bail_test.first>=0&&!online_bail_done&&online_host->running()&&static_cast<long>(online_host->processed())>=online_bail_test.first){online_bail_done=true;
-                            wipeout->requests.request(16,0.f);std::cout<<"ONLINE_CHALLENGE test bail requested at round tick "<<online_host->processed()<<" (lab tick "<<lab.ticks()<<")\n";}
+                        if(online_bail_test.first>=0&&online_host->running()&&(online_bail_throw>0.f?online_host->own_turn_ticks()==online_bail_test.first:!online_bail_done&&static_cast<long>(online_host->processed())>=online_bail_test.first)){online_bail_done=true;
+                            wipeout->requests.request(16,0.f);
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+                            if(online_bail_throw>0.f)if(auto* online_actor=lab.skater())for(auto& part:online_actor->state.parts){part.body[9]=std::bit_cast<std::uint32_t>(online_bail_throw);part.body[43]=0;}
+#endif
+                            std::cout<<"ONLINE_CHALLENGE test bail requested at round tick "<<online_host->processed()<<" (lab tick "<<lab.ticks()<<")\n";}
                         if(wipeout->turn_bail_limited!=online_bail_seen){online_bail_seen=wipeout->turn_bail_limited;
                             std::cout<<"ONLINE_CHALLENGE wipeout ended by the round's limit at "<<wipeout->state.time<<" s (lab tick "<<lab.ticks()<<")\n";}
                     }
@@ -23441,7 +23452,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         online_data.connected=online_s.enabled()&&online_s.connected();
                         online_data.in_session=online_s.in_game();online_data.host=online_s.is_host();
                         // Versus: Unranked in TU3's order (online_competitive_spotbattle 5, _hombattle 6, _deathrace 9, _skate 11, _1up 12).
-                        // Death Race lists only Skate 2's own races (New San Van): this port runs no TU3 race online.
+                        // Death Race: TU3's own online races (race_shared) and Skate 2's own races (New San Van).
                         namespace online_nc=online_play::net::challenge;
                         online_data.types={{"spot","ID_MAP_FILTER_CHALLENGETYPES_SPOTBATTLE","ID_MAP_HELPER_OL_COMP_SPOTBATTLE",{},online_nc::OWN_THE_SPOT},
                             {"hom","ID_MAP_FILTER_CHALLENGETYPES_HOMBATTLE","ID_MAP_HELPER_OL_COMP_HOMBATTLE",{},online_nc::HALL_OF_MEAT},
@@ -23461,7 +23472,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 continue;}
                             if(online_c.skate2_own)continue; // ==== skate 2 world ==== New San Van's rows come from its place list (below)
                             if(const int online_t=online_type_of(online_c.net_type);online_t>=0)online_data.types[static_cast<std::size_t>(online_t)].challenges.push_back(online_c.name);
-                            if(online_c.session_spot)online_data.session_spots.push_back(online_c.name);}
+                            if(online_c.session_spot)online_data.session_spots.push_back(online_c.name);
+                            if(online_c.skate2&&online_c.net_type==online_nc::HALL_OF_MEAT)online_data.shared_spots.push_back(online_c.name);}
                         online_play::each_location([&](const online_play::District& online_d,std::string_view online_l){
                             if(online_l==online_d.whole)online_data.whole.push_back({std::string(online_l),online_play::world_of(online_d.map_stem),online_play::free_skate_title(online_l)}); // ==== whole-map free skates ====
                             else if(online_l.starts_with(online_play::skate1_free_prefix))online_data.skate1_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== Skate 1 free skates ==== a Freeskate Locations row of their own
@@ -24799,6 +24811,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         online_host->scorable=[&](int id){return score_feed.loaded()?score_feed.catalog().info(id):nullptr;};
                         online_host->teleport=[&](const party_play::Matrix& m,bool on_board){return location_teleport(m,on_board,graph?std::optional<std::uint32_t>(graph->natural_checkpoint_stance()):std::nullopt);}; // a round's teleports: the natural stance, as Party Play's (a switch ride or a bail never carries into a turn)
                         online_host->barrier_break=skate_barrier_break; // ==== barrier break ====
+                        online_host->race_gate_every=online_race_gates; // ==== Death Race ==== HOST test aid
                         std::shared_ptr<online_scenes::Playable> online_scene_table_ref; // ==== skate 2 world ==== San Vanelona's own rounds read it too
                         { // ==== online ==== the scenes a Skate 2 port game plays at a Skate 3 spot (online_scenes.hpp), from both games' miscboot.big
                             static std::shared_ptr<online_scenes::Playable> online_scene_table;
@@ -24953,6 +24966,28 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             // name, points; TU3's own headings ID_LEADERBOARD_HEADER_RANK / ID_LEADERBOARD_NAME_HEADER /
                             // ID_LEADERBOARD_HEADER_TRICK_POINTS) with Continue, closed as the 1-Up / S.K.A.T.E. results are. HOST: which TU3
                             // screen an online Spot Battle ends on is not traced (Party Play keeps its leaderboard HUD up beside the end options).
+                            // ==== Death Race ==== TU3's race_shared builds its race times table itself (build_results: ID_CHALLENGE_COMMON_RACE_TIMES,
+                            // eResultsLBType DeathRace 3, Rank / Skater / Time, each racer's status), from every racer's facts: every game of the round
+                            // holds the same table, so it is shown as the script made it (the server's board only names the order).
+                            if(menu&&!online_shown&&online_info&&online_info->net_type==online_play::net::challenge::DEATH_RACE&&!online_host->context().results.rows.empty()){
+                                const auto& online_res=online_host->context().results;
+                                assets::EndChallengeTable online_table;
+                                online_table.type=online_res.menu_type>=0?online_res.menu_type:3;online_table.group=0;
+                                online_table.title=online_res.title.empty()?std::string("ID_CHALLENGE_COMMON_RACE_TIMES"):online_res.title;
+                                online_table.columns=online_res.columns;
+                                for(const auto& online_rr:online_res.rows){
+                                    if(online_rr.values.empty()&&online_rr.name.empty())continue;
+                                    const auto online_num=[&](std::size_t k){return k<online_rr.values.size()&&online_rr.values[k].kind==party_play::V::Kind::Number?online_rr.values[k].n:0.0;};
+                                    assets::EndChallengeTable::Row r;r.place=static_cast<int>(online_num(0));r.name="#"+online_rr.name;
+                                    r.score=assets::leaderboard_hud_value(0,static_cast<int>(online_num(1)),0.f);r.number=static_cast<float>(online_num(2));r.status=online_rr.status;
+                                    if(online_rr.time>=0.f)r.time="#"+assets::timer_hud_text(online_rr.time);
+                                    if(online_rr.name==online.nickname())online_table.self_rank=r.place;
+                                    online_table.rows.push_back(std::move(r));}
+                                std::stable_sort(online_table.rows.begin(),online_table.rows.end(),[](const auto& a,const auto& b2){return a.place<b2.place;});
+                                online_shown=menu->open_end_challenge({assets::EndMissionOption::Continue},true,false,{std::move(online_table)});
+                                if(online_shown){online_results_open=true;online_results_until=std::chrono::steady_clock::now()+std::chrono::seconds(12);online_results_buttons=found_slot>=0?pad_state.Gamepad.wButtons:0;
+                                    std::cout<<"ONLINE_CHALLENGE race results table ("<<online_res.rows.size()<<" rows)\n";}
+                            }
                             if(menu&&!online_shown&&online_info&&(online_info->net_type==online_play::net::challenge::OWN_THE_SPOT||online_info->net_type==online_play::net::challenge::HALL_OF_MEAT)&&online_rows.size()>=2){
                                 assets::EndChallengeTable online_table;
                                 online_table.type=5;online_table.group=0;

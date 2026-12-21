@@ -69,10 +69,49 @@ sa::AttribRefSpec refspec_of(std::span<const std::uint8_t> b) {
 }
 
 ChallengeValue challenge_value_at(const sa::AttribDatabase& db, const sa::AttribValue& v, int depth);
+ChallengeValue scalar(const sa::AttribDatabase& db, const std::string& type, std::span<const std::uint8_t> b,
+                      std::span<const std::uint8_t> heap, int depth);
+
+// ==== Death Race ==== TU3 stores a race's heats, legs, branches, groups, gates and music paces as RefSpecs to records, and its
+// binding indexes the referenced record by its class's fields (challenge/src/lua_values.cpp type_rules, accessor 0x8283A748;
+// ref_index: push_field by schema). RaceHeats[] -> Legs[] -> Gates[] / Branches[] -> ... is a few records deep.
+constexpr int kRaceRecordDepth = 6;
+bool race_record_type(std::string_view t) {
+    for (const char* n : {"Sk8::Challenge::tRaceHeatDefinition", "Sk8::Challenge::tRaceLegDefinition", "Sk8::Challenge::tRaceBranchDefinition",
+                          "Sk8::Challenge::tRaceGroupDefinition", "Sk8::Challenge::tRaceGateDefinition", "Sk8::Challenge::tRaceMusicPaceDefinition"})
+        if (t == n) return true;
+    return false;
+}
+// The race's enums (accessor 0x82DA0CB8: the int32 value). Only these: the other graphs' enum fields stay as they were, so the games
+// shared with the Skate 2 port (1-Up on Skate 3's graph) read what they read before.
+bool race_enum_type(std::string_view t) {
+    return t == "Sk8::Challenge::eRaceType" || t == "Sk8::Challenge::eRaceGateAudio" || t == "Sk8::Challenge::eRaceMusicProgress";
+}
+// A field no collection in the chain sets reads as its type's default (an empty array has Count 0): the accessor binds by schema.
+ChallengeValue default_value(const sa::AttribDatabase& db, const sa::AttribFieldDef& def, int depth) {
+    if (def.is_array()) {
+        ChallengeValue t = ChallengeValue::table();
+        t.set("Count", ChallengeValue::number(0));
+        return t;
+    }
+    const std::vector<std::uint8_t> zero(std::max<std::size_t>(def.size, 32), 0);
+    return scalar(db, db.name(def.type), zero, {}, depth);
+}
+// Every field of a race record's class: set ones through its parents, unset ones as the type's default.
+void race_record_fields(const sa::AttribDatabase& db, const sa::AttribCollection& record, ChallengeValue& out, int depth) {
+    const auto* cls = db.find_class(record.class_key);
+    if (!cls) return;
+    for (const auto& def : cls->fields) {
+        std::optional<sa::AttribResolvedField> f;
+        try { f = db.resolve_field(record, def.key); } catch (const std::exception&) {}
+        out.set(db.name(def.key), f && f->value ? challenge_value_at(db, *f->value, depth) : default_value(db, def, depth));
+    }
+}
 
 ChallengeValue scalar(const sa::AttribDatabase& db, const std::string& type, std::span<const std::uint8_t> b,
                       std::span<const std::uint8_t> heap, int depth) {
     const std::string_view t = type;
+    if (race_enum_type(t)) return ChallengeValue::number(static_cast<std::int32_t>(be32(b, 0)));
     if (t == "EA::Reflection::Text") return ChallengeValue::string(heap_str(heap, be32(b, 0)));
     if (t == "EA::Reflection::Bool") return ChallengeValue::boolean(!b.empty() && b[0] != 0);
     if (t == "EA::Reflection::Float") return ChallengeValue::number(bef(b, 0));
@@ -108,6 +147,11 @@ ChallengeValue scalar(const sa::AttribDatabase& db, const std::string& type, std
                         if (f.value) o.set(db.name(f.value->field), challenge_value_at(db, *f.value, depth + 1));
                 } catch (const std::exception&) {}
             }
+    } else if (race_record_type(t)) { // ==== Death Race ==== (race_record_type)
+        const auto r = refspec_of(b);
+        o.key = r.key;
+        if (depth < kRaceRecordDepth)
+            if (const auto* target = db.find_collection(r.class_key, r.key)) race_record_fields(db, *target, o, depth + 1);
     } else if (t.starts_with("Attrib::Gen::ClassRefSpec_") && b.size() >= 8) {
         o.key = be64(b, 0);
         o.set("Name", ChallengeValue::string(db.name(o.key)));
@@ -270,14 +314,7 @@ public:
         for (const auto* c : sources_) {
             const auto* cls = db_.find_class(c->class_key);
             const auto* def = cls ? cls->field(key) : nullptr;
-            if (!def) continue;
-            if (def->is_array()) {
-                ChallengeValue t = ChallengeValue::table();
-                t.set("Count", ChallengeValue::number(0));
-                return t;
-            }
-            const std::vector<std::uint8_t> zero(std::max<std::size_t>(def->size, 32), 0);
-            return scalar(db_, db_.name(def->type), zero, {}, 0);
+            if (def) return default_value(db_, *def, 0);
         }
         return std::nullopt;
     }

@@ -230,7 +230,14 @@ int main(int argc, char** argv) {
             const auto world_class = skate3::assets::attrib_hash64("world"), stream_field = skate3::assets::attrib_hash64("WorldStream");
             int played = 0, failed = 0;
             for (const auto& c : db.challenges()) {
-                if (c.type != 53 && c.type != 4 && c.type != 33 && c.type != 32) continue;
+                // ==== Death Race ==== with --online the online races too (type 19, race_shared: those AvailableOnline, as the online list)
+                const bool race = online && c.type == 19 && c.graph != "dummy"; // (race_ind_01: a placeholder, not listed online)
+                if (c.type != 53 && c.type != 4 && c.type != 33 && c.type != 32 && !race) continue;
+                if (race) {
+                    const auto self = db.data(c);
+                    const auto flag = self ? self->field("AvailableOnline") : std::nullopt;
+                    if (!flag || !flag->truthy()) continue;
+                }
                 if (c.key == 0xBCD6C7518FC76F57ull || c.key == 0xC9AC65847AD93360ull || c.key == 0xEB6B03C256ACDD4Bull) continue;
                 const auto* w = attrib.find_collection(world_class, c.world_key);
                 const auto f = w ? attrib.resolve_field(*w, stream_field) : std::nullopt;

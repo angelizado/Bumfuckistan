@@ -144,9 +144,15 @@ public:
             right_y = 32767;
         }
     }
+    // The simulation ticks since the round let the local skater go, -1 while it is pinned (the same test aids: SKATE3_ONLINE_TEST_BAIL).
+    int own_turn_ticks() const { return pinned_ ? -1 : unpinned_ticks_; }
     // ==== barrier break ==== config.ini skate_barrier_break: Skate 2's rule for the local skater in a S.K.A.T.E. of TU3's graph
     // (see local_frame). Set before begin().
     bool barrier_break = false;
+    // ==== Death Race ==== HOST test aid (--online-race-gates N): in run_heat the local skater is moved into the next volume of the course
+    // every N simulation ticks (each leg's gates' GateVolume in order, then its SplitTimeTriggers: the finish), so a hidden game races to
+    // the finish over the real trigger test and facts. 0 = off.
+    int race_gate_every = 0;
     std::vector<std::string> log; // ONLINE_CHALLENGE lines for stdout
     std::string error;
 
@@ -510,6 +516,17 @@ public:
                     for (int k = 0; k < 3; ++k) line += " (" + std::to_string(v.rows[k][0]) + " " + std::to_string(v.rows[k][1]) + " " + std::to_string(v.rows[k][2]) + ")";
                     log.push_back(std::move(line));
                 }
+            race_course_.clear(); // ==== Death Race ==== the test aid's course (race_gate_every): the first heat's
+            if (const auto heats = self_->field("RaceHeats"); heats && !heats->items.empty())
+                if (const auto* legs = heats->items.front().get("Legs"))
+                    for (const auto& leg : legs->items) {
+                        if (const auto* gates = leg.get("Gates"))
+                            for (const auto& gate : gates->items)
+                                if (const auto* v = gate.get("GateVolume"); v && v->kind == V::Kind::String) race_course_.push_back(v->s);
+                        if (const auto* splits = leg.get("SplitTimeTriggers"))
+                            for (const auto& v : splits->items) if (v.kind == V::Kind::String) race_course_.push_back(v.s);
+                    }
+            race_entry_ = ~0ull;
             const auto off = self_->field("SpawnOffboard");
             spawn_on_board_ = !(off && off->truthy());
             // Turn-based: S.K.A.T.E. 4, Spot Battle 53 (and Own the Spot 9), Hall of Meat 31 / 33, 1-Up 32.
@@ -739,6 +756,20 @@ public:
             const std::uint32_t seq = ++nis_seen_;
             if (seq > nis_delivered_) nis_log_.push_back({seq, 1, false});
             log.push_back("ONLINE_CHALLENGE scene ended here (event " + std::to_string(seq) + ")");
+        }
+        if (race_gate_every > 0 && teleport && !race_course_.empty() && runtime_->state() == "run_heat") { // ==== Death Race ==== HOST test aid
+            if (race_entry_ != runtime_->state_entries()) { race_entry_ = runtime_->state_entries(); race_next_ = 0; race_clock_ = 0; }
+            if (++race_clock_ % race_gate_every == 0 && race_next_ < race_course_.size()) {
+                if (const auto it = index_.volumes.find(std::stoull(race_course_[race_next_], nullptr, 16)); it != index_.volumes.end()) {
+                    Matrix m{};
+                    m[0] = m[5] = m[10] = m[15] = 1.f;
+                    for (int k = 0; k < 3; ++k) m[static_cast<std::size_t>(12 + k)] = it->second.rows[3][k];
+                    teleport(m, true);
+                    log.push_back("ONLINE_CHALLENGE test aid: local skater into race volume " + std::to_string(race_next_ + 1) + " of " + std::to_string(race_course_.size()) +
+                                  " (0x" + race_course_[race_next_] + ")" + where(m));
+                }
+                ++race_next_;
+            }
         }
         net::MissionFrame own = local_frame(t);
         if (sync_round_) { // at a sync point: no facts, no ticks, until the server releases it
@@ -1243,6 +1274,10 @@ private:
     };
 
     const Seat* seat(int id) const { return id >= 0 && id < player_count() ? &seats_[static_cast<std::size_t>(id)] : nullptr; }
+    std::vector<std::string> race_course_; // ==== Death Race ==== race_gate_every's volumes, its next one, its clock, the run_heat entry
+    std::size_t race_next_ = 0;
+    int race_clock_ = 0;
+    std::uint64_t race_entry_ = ~0ull;
     // Where player `pos` of an online game stands at `locator` (the Rust port's LocationManager::online_spawn_location over
     // cLocationManager::GetSpawnLocation, sa::spawn_location): the locator's spawn point of that index; out of range the first's
     // (or the locator's) 5 m along -z per index, except that a player past the sixth without a point of its own takes the
@@ -1617,7 +1652,9 @@ private:
         if (skate2_graph_) // voting::update (system.update: after the timers and objectives, before the effects)
             for (const auto& f : frames)
                 if (f.vote) context_->voting.update(f.player, *f.vote, f.player == local_);
-        if (skate2_graph_ && runtime_->after_timers) runtime_->after_timers(); // race::update (after voting::update, before the effects)
+        // race::update (after voting::update, before the effects). ==== Death Race ==== TU3's race_shared needs it too (its places and
+        // Race.GetRank, which its online result rows report); it does nothing while no race is tracked (every other graph).
+        if (runtime_->after_timers) runtime_->after_timers();
         fades_.update(poster());
         if (!skate2_graph_ && runtime_->state() != volume_state_) { // as Party Play: a state change resets the players' volume state
             volume_state_ = runtime_->state();

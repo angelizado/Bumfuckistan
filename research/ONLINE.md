@@ -556,7 +556,9 @@ Skate 2 Rust port (its pause menu's row above Quit Game, `ClientMessage::LeaveCh
   scored lines 28 of 28 through complete. Port to port: 1-Up with a scored line (the score bar "110 / 0 pts", "Score Set:
   110", the letter, the round's winner).
 
-**Death Race (2026-11-17; WORK IN PROGRESS: offered only with `--online-skate2 ...race`, not by "all").** The Rust port plays
+**Death Race (2026-11-17; WORK IN PROGRESS: offered only with `--online-skate2 ...race`, not by "all"). Since 2026-12-21 the
+online list's Death Races run TU3's own `race_shared` under this port's key instead (research/ONLINE_HOM_DEATHRACE.md); this
+Skate 2-graph race stays behind the flag.** The Rust port plays
 online Death Races (net type 6, challenge type 19) by running Skate 2's race graph `r_2_2_dr_ur_02_ol` on a Skate 3 race's
 data. This port now does the same. Research: side-session notes `online-deathrace-rust.md` (the Rust side, by file and line)
 and `online-deathrace-s3.md` (this port's side).
@@ -1485,16 +1487,17 @@ ml_online.txt = the `online` map listing).
   12, Tranny 13. The RPCS3 copy's DLC set differs a little from the user's packs (it has no Mega Compound 1-Up; extra Session
   Spots such as Snow Sesh / 10.12.02).
 - **This build** (HOST): the tabs this port's servers can play, Freeskate | Versus, then this port's own Sessions and Custom Maps.
-  Versus is retail's Unranked block: Quick Match, Spot Battle, Hall Of Meat Battle, [Deathrace: only Skate 2's own races when
-  they are offered], S.K.A.T.E., 1-Up. A type: Versus Options > Quick Match, TU3's headings (Spot Battles, Session Spots, Hall of
+  Versus is retail's Unranked block: Quick Match, Spot Battle, Hall Of Meat Battle, Deathrace (TU3's races on retail's race_shared
+  since 2026-12-21, research/ONLINE_HOM_DEATHRACE.md), S.K.A.T.E., 1-Up. A type: Versus Options > Quick Match, TU3's headings (Spot Battles, Session Spots, Hall of
   Meat, Races, S.K.A.T.E., 1-Up; retail's sort, a title starting with a digit last), then **New San Van** (Skate 2's own
   challenges of that type, from the old Skate 2 tab) and, for Spot Battle, **San Van** (Skate 1's Spot Battles). Freeskate
   Locations ends with **New San Van (17)** (San Vanelona's free skates). The Skate 2 tab is gone. A spot shared with the Skate 2
   port (its game replaced by the Skate 2-script one) keeps its TU3 heading (`ChallengeInfo::session_spot` carried over).
 - **Left out, as before** (the servers have no teams, co-op, ranked play or those game types): Team and Career tabs, Versus:
-  Ranked, Street / Tranny Contests, Domination, TU3's Deathraces; and every DLC world's challenges (online travels only to the three
-  districts, San Vanelona, Skate 1's San Van and custom maps). With Skate 2 games shared (`--online-skate2 all`, the default) the
-  Hall of Meat list is the shared spots (type 31, Balcony Bailing ...), not TU3's battles (Bone Tower Bash ...), as since 2026-11-15.
+  Ranked, Street / Tranny Contests, Domination; and every DLC world's challenges (online travels only to the three
+  districts, San Vanelona, Skate 1's San Van and custom maps). Since 2026-12-21 the Hall of Meat list
+  keeps TU3's battles (Bone Tower Bash ...) first and puts the spots shared with Skate 2 (type 31, Balcony Bailing ...) under a
+  heading of their own (research/ONLINE_HOM_DEATHRACE.md); from 2026-11-15 the shared spots had replaced the battles.
 - **Skate 1 online** (`ChallengeInfo::skate1`): Skate 1's Spot Battles that Party Play runs (26 with the user's Skate_1.iso), titles
   in Title Case ("Are You Nuts?"), map Skate 1's world stem in lower case, key `challenge_wire_key("skate1_<id>")` (this port's
   own: only Community Edition players with Skate 1). Travel: the world `SanVanelonaSkate1` (main.cpp's online travel); arrival: the
