@@ -198,7 +198,8 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
     }
     const auto bank_id=static_cast<std::uint32_t>(map.textures.size()+1);
     // 96 words: 0..63 as before, 64..95 the skate.Park programs' inputs (written for those materials only).
-    constexpr std::uint32_t width=256,words_per_material=96;
+    // 1024 wide (map.vert reads it so): at 256, Skate 2's ~44k materials made it 16.4k rows tall, past Intel's / AMD's 16384 limit.
+    constexpr std::uint32_t width=1024,words_per_material=96;
     const auto total=map.materials.size()*words_per_material;
     assets::SkateTexture bank;bank.name="__native_world_inputs";bank.width=width;
     bank.height=static_cast<std::uint32_t>((total+width-1)/width);bank.rgba.resize(std::size_t(width)*bank.height*4);
@@ -721,7 +722,7 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
             for(unsigned j=0;j<4;++j)at[j]=static_cast<std::uint8_t>(screen>>(8*j));}
         std::cout<<"NATIVE_WORLD video screens: "<<video_screens.size()<<" materials show the frame before (map texture "<<screen<<")\n";
     }
-    std::cout<<"NATIVE_WORLD materials="<<selected.size()<<" input_bank="<<bank_id<<" exposure="<<globals[2][0]<<" [authored inputs; runtime exposure/probes unverified]\n";
+    std::cout<<"NATIVE_WORLD materials="<<selected.size()<<" input_bank="<<bank_id<<" ("<<map.textures[bank_id-1].width<<'x'<<map.textures[bank_id-1].height<<") exposure="<<globals[2][0]<<" [authored inputs; runtime exposure/probes unverified]\n";
     { // the materials left on the stand-in, by effect: what a world (a DLC one) would need a new program for (research/SHADER_LEAN.md 24)
         const std::set<std::size_t> on(selected.begin(),selected.end());std::map<std::string,std::size_t> left;
         for(std::size_t i=0;i<map.materials.size();++i)if(map.materials[i].retail&&!on.contains(i)){
@@ -796,7 +797,7 @@ static void log_left(const assets::SkateMap& map,std::size_t i,std::string_view 
 // program): 0..3 m_params[1], 4..7 m_params[0], 8 macroOverlayUVScale, 9 macroOverlayOpacity, 10 diffuse2UVScale, 12 diffuse2,
 // 13 macrooverlay, 14 normal2 (texture ids, 0 = none), 31 'S2TR'.
 std::size_t apply_skate2_terrain(assets::SkateMap& map,const std::filesystem::path& skate2_data){
-    constexpr std::uint32_t width=256,words_per_material=96,signature=0x53325452u; // 'S2TR'
+    constexpr std::uint32_t width=1024,words_per_material=96,signature=0x53325452u; // 'S2TR' (width: apply_native_world's bank)
     std::shared_ptr<const assets::AttribDatabase> vault;
     try{vault=assets::skate2_vault(skate2_data);}catch(const std::exception& e){std::cout<<"SKATE2_TERRAIN off: "<<e.what()<<'\n';return 0;}
     // the material bank: the native world's when the map has one, else a new one of the same layout
