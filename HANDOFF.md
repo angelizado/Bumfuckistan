@@ -35,12 +35,15 @@ ONLINE DEATH RACE ON SKATE 3'S OWN SCRIPT, HALL OF MEAT'S RETAIL BATTLES (2026-1
   from TU3's code): the race's places and gaps are live and follow Skate 3's rules (leader "--", others "+gap", a finisher's time; they
   stood at 0:00.00); race times in hundredths, DNF without one (online); all 8 players get a board row in every online mode (was 6);
   the online Hall of Meat bail screen has its bonus rows (speed, drop, air, duration, rotation). Hall of Meat's scoring was right.
+- Death Race gates after the user's own test race ("some of the gates for the deathrace are floating"; section 8 of the note): a gate
+  now fills its trigger box as Skate 3 (and the career race here) does, in the ribbon and colour the script gives it (finish red); a
+  landed trick no longer stops the race script's handler (missing StartTick); a deleted group's gates go with it.
 - Checked: build/game Release clean on the merged tree (origin a758ca09); ctest -E world_query_candidate 267 / 267 (new:
   online_death_race_eight, online_hall_of_meat; online_challenges_lab now plays the races too). Two hidden games on a local 0.3.8 server
   (throwaway key): race_univ_01 to the race times table, both games on the same round ticks, places 1 / 2; hom_univ_01 three rounds, a
   scored bail every turn, the same results on both, rematch. Both run again after the HUD fixes, screenshots looked at; the race board of
   eight by skate3_hud_colour_check (run by hand).
-- NOT checked: by hand; more than two games at once (eight racers only in the lab); a player leaving mid-race; the list with Skate 2 data
+- NOT checked: by hand beyond one race the user rode against a test client; more than two games at once (eight racers only in the lab); a player leaving mid-race; the list with Skate 2 data
   (shared heading) on screen; the official server. Not drawn: the race finish camera.
 - Open: the Rust port is at 0.3.9 upstream, this client speaks 0.3.8 (not looked into).
 - State: pushed to main.

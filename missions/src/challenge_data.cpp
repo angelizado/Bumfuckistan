@@ -85,7 +85,8 @@ bool race_record_type(std::string_view t) {
 // The race's enums (accessor 0x82DA0CB8: the int32 value). Only these: the other graphs' enum fields stay as they were, so the games
 // shared with the Skate 2 port (1-Up on Skate 3's graph) read what they read before.
 bool race_enum_type(std::string_view t) {
-    return t == "Sk8::Challenge::eRaceType" || t == "Sk8::Challenge::eRaceGateAudio" || t == "Sk8::Challenge::eRaceMusicProgress";
+    return t == "Sk8::Challenge::eRaceType" || t == "Sk8::Challenge::eRaceGateAudio" || t == "Sk8::Challenge::eRaceMusicProgress" ||
+           t == "Sk8::Challenge::eSk8ChallengeIndicators"; // a gate's IndicatorType
 }
 // A field no collection in the chain sets reads as its type's default (an empty array has Count 0): the accessor binds by schema.
 ChallengeValue default_value(const sa::AttribDatabase& db, const sa::AttribFieldDef& def, int depth) {

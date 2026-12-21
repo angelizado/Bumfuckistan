@@ -961,19 +961,21 @@ public:
         for (const auto& [group, nodes] : indicator_groups_)
             for (const auto& [key, n] : nodes) out.push_back(n);
         // ==== Death Race ==== the gates the race graph marks (VisualIndicators.AddTriggerIndicator: a trigger volume and an
-        // eChallengeIndicators type): a ribbon at the gate volume's box, on its axes. HOST: Skate 3's own gate ribbons
-        // (ribbon_indicator racegate C9393D61F46E77BD, racegate_finish 587E2680894E82F4 for RaceFinish = 4); the Rust port
-        // draws Skate 2's ribbon of the gate record there.
+        // eChallengeIndicators type): a ribbon that fills the gate volume's box, on its axes, in the style and colour the script
+        // gives (VIPresentation::UpdateGateSplines 0x827AF4E0, as the career race draws them). HOST: a Skate 2 graph gives none:
+        // Skate 3's own (ribbon_indicator racegate C9393D61F46E77BD, racegate_finish 587E2680894E82F4 for RaceFinish = 4).
         if (context_)
             for (const auto& [group, marked] : context_->trigger_indicators)
-                for (const auto& [volume, type] : marked) {
+                for (const auto& [volume, mark] : marked) {
                     if (volume.size() != 16) continue;
                     const auto it = index_.volumes.find(std::stoull(volume, nullptr, 16));
                     if (it == index_.volumes.end()) continue;
                     Indicator n;
                     n.type = 0;
                     n.locator = volume;
-                    n.ribbon_indicator = type == 4 ? 0x587E2680894E82F4ull : 0xC9393D61F46E77BDull;
+                    n.ribbon_indicator = mark.ribbon ? mark.ribbon : mark.type == 4 ? 0x587E2680894E82F4ull : 0xC9393D61F46E77BDull;
+                    n.colour = mark.colour;
+                    n.box = it->second.half_extent;
                     for (int r = 0; r < 3; ++r)
                         for (int c = 0; c < 3; ++c) n.at[static_cast<std::size_t>(4 * r + c)] = it->second.rows[r][c];
                     for (int c = 0; c < 3; ++c) n.at[static_cast<std::size_t>(12 + c)] = it->second.rows[3][c];
@@ -1267,7 +1269,7 @@ private:
         std::string teleport_locator;
         // What the natives read of the player.
         int hom = 0, spins = 0, air_first = -1, bones = -1;
-        double sequence = 0.0;
+        double sequence = 0.0, line_start = 0.0; // line_start: Time.GetVisualGameTick as the line began (sequencecomplete's StartTick)
         bool in_air = false, almost_over = false;
         std::optional<std::pair<int, bool>> last_trick;
         std::optional<net::MissionFrame> now; // ==== online ==== its frame of the tick being run (Skate 2 natives)
@@ -1803,7 +1805,10 @@ private:
             if (f.finished_air->landed_successfully) s.last_trick = std::make_pair(f.finished_air->first_scorable_id, true);
             post_now("aircompleted", {{"PlayerID", pid}, {"FirstScorableId", V::number(f.finished_air->first_scorable_id)}, {"Wipedout", V::number(f.finished_air->landed_successfully ? 0 : 1)}});
         }
-        if (f.sequence_begun) post_now("sequencebegin", {{"PlayerID", pid}});
+        if (f.sequence_begun) {
+            s.line_start = visual_game_tick();
+            post_now("sequencebegin", {{"PlayerID", pid}});
+        }
         if (skate2_graph_ && f.sequence_completed && !f.sequence_completed->successfully) // ==== online ==== Rust MF:381: every line
             post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(true)}});
         if (f.sequence_completed && f.sequence_completed->successfully) {
@@ -1811,7 +1816,7 @@ private:
             // as the queue delivers it (received()).
             s.sequence = static_cast<double>(f.finished_sequence_score ? f.finished_sequence_score : f.sequence_completed->score);
             log.push_back("ONLINE_CHALLENGE player " + std::to_string(id + 1) + " line " + std::to_string(f.sequence_completed->score));
-            post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}});
+            post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}, {"StartTick", V::number(s.line_start)}});
         }
         s.hom = static_cast<int>(f.hom_score);
         if (skate2_graph_) { // ==== online ==== Rust MF:401-415: once per bail, under 0.5 s to go, re-armed by wipeoutover

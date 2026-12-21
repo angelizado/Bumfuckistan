@@ -147,4 +147,23 @@ table; hom_univ_01 with a 1,033 bail shown as 100 bone + 933 air bonus and 1,291
 `mission_objective_runtime` (death_race); the board of eight is in `skate3_hud_colour_check` (by hand).
 
 Looked at and right: Hall of Meat's score (bone + bonus, best of a player's three bails, own turn only), the total equal to the board
-after each turn, round and turn marks, the own row's highlight, the results table; the race's gate marks, "Gate Passed!" and finish text.
+after each turn, round and turn marks, the own row's highlight, the results table; the race's "Gate Passed!" and finish text. (The gate marks were called right here too: they
+were not, see 8.)
+
+## 8. Gates and tricks (2026-12-21; the user's own test race: "some of the gates for the deathrace are floating")
+
+- **Gates.** The online drawer put the ribbon's shape at the trigger box's centre at its own size, so a gate hung above the ground where
+  the box is taller. TU3 scales each axis by 2 x the box's extent / the shape's size (GetTransformMatrix 0x827AF330; CAREER_STORY.md
+  "Race gates"), as the career race here already did. Now the same, with no range limit.
+- **Style.** AddTriggerIndicator's 4th argument (a tSplineBankObject) was dropped and one fixed ribbon drawn. The keys are kept now
+  (`ChallengeContext::TriggerIndicator`): the script gives a gate its RibbonInstance (racegate 624E29026A97C02E), the gate after the next
+  RaceGateGreyRibbon where gates may not be skipped (RaceGateSkipable false; not seen on screen), the finish RaceFinalGateRibbon (red). Its 3rd argument, eSk8ChallengeIndicators, read as 0; it is a number now.
+- **DeleteGroup** did not take the group's gates, so a gate passed over could stay for the next heat.
+- **Tricks.** run_heat/sequencecomplete formats the message's StartTick (the only script that reads it) and stopped there with "bad
+  argument #4 to 'format'": a racer's trick points (HeatPoints -> TotalPoints) never counted. The message has it now: the round tick the
+  line began at, Time.GetVisualGameTick's clock, which the handler compares it with. The ten base-game races read are RaceType 0; only
+  TrickForTime (1) turns a line into time.
+- A gap under 0.01 s shows as a bare `+`: TU3's formatter prints neither seconds nor hundredths when both are 0. Kept.
+- Checked: two hidden games on race_univ_01 and race_univ_02, screenshots of the whole course; no script errors, both games on the same
+  ticks. The lab's race of eight lands a line per racer and counts the eleven marks with their ribbons (`online_death_race_eight`).
+- Open (career, not changed): ChallengeBridge::gate_style gives every gate its own RibbonInstance, never RaceGateGreyRibbon.

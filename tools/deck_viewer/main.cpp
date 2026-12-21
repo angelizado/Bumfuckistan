@@ -18974,11 +18974,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto& cam=viewer.camera().position;
                     std::vector<std::pair<float,party_play::Host::Indicator>> visible;
                     for(const auto& n:indicator_list){
-                        if(!n.placed||n.type!=0)continue;
+                        if(!n.placed||n.type!=0||n.box)continue;
                         const float dx=cam.x-n.at[12],dy=cam.y-n.at[13],dz=cam.z-n.at[14],d2=dx*dx+dy*dy+dz*dz;
                         if(d2<400.f*400.f)visible.push_back({d2,n});}
                     std::sort(visible.begin(),visible.end(),[](const auto& a,const auto& b){return a.first<b.first;});
                     if(visible.size()>22)visible.resize(22);
+                    for(const auto& n:indicator_list)if(n.placed&&n.box)visible.push_back({0.f,n}); // ==== Death Race ==== every gate of the group, whatever its distance
                     location_ribbon::Frame frame;
                     const auto* db=park_session::database(options.game_big_dir);
                     for(const auto& [d2,n]:visible){
@@ -18996,6 +18997,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(!sp->second||sp->second->control_points.empty())continue;
                         const std::array<float,3> at{n.at[12]+st->second.offset[0],n.at[13]+st->second.offset[1],n.at[14]+st->second.offset[2]};
                         float axes[3][3]{{n.at[0],n.at[1],n.at[2]},{n.at[4],n.at[5],n.at[6]},{n.at[8],n.at[9],n.at[10]}};
+                        if(n.box){ // ==== Death Race ==== a gate: the shape fills its volume's box (GetTransformMatrix 0x827AF330), as the career's below (RACE_GATES)
+                            for(std::size_t i=0;i<3;++i){const float size=sp->second->bbox_max[i]-sp->second->bbox_min[i],scale=size>1e-4f?2.f*(*n.box)[i]/size:1.f;for(float& a:axes[i])a*=scale;}
+                            const auto own=ribbon_colour_textures.find(n.colour);const bool has=own!=ribbon_colour_textures.end();
+                            frame.add(*sp->second,st->second.ribbon,axes,{n.at[12],n.at[13],n.at[14]},has?own->second.first:trail_style.colour_texture,has?own->second.second:trail_style.background_texture);
+                            static std::set<std::string> placed;if(placed.insert(n.locator+std::to_string(n.colour)).second)std::cout<<indicator_tag<<" gate "<<n.locator<<" at "<<n.at[12]<<','<<n.at[13]<<','<<n.at[14]<<" half "<<(*n.box)[0]<<','<<(*n.box)[1]<<','<<(*n.box)[2]
+                                <<" ribbon "<<std::hex<<n.ribbon_indicator<<" colour "<<n.colour<<std::dec<<(has?"":" (blue)")<<"\n";
+                            continue;}
                         if(sp->second->flags&1u){const auto fw=viewer.camera().forward();viewer::billboard_axes(axes,fw.x,fw.y,fw.z);} // SplineIndicator::Cull 0x827B1A00
                         frame.add(*sp->second,st->second.ribbon,axes,at,trail_style.colour_texture,trail_style.background_texture);
                     }

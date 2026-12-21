@@ -678,7 +678,11 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     add("Effects", "StartEffect", [&g](ChallengeRuntime& r, Args a) -> Out { g.start_effect(r, geti(a, 0), getf(a, 1)); return {}; }); // 0x82D5B7B8
     add("Effects", "ResetEffect", [&g](ChallengeRuntime& r, Args a) -> Out { g.reset_effect(r, geti(a, 0)); return {}; }); // 0x82D5B860
     add("VisualIndicators", "CreateGroup", [&c](ChallengeRuntime&, Args) -> Out { return {handle("indicators", c.next_handle++)}; }); // 0x82D50598
-    add("VisualIndicators", "DeleteGroup", [&g](ChallengeRuntime&, Args a) -> Out { g.indicator_group_delete(handle_id(a, 0)); return {}; }); // 0x82D50628
+    add("VisualIndicators", "DeleteGroup", [&c, &g](ChallengeRuntime&, Args a) -> Out { // 0x82D50628: its gates too
+        if (c.trigger_indicators.erase(handle_id(a, 0))) { ++c.trigger_indicator_serial; g.hud_changed(); }
+        g.indicator_group_delete(handle_id(a, 0));
+        return {};
+    });
     add("VisualIndicators", "AddIndicator", [&g](ChallengeRuntime&, Args a) -> Out { // 0x82D500A8
         if (a.size() > 1) g.indicator_add(handle_id(a, 0), a[1]);
         return {};
@@ -756,7 +760,10 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     // The gates' ribbons: AddTriggerIndicator(group, volume, indicatorType, ribbon) / RemoveTriggerIndicator(group, volume) /
     // RemoveByType(group, type). Kept for the host to draw (ChallengeContext::trigger_indicators); no effect on the facts.
     add("VisualIndicators", "AddTriggerIndicator", [&c, &g](ChallengeRuntime&, Args a) -> Out {
-        c.trigger_indicators[handle_id(a, 0)][gets(a, 1)] = geti(a, 2);
+        ChallengeContext::TriggerIndicator mark{geti(a, 2)};
+        if (a.size() > 3 && a[3].raw.size() >= 0x28)
+            for (std::size_t b = 0; b < 8; ++b) { mark.ribbon = mark.ribbon << 8 | a[3].raw[8 + b]; mark.colour = mark.colour << 8 | a[3].raw[0x20 + b]; }
+        c.trigger_indicators[handle_id(a, 0)][gets(a, 1)] = mark;
         ++c.trigger_indicator_serial;
         g.hud_changed();
         return {};
@@ -769,7 +776,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     });
     add("VisualIndicators", "RemoveByType", [&c, &g](ChallengeRuntime&, Args a) -> Out {
         if (const auto group = c.trigger_indicators.find(handle_id(a, 0)); group != c.trigger_indicators.end())
-            std::erase_if(group->second, [&](const auto& entry) { return entry.second == geti(a, 1); });
+            std::erase_if(group->second, [&](const auto& entry) { return entry.second.type == geti(a, 1); });
         ++c.trigger_indicator_serial;
         g.hud_changed();
         return {};
@@ -866,11 +873,12 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     add("Objectives", "GetObjectiveHALText", [](ChallengeRuntime&, Args) -> Out { return {V::string("")}; });
 }
 
-void challenge_sequence_complete(ChallengeRuntime& rt, ChallengeContext& c, int player, double score, bool wipedout) {
+void challenge_sequence_complete(ChallengeRuntime& rt, ChallengeContext& c, int player, double score, bool wipedout, double start_tick) {
     V m = V::table();
     m.set("PlayerID", num(player));
     m.set("SequenceScore", num(score));
     m.set("Wipedout", boolean(wipedout));
+    m.set("StartTick", num(start_tick)); // race_shared formats it: without it its handler stops there
     rt.post("sequencecomplete", m);
     if (wipedout) return;
     for (const auto& [id, grp] : c.objective_groups) {
@@ -1100,7 +1108,12 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
     // ==== Death Race ==== TU3's race_shared (not the Skate 2 graph's, which the lab ends by its time limit): every racer rides
     // the heat's gates in order, then its legs' split triggers (the finish), player 0 fastest; each gate entered, then left.
     if (st == "run_heat" && !skate2_mode && context && context->challenge_type == 19) {
-        if (f == 1) ++race_heat_;
+        if (f == 1) {
+            ++race_heat_;
+            race_gates_ = 0; // the gates marked as the heat starts, each with the ribbon the script gave it
+            for (const auto& [group, marks] : context->trigger_indicators)
+                race_gates_ += static_cast<int>(std::count_if(marks.begin(), marks.end(), [](const auto& m) { return m.second.type != 0 && m.second.ribbon != 0; }));
+        }
         std::vector<std::string> course;
         if (const auto heats = self ? self->field("RaceHeats") : std::nullopt; heats && race_heat_ >= 1 && race_heat_ <= static_cast<int>(heats->items.size()))
             if (const auto* legs = heats->items[static_cast<std::size_t>(race_heat_ - 1)].get("Legs"))
@@ -1123,6 +1136,7 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
                 };
                 if (f == at) message("triggerentercollision");
                 if (f == at + 10) message("triggerexitcollision");
+                if (f == at + 20 && k == 0) challenge_sequence_complete(rt, *context, racer, skill_score, false); // a line landed on the way
             }
         return;
     }
@@ -1179,6 +1193,7 @@ void HeadlessPartyGame::online_challenge_complete(ChallengeRuntime&, std::span<c
     std::string line = "online complete";
     for (const auto& v : arguments) line += " " + dump(v, 3);
     if (context) line += " board " + std::to_string(context->hud.leaderboard.count);
+    if (race_heat_ > 0) line += " gates " + std::to_string(race_gates_);
     log_.push_back(std::move(line));
 }
 

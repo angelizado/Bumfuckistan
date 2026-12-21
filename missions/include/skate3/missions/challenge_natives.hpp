@@ -160,10 +160,14 @@ struct ChallengeContext {
     SkateTrackers skate;
     ChallengeVoting voting;             // ==== online ==== a Skate 2 graph's votes
     // ==== Death Race ==== (the Skate 2 race graph) the race manager, the gates' indicators the script asked for
-    // (VisualIndicators.AddTriggerIndicator: group handle -> volume id -> VisualIndicators.eChallengeIndicators) and the fixed
+    // (VisualIndicators.AddTriggerIndicator: group handle -> volume id -> its mark) and the fixed
     // camera of ChallengeManager.SwitchChallengeCamera (the finish). The host draws the last two.
     RaceManager race;
-    std::map<int, std::map<std::string, int>> trigger_indicators;
+    // eChallengeIndicators, and the tSplineBankObject's ribbon_indicator (+8) and ribbon_spline_colour (+0x20) keys (RECOVERED
+    // 82D4F390; 0 = the script gave none, as Skate 2's graph): race_shared gives the next gate its own, the one after it
+    // RaceGateGreyRibbon, the finish RaceFinalGateRibbon.
+    struct TriggerIndicator { int type = 0; std::uint64_t ribbon = 0, colour = 0; };
+    std::map<int, std::map<std::string, TriggerIndicator>> trigger_indicators;
     int trigger_indicator_serial = 0;
     struct ChallengeCamera { bool active = false; std::string locator; int serial = 0; } challenge_camera;
     bool pause_disabled = false;        // Pause.DisablePauseMenuAndBackpack
@@ -368,10 +372,10 @@ private:
 };
 
 // The game finished a line for `player` (the ScoreModule's sequence complete): posts sequencecomplete { PlayerID, SequenceScore,
-// Wipedout }, then objectivecomplete { ObjectiveGroup, ObjectiveIndex = 0 } for each enabled objective group of that player (1-Up's
+// Wipedout, StartTick }, then objectivecomplete { ObjectiveGroup, ObjectiveIndex = 0 } for each enabled objective group of that player (1-Up's
 // objective 1up_sequence_anywhere: kind 5, predicate `return true`, completes on every finished line). INFERRED order: TU3's
 // objective manager evaluates on its own tick after the score feed.
-void challenge_sequence_complete(ChallengeRuntime&, ChallengeContext&, int player, double score, bool wipedout);
+void challenge_sequence_complete(ChallengeRuntime&, ChallengeContext&, int player, double score, bool wipedout, double start_tick = 0);
 
 // A scripted game for console runs and tests (the lab): players "Player 1".., instant teleports / effects / presentations,
 // and a script of timed events (posted as the messages the graphs handle):
@@ -474,7 +478,7 @@ private:
     double last_hom_ = 0;     // skate2_mode: HOM.GetHOMScore
     std::string policy_state_;
     int policy_frames_ = 0, set_trick_ = 10;
-    int race_heat_ = 0;       // ==== Death Race ==== the heat run_heat plays (counted at each entry)
+    int race_heat_ = 0, race_gates_ = 0;       // ==== Death Race ==== the heat run_heat plays (counted at each entry)
     void policy(ChallengeRuntime&);
 };
 

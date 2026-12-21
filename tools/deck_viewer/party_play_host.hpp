@@ -679,7 +679,8 @@ public:
     bool pinned() const { return pinned_; }
     // The challenge's VisualIndicators nodes now up (every group): a location's world matrix (row-major, row 3 = position),
     // its ribbon_indicator / ribbon_spline_colour keys. Type 1 (a world-space arena spline): arena_spline, drawn by main.cpp.
-    struct Indicator { int type = 0; std::string locator; std::uint64_t spline = 0, ribbon_indicator = 0, colour = 0; Matrix at{}; bool placed = false; };
+    // `box`: a race gate (online_challenge.hpp): `at` is its trigger volume's box with these half extents, which the shape fills.
+    struct Indicator { int type = 0; std::string locator; std::uint64_t spline = 0, ribbon_indicator = 0, colour = 0; Matrix at{}; bool placed = false; std::optional<std::array<float, 3>> box; };
     // ==== online ==== the same decode for an online round's indicators (online_challenge.hpp)
     static bool decode_indicator(const V& item, Indicator& n) { return indicator_of(item, n); }
     // The world-space arena spline `guid` of a type 1 item (S.K.A.T.E.'s glowing arena outline), read at run time from the challenge's
