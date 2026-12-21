@@ -33,7 +33,7 @@ SLOW WALK STEP ONTO THE BOARD: NO FAKIE FLIP / BAIL FOR REGULAR (2026-12-21, bra
   scripts/offboard_step_mount.txt x3 timings in both stances (regular: bail -> rides forward; goofy unchanged); per-tick state hashes
   equal to origin/main on clip_ride / walk remount / air mount / drop pickup (Nate pops and landings untouched).
 - Not checked: by hand; no TU3 recording has a step-on.
-- State: committed on `rollin-mount`; merge to main and push held until after 2 pm (user: "dont push anything untill 2pm").
+- State: pushed to main 86364510 after 14:00 (user: "dont push anything untill 2pm"), rebased on e2c9cfbb.
 
 EDIT SKATER: SKATE 1 DECKS LISTED ONCE, CLEAN IN THE MENU, WORN IN GAME (2026-12-21, branch `skate1-board-dedupe` from origin/main 87d60b45,
   worktree .CLAUDE WORKSPACES\skate3-ce-s1boards, side session of local_64223dc8; user: "make sure there arent dirty and clean copies of the
