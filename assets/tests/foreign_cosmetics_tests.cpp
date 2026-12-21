@@ -304,6 +304,51 @@ void synthetic() {
         hat.model.skin->joints[0] = {2, 0, 0, 0};
         check(hat_rigid_on_head(hat) == 0 && hat.model.skin->joints[0][0] == 2, "a part without a Head joint is left as it is");
     }
+    // ---- ==== marquee items ==== a cut pressed in under a hat (user, 2026-12-21): a 9 cm ball of a head (its crown at 9 cm, so the
+    // directions are taken from its middle), a 10 cm cap down to 5 degrees under the middle with an opening at the back, a 13 cm shell
+    // of hair down to 60 degrees under it
+    {
+        constexpr float pi = 3.14159265f;
+        const auto ball = [&](float r, float el_lo, float el_hi, bool opening) {
+            CasPartGeometry g;
+            constexpr int az = 96, el = 48;
+            for (int e = 0; e <= el; ++e)
+                for (int a = 0; a <= az; ++a) {
+                    const float t = (el_lo + (el_hi - el_lo) * static_cast<float>(e) / el) * pi / 180.f, p = 2.f * pi * static_cast<float>(a) / az;
+                    g.model.vertices.emplace_back();
+                    auto& at = g.model.vertices.back().position;
+                    at[0] = r * std::cos(t) * std::cos(p), at[1] = r * std::sin(t), at[2] = r * std::cos(t) * std::sin(p);
+                }
+            for (int e = 0; e < el; ++e)
+                for (int a = 0; a < az; ++a) {
+                    const auto at = [&](int ee, int aa) { return static_cast<std::uint32_t>(ee * (az + 1) + aa); };
+                    const float t = (el_lo + (el_hi - el_lo) * (static_cast<float>(e) + .5f) / el), p = 360.f * (static_cast<float>(a) + .5f) / az;
+                    if (opening && t > 10.f && t < 35.f && p > 240.f && p < 300.f) continue; // (the back: -z)
+                    for (const auto i : {at(e, a), at(e + 1, a), at(e + 1, a + 1), at(e, a), at(e + 1, a + 1), at(e, a + 1)}) g.model.indices.push_back(i);
+                }
+            return g;
+        };
+        const auto head = ball(.09f, -90.f, 90.f, false), cap = ball(.10f, -5.f, 90.f, true);
+        auto hair = ball(.13f, -60.f, 85.f, false);
+        const auto before = hair;
+        const auto fit = fit_hair_under_hat(hair, cap, &head, .004f);
+        float worst_under = 0.f, worst_skull = 1.f, worst_opening = 0.f, worst_low = 0.f;
+        for (std::size_t i = 0; i < hair.model.vertices.size(); ++i) {
+            const auto& p = hair.model.vertices[i].position;
+            const auto& q = before.model.vertices[i].position;
+            const float r = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]), el = std::asin(q[1] / .13f) * 180.f / pi;
+            const float az = std::atan2(q[2], q[0]) * 180.f / pi;
+            worst_skull = std::min(worst_skull, r);
+            if (el > 10.f) worst_under = std::max(worst_under, r);
+            if (el > 14.f && el < 31.f && az > -110.f && az < -70.f) worst_opening = std::max(worst_opening, r);
+            if (el < -10.f) worst_low = std::max(worst_low, std::abs(r - .13f));
+        }
+        check(fit.moved > 0 && fit.outside_after < fit.outside_before / 4 && worst_under <= .0965f && worst_opening <= .0965f && worst_skull >= .0915f && worst_low < 1e-5f,
+              "fit_hair_under_hat: the hair the cap covers over its band (its opening too) is pressed under it less 4 mm, never into the skull, and left as it is "
+              "at and under the band's edge (only the band's fade still through the cap; furthest under the cap over the band " + std::to_string(worst_under * 100.f) + " cm, in the opening " + std::to_string(worst_opening * 100.f) +
+                  " cm, nearest the middle " + std::to_string(worst_skull * 100.f) + " cm, low points moved " + std::to_string(worst_low * 1000.f) + " mm; " + std::to_string(fit.moved) + " moved, outside " +
+                  std::to_string(fit.outside_before) + " -> " + std::to_string(fit.outside_after) + ")");
+    }
     // ---- 3. the merge
     CasDb merged = parse(kSkate3Xml);
     const auto skate3_models = merged.models.size();

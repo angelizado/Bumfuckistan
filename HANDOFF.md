@@ -22,6 +22,24 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+EDIT SKATER: A MARQUEE CUT UNDER A HAT (2026-12-21, branch `marquee-hat-hair` from CE main 25260063, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "is it possible to use the same deforming target the backpack uses to
+  stick the mesh to the body to get like the skate 1/2 MQ hair to always go under the hat", "build it get screenshots of loads of
+  different ones")
+- A marquee cut has no hat cut, so under a hat that asks for hat hair the skater lost it (Correct's fallback). Now Correct keeps it
+  (create_skater.cpp CorrectHair) and the live skater presses it in under the hat as worn (`assets::fit_hair_under_hat`, run in
+  cas_live_skater.hpp after the backpack fit; by hair + hat + head): squeezed along directions from the skull's middle into the room
+  under the hat less 4 mm, layers in order; over the band's 15 degrees the squeeze fades to none at the edge, under the band the cut is as
+  it is (user, of a fringe left with skin bare under a beanie: "by the edge smooth it through ... as long as it's clipping on the
+  underside"). Hats asking for no hair (Skate 3's folded and bobble beanies) still take every cut off, as retail does.
+  research/CREATE_A_SKATER.md "A marquee cut under a hat".
+- The cosmetic picture tool waits for a shader set to finish compiling before a picture (user: "its cause the shader aint compiled");
+  new HOST diagnostics SKATE3_PREVIEW_HAT=<picture name>, SKATE3_PREVIEW_LIST=1, SKATE3_NO_HAT_HAIR_FIT=1, SKATE3_HAT_HAIR_EDGE=<bins>.
+- Checked: foreign_cosmetics_tests (synthetic cap with an opening). Pictures: the 33 men's marquee cuts under 14 hats (Skate 3 fitted
+  cap, backward, New Era, two beanies, bucket, helmet, fedora, five panel, castro; a Skate 2 cap; three marquee hats), front and back,
+  and the 2 women's under the women's cap (session notes hat-hair\). ctest 265 / 265 (build\game Release).
+- NOT checked: in a real game session / online (the same build path); Skate 1 / 2 cuts are unchanged (they have their own hat cuts).
+  Known look: very dark short cuts (ai skater 08, Ray Barbee) show as a flat dark band at the nape under a cap.
 CUSTOM PHYSICS: THE HOST LETS REALISTIC MOD PLAY ONLINE; PARTY PLAY STOCK (2026-12-21, branch `custom-physics` from CE main c16e5627,
   worktree `.CLAUDE WORKSPACES\skate3-ce-custom-physics`, side session of CE main; user: "add a host option where people can allow custom
   physics, still force physics modes in party play, so people that want to play with realistic mod on online can but host has to allow
