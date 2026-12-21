@@ -210,6 +210,9 @@ const std::uint32_t lamp_rays_frag_spv[] = // HOST: its shafts under the street 
 const std::uint32_t lamp_volume_frag_spv[] = // HOST: the street lamps' light as a volume (==== lamp volume ====)
 #include "lamp_volume.frag.spv.inc"
     ;
+const std::uint32_t lamp_volume_vert_spv[] = // (its layers in one draw)
+#include "lamp_volume.vert.spv.inc"
+    ;
 const std::uint32_t shadow_caster_vert_spv[] =
 #include "shadow_caster.vert.spv.inc"
     ;
@@ -283,10 +286,11 @@ constexpr int host_lamp_grid_size = 32, host_halo_bands = 32; // map.frag Shadow
 constexpr std::uint32_t host_lamp_shadow_tiles = 3;
 // ==== lamp volume ==== (lamp_volume.frag, map.frag host_lamp_volume; research/PERFORMANCE.md section 23) the street lamps' light on the
 // world in two boxes of cells round the camera, 64 x 16 x 64 each: a fine one and a wide one (their cells, m). One 3D image: x =
-// box x 3 parts x the cells along world x, y = the cells along world z, z = the layers (world y). Both shaders spell these numbers.
+// box x the cells along world x, y = the cells along world z, z = 3 parts x the layers (world y). Both shaders spell these numbers.
 constexpr std::uint32_t lamp_volume_cells = 64, lamp_volume_layers = 16, lamp_volume_parts = 3, lamp_volume_boxes = 2;
 constexpr float lamp_volume_cell[lamp_volume_boxes] = {1.f, 4.f};
 constexpr VkFormat lamp_volume_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+constexpr int lamp_volume_pays = 6; // lamps in a grid cell from which a pixel reads the volume (its lookups cost about five lamps')
 // HOST Neon Indicators (ribbon_tube.vert kSides / kCap): quads round a tube, rings in each end cap; the tube's radius as a share of
 // the ribbon's half width (about the bright middle of its glow strip; the strip's glow stays round it).
 constexpr std::uint32_t neon_tube_sides = 16, neon_tube_cap_rings = 4;
@@ -426,6 +430,8 @@ struct ShadowUniform {
     // it holds every lit lamp (frame_block.glsl)
     float host_lamp_volume[lamp_volume_boxes][4];
     std::uint32_t host_lamp_volume_mask[4];
+    std::uint32_t host_lamp_dense[8][4];  // per grid row a bit per cell: read there
+    std::uint32_t host_lamp_filled[8][4]; // worked out there (those cells and two rings round them)
 };
 static_assert(sizeof(ShadowUniform) <= shadow_uniform_stride);
 // ==== weather ==== weather_fall.vert / weather_bolt.vert's block (renderer/shaders/weather.glsl, std140)
@@ -1064,17 +1070,18 @@ struct VulkanRenderer::Impl {
     VkDeviceMemory lamp_shadow_memory = VK_NULL_HANDLE;
     VkImageView lamp_shadow_ds_view = VK_NULL_HANDLE, lamp_shadow_depth_view = VK_NULL_HANDLE;
     bool lamp_shadow_ready = false;
-    // ==== lamp volume ==== the image, its whole view (map.frag binding 27) and one view per layer to draw into; drawable: the device
-    // draws into a 3D image's layers; ready: readable (drawn or not); now: this frame's is drawn (fit_lamp_volume)
+    // ==== lamp volume ==== the image, its whole view (map.frag binding 27) and its layers' view to draw into; drawable: the device
+    // draws into a 3D image's layers from one draw (shader_output_layer); ready: readable (drawn or not); now: this frame's is
+    // drawn (fit_lamp_volume)
+    bool shader_output_layer = false; // VkPhysicalDeviceVulkan12Features::shaderOutputLayer, enabled where the device has it
     VkImage lamp_volume_image = VK_NULL_HANDLE;
     VkDeviceMemory lamp_volume_memory = VK_NULL_HANDLE;
     VkImageView lamp_volume_view = VK_NULL_HANDLE;
-    std::array<VkImageView, lamp_volume_layers> lamp_volume_layer_views{};
+    std::array<VkImageView, lamp_volume_parts> lamp_volume_part_views{}; // each part's layers (a colour target each)
     VkPipeline lamp_volume_pipeline = VK_NULL_HANDLE;
     VkPipelineLayout lamp_volume_layout = VK_NULL_HANDLE; // the map layout the pipeline was made with
     bool lamp_volume_drawable = false, lamp_volume_ready = false, lamp_volume_now = false;
-    // (fit_lamp_volume) the last frame's lit cells held many lamps: the volume is in use (kept until they hold few)
-    bool lamp_volume_dense = false;
+    bool lamp_volume_worth = false; // (fit_lamp_volume) the last frame took the volume: kept until its saving falls under the lower mark
     std::vector<IndexRun> player_shadow_runs;
     std::vector<WorldShadowBlock> world_shadow_blocks;
     std::vector<WorldShadowBlock> weather_occl_blocks; // ==== weather ==== the occlusion map's casters: world_shadow_blocks' without any sky
@@ -1442,9 +1449,9 @@ struct VulkanRenderer::Impl {
     std::uint32_t lamp_parts_ab = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t m = 0;
         if (_dupenv_s(&v, &n, "SKATE3_LAMP_PARTS_AB") == 0 && v) m = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 16)); std::free(v); return m; }();
     // ==== lamp volume ==== SKATE3_LAMP_VOLUME=0: every lamp in map.frag's per-pixel loop, as before it; =ab (HOST measurement): the
-    // two by turns, a RENDER_STATS window each. 0 off, 1 on, 2 by turns.
+    // two by turns, a RENDER_STATS window each; =all (measurement): read in every grid cell. 0 off, 1 on, 2 by turns, 3 everywhere.
     int lamp_volume_mode = [] { char* v = nullptr; std::size_t n = 0; int m = 1;
-        if (_dupenv_s(&v, &n, "SKATE3_LAMP_VOLUME") == 0 && v) m = v[0] == '0' ? 0 : v[0] == 'a' ? 2 : 1; std::free(v); return m; }();
+        if (_dupenv_s(&v, &n, "SKATE3_LAMP_VOLUME") == 0 && v) m = v[0] == '0' ? 0 : v[0] == 'a' && v[1] == 'b' ? 2 : v[0] == 'a' ? 3 : 1; std::free(v); return m; }();
     bool frame_cull = true; // this frame's effective FrameParams::frustum_cull
     bool map_host_islands = false; // the map's islands are a map pack's levels of detail (VisualMapData::host_islands)
     // HOST performance: HOST-block maps drawn nearest first (cull_clusters front_to_back); SKATE3_FRONT_TO_BACK=0 turns it off (A / B).
@@ -2208,7 +2215,9 @@ struct VulkanRenderer::Impl {
         if (!v12.runtimeDescriptorArray || !v12.shaderSampledImageArrayNonUniformIndexing || !supported.features.samplerAnisotropy)
             throw std::runtime_error("Vulkan: device lacks descriptor indexing or sampler anisotropy");
         const bool uab_images = v12.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE; // ==== texture limits ====
+        shader_output_layer = v12.shaderOutputLayer == VK_TRUE; // ==== lamp volume ==== its layers in one draw (lamp_volume.vert)
         v12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        v12.shaderOutputLayer = shader_output_layer ? VK_TRUE : VK_FALSE;
         v12.descriptorIndexing = VK_TRUE;
         v12.runtimeDescriptorArray = VK_TRUE;
         v12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
@@ -3415,8 +3424,9 @@ struct VulkanRenderer::Impl {
     }
 
     VkPipeline make_shadow_fullscreen(std::span<const std::uint32_t> fs, VkPipelineLayout pipeline_layout, VkFormat format,
-                                      bool additive = false, bool multiply = false, bool scale_up = false, bool alpha_blend = false) {
-        const VkShaderModule v = module(shadow_quad_vert_spv), f = module(fs);
+                                      bool additive = false, bool multiply = false, bool scale_up = false, bool alpha_blend = false,
+                                      std::span<const std::uint32_t> vs = shadow_quad_vert_spv, std::uint32_t targets = 1) { // (vs, targets: the lamp volume's, a layer an instance, its three parts)
+        const VkShaderModule v = module(vs), f = module(fs);
         VkPipelineShaderStageCreateInfo stages[2]{};
         stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, v, "main", nullptr};
         stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, f, "main", nullptr};
@@ -3466,15 +3476,17 @@ struct VulkanRenderer::Impl {
             blend.alphaBlendOp = VK_BLEND_OP_ADD;
         }
         VkPipelineColorBlendStateCreateInfo colour{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-        colour.attachmentCount = 1;
-        colour.pAttachments = &blend;
+        const std::array<VkPipelineColorBlendAttachmentState, 3> blends{blend, blend, blend};
+        const std::array<VkFormat, 3> formats{format, format, format};
+        colour.attachmentCount = targets;
+        colour.pAttachments = blends.data();
         const VkDynamicState dynamic[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
         VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
         dyn.dynamicStateCount = 2;
         dyn.pDynamicStates = dynamic;
         VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
-        rendering.colorAttachmentCount = 1;
-        rendering.pColorAttachmentFormats = &format;
+        rendering.colorAttachmentCount = targets;
+        rendering.pColorAttachmentFormats = formats.data();
         VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
         info.pNext = &rendering;
         info.stageCount = 2;
@@ -4137,24 +4149,26 @@ struct VulkanRenderer::Impl {
                    VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                    VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, lamp_shadow_ds, lamp_shadow_memory, lamp_shadow_ds_view);
         lamp_shadow_depth_view = make_view(lamp_shadow_ds, shadow_ds_format, VK_IMAGE_ASPECT_DEPTH_BIT);
-        { // ==== lamp volume ==== a 3D image whose layers are drawn through 2D views of it (core since Vulkan 1.1). Where the device
-          // does not draw into one, a plain sampled image stands at the binding and the lamps stay in map.frag's loop.
+        { // ==== lamp volume ==== a 3D image whose layers are drawn through a 2D array view of it (core since Vulkan 1.1), all in
+          // one draw (gl_Layer from the vertex shader: shaderOutputLayer). Where the device does not do both, a plain sampled image
+          // stands at the binding and the lamps stay in map.frag's loop.
             VkImageCreateInfo d{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
             d.flags = VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT;
             d.imageType = VK_IMAGE_TYPE_3D;
             d.format = lamp_volume_format;
-            d.extent = {lamp_volume_boxes * lamp_volume_parts * lamp_volume_cells, lamp_volume_cells, lamp_volume_layers};
+            d.extent = {lamp_volume_boxes * lamp_volume_cells, lamp_volume_cells, lamp_volume_parts * lamp_volume_layers};
             d.mipLevels = 1;
             d.arrayLayers = 1;
             d.samples = VK_SAMPLE_COUNT_1_BIT;
             d.tiling = VK_IMAGE_TILING_OPTIMAL;
             d.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
             VkImageFormatProperties can{};
-            lamp_volume_drawable = vkGetPhysicalDeviceImageFormatProperties(physical, d.format, d.imageType, d.tiling, d.usage, d.flags, &can) == VK_SUCCESS;
+            lamp_volume_drawable = shader_output_layer &&
+                                   vkGetPhysicalDeviceImageFormatProperties(physical, d.format, d.imageType, d.tiling, d.usage, d.flags, &can) == VK_SUCCESS;
             if (!lamp_volume_drawable) {
                 d.flags = 0;
                 d.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-                std::cout << "LAMP_VOLUME this GPU does not draw into a 3D image: the street lamps stay in the per-pixel loop\n";
+                std::cout << "LAMP_VOLUME this GPU does not draw into a 3D image's layers: the street lamps stay in the per-pixel loop\n";
             }
             check(vkCreateImage(device, &d, nullptr, &lamp_volume_image), "vkCreateImage(lamp volume)");
             VkMemoryRequirements req;
@@ -4170,10 +4184,11 @@ struct VulkanRenderer::Impl {
             v.format = lamp_volume_format;
             v.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             check(vkCreateImageView(device, &v, nullptr, &lamp_volume_view), "vkCreateImageView(lamp volume)");
-            v.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            for (std::uint32_t layer = 0; lamp_volume_drawable && layer < lamp_volume_layers; ++layer) {
-                v.subresourceRange.baseArrayLayer = layer;
-                check(vkCreateImageView(device, &v, nullptr, &lamp_volume_layer_views[layer]), "vkCreateImageView(lamp volume layer)");
+            v.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+            v.subresourceRange.layerCount = lamp_volume_layers;
+            for (std::uint32_t part = 0; lamp_volume_drawable && part < lamp_volume_parts; ++part) {
+                v.subresourceRange.baseArrayLayer = part * lamp_volume_layers;
+                check(vkCreateImageView(device, &v, nullptr, &lamp_volume_part_views[part]), "vkCreateImageView(lamp volume part)");
             }
             lamp_volume_ready = false;
         }
@@ -4909,7 +4924,7 @@ struct VulkanRenderer::Impl {
         destroy_image(world_shadow_ds, world_shadow_ds_memory, world_shadow_ds_view);
         destroy_image(lamp_shadow_ds, lamp_shadow_memory, lamp_shadow_ds_view);
         lamp_shadow_ready = false;
-        for (VkImageView& view : lamp_volume_layer_views) // ==== lamp volume ====
+        for (VkImageView& view : lamp_volume_part_views) // ==== lamp volume ====
             if (view) { vkDestroyImageView(device, view, nullptr); view = VK_NULL_HANDLE; }
         destroy_image(lamp_volume_image, lamp_volume_memory, lamp_volume_view);
         if (lamp_volume_pipeline) { vkDestroyPipeline(device, lamp_volume_pipeline, nullptr); lamp_volume_pipeline = VK_NULL_HANDLE; }
@@ -5411,11 +5426,11 @@ struct VulkanRenderer::Impl {
     // a custom map's Blender light (those are lit as Blender lights them, near field and all), its pool at least as wide as the
     // fine cells (its light is softened over 4 x its size, m). A box's corner is a whole number of its cells: its cells stand
     // still in the world while the camera moves inside one.
-    // Only in a frame whose lit grid cells hold many of those lamps: the volume costs a world pixel three lookups, about what
-    // five lamps cost its loop (measured, research/PERFORMANCE.md section 23: 0.27 ms a frame faster at the University spawn, 11.4
-    // lamps a lit cell; no faster at DownTown's, 4.7, or Skate 2's, 2.2). Taken up above 6.5 a lit cell, dropped under 5.5, so a
-    // camera at the edge of a lit street does not change over every frame. (SKATE3_LAMP_VOLUME=ab: in every one of its windows.)
-    void fit_lamp_volume(ShadowUniform& u, Vec3 camera) {
+    // Only where it pays: a pixel's three lookups cost about what five lamps cost its loop, so the volume is read in the lamp
+    // grid's cells that hold lamp_volume_pays or more of those lamps (map.frag host_lamp_pays, eased over a cell toward the
+    // others), and worked out in those cells and two rings round them. A frame without such a cell has no volume. (A test on
+    // the whole frame could not tell the places apart: research/PERFORMANCE.md section 23.)
+    void fit_lamp_volume(ShadowUniform& u, Vec3 camera, const std::array<float, 16>& view_projection) {
         if (lamp_volume_mode == 0 || (lamp_volume_mode == 2 && ab_off) || !lamp_volume_drawable || !map_set || !map_layout) return;
         const int lights = static_cast<int>(u.host_lamp_params[0]);
         std::uint64_t held = 0, lit = 0;
@@ -5427,11 +5442,47 @@ struct VulkanRenderer::Impl {
                 held |= std::uint64_t{1} << i;
         }
         if (!held) return;
-        std::size_t lit_cells = 0, lamps_there = 0;
-        for (const auto& cell : u.host_lamp_cells)
-            if (const int k = std::popcount(cell[0] & static_cast<std::uint32_t>(held)) + std::popcount(cell[1] & static_cast<std::uint32_t>(held >> 32))) ++lit_cells, lamps_there += static_cast<std::size_t>(k);
-        lamp_volume_dense = lit_cells != 0 && static_cast<float>(lamps_there) > (lamp_volume_dense ? 5.5f : 6.5f) * static_cast<float>(lit_cells);
-        if (!lamp_volume_dense && lamp_volume_mode != 2) return;
+        const std::uint32_t held_low = static_cast<std::uint32_t>(held), held_high = static_cast<std::uint32_t>(held >> 32);
+        // A dense cell: lamp_volume_pays or more of those lamps, and in the camera's view (its centre at the camera's height inside
+        // the picture's sides, a cell's width to spare, or within a cell of the camera): a cell behind it is only seen in a
+        // reflection, whose pixels keep the loop, and its volume cells need no filling. `saved`: about how much of the frame's lamp
+        // loops those cells take off, the lamps beyond what the lookups cost (5) x the cell's share of the picture (it falls with
+        // the square of its distance; 1 within 10 m). Under that the fill costs more than it saves (0.05 .. 0.07 ms where many cells
+        // are filled: research/PERFORMANCE.md section 23), so the frame keeps the loop.
+        std::array<std::uint32_t, host_lamp_grid_size> dense{}, filled{};
+        int dense_cells = 0;
+        float saved = 0.f;
+        const float cell_size = 1.f / u.host_lamp_grid[2];
+        const auto& vp = view_projection;
+        const float side_scale = std::sqrt(vp[0] * vp[0] + vp[8] * vp[8]); // clip x for a metre across, at one metre
+        for (int z = 0; z < host_lamp_grid_size; ++z)
+            for (int x = 0; x < host_lamp_grid_size; ++x) {
+                const auto& cell = u.host_lamp_cells[z * host_lamp_grid_size + x];
+                const int lamps_here = std::popcount(cell[0] & held_low) + std::popcount(cell[1] & held_high);
+                if (lamp_volume_mode != 3 && lamps_here < lamp_volume_pays) continue;
+                const float at_x = u.host_lamp_grid[0] + (static_cast<float>(x) + 0.5f) * cell_size, at_z = u.host_lamp_grid[1] + (static_cast<float>(z) + 0.5f) * cell_size;
+                const float away2 = (at_x - camera.x) * (at_x - camera.x) + (at_z - camera.z) * (at_z - camera.z);
+                const float clip_x = vp[0] * at_x + vp[4] * camera.y + vp[8] * at_z + vp[12], clip_w = vp[3] * at_x + vp[7] * camera.y + vp[11] * at_z + vp[15];
+                const bool in_view = away2 < cell_size * cell_size || (clip_w + cell_size > 0.f && std::abs(clip_x) < clip_w + cell_size * (1.f + side_scale));
+                if (lamp_volume_mode != 3 && !in_view) continue;
+                dense[static_cast<std::size_t>(z)] |= 1u << x, ++dense_cells;
+                saved += static_cast<float>(lamps_here - (lamp_volume_pays - 1)) * std::min(1.f, 100.f / std::max(away2, 1.f));
+            }
+        lamp_volume_worth = dense_cells != 0 && (lamp_volume_mode == 3 || saved > (lamp_volume_worth ? 3.f : 5.f));
+        { // HOST diagnostic (SKATE3_LAMP_STATS=1): every 600 frames, what the frame's test saw
+            static const bool stats = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_LAMP_STATS") == 0 && v && *v == '1'; std::free(v); return on; }();
+            static std::uint64_t fitted = 0;
+            if (stats && fitted++ % 600 == 0)
+                std::cout << "LAMP_VOLUME " << dense_cells << " cells in view hold " << lamp_volume_pays << " lamps or more, saved score " << saved
+                          << (lamp_volume_worth ? " (the volume)" : " (the loop)") << '\n';
+        }
+        if (!lamp_volume_worth) return;
+        for (int z = 0; z < host_lamp_grid_size; ++z) {
+            std::uint32_t rows = 0;
+            for (int k = std::max(z - 2, 0); k <= std::min(z + 2, host_lamp_grid_size - 1); ++k) rows |= dense[static_cast<std::size_t>(k)];
+            filled[static_cast<std::size_t>(z)] = rows | rows << 1 | rows << 2 | rows >> 1 | rows >> 2;
+        }
+        for (std::size_t z = 0; z < dense.size(); ++z) u.host_lamp_dense[z / 4][z % 4] = dense[z], u.host_lamp_filled[z / 4][z % 4] = filled[z];
         for (std::size_t box = 0; box < lamp_volume_boxes; ++box) {
             const float cell = lamp_volume_cell[box];
             u.host_lamp_volume[box][0] = (std::floor(camera.x / cell) - static_cast<float>(lamp_volume_cells / 2)) * cell;
@@ -5615,6 +5666,35 @@ struct VulkanRenderer::Impl {
             // rounds to exactly 1 (level > 0.49996), so a frame left out here has strength exactly 0 on the GPU too.)
             const bool night_lit = l.street_lamps == 2 ||
                                    (l.street_lamps == 1 && u.host_sky[0] != 0.f && std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.02f, 1.f) < 0.5f - 1e-6f);
+            { // HOST diagnostic (SKATE3_LAMP_STATS=1; research/PERFORMANCE.md section 23): once a lamp list, where its lamps stand
+              // closest together (the lamps with the most others within 15 m, 80 m apart): the places to measure
+                static const bool stats = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_LAMP_STATS") == 0 && v && *v == '1'; std::free(v); return on; }();
+                static const HostLamps* listed = nullptr;
+                if (stats && lit_lamps && lit_lamps.get() != listed) {
+                    listed = lit_lamps.get();
+                    const auto& at = lit_lamps->lights;
+                    const auto apart2 = [&](std::size_t a, std::size_t b) {
+                        const float x = at[a][0] - at[b][0], y = at[a][1] - at[b][1], z = at[a][2] - at[b][2];
+                        return x * x + y * y + z * z;
+                    };
+                    std::vector<std::pair<int, std::size_t>> crowd(at.size());
+                    for (std::size_t i = 0; i < at.size(); ++i) {
+                        int crowded = 0;
+                        for (std::size_t j = 0; j < at.size(); ++j) crowded += apart2(i, j) < 15.f * 15.f;
+                        crowd[i] = {crowded, i};
+                    }
+                    std::sort(crowd.rbegin(), crowd.rend());
+                    std::cout << "LAMP_STATS " << at.size() << " lamps in the list; most within 15 m of one:";
+                    std::vector<std::size_t> shown;
+                    for (const auto& [crowded, i] : crowd) {
+                        if (shown.size() >= 6) break;
+                        if (std::any_of(shown.begin(), shown.end(), [&](std::size_t s) { return apart2(s, i) < 80.f * 80.f; })) continue;
+                        shown.push_back(i);
+                        std::cout << "  " << crowded << " at " << at[i][0] << ',' << at[i][1] << ',' << at[i][2];
+                    }
+                    std::cout << '\n';
+                }
+            }
             const auto day_style = [](const HostLampStyle& style) { return style.day; };
             const bool day_lamps = lit_lamps && (std::any_of(lit_lamps->light_styles.begin(), lit_lamps->light_styles.end(), day_style) ||
                                                  std::any_of(lit_lamps->spot_styles.begin(), lit_lamps->spot_styles.end(), day_style));
@@ -5750,7 +5830,7 @@ struct VulkanRenderer::Impl {
                 const bool lamps_lit = l.street_lamps == 2 || (u.host_sky[0] != 0.f && l.sky_median * l.sky_scale < 0.175f);
                 if (u.host_lamp_params[0] > 0.f || u.host_lamp_params[3] > 0.f) {
                     build_lamp_grid(u, p.camera_position);
-                    fit_lamp_volume(u, p.camera_position); // ==== lamp volume ====
+                    fit_lamp_volume(u, p.camera_position, p.view_projection); // ==== lamp volume ====
                     if (night_lit && l.light_bloom > 0.f) build_halo_bands(u, p);
                 }
                 if (draw_lamp_casters && (lamps_lit || (day_lamps && !night_lit)) && l.lamp_brightness > 0.f && u.host_lamp_params[0] > 0.f)
@@ -6448,9 +6528,10 @@ struct VulkanRenderer::Impl {
         image_barrier(cb, lamp_shadow_ds, aspect, tests, write, draw_layout, fs, read, read_layout);
     }
 
-    // ==== lamp volume ==== (lamp_volume.frag) this frame's lamps into the volume, before anything reads it: each layer (a height)
-    // through its own view, one triangle. A frame that does not draw it (fit_lamp_volume: its mask says so) only makes the image
-    // readable, as the binding needs.
+    // ==== lamp volume ==== (lamp_volume.vert / .frag) this frame's lamps into the volume, before anything reads it: one pass, a
+    // triangle an instance over each layer (a height), the three parts as three targets (a fragment works a cell's lamps out
+    // once). (Sixteen passes, one a layer, cost 0.02 .. 0.05 ms a frame by themselves.)
+    // A frame that does not draw it (fit_lamp_volume: its mask says so) only makes the image readable, as the binding needs.
     void record_lamp_volume(VkCommandBuffer cb) {
         if (!lamp_volume_image) return;
         constexpr auto fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
@@ -6465,7 +6546,7 @@ struct VulkanRenderer::Impl {
         }
         if (!lamp_volume_pipeline || lamp_volume_layout != map_layout) { // (a per-map layout: made again with it)
             if (lamp_volume_pipeline) { vkDeviceWaitIdle(device); vkDestroyPipeline(device, lamp_volume_pipeline, nullptr); }
-            lamp_volume_pipeline = make_shadow_fullscreen(lamp_volume_frag_spv, map_layout, lamp_volume_format);
+            lamp_volume_pipeline = make_shadow_fullscreen(lamp_volume_frag_spv, map_layout, lamp_volume_format, false, false, false, false, lamp_volume_vert_spv, lamp_volume_parts);
             lamp_volume_layout = map_layout;
         }
         constexpr auto out = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -6473,32 +6554,30 @@ struct VulkanRenderer::Impl {
         image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, lamp_volume_ready ? read : 0,
                       lamp_volume_ready ? read_layout : VK_IMAGE_LAYOUT_UNDEFINED, out, write, draw_layout);
         lamp_volume_ready = true;
-        const VkExtent2D size{lamp_volume_boxes * lamp_volume_parts * lamp_volume_cells, lamp_volume_cells};
+        const VkExtent2D size{lamp_volume_boxes * lamp_volume_cells, lamp_volume_cells};
         const VkViewport viewport{0.f, 0.f, static_cast<float>(size.width), static_cast<float>(size.height), 0.f, 1.f};
         const VkRect2D scissor{{0, 0}, size};
         const std::uint32_t frame_offset = static_cast<std::uint32_t>(frame * shadow_uniform_stride);
-        for (std::uint32_t layer = 0; layer < lamp_volume_layers; ++layer) {
-            VkRenderingAttachmentInfo colour{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-            colour.imageView = lamp_volume_layer_views[layer];
-            colour.imageLayout = draw_layout;
-            colour.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; // (every texel is written)
-            colour.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-            VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
-            rendering.renderArea = scissor;
-            rendering.layerCount = 1;
-            rendering.colorAttachmentCount = 1;
-            rendering.pColorAttachments = &colour;
-            vkCmdBeginRendering(cb, &rendering);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, lamp_volume_pipeline);
-            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, map_layout, 0, 2, map_bind_sets().data(), 1, &frame_offset);
-            vkCmdSetViewport(cb, 0, 1, &viewport);
-            vkCmdSetScissor(cb, 0, 1, &scissor);
-            PushConstants push{};
-            push.mode[0] = layer;
-            vkCmdPushConstants(cb, map_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, &push);
-            vkCmdDraw(cb, 3, 1, 0, 0);
-            vkCmdEndRendering(cb);
+        std::array<VkRenderingAttachmentInfo, lamp_volume_parts> colour{};
+        for (std::uint32_t part = 0; part < lamp_volume_parts; ++part) {
+            colour[part] = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            colour[part].imageView = lamp_volume_part_views[part];
+            colour[part].imageLayout = draw_layout;
+            colour[part].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; // (every texel is written)
+            colour[part].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         }
+        VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        rendering.renderArea = scissor;
+        rendering.layerCount = lamp_volume_layers;
+        rendering.colorAttachmentCount = lamp_volume_parts;
+        rendering.pColorAttachments = colour.data();
+        vkCmdBeginRendering(cb, &rendering);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, lamp_volume_pipeline);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, map_layout, 0, 2, map_bind_sets().data(), 1, &frame_offset);
+        vkCmdSetViewport(cb, 0, 1, &viewport);
+        vkCmdSetScissor(cb, 0, 1, &scissor);
+        vkCmdDraw(cb, 3, lamp_volume_layers, 0, 0);
+        vkCmdEndRendering(cb);
         image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, out, write, draw_layout, fs, read, read_layout);
     }
 

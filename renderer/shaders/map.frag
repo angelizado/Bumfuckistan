@@ -598,19 +598,34 @@ vec3 host_head_display_colour(int i, vec3 fallback) {
 // depending on the area theres gotta be a better way": the University spawn's world pixels each ran this loop over 11 lamps, 39 in
 // its densest cells, 1.06 ms of a 3.6 ms frame at 1440p) The lamps' light on the world has no shadow but the skater's, so it is a
 // function of the place and the normal alone: lamp_volume.frag sums it once a frame into two boxes of cells round the camera (64 x
-// 16 x 64 of 1 m, and of 4 m), and a world pixel reads it there (in a frame with many lamps to a pixel: vk_renderer.cpp
-// fit_lamp_volume; three lookups cost about what five lamps do). Per cell, for the lamps the volume holds (s3_frame.
+// 16 x 64 of 1 m, and of 4 m), and a world pixel reads it there, in the lamp grid's cells with many lamps (host_lamp_pays:
+// three lookups cost about what five lamps do; elsewhere its loop is the shorter). Per cell, for the lamps the volume holds (s3_frame.
 // host_lamp_volume_mask: the all-round street lamps): A = sum colour x reach x 0.4 / 1.4 (rgb), D = sum luminance x reach x l / 1.4,
 // K+ / K- = per axis, sum luminance x reach x max(-(0.4 +- l.axis) / 1.4, 0). The loop's light at normal n is sum colour x reach x
 // max((0.4 + n.l) / 1.4, 0): its luminance is |A| + n.D wherever every lamp is in front (n.l > -0.4), and the K terms put back what
 // the lamps behind would take off: exactly along the six axes, blended by n^2 between them. In A's colour (one colour for the
-// cell's lamps). Texture x: box x 192 + part x 64 + the cell (parts: A.rgb D.x | D.yz K+.xy | K+.z K-.xyz), y: world z, z: world y.
+// cell's lamps). Texture x: box x 64 + the cell, y: world z, z: part x 16 + world y (parts: A.rgb D.x | D.yz K+.xy | K+.z K-.xyz).
 // `held`: how much of those lamps' light this answer is, 1 inside the boxes, 0 outside, between in the wide box's last cells.
 layout(set = 0, binding = 27) uniform texture3D host_lamp_volume_map;
+float host_lamp_pays(ivec2 cell) { // 1: the lamp grid's cell holds enough of the volume's lamps (vk_renderer.cpp fit_lamp_volume)
+    if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, ivec2(32)))) return 0.0;
+    return float((s3_frame.host_lamp_dense[cell.y >> 2][cell.y & 3] >> uint(cell.x)) & 1u);
+}
 vec3 host_lamp_volume(vec3 n, vec3 p, out float held) {
     held = 0.0;
     vec3 total = vec3(0.0);
     if (s3_frame.host_lamp_volume_mask.z == 0u) return total;
+    // only where it pays: the grid's cells with many lamps, eased over a cell toward the others (there the loop gives the rest).
+    // A pixel with no such cell within two of its own leaves here (one bit: the cells lamp_volume.frag filled).
+    const ivec2 own = ivec2(floor((p.xz - s3_frame.host_lamp_grid.xy) * s3_frame.host_lamp_grid.z));
+    if (any(lessThan(own, ivec2(0))) || any(greaterThanEqual(own, ivec2(32))) ||
+        ((s3_frame.host_lamp_filled[own.y >> 2][own.y & 3] >> uint(own.x)) & 1u) == 0u) return total;
+    const vec2 grid_at = (p.xz - s3_frame.host_lamp_grid.xy) * s3_frame.host_lamp_grid.z - 0.5;
+    const ivec2 corner = ivec2(floor(grid_at));
+    const vec2 between = grid_at - vec2(corner);
+    const float pays = mix(mix(host_lamp_pays(corner), host_lamp_pays(corner + ivec2(1, 0)), between.x),
+                           mix(host_lamp_pays(corner + ivec2(0, 1)), host_lamp_pays(corner + ivec2(1, 1)), between.x), between.y);
+    if (pays <= 0.0) return total;
     for (int box = 0; box < 2 && held < 1.0; ++box) {
         const vec4 low = s3_frame.host_lamp_volume[box];
         const vec3 cell = (p - low.xyz) * low.w;
@@ -618,21 +633,22 @@ vec3 host_lamp_volume(vec3 n, vec3 p, out float held) {
         // (the cells' centres end half a cell inside the box: none of it there, all of it from 2.5 cells in)
         const float weight = clamp((min(edge.x, min(edge.y, edge.z)) - 0.5) * 0.5, 0.0, 1.0) * (1.0 - held);
         if (weight <= 0.0) continue;
-        const vec3 at = vec3((clamp(cell.x, 0.5, 63.5) + float(box) * 192.0) / 384.0, clamp(cell.z, 0.5, 63.5) / 64.0, clamp(cell.y, 0.5, 15.5) / 16.0);
+        const vec3 at = vec3((clamp(cell.x, 0.5, 63.5) + float(box) * 64.0) / 128.0, clamp(cell.z, 0.5, 63.5) / 64.0, clamp(cell.y, 0.5, 15.5) / 48.0);
         const vec4 a = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at, 0.0);
         const float level = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722));
         if (level > 0.0) {
             float lit = level * 1.75; // no normal: the loop's facing is 0.5 for every lamp (0.5 / (0.4 / 1.4))
             if (dot(n, n) > 0.0) {
-                const vec4 b = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at + vec3(64.0 / 384.0, 0.0, 0.0), 0.0);
-                const vec4 k = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at + vec3(128.0 / 384.0, 0.0, 0.0), 0.0);
+                const vec4 b = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at + vec3(0.0, 0.0, 16.0 / 48.0), 0.0);
+                const vec4 k = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at + vec3(0.0, 0.0, 32.0 / 48.0), 0.0);
                 lit = level + dot(n, vec3(a.a, b.rg)) + dot(n * n, mix(k.gba, vec3(b.ba, k.r), step(0.0, n)));
             }
             total += a.rgb * (weight * max(lit, 0.0) / level);
         }
         held += weight;
     }
-    return total;
+    held *= pays;
+    return total * pays;
 }
 vec3 host_lamp_light(vec3 n, vec3 p, float strength, bool world_receiver, out vec3 blocked) {
     vec3 sum = vec3(0.0), shadow = vec3(0.0);

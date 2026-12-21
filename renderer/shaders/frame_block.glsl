@@ -138,4 +138,8 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     // mask: xy the lamps it holds (host_lamps' bits), z 1 = drawn this frame, w 1 = it holds every lit lamp
     vec4 host_lamp_volume[2];
     uvec4 host_lamp_volume_mask;
+    // per row of the lamp grid (z) a bit per cell (x). dense: the cells with enough of those lamps for the volume to pay (a
+    // pixel reads it there); filled: those and two rings round them (the cells lamp_volume.frag works out)
+    uvec4 host_lamp_dense[8];
+    uvec4 host_lamp_filled[8];
 } s3_frame;
