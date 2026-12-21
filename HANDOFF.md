@@ -32,7 +32,7 @@ of CE main; user: "look over all our netcode and wispps")
   hand with Blender 5.2 and the new flag: "S3MAP OK", 476 triangles, as without it.
 - NOT checked: the game exe was not built or run from this worktree; skate3_custom_cosmetics_tests (needs game data) not run; Blender 4.2 not tried.
 - The findings and their reasons are in the session notes (online-security-audit-2026-12-20.md), kept out of the repo until a fixed build ships.
-- State: committed on `online-hardening`, not merged, not pushed.
+- State: MERGED into CE main ac91c07b (user: "merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 DRIFTY'S GITHUB MAIN MERGED; HIS SHIPPED GRAPHICS PRESETS LOAD (2026-12-20, CE main session, on main; user: "Merge and rebuild")
 - origin/main 87d60b45 (Drifty's 10 commits since our push 6d5fc71e: shipped sky presets + Red Night + Driftys Look, Glow Painter
   paint for Skate It / Rob's Fantasy Plaza / Parkade / Community Center / San Van, Instant Marker Teleport, the replay editor's
