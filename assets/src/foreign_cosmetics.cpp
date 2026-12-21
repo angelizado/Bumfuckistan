@@ -1964,6 +1964,156 @@ BackpackFit fit_marquee_backpack(CasPartGeometry& bag, std::span<const CasPartGe
     return out;
 }
 
+HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry& hat, const CasPartGeometry* head, float room, int edge) {
+    HairUnderHatFit out;
+    if (hair.model.vertices.empty() || hat.model.vertices.empty() || hat.model.indices.size() < 3) return out;
+    // the middle the directions are taken from: the skull's (the top 12 cm of the head, else of the hat) 9 cm under its crown
+    const auto& skull_of = head && !head->model.vertices.empty() ? *head : hat;
+    float top = -1e9f, x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+    for (const auto& v : skull_of.model.vertices) top = std::max(top, v.position[1]);
+    for (const auto& v : skull_of.model.vertices)
+        if (v.position[1] > top - 0.12f) x0 = std::min(x0, v.position[0]), x1 = std::max(x1, v.position[0]), z0 = std::min(z0, v.position[2]), z1 = std::max(z1, v.position[2]);
+    const V3 middle{0.5f * (x0 + x1), top - 0.09f, 0.5f * (z0 + z1)};
+    // directions in 5 degree bins: azimuth round the up axis (wrapping), elevation from straight down to straight up
+    constexpr int az_bins = 72, el_bins = 36;
+    constexpr float pi = 3.14159265f;
+    const auto cell = [&](const V3& p, float& r, float& u, float& v) {
+        const V3 d = sub(p, middle);
+        r = std::sqrt(dot(d, d));
+        if (r < 1e-5f) return false;
+        u = (std::atan2(d[2], d[0]) + pi) / (2.f * pi) * static_cast<float>(az_bins);
+        v = (std::asin(std::clamp(d[1] / r, -1.f, 1.f)) + 0.5f * pi) / pi * static_cast<float>(el_bins);
+        return true;
+    };
+    const auto index = [&](int a, int e) { return static_cast<std::size_t>(((a % az_bins) + az_bins) % az_bins) + static_cast<std::size_t>(std::clamp(e, 0, el_bins - 1)) * az_bins; };
+    constexpr std::size_t bins = static_cast<std::size_t>(az_bins) * el_bins;
+    // a surface sampled every 1.5 mm into the bins: the hat's nearest radius (its inside), the head's furthest (the skull)
+    const auto sample = [&](const CasPartGeometry& g, std::vector<float>& into, bool nearest) {
+        const auto& gv = g.model.vertices;
+        const auto& gi = g.model.indices;
+        for (std::size_t t = 0; t + 2 < gi.size(); t += 3) {
+            if (gi[t] >= gv.size() || gi[t + 1] >= gv.size() || gi[t + 2] >= gv.size()) continue;
+            const V3 a{gv[gi[t]].position[0], gv[gi[t]].position[1], gv[gi[t]].position[2]};
+            const V3 b{gv[gi[t + 1]].position[0], gv[gi[t + 1]].position[1], gv[gi[t + 1]].position[2]};
+            const V3 c{gv[gi[t + 2]].position[0], gv[gi[t + 2]].position[1], gv[gi[t + 2]].position[2]};
+            const float longest = std::sqrt(std::max({dot(sub(b, a), sub(b, a)), dot(sub(c, b), sub(c, b)), dot(sub(a, c), sub(a, c))}));
+            const int n = std::clamp(static_cast<int>(std::ceil(longest / 0.0015f)), 1, 96);
+            for (int i = 0; i <= n; ++i)
+                for (int j = 0; i + j <= n; ++j) {
+                    const float s = static_cast<float>(i) / static_cast<float>(n), q = static_cast<float>(j) / static_cast<float>(n);
+                    const V3 p = add(a, add(mul(sub(b, a), s), mul(sub(c, a), q)));
+                    float r = 0.f, u = 0.f, v = 0.f;
+                    if (!cell(p, r, u, v)) continue;
+                    auto& slot = into[index(static_cast<int>(u), static_cast<int>(v))];
+                    if (slot <= 0.f || (nearest ? r < slot : r > slot)) slot = r;
+                }
+        }
+    };
+    std::vector<float> hat_r(bins, 0.f), skull_r(bins, 0.f);
+    sample(hat, hat_r, true);
+    if (head) sample(*head, skull_r, false);
+    // what the hat covers: each azimuth's column from its lowest covered bin to its highest, the gaps between filled from above and
+    // below (a snapback's opening, the strap under it); near the top (over 60 degrees) a bin too narrow for the samples takes the
+    // nearest covered one round its row
+    std::vector<int> lowest(az_bins, -1);
+    for (int a = 0; a < az_bins; ++a) {
+        int lo = -1, hi = -1;
+        for (int e = 0; e < el_bins; ++e) if (hat_r[index(a, e)] > 0.f) { if (lo < 0) lo = e; hi = e; }
+        lowest[static_cast<std::size_t>(a)] = lo;
+        for (int e = lo + 1; lo >= 0 && e < hi; ++e) {
+            if (hat_r[index(a, e)] > 0.f) continue;
+            int below = e - 1, above = e + 1;
+            while (hat_r[index(a, below)] <= 0.f) --below;
+            while (hat_r[index(a, above)] <= 0.f) ++above;
+            const float t = static_cast<float>(e - below) / static_cast<float>(above - below);
+            hat_r[index(a, e)] = hat_r[index(a, below)] + (hat_r[index(a, above)] - hat_r[index(a, below)]) * t;
+        }
+    }
+    for (int e = el_bins * 5 / 6; e < el_bins; ++e) {
+        std::vector<float> row(az_bins);
+        for (int a = 0; a < az_bins; ++a) row[static_cast<std::size_t>(a)] = hat_r[index(a, e)];
+        for (int a = 0; a < az_bins; ++a) {
+            if (row[static_cast<std::size_t>(a)] > 0.f) continue;
+            for (int k = 1; k < az_bins / 2; ++k) {
+                const float l = row[index(a - k, 0)], r = row[index(a + k, 0)];
+                if (l > 0.f || r > 0.f) { hat_r[index(a, e)] = l > 0.f ? l : r; break; }
+            }
+        }
+    }
+    // the hair's furthest radius round each bin (its 3 x 3 neighbours: a cut's tufts are not squeezed apart from their neighbours)
+    std::vector<V3> at(hair.model.vertices.size());
+    std::vector<float> hair_max(bins, 0.f), hair_min(bins, 1e9f);
+    for (std::size_t i = 0; i < at.size(); ++i) {
+        const auto& p = hair.model.vertices[i].position;
+        at[i] = {p[0], p[1], p[2]};
+        float r = 0.f, u = 0.f, v = 0.f;
+        if (!cell(at[i], r, u, v)) continue;
+        for (int da = -1; da <= 1; ++da)
+            for (int de = -1; de <= 1; ++de) {
+                const auto k = index(static_cast<int>(u) + da, static_cast<int>(v) + de);
+                hair_max[k] = std::max(hair_max[k], r);
+                hair_min[k] = std::min(hair_min[k], r);
+            }
+    }
+    // each bin's squeeze: the hair between the skull (2 mm off it; without a head, the hair's own inside) and its furthest is pressed
+    // into the room under the hat less `room`. Over the hat's lowest `edge` bins (its band) the squeeze fades in from none at the edge
+    // (user 2026-12-21: "by the edge smooth it through it doesn't matter if it clips a little just along as it's clipping on the
+    // underside": pressed flat at the band, a fringe left skin bare under the brim); under the band the cut is as it is
+    std::vector<float> scale(bins, 1.f), floor_r(bins, 0.f);
+    for (std::size_t k = 0; k < bins; ++k) {
+        if (hat_r[k] <= 0.f || hair_max[k] <= 0.f) continue;
+        ++out.covered_bins;
+        const float limit = hat_r[k] - room;
+        float base = skull_r[k] > 0.f ? skull_r[k] + 0.002f : hair_min[k];
+        base = std::min(base, limit - 0.001f);
+        floor_r[k] = base;
+        if (hair_max[k] > limit) scale[k] = std::clamp((limit - base) / std::max(1e-5f, hair_max[k] - base), 0.f, 1.f);
+    }
+    std::vector<char> band(bins, 0); // (the fade's bins: no clamp to the room there, below)
+    for (int a = 0; a < az_bins; ++a) {
+        const int lo = lowest[static_cast<std::size_t>(a)];
+        for (int k = 0; lo >= 0 && k < edge && lo + k < el_bins; ++k) {
+            const auto b = index(a, lo + k);
+            scale[b] = 1.f - (1.f - scale[b]) * static_cast<float>(k) / static_cast<float>(edge);
+            band[b] = 1;
+        }
+    }
+    // each hair point pressed in by the squeeze round it (blended between the four bins' middles)
+    // (`only_set`: the bins with a value, so a floor does not sink toward a bin that has none)
+    const auto blend = [&](const std::vector<float>& f, float u, float v, bool only_set) {
+        const float fu = u - 0.5f, fv = std::clamp(v - 0.5f, 0.f, static_cast<float>(el_bins - 1));
+        const int a = static_cast<int>(std::floor(fu)), e = static_cast<int>(std::floor(fv));
+        const float tu = fu - static_cast<float>(a), tv = fv - static_cast<float>(e);
+        float sum = 0.f, weight = 0.f;
+        for (const auto& [k, w] : {std::pair{index(a, e), (1.f - tu) * (1.f - tv)}, std::pair{index(a + 1, e), tu * (1.f - tv)},
+                                   std::pair{index(a, e + 1), (1.f - tu) * tv}, std::pair{index(a + 1, e + 1), tu * tv}})
+            if (!only_set || f[k] > 0.f) sum += f[k] * w, weight += w;
+        return weight > 1e-6f ? sum / weight : 0.f;
+    };
+    for (std::size_t i = 0; i < at.size(); ++i) {
+        float r = 0.f, u = 0.f, v = 0.f;
+        if (!cell(at[i], r, u, v)) continue;
+        const auto k = index(static_cast<int>(u), static_cast<int>(v));
+        if (hat_r[k] > 0.f && r > hat_r[k]) ++out.outside_before;
+        const float s = blend(scale, u, v, false);
+        const float base = blend(floor_r, u, v, true);
+        float to = s < 0.999f && base > 0.f && r > base ? base + (r - base) * s : r;
+        // never past its own bin's room: blended with a bin whose hat stands further out (a fedora's pinched crown, a helmet's
+        // vents), a point came through the hat (user's pictures, 2026-12-21: specks on the crown)
+        if (hat_r[k] > 0.f && !band[k] && to > hat_r[k] - room) to = std::max(hat_r[k] - room, std::min(to, base));
+        if (to >= r) {
+            if (hat_r[k] > 0.f && r > hat_r[k]) ++out.outside_after;
+            continue;
+        }
+        const V3 p = add(middle, mul(sub(at[i], middle), to / r));
+        out.largest = std::max(out.largest, r - to);
+        ++out.moved;
+        if (hat_r[k] > 0.f && to > hat_r[k]) ++out.outside_after;
+        for (std::size_t c = 0; c < 3; ++c) hair.model.vertices[i].position[c] = p[c];
+    }
+    return out;
+}
+
 std::optional<std::array<float, 2>> skate1_scalp_uv(const SkateTexture& diffuse) {
     const std::uint32_t w = diffuse.width, h = diffuse.height;
     if (!w || !h || diffuse.rgba.size() < std::size_t(w) * h * 4) return std::nullopt;

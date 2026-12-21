@@ -959,6 +959,19 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
             if(_dupenv_s(&e,&n,"SKATE3_PREVIEW_HAIR_COLOUR")==0&&e&&*e){cas.set_colour(1,e);++cas.revision;}
             std::free(e);
         }
+        { // HOST diagnostic SKATE3_PREVIEW_HAT=<picture name>: that hat on too (==== marquee items ==== a marquee cut under a hat, user
+          // 2026-12-21); SKATE3_PREVIEW_LIST=1: every hair and hat's picture name in the log, once (PREVIEW_PART <slot> <source> <name>)
+            char* e=nullptr;std::size_t n=0;
+            if(_dupenv_s(&e,&n,"SKATE3_PREVIEW_LIST")==0&&e&&*e=='1'){static bool listed=false;
+                if(!std::exchange(listed,true))for(const auto& q:cas.parts.parts){const std::string_view s=assets::cac::slot_name(q.slot);
+                    if(s=="Hair"||s=="Hat")std::cout<<"PREVIEW_PART "<<s<<' '<<static_cast<int>(q.source)<<' '<<q.thumbnail<<'\n';}}
+            std::free(e);e=nullptr;
+            if(_dupenv_s(&e,&n,"SKATE3_PREVIEW_HAT")==0&&e&&*e){const std::string hat=e;bool on=false;
+                for(const auto& q:cas.parts.parts)if(q.thumbnail.size()>hat.size()&&q.thumbnail.ends_with("/"+hat)){
+                    cas.record.installed[static_cast<std::size_t>(q.slot)]=static_cast<int>(&q-cas.parts.parts.data());++cas.revision;on=true;break;}
+                cosmetic_preview_log(on?"with the hat "+hat:"no hat named "+hat);}
+            std::free(e);
+        }
         cas.camera_key=p.thumbnail&&!cosmetic_board_slot(slot)&&!p.slot_camera.value_or(false)?0xAD454A0ECD0E2EDFull:cosmetic_preview_camera(slot);
         cas.rotation=p.thumbnail&&!cosmetic_user_camera(slot)?p.turn.value_or(cosmetic_thumbnail_turn(slot))*3.14159265f/180.f:0.f;
         // ==== props ==== (HOST, user 2026-12-04) a pack mesh in a list without a picture band of its own (props, belts, piercings): the
@@ -982,6 +995,9 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
     // as the default man in his tank top): the wait starts again 3 seconds after a reload began
     if(std::chrono::steady_clock::now()-p.reloaded_at<std::chrono::seconds(3)){p.wait=0;return;}
     if(cas.shown_revision<p.revision||p.capturing)return; // the live skater is being rebuilt / a capture is on its way
+    // (user 2026-12-21: "its cause the shader aint compiled wait for the shaders to compile") while a shader set compiles the hair and
+    // skin draw flat and faint: no picture until it is in
+    if(viewer.shader_compile_progress()>=0.f){p.wait=0;return;}
     if(++p.wait<(p.angle==0?45:8))return;                // the pose, shadows and textures settle (longer for a new skater)
     p.capturing=true;
     if(p.thumbnail){ // the cut-out: the skater photo's draw, matted, no board (a board part: the board alone)

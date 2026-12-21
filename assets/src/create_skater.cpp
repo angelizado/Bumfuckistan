@@ -1180,7 +1180,11 @@ struct Assembler {
         { // CorrectHair 0x82540538
             const Part* cur = part(pl[hair]);
             pl[hair] = -1;
-            if (hair_needed == 1 && cur && !hat_hair(cur)) {
+            // ==== marquee items ==== (HOST, user 2026-12-21: "the skate 1/2 MQ hair to always go under the hat") a marquee cut has no hat
+            // cut (GetHairModelByStyle's fallback put the first hair on); it stays, and the live skater presses it in under the hat
+            // (cas_live_skater, assets::fit_hair_under_hat)
+            const bool marquee_cut = cur && foreign_model_source(std::strtoull(cur->model.c_str(), nullptr, 16)) == CosmeticSource::marquee;
+            if (hair_needed == 1 && cur && !hat_hair(cur) && !marquee_cut) {
                 const Part* h = part(pl[hat]);
                 const auto model = h && h->slot == hat ? h->fields[requires_hair_model_type] : id("none");
                 cur = part(hair_by_style(cur->fields[hair_style], cur->fields[gender], model, cur->material));

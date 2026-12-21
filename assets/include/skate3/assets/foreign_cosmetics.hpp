@@ -225,6 +225,19 @@ struct BackpackFit {
     float strap_before = 0.f, strap_after = 0.f, gap_before = 0.f, gap_after = 0.f, largest = 0.f;
 };
 BackpackFit fit_marquee_backpack(CasPartGeometry& bag, std::span<const CasPartGeometry* const> body, float stand_off = 0.006f, float bag_off = 0.012f);
+// ==== marquee items ==== (HOST, user 2026-12-21: "the skate 1/2 MQ hair to always go under the hat") a marquee cut has no hat cut, so
+// under a hat it is pressed in under it, as worn (bind pose; the hat and head as fitted). Directions from the skull's middle (9 cm under
+// its crown) in 5 degree bins: the hat's inside radius in each (its opening filled from the crown above and the strap below), the
+// skull's outside. In a bin the hat covers, the hair between the skull (2 mm off it) and its furthest point is squeezed along the
+// direction into what the hat leaves less `room`, so its layers keep their order; over the hat's lowest `edge` bins (its band) the
+// squeeze fades in from none at the edge, so a cut runs on through the band's underside and out under it as it is. `head`: the
+// skater's head (nullptr: the hair's own inside is the floor).
+// Returns the points moved, the largest move (m), and the points outside the hat's inside before / after.
+struct HairUnderHatFit {
+    std::size_t moved = 0, covered_bins = 0, outside_before = 0, outside_after = 0;
+    float largest = 0.f;
+};
+HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry& hat, const CasPartGeometry* head, float room = 0.004f, int edge = 3);
 // How far a garment stands out past Skate 3's body (foreign_cosmetics_tests INFO MARQUEE LOOSE): its outline in 2 cm bands of height
 // over the body's middle (a top waist to chest, front to back only: its sleeves hang beside the torso in the bind pose; pants thigh to
 // shin, each leg apart when `legs`), the 90th centile of its points' distance from the middle of `reference` (Skate 3's bare torso

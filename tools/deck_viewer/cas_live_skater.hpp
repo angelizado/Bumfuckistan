@@ -1380,6 +1380,45 @@ private:
                 parts[i] = fitted;
             }
         }
+        // ==== marquee items ==== (HOST, user 2026-12-21: "the skate 1/2 MQ hair to always go under the hat") a marquee cut under a hat
+        // that asks for hat hair (CasSession's Correct keeps it: it has no hat cut) pressed in under the hat as fitted
+        // (assets::fit_hair_under_hat), by hair + hat + head. HOST diagnostic SKATE3_NO_HAT_HAIR_FIT=1: the cut as it is (A/B pictures)
+        static const bool no_hat_hair_fit = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_NO_HAT_HAIR_FIT") == 0 && e && *e == '1'; std::free(e); return on; }();
+        if (raw_part.size() == raw.size() && !no_hat_hair_fit) {
+            const auto slot_at = [&](const char* slot) {
+                for (std::size_t i = 0; i < raw.size(); ++i) if (raw_part[i]->slot == slot) return static_cast<std::ptrdiff_t>(i);
+                return std::ptrdiff_t{-1};
+            };
+            const auto hair = slot_at("Hair"), hat = slot_at("Hat"), head = slot_at("Rostral");
+            const auto hat_model = hat >= 0 ? cdb()->models.find(raw_part[static_cast<std::size_t>(hat)]->asset) : cdb()->models.end();
+            if (hair >= 0 && hat_model != cdb()->models.end() && hat_model->second.attribute("RequiresHairModelType") == "hat" &&
+                assets::foreign_model_source(raw_part[static_cast<std::size_t>(hair)]->asset) == assets::CosmeticSource::marquee) {
+                const auto i = static_cast<std::size_t>(hair);
+                const auto& h = *raw_part[i];
+                const auto& c = *raw_part[static_cast<std::size_t>(hat)];
+                const auto key = "hat hair " + std::to_string(h.asset) + ' ' + std::to_string(h.material) + ' ' + std::to_string(c.asset) + ' ' +
+                                 std::to_string(c.material) + (h.female ? " female" : "") + " body" + std::to_string(static_cast<int>(h.body)) +
+                                 (head >= 0 ? " head " + std::to_string(raw_part[static_cast<std::size_t>(head)]->asset) : std::string());
+                Geometry fitted;
+                {
+                    std::lock_guard lock(cache_mutex_);
+                    if (const auto it = arms_trimmed_.find(key); it != arms_trimmed_.end()) fitted = it->second;
+                }
+                if (!fitted) {
+                    auto copy = std::make_shared<assets::CasPartGeometry>(*raw[i]);
+                    static const int edge = [] { char* e = nullptr; std::size_t n = 0; int v = 3; if (_dupenv_s(&e, &n, "SKATE3_HAT_HAIR_EDGE") == 0 && e && *e) v = std::atoi(e); std::free(e); return v; }(); // HOST diagnostic: the band's fade, bins
+                    const auto fit = assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, edge);
+                    std::cout << "CAS marquee Hair under " << hat_model->second.name << ": " << fit.moved << " of " << copy->model.vertices.size()
+                              << " points pressed in (" << fit.largest * 1000.f << " mm at most; outside the hat " << fit.outside_before << " -> "
+                              << fit.outside_after << ", " << fit.covered_bins << " bins covered)\n";
+                    fitted = copy;
+                    std::lock_guard lock(cache_mutex_);
+                    arms_trimmed_.emplace(key, fitted);
+                }
+                raw[i] = fitted.get();
+                parts[i] = fitted;
+            }
+        }
         // ==== Custom Cosmetics meshes ==== (HOST, user 2026-11-29: "could you add the short shorts that skate 3 already has otherwise
         // lowcam is just getting flashed") an item with its own mesh and "base_under": its base model's own shape too, in the variant
         // it names, as the part "<slot>Under" in the item's colour (whole: a white variant takes it exactly)

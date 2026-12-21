@@ -833,8 +833,34 @@ the Props row (create_skater.cpp option 123). Test: `skate3_foreign_cosmetics_te
   shows a Ctrl+C keycap at the top left and Ctrl+C copies the highlighted item's code (not the worn one): `0x<model>:0x<variant>`, what a
   custom cosmetics pack's `model` and the Cosmetic Builder's Model box take (research/modding/CUSTOM_COSMETICS.md "Marquee props and item
   codes"); the aliases `cigarette` and `backpack` name the two props.
-- Not done / known: marquee hair has no hat-hair twin (bald under a hat); LEFT_PROP has no item; a man's prop on a woman sits in her hand by her bind
+- Not done / known: marquee hair has no hat-hair twin (it is pressed in under the hat instead: "A marquee cut under a hat" below); LEFT_PROP has no item; a man's prop on a woman sits in her hand by her bind
   (not pictured); the props do not animate (no TU3 clip holds them on the riding skater).
+
+## A marquee cut under a hat (HOST, 2026-12-21; user: "is it possible to use the same deforming target the backpack uses to stick the mesh
+to the body to get like the skate 1/2 MQ hair to always go under the hat", then "build it")
+
+- Before: a marquee cut has no hat cut (HairModelType full, its own HairStyle), so under a hat that asks for hat hair Correct's
+  GetHairModelByStyle fell back to the first hair part: the skater lost the cut. Skate 2's cuts have their own hat cuts and Skate 1's
+  pairs (cachair_ / cachathair_) likewise; unchanged.
+- Now (create_skater.cpp CorrectHair) a marquee cut stays under such a hat, and the live skater presses it in under the hat as worn
+  (cas_live_skater.hpp after the backpack fit; `assets::fit_hair_under_hat`, by hair + hat + head; SKATE3_NO_HAT_HAIR_FIT=1: as it
+  is). Not the backpack's way (that wraps a strap along the body's normals and takes the body's weights and targets): the hair already
+  rides the head's joints and targets, so only its shape changes. Directions from the skull's middle (9 cm under its crown) in 5 degree
+  bins; in each the hat's inside radius (its triangles sampled every 1.5 mm, the nearest; a snapback's opening filled from the crown
+  above and the strap below) and the skull's outside. Where the hat covers, the hair between the skull (2 mm off) and its furthest point
+  is squeezed along the direction into the room under the hat less 4 mm, so its layers keep their order. Over the hat's lowest three
+  bins (15 degrees: its band) the squeeze fades in from none at the edge, and under the band the cut is as it is (user, of a fringe
+  pressed flat under a beanie's band with skin bare under it: "by the edge smooth it through it doesn't matter if it clips a little
+  just along as it's clipping on the underside"; an ease UNDER the band, tried first, pulled the fringe up and left the skin bare).
+  A point is never left past its own bin's room over the band (a fedora's pinched crown, a helmet's vents: specks came through).
+  Headbands (RequiresHairModelType full) are untouched; hats that ask for no hair (none: Skate 3's folded and bobble beanies among
+  them) still take the cut off, as retail does for its own cuts. SKATE3_HAT_HAIR_EDGE=<bins>: another fade (HOST diagnostic).
+- Checked: foreign_cosmetics_tests (a ball head, a cap with an opening, a 13 cm hair shell: 3104 points outside the cap before, 485
+  after, all in the band's fade; over the band and in the opening at 9.6 cm; nothing under the band moved). Pictures (the cosmetic picture tool with the new HOST
+  diagnostics SKATE3_PREVIEW_HAT=<picture name> and SKATE3_PREVIEW_LIST=1): the 33 men's and 2 women's marquee cuts under Skate 3's
+  fitted cap, backward cap, New Era, beanies, bucket hat, helmet, fedora, five panel, castro cap, a Skate 2 cap and three marquee hats,
+  front and back (session notes). The picture tool now waits for a shader set to finish compiling before it takes a picture (user:
+  "its cause the shader aint compiled"): before, a first run drew the hair flat and faint.
 
 ## A top off: the bare torso of the skater's gender (HOST, 2026-12-03; user: "taking your shirt off when female puts the male arms on")
 
