@@ -213,6 +213,31 @@ int main() {
         check(load_skater_model(file).skin->rest.empty(), "a bundle without one reads as before");
         fs::remove(file, ec);
     }
+    // 6. a glb whose numbers would wrap the size sums is refused: a stride of 2^63 (3 points: it read far outside the file), and a
+    //    count of 2^63 + 2048 UVs (the list made for them wrapped to 4096 values and was written far past its end)
+    {
+        std::error_code ec;
+        const auto file = fs::temp_directory_path(ec) / "skate3_full_character_tests_wrap.glb";
+        const auto refused = [&](const char* uvs, const char* stride) {
+            std::string json = R"({"asset":{"version":"2.0"},"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1}}]}],)"
+                               R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5126,"count":)" + std::string(uvs) +
+                               R"(,"type":"VEC2"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36)" + std::string(stride) +
+                               R"(},{"buffer":0,"byteOffset":0,"byteLength":24}],"buffers":[{"byteLength":20000}]})";
+            while (json.size() % 4) json += ' ';
+            const std::string bytes(20000, '\0');
+            const std::uint32_t head[] = {0x46546C67u, 2u, static_cast<std::uint32_t>(12 + 8 + json.size() + 8 + bytes.size()), static_cast<std::uint32_t>(json.size()), 0x4E4F534Au};
+            const std::uint32_t bin[] = {static_cast<std::uint32_t>(bytes.size()), 0x004E4942u};
+            {
+                skate3::io::ofstream out(file, std::ios::binary | std::ios::trunc);
+                out.write(reinterpret_cast<const char*>(head), sizeof head).write(json.data(), static_cast<std::streamsize>(json.size()));
+                out.write(reinterpret_cast<const char*>(bin), sizeof bin).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            }
+            return throws([&] { read_custom_cosmetic_mesh(file); }, "out of range");
+        };
+        check(refused("3", R"(,"byteStride":9223372036854775808)"), "a glb stride that wraps the bounds check is refused");
+        check(refused("9223372036854777856", ""), "a glb count that wraps its list's size is refused");
+        fs::remove(file, ec);
+    }
     std::printf("%s: %d failed\n", failures ? "FULL CHARACTER TESTS FAILED" : "full character tests passed", failures);
     return failures ? 1 : 0;
 }

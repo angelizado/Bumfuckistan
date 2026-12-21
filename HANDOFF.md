@@ -22,6 +22,40 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PB LEADERBOARD: A 1-UP'S ROUNDS ARE SESSIONS OF THEIR OWN (2026-12-21, branch `pb-1up-rounds` from CE main 22ed79b0, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "for 1ups, pbs should do by round")
+- tools/deck_viewer/main.cpp pb_frame: a 1-Up's run goes into the session "<mode>|<challenge>|<map>|round N", titled "<title> Round N".
+  N is the 1up script's `vars.CurrentStartIndex` (the round's start spot, from 1; online's Round Lock pins it); a Better Party Play
+  round choice plays its spot as the only one, so N is the choice. The ghost and the pause menu's PBs follow the round's session.
+  research/modding/PB_LEADERBOARD.md "What a session and a run are".
+- Checked: lab `--one-up-online` (1up_univ_01, 1up_dwtn_04): CurrentStartIndex 1 1 1 2 2 2 3 3 3, locked 2 throughout. Hidden solo
+  Party Play 1up_univ_01, All Rounds, kickflip pad: "Round 1" 165 / 165, "Round 2" 754 / 930 / 562, "Round 3" 887 / 946 / 797, each
+  ranked in its round, the ghost's run start in the round's session; `--party-round 2`: both runs in "Round 2" at round 2's spot. The
+  overlay's sessions list shows the three rounds (notes pb-1up-rounds.png). ctest 263 / 264 in a fresh build tree (mods_builtin's random-weather odds check, then it passed alone twice; pb_book_units passes).
+- NOT checked: an online 1-Up (same code path, round from the same variable); 1-Up runs saved before this stay in their old all-rounds
+  session (no migration).
+- MERGED into CE main 57ad4e29 (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
+ONLINE HARDENING: TWO INPUT CHECKS (2026-12-20, branch `online-hardening`, worktree `..\.CLAUDE WORKSPACES\skate3-ce-online-hardening`, side session
+of CE main; user: "look over all our netcode and wispps")
+- A review of the online code and of the files players share. Two changes: a `.blend` map is exported with Blender's `--disable-autoexec`
+  (viewer/src/custom_map_world.cpp `custom_map_export_command`), and a glb's counts, offsets and strides are whole numbers of at most 2^32 - 1
+  (assets/src/custom_cosmetics.cpp `whole`). Nothing in `online/` changed.
+- Checked: build\game Release, `cmake --build build\game --config Release --target skate3_full_character_tests skate3_map_pack_tests -- /m:8`
+  (BelowNormal); both pass with their new cases (full_character test 6, the `.blend` command in map_pack_tests). maps\ExamplePlaza exported by
+  hand with Blender 5.2 and the new flag: "S3MAP OK", 476 triangles, as without it.
+- NOT checked: the game exe was not built or run from this worktree; skate3_custom_cosmetics_tests (needs game data) not run; Blender 4.2 not tried.
+- The findings and their reasons are in the session notes (online-security-audit-2026-12-20.md), kept out of the repo until a fixed build ships.
+- State: MERGED into CE main ac91c07b (user: "merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
+DRIFTY'S GITHUB MAIN MERGED; HIS SHIPPED GRAPHICS PRESETS LOAD (2026-12-20, CE main session, on main; user: "Merge and rebuild")
+- origin/main 87d60b45 (Drifty's 10 commits since our push 6d5fc71e: shipped sky presets + Red Night + Driftys Look, Glow Painter
+  paint for Skate It / Rob's Fantasy Plaza / Parkade / Community Center / San Van, Instant Marker Teleport, the replay editor's
+  retail lens + Other Fisheye row, pooled map texture memory for Intel Arc, Scoring Box walls) merged as 9998c581. Conflicts:
+  HANDOFF.md (both kept); docs/MODDING.md (his Better Party Play row with Bounding Box Walls, our PB Leaderboard row without Y).
+- Fix after it (modding/src/builtin_mods.cpp load_preset): `go-reflection-source` writes a `reflections` key that his shipped
+  presets (and any preset saved before it) lack, so "every written key present" refused them ("Invalid preset"; mods_builtin
+  "Loading the shipped Big Sky ..." failed). A preset with `live_reflections` now passes; read_appearance already maps it.
+  mods_builtin passes (twice alone).
+- State: on main, not pushed.
 REPLAY EDITOR: OPENS ON THE GAME CAMERA (2026-12-20, branch `replay-game-camera` from CE main 2bca374e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-edit-skaters`, bug shi session; user: "make game camera the default when you open replay editor
   instead of follow camera even when youve not selected the camera type like when its like this before you edit the time line")
