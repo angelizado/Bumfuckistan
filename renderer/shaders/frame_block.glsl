@@ -146,4 +146,8 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     // the lamps that can reach them (host_lamps' bits)
     vec4 host_lamp_skater_at;
     uvec4 host_lamp_skater;
+    // dynamic receivers (map.frag host_lamp_far): xy the volume's lamps they take from it (all of its lamps but the few that
+    // light the skater most, which keep their per-lamp light), z 1 = this frame, w (float bits) how much of those lamps' light
+    // they take from it: 1 while many of them reach the skater, eased over frames
+    uvec4 host_lamp_far;
 } s3_frame;

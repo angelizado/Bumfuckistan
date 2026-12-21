@@ -590,17 +590,6 @@ uvec2 host_lamp_mask(vec3 p, bool heads) {
 #endif
     return own;
 }
-// ==== skater lamps ==== (research/PERFORMANCE.md section 23; user 2026-12-21: "Do the skater with a comparison photo") The lamps a
-// dynamic pixel walks: its grid cell's, and inside the skater's bounds only the ones that can reach those bounds (vk_renderer.cpp
-// build_lamp_grid). The same light: a lamp left out reaches no point in them, so the walk passed over it anyway, after working
-// its range out. (A cell is 3 to 9 m wide and takes every lamp that reaches any of it, at any height: at Skate 2's densest
-// lamps 6 of the cell's 26 reached the skater, and walking the other 20 was 0.21 ms of a 1.2 ms frame.)
-uvec2 host_dynamic_lamps(vec3 p) {
-    uvec2 lamps = host_lamp_mask(p, false);
-    const vec3 from_skater = p - s3_frame.host_lamp_skater_at.xyz;
-    if (s3_frame.host_lamp_skater_at.w > 0.0 && dot(from_skater, from_skater) <= s3_frame.host_lamp_skater_at.w) lamps &= s3_frame.host_lamp_skater.xy;
-    return lamps;
-}
 vec3 host_head_display_colour(int i, vec3 fallback) {
     const uint colour = s3_frame.host_head_colours[i >> 2][i & 3];
     return (colour & (1u << 27)) != 0u ? sqrt(unpack_lamp_colour(colour)) : fallback;
@@ -615,51 +604,114 @@ vec3 host_head_display_colour(int i, vec3 fallback) {
 // K+ / K- = per axis, sum luminance x reach x max(-(0.4 +- l.axis) / 1.4, 0). The loop's light at normal n is sum colour x reach x
 // max((0.4 + n.l) / 1.4, 0): its luminance is |A| + n.D wherever every lamp is in front (n.l > -0.4), and the K terms put back what
 // the lamps behind would take off: exactly along the six axes, blended by n^2 between them. In A's colour (one colour for the
-// cell's lamps). Texture x: box x 64 + the cell, y: world z, z: part x 16 + world y (parts: A.rgb D.x | D.yz K+.xy | K+.z K-.xyz).
+// cell's lamps). Texture x: box x 64 + the cell, y: world z, z: part x 16 + world y (parts: A.rgb D.x | D.yz K+.xy | K+.z K-.xyz,
+// then the three of host_lamp_far below).
 // `held`: how much of those lamps' light this answer is, 1 inside the boxes, 0 outside, between in the wide box's last cells.
 layout(set = 0, binding = 27) uniform texture3D host_lamp_volume_map;
-float host_lamp_pays(ivec2 cell) { // 1: the lamp grid's cell holds enough of the volume's lamps (vk_renderer.cpp fit_lamp_volume)
+// 1: the lamp grid's cell holds enough of the volume's lamps (vk_renderer.cpp fit_lamp_volume); `filled`: it was worked out there
+float host_lamp_pays(ivec2 cell, bool filled) {
     if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, ivec2(32)))) return 0.0;
-    return float((s3_frame.host_lamp_dense[cell.y >> 2][cell.y & 3] >> uint(cell.x)) & 1u);
+    const uint row = filled ? s3_frame.host_lamp_filled[cell.y >> 2][cell.y & 3] : s3_frame.host_lamp_dense[cell.y >> 2][cell.y & 3];
+    return float((row >> uint(cell.x)) & 1u);
 }
-vec3 host_lamp_volume(vec3 n, vec3 p, out float held) {
-    held = 0.0;
-    vec3 total = vec3(0.0);
-    if (s3_frame.host_lamp_volume_mask.z == 0u) return total;
+// Where p reads the volume: per box its texture coordinate (the first part's) and its share (0: not read there). Returns how much
+// of the answer the volume gives in p's part of the lamp grid (0: the loop gives it all). A world pixel: in the cells with many
+// lamps. A dynamic one (host_lamp_far): wherever the volume was worked out, from half a cell inside those cells' edge.
+float host_lamp_volume_at(vec3 p, bool dynamic_receiver, out vec3 at[2], out float weight[2]) {
+    at[0] = at[1] = vec3(0.0);
+    weight[0] = weight[1] = 0.0;
+    if (s3_frame.host_lamp_volume_mask.z == 0u) return 0.0;
     // only where it pays: the grid's cells with many lamps, eased over a cell toward the others (there the loop gives the rest).
     // A pixel with no such cell within two of its own leaves here (one bit: the cells lamp_volume.frag filled).
     const ivec2 own = ivec2(floor((p.xz - s3_frame.host_lamp_grid.xy) * s3_frame.host_lamp_grid.z));
     if (any(lessThan(own, ivec2(0))) || any(greaterThanEqual(own, ivec2(32))) ||
-        ((s3_frame.host_lamp_filled[own.y >> 2][own.y & 3] >> uint(own.x)) & 1u) == 0u) return total;
+        ((s3_frame.host_lamp_filled[own.y >> 2][own.y & 3] >> uint(own.x)) & 1u) == 0u) return 0.0;
     const vec2 grid_at = (p.xz - s3_frame.host_lamp_grid.xy) * s3_frame.host_lamp_grid.z - 0.5;
     const ivec2 corner = ivec2(floor(grid_at));
     const vec2 between = grid_at - vec2(corner);
-    const float pays = mix(mix(host_lamp_pays(corner), host_lamp_pays(corner + ivec2(1, 0)), between.x),
-                           mix(host_lamp_pays(corner + ivec2(0, 1)), host_lamp_pays(corner + ivec2(1, 1)), between.x), between.y);
-    if (pays <= 0.0) return total;
+    float pays = mix(mix(host_lamp_pays(corner, dynamic_receiver), host_lamp_pays(corner + ivec2(1, 0), dynamic_receiver), between.x),
+                     mix(host_lamp_pays(corner + ivec2(0, 1), dynamic_receiver), host_lamp_pays(corner + ivec2(1, 1), dynamic_receiver), between.x), between.y);
+    if (dynamic_receiver) pays = 2.0 * pays - 1.0;
+    if (pays <= 0.0) return 0.0;
+    if (pays > 0.999) pays = 1.0; // (all of it: the callers then leave the volume's lamps out of their loops)
+    float held = 0.0;
     for (int box = 0; box < 2 && held < 1.0; ++box) {
         const vec4 low = s3_frame.host_lamp_volume[box];
         const vec3 cell = (p - low.xyz) * low.w;
         const vec3 edge = min(cell, vec3(64.0, 16.0, 64.0) - cell);
         // (the cells' centres end half a cell inside the box: none of it there, all of it from 2.5 cells in)
-        const float weight = clamp((min(edge.x, min(edge.y, edge.z)) - 0.5) * 0.5, 0.0, 1.0) * (1.0 - held);
-        if (weight <= 0.0) continue;
-        const vec3 at = vec3((clamp(cell.x, 0.5, 63.5) + float(box) * 64.0) / 128.0, clamp(cell.z, 0.5, 63.5) / 64.0, clamp(cell.y, 0.5, 15.5) / 48.0);
-        const vec4 a = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at, 0.0);
-        const float level = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722));
-        if (level > 0.0) {
-            float lit = level * 1.75; // no normal: the loop's facing is 0.5 for every lamp (0.5 / (0.4 / 1.4))
-            if (dot(n, n) > 0.0) {
-                const vec4 b = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at + vec3(0.0, 0.0, 16.0 / 48.0), 0.0);
-                const vec4 k = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at + vec3(0.0, 0.0, 32.0 / 48.0), 0.0);
-                lit = level + dot(n, vec3(a.a, b.rg)) + dot(n * n, mix(k.gba, vec3(b.ba, k.r), step(0.0, n)));
-            }
-            total += a.rgb * (weight * max(lit, 0.0) / level);
-        }
-        held += weight;
+        weight[box] = clamp((min(edge.x, min(edge.y, edge.z)) - 0.5) * 0.5, 0.0, 1.0) * (1.0 - held);
+        at[box] = vec3((clamp(cell.x, 0.5, 63.5) + float(box) * 64.0) / 128.0, clamp(cell.z, 0.5, 63.5) / 64.0, clamp(cell.y, 0.5, 15.5) / 96.0);
+        held += weight[box];
     }
-    held *= pays;
+    return pays;
+}
+// ==== skater lamps ==== (research/PERFORMANCE.md section 23; user 2026-12-21: "Do the skater with a comparison photo") The lamps a
+// dynamic pixel walks: its grid cell's, and inside the skater's bounds only the ones that can reach those bounds (vk_renderer.cpp
+// build_lamp_grid). The same light: a lamp left out reaches no point in them, so the walk passed over it anyway, after working
+// its range out. (A cell is 3 to 9 m wide and takes every lamp that reaches any of it, at any height.)
+uvec2 host_dynamic_lamps(vec3 p) {
+    uvec2 lamps = host_lamp_mask(p, false);
+    const vec3 from_skater = p - s3_frame.host_lamp_skater_at.xyz;
+    if (s3_frame.host_lamp_skater_at.w > 0.0 && dot(from_skater, from_skater) <= s3_frame.host_lamp_skater_at.w) lamps &= s3_frame.host_lamp_skater.xy;
+    return lamps;
+}
+vec3 host_lamp_volume(vec3 n, vec3 p, out float held) {
+    vec3 at[2];
+    float weight[2];
+    const float pays = host_lamp_volume_at(p, false, at, weight);
+    vec3 total = vec3(0.0);
+    for (int box = 0; box < 2; ++box) {
+        if (weight[box] <= 0.0) continue;
+        const vec4 a = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at[box], 0.0);
+        const float level = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722));
+        if (level <= 0.0) continue;
+        float lit = level * 1.75; // no normal: the loop's facing is 0.5 for every lamp (0.5 / (0.4 / 1.4))
+        if (dot(n, n) > 0.0) {
+            const vec4 b = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at[box] + vec3(0.0, 0.0, 16.0 / 96.0), 0.0);
+            const vec4 k = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at[box] + vec3(0.0, 0.0, 32.0 / 96.0), 0.0);
+            lit = level + dot(n, vec3(a.a, b.rg)) + dot(n * n, mix(k.gba, vec3(b.ba, k.r), step(0.0, n)));
+        }
+        total += a.rgb * (weight[box] * max(lit, 0.0) / level);
+    }
+    held = (weight[0] + weight[1]) * pays;
     return total * pays;
+}
+// ==== lamp volume, dynamic receivers ==== (research/PERFORMANCE.md section 23; user 2026-12-21: "Do the skater with a comparison
+// photo": at University's and DownTown's densest lamps 30 and 42 lamps reach the skater and his pixels' walk over them in
+// host_lamp_dynamic was 0.25 .. 0.35 ms of a 3.2 ms frame; his shadow, highlight and skin cost nothing to speak of) A dynamic pixel keeps its per-lamp light
+// only for the few lamps that light the skater most (vk_renderer.cpp fit_lamp_volume: not in s3_frame.host_lamp_far) and takes the
+// rest of the volume's lamps from three more parts of it, while many of them reach the skater (host_lamp_far.w, eased over
+// frames: the lookups cost about four lamps' walk). Per cell, for those far lamps: sum colour x reach (rgb), S = sum
+// luminance x reach x l, and Q = sum luminance x reach x (1.5 l l' - 0.5 I) (xx, yy, xy, yz, zx; zz = -xx - yy). A body's normals
+// point every way, so their wrapped facing max((n.l + 0.15) / 1.15, 0) is taken as its first three zonal harmonics, 0.2875 +
+// 0.5319 n.l + 0.2596 (1.5 (n.l)^2 - 0.5): within 2 % of the brightest side on average, 9 .. 16 % at most (the world's axis terms
+// above, exact on the ground and walls, were 6 % and 30 .. 45 % off at a body's normals). Returns that light; `colour` = the far
+// lamps' summed light and `toward` = S, for the ground's bounce and one highlight from their mean direction (host_lamp_dynamic).
+// Not per lamp there: the skater's shadow (only his three strongest lamps cast one, and they stay per-lamp), the surface's own
+// facing, and each far lamp's own highlight. HOST display choices.
+vec3 host_lamp_far(vec3 n, vec3 p, out float held, out vec3 colour, out vec3 toward) {
+    held = 0.0;
+    colour = toward = vec3(0.0);
+    const float share = uintBitsToFloat(s3_frame.host_lamp_far.w);
+    if (s3_frame.host_lamp_far.z == 0u || share <= 0.0) return vec3(0.0);
+    vec3 at[2];
+    float weight[2];
+    const float pays = share * host_lamp_volume_at(p, true, at, weight);
+    vec4 a = vec4(0.0), b = vec4(0.0), c = vec4(0.0); // (sums: both boxes' shares add before the light is worked out)
+    for (int box = 0; box < 2; ++box) {
+        if (weight[box] <= 0.0) continue;
+        a += weight[box] * textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at[box] + vec3(0.0, 0.0, 48.0 / 96.0), 0.0);
+        b += weight[box] * textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at[box] + vec3(0.0, 0.0, 64.0 / 96.0), 0.0);
+        c += weight[box] * textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at[box] + vec3(0.0, 0.0, 80.0 / 96.0), 0.0);
+    }
+    held = (weight[0] + weight[1]) * pays;
+    colour = a.rgb * pays;
+    toward = vec3(a.a, b.rg) * pays;
+    const float level = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+    if (level <= 0.0) return vec3(0.0);
+    const float across = dot(n * n, vec3(b.ba, -b.b - b.a)) + 2.0 * dot(n * n.yzx, c.rgb);
+    return colour * (max(0.2875 * level + 0.5319 * dot(n, toward) + 0.2596 * pays * across, 0.0) / level);
 }
 vec3 host_lamp_light(vec3 n, vec3 p, float strength, bool world_receiver, out vec3 blocked) {
     vec3 sum = vec3(0.0), shadow = vec3(0.0);
@@ -722,18 +774,56 @@ vec3 host_visible_lamp_light(vec3 n, vec3 p, float strength, bool world_receiver
 //    sideways. Without it the side away from a lamp was black beside a brightly lit floor;
 //  - highlight: the character material's direct specular lobe. The fallback Blinn lobe is for meshes
 //    without native character material inputs.
+//  - ==== lamp volume ==== where the frame has one, only the few lamps that light the skater most are worked out like this;
+//    the others' light comes from it (host_lamp_far above), their highlight as one from their mean direction.
 // Both in host_lamp_light's units. HOST display choices.
 const float host_dynamic_wrap = 0.15;
+// One lamp's highlight at a dynamic pixel, for a unit of its light.
+float host_lamp_lobe(vec3 n, vec3 v, vec3 l, vec4 specular, bool native_specular, vec3 spec_normal, vec3 strand) {
+    const float spec_ndl = dot(spec_normal, l);
+    if (specular.w <= 0.0 || spec_ndl <= 0.0) return 0.0;
+    if (!native_specular) {
+        const vec3 half_way = normalize(l + v);
+        const float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(v, half_way), 0.0), 5.0);
+        return pow(max(dot(n, half_way), 0.0), specular.w) * 3.75 * fresnel * dot(n, l);
+    }
+    float lobe;
+    if (dot(strand, strand) > 0.0) {
+        const float along_strand = dot(strand, normalize(l + v));
+        lobe = sqrt(max(1.0 - along_strand * along_strand, 0.0));
+    } else {
+        lobe = clamp(dot(reflect(-l, spec_normal), v), 0.0, 1.0);
+    }
+    return pow(lobe, specular.w) * spec_ndl;
+}
 void host_lamp_dynamic(vec3 n, vec3 g, vec3 v, vec3 p, float strength, uvec2 lamps, vec4 specular, bool native_specular,
                        vec3 spec_normal, vec3 strand, out vec3 diffuse, out vec3 highlight) {
-    vec3 d = vec3(0.0), h = vec3(0.0), ground = vec3(0.0);
+    vec3 h = vec3(0.0), ground = vec3(0.0);
     const vec3 lamp_base = host_source_colour(vec3(1.0, 0.78, 0.52), s3_frame.host_lamp_temperature);
     const vec3 to_skater = s3_frame.host_skater_bounds.xyz - p;
     const float shadow_range = s3_frame.host_skater_bounds.w > 0.0 ? 1.0 - smoothstep(14.0 * 14.0, 18.0 * 18.0, dot(to_skater, to_skater)) : 0.0;
+    // ==== lamp volume ==== the far lamps' light, ground bounce and highlight; the loop below is then for the lamps that light
+    // the skater most, for the lamps the volume does not hold, and for the far lamps' remaining share at the volume's edge
+    float held;
+    vec3 far_colour, far_toward;
+    vec3 d = host_lamp_far(n, p, held, far_colour, far_toward);
+    const float far_level = dot(far_colour, vec3(0.2126, 0.7152, 0.0722));
+    if (far_level > 0.0) {
+        const vec3 tint = far_colour / far_level;
+        ground = tint * max(far_toward.y, 0.0);
+        const float amount = length(far_toward);
+        if (amount > 1e-6) {
+            const vec3 l = far_toward / amount;
+            h = tint * (amount * smoothstep(-0.05, 0.12, dot(g, l)) * max(host_lamp_lobe(n, v, l, specular, native_specular, spec_normal, strand), 0.0));
+        }
+    }
+    const uvec2 in_far = held > 0.0 ? s3_frame.host_lamp_far.xy : uvec2(0u);
+    if (held >= 1.0) lamps &= ~in_far;
     while ((lamps.x | lamps.y) != 0u) {
         const int i = host_next_light(lamps);
         vec3 l;
         float reach = host_lamp_reach(i, p, l);
+        if ((((i < 32 ? in_far.x : in_far.y) >> uint(i & 31)) & 1u) != 0u) reach *= 1.0 - held;
         if (reach <= 0.0) continue;
         const vec3 colour = host_lamp_colour(i, lamp_base);
         ground += colour * reach * max(l.y, 0.0);
@@ -743,22 +833,7 @@ void host_lamp_dynamic(vec3 n, vec3 g, vec3 v, vec3 p, float strength, uvec2 lam
         if (facing <= 0.0) continue;
         if (shadow_range > 0.0) reach *= 1.0 - shadow_range * host_lamp_occlusion(p + g * (0.03 + 0.05 * (1.0 - clamp(gdl, 0.0, 1.0))), uint(i), 0.04);
         d += colour * facing * reach;
-        const float spec_ndl = dot(spec_normal, l);
-        if (specular.w <= 0.0 || spec_ndl <= 0.0) continue;
-        float lobe;
-        if (native_specular && dot(strand, strand) > 0.0) {
-            const vec3 half_way = normalize(l + v);
-            const float along_strand = dot(strand, half_way);
-            lobe = sqrt(max(1.0 - along_strand * along_strand, 0.0));
-        } else if (native_specular) {
-            lobe = clamp(dot(reflect(-l, spec_normal), v), 0.0, 1.0);
-        } else {
-            const vec3 half_way = normalize(l + v);
-            const float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(v, half_way), 0.0), 5.0);
-            h += colour * (pow(max(dot(n, half_way), 0.0), specular.w) * 3.75 * fresnel * ndl * reach);
-            continue;
-        }
-        h += colour * (pow(lobe, specular.w) * spec_ndl * reach);
+        h += colour * (host_lamp_lobe(n, v, l, specular, native_specular, spec_normal, strand) * reach);
     }
     const float exposure = 15.0 * strength * s3_frame.host_lamp_params.z;
     diffuse = exposure * (d + ground * 0.3 * (0.5 - 0.5 * n.y));
