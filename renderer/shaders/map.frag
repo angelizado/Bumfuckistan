@@ -35,139 +35,8 @@ layout(set = 0, binding = 6) uniform sampler shadow_point_sampler;   // TU3 8307
 layout(set = 0, binding = 7) uniform sampler shadow_border_sampler;  // TU3 8307E024: linear, BORDER, black border (RECOVERED; alpha I)
 layout(set = 0, binding = 8) uniform texture2D board_occlusion;      // globaltextures.rx2 board_occlusion.Texture
 layout(set = 0, binding = 9) uniform sampler board_sampler;          // bilinear clamp (INFERRED)
-layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame block alone (vk_renderer.cpp ==== texture limits ====)
-    vec4 csm_row0[3];   // CSM_Mat_Row0[0..2]: cascade-0 x row, cascade 1/2 (scale.xy, offset.xy)
-    vec4 csm_row1;      // CSM_Mat_Row1: cascade-0 y row
-    vec4 csm_row2;      // CSM_Mat_Row2: height-ramp depth row
-    vec4 self_bias;     // g_CSMSelfBias (characters)
-    vec4 blur_bias;     // g_CSMBlurBias (environment)
-    vec4 deck_row[3];   // f_Deck_Matrix_row1..3, rebased to world space (HOST)
-    vec4 deck_params;   // f_DeckAO_Params
-    vec4 deck_colour;   // f_DeckAO_Colour
-    uvec4 flags;        // x shadows, y deck occlusion
-    vec4 view_light; // g_ViewDotLight
-    vec4 water_pca[7];
-    vec4 water_time;
-    // Living world look slots (FrameParams::actor_looks): i_colorize_red, i_colorize_blue, (opacity, 0, 0, 0).
-    vec4 actor_look[3 * 128];
-    // Create-A-Skater live stamp placement (FrameParams::cas_graphics): per zone (a, b, c, live), (d, e, f, 0).
-    vec4 cas_graphic[10];
-    // skate.Park item state 1 (`highlight` technique 0xBD398D6F): i_params[1] = skatepark_presentation selection[1] rgb, 0x82869008.
-    vec4 park_highlight;
-    // x: RenderMan+0x34786 (the world's IsSkatePark, 8279EBA0): DMOs (bank word 26 = 1) use `skatepark` (word 27) and its item
-    // techniques; clear, `default` (dynamicobject*_defaultPS, word 24).
-    uvec4 park_flags;
-    // WorldShadow_MatRow[0..2] (research/SHADOWS.md 8): clip x, clip y and height-ramp depth rows of the static world-shadow map
-    // (the WorldShadowView matrix, 827F82F8); zero while its pass is off.
-    vec4 world_row[3];
-    // Park-world set (research/SHADOWS.md 9): CSM_Mat_Row0_Exp[0..1], CSM_Mat_Row1_Exp, CSM_Mat_Row2_Exp (the far set's rows, zero
-    // while it is off), g_CSMExpBias (S+224), g_DynamicShadowColour / g_ExponentialShadowColour / g_SelfShadowColour (S+256..S+288).
-    vec4 exp_row0[2];
-    vec4 exp_row1;
-    vec4 exp_row2;
-    vec4 exp_bias;
-    vec4 dynamic_shadow_colour;
-    vec4 exp_shadow_colour;
-    vec4 self_shadow_colour;
-    // The characters' `skatepark` programs (research/SHADOWS.md 10): g_skateparkProjectedTransform[0..1] of the world's projected
-    // lightmap (TheProjectedLightMapManager 828101C0), its texture id in park_flags.y (0 = none: the white slot).
-    vec4 park_projected[2];
-    // HOST user exposure (FrameParams::user_exposure, 2^EV; not a TU3 input) for the stand-ins below that do not read the frame
-    // exposure (pc.extra.z, which already carries it for every native program): x the linear scale, y its square root. (1, 1) = retail.
-    vec4 host_exposure;
-    // HOST mod (render/host_sky.hpp): the custom HDRI sky. x on, y rotation (radians about +y), z radiance scale (x the user exposure),
-    // w sky lighting; host_sky_sh: its irradiance SH (rgb, A_l L_lm), [0].w = 1 / luminance of the mean irradiance. Zero = retail.
-    vec4 host_sky;
-    vec4 host_sky_sh[9];
-    // HOST mod: x Dynamic Lighting (the lightmap off, world receivers lit live), y its shadow rule (0 the baked lightmap's, 1 the
-    // world-shadow map, 2 none), z the custom sky's upper-hemisphere median (file units, host_sky_level), w the shadow rule of
-    // FLAG_HOST_SUN_LIT materials (custom maps: 1 the world-shadow map, 2 none); host_sun: toward the sun.
-    vec4 host_light;
-    vec4 host_sun;
-    // HOST mod: the custom sky's sun irradiance (rgb, file units; 0 = no sun) and w its scale without the user exposure.
-    vec4 host_sky_sun;
-    // HOST mod Street Lamps: x the lamps in host_lamps, y the mode (0 off, 1 auto, 2 on), z the brightness, w the heads in
-    // host_lamp_heads; host_lamps: the lamps nearest the camera (xyz, w their weight: heads x distance fade); host_lamp_heads: the
-    // nearest heads (xyz, w their fade) for the glow (render/host_sky.hpp, vk_renderer.cpp).
-    vec4 host_lamp_params;
-    vec4 host_lamps[64];
-    vec4 host_lamp_heads[64];
-    // per host_lamps entry: a spotlight's direction x its size (xyz) and cone cosine (w); a lamp (all round): w = -(1 + its size)
-    vec4 host_lamp_dirs[64];
-    // HOST mod Live Reflections: x 1 while the live cube (binding 15) is complete and in use.
-    vec4 host_reflect;
-    vec4 host_water_planes; // count, then waterline heights in atlas order
-    // HOST mod Atmosphere: x fog (0 off, 1 light, 2 medium, 3 heavy), y Subsurface Skin (0 off, 1 on), z light bloom strength
-    // (0..2, 1 the default); w Surface Detail (1 on: custom maps' normal, mask and height maps, host_detail in main()).
-    vec4 host_atmos;
-    vec4 host_skater_bounds; // xyz centre, w fit radius, zero when no lamp casting
-    uvec4 host_lamp_shadow_indices; // light indices plus one, zero for unused tiles
-    vec4 host_lamp_shadow_near;
-    mat4 host_lamp_shadow_transform[3];
-    vec4 host_glows[16];        // HOST (custom maps): an emissive object's halo: xyz centre, w radius
-    vec4 host_glow_colours[16]; // rgb its colour (brightest channel 1), w its Emission Strength
-    vec4 host_glow_params;      // x custom halos from the front, y All Mart sign lights from the back, z Foliage Season (5 Cherry Blossom), w Surface Detail (1 on)
-    vec4 host_lamp_grid;        // local origin X/Z, inverse light and head cell sizes
-    uvec4 host_lamp_cells[1024]; // 32 x 32 (==== optimize ====): light bits, then head bits
-    vec4 host_halo_screen;      // framebuffer pixel to band scale
-    uvec4 host_halo_masks[32];  // horizontal bands in xy, vertical bands in zw
-    vec4 host_sun_temperature, host_lamp_temperature; // linear RGB at unit luminance, w = enabled
-    uvec4 host_lamp_colours[16], host_head_colours[16]; // RGB9, colour override bit, two form bits
-    uvec4 host_lamp_ranges[4]; // four half-metre ranges per uint, zero inherits size-based range
-    // HOST Neon Indicators' light (vk_renderer.cpp, host_neon_light below): x the arrows, y a point's reach, z the softening
-    vec4 host_neon_params;
-    vec4 host_neon_arrows[6];   // xyz the arrow's centre, w its light's reach from there
-    vec4 host_neon_colours[6];  // rgb its light per point (linear)
-    vec4 host_neon_points[30];  // five points along each arrow's tube
-    // per host_lamps entry, a custom map's Blender light: an area light's half width (xyz) and half height (w), a spot light's
-    // Spot Blend (w); zero otherwise (host_lamp_reach)
-    vec4 host_lamp_shapes[64];
-    // ==== skate 2 world ==== (FrameParams::skate2_*) [0] g_FogK1 (w = 1: Skate 2's fog on), [1] g_FogColour, [2] / [3] Skate 2's sky
-    // m_params[0] / [1] (WorldPainter's blend), [4].x = 1 when those are set. Zero outside San Vanelona.
-    vec4 skate2_environment[5];
-    vec4 host_ocean;       // ==== the ocean ==== x the sea plane, y 1 with a shore field (binding 19), z its cell size (m), w the lift to its waterline
-    vec4 host_ocean_field; // its origin X / Z, its size X / Z (m)
-    uvec4 host_water;      // the Water section: x 1 ocean, 2 shore foam, 4 caustics, 8 glitter, 16 whitecaps, 32 fine waves, 64 crest light,
-                           // 128 Water Shader off (the game's own water: alone, the other bits 0);
-                           // yz the planar reflection's size (Reflection Detail: the corner of each atlas tile it fills);
-                           // w 1: Performance Mode's world shading (the translated world programs left out: OFF_PROGRAMS)
-    // ==== weather ==== (render/host_sky.hpp HostWeatherFrame, vk_renderer.cpp write_shadow_uniform; research/modding/WEATHER.md)
-    vec4 host_weather;        // x what falls (0 nothing, 1 snow, 2 rain, 3 thunderstorm), y the sky's weight 0..1 (the overcast or a sunny day's), z its clock (s), w lightning flash
-    vec4 host_weather_ground; // x snow lying 0..1, y wet ground 0..1, z 1 = the previous frame's picture and depth are valid (SSR), w intensity 0..1
-    vec4 host_weather_sky;    // rgb the clouds' colour (display space), w their cover 0..1
-    vec4 host_weather_light;  // x the sun's scale (above 1 on a sunny day), y the sky light's, z the characters' light (linear), w greying of the sky light 0..1 (the overcast's)
-    vec4 host_weather_flash;  // xyz toward the lightning, w its colour's blue
-    vec4 host_weather_occl;   // the top-down weather occlusion map (binding 20): xy its origin X / Z, z 1 / its size (m), w 1 when drawn
-    vec4 host_weather_occl_depth; // x its top (y, m), y its depth range (m)
-    vec4 host_weather_fog;    // rgb the fog's colour under the weather (display space), w how much it replaces the fog's own colour
-    vec4 host_weather_haze;   // the weather's own haze: x its reach (m), y its most 0..1 (0 = none), z where it starts (m)
-    mat4 host_prev_view_projection; // the previous frame's view-projection (SSR: bindings 21 / 22 hold its picture and depth)
-    vec4 host_weather_tracks; // the wheels' tracks in snow (binding 23, wrapped): xy its square's origin X / Z, z 1 / its size (m), w 1 = live
-    vec4 host_weather_print;  // the shoe print (binding 24): x the width, y the length its texture covers (m), z its depth 0..1, w 1 = loaded
-    vec4 host_weather_prints[256]; // the footprints (binding 23's G): xy the centre X / Z, z the heading (rad about +y from +z), w 1 left / -1 right
-    vec4 host_weather_extra;  // x how much falls 0..1 (host_weather.y is the sky's weight), y how broken the cloud deck is (0 one deck, 1 scattered clouds), z a sunny sky's saturation 0..1,
-                              // w After Rain's puddles 0..1 (its Wetness) on ground that has dried
-    // the ground under the player's board (or under the walker) while snow lies (render/host_sky.hpp HostWeatherGround): what stands
-    // in the snow's layer there is buried in it (host_snow_buries)
-    vec4 host_snow_ground;    // xyz its normal (unit, up), w d: the ground is n . x = d
-    vec4 host_snow_reach;     // xy round world X / Z, z within (m), w 1 = known
-    vec4 host_other_decks[24]; // ==== online ==== the other players' boards' f_Deck_Matrix rows, 3 a board (vk_renderer.cpp)
-    uvec4 host_other_deck_count; // x how many
-    uvec4 host_weather_parts; // x SKATE3_WEATHER_PARTS (diagnostic, each part's cost): 32 no sky-cover lookups (open), 64 no wet
-                              // ground, 128 no overcast relight, 1024 no cloud fallback, 2048 no ripples / bump, 4096 no puddle
-                              // field, 8192 no march through the snow's layer (vk_renderer.cpp weather_parts_off)
-    // HOST Graphics Overhaul fog look (render/host_sky.hpp HostLighting::FogLook): x density, y start (m), z brightness, w 1 = changed
-    // (0: the fog exactly as before); host_fog_tint rgb a hue (display values), w 1 = tinted
-    vec4 host_fog_look;
-    vec4 host_fog_tint;
-    // ==== baked reflections ==== (render/reflection_probes.hpp, vk_renderer.cpp write_probe_uniform) grid: the nodes' origin X / Z,
-    // 1 / their spacing (m), 1 = a pack is loaded; window: the first node (x, z) of the 7 x 7 block kept loaded round the camera,
-    // z 1 = the probes' own pictures where the live cube would be read (SKATE3_WEATHER_PARTS 32768);
-    // slots: per slot (a node's x and z modulo 7) the node it holds (x, z), its probe's eye height (world y) and 1 = loaded
-    vec4 host_probe_grid;
-    vec4 host_probe_window;
-    vec4 host_probe_slots[49];
-} s3_frame;
+#include "frame_block.glsl"
+#include "host_lamp_reach.glsl"
 // ==== skate 1 exposure ==== what Skate 1's programs and sky multiply their colour by besides the material's exposure.x: the
 // frame's exposure (`pushed` = pc.extra.z x pc.extra.y, the caller's push block). Their colours are display values, so the HOST
 // user exposure in it (a scale of light, host_exposure.x) counts by its square root (.y), as on this shader's other gamma-space
@@ -184,10 +53,6 @@ vec4 s2_fog(vec3 position, vec3 eye) {
     float f = clamp(length(position - eye) * k1.x + k1.y, 0.0, 1.0);
     f = pow(f, k1.z);
     return s3_frame.skate2_environment[1] * f + vec4(0.0, 0.0, 0.0, 1.0);
-}
-
-vec3 host_source_colour(vec3 original, vec4 temperature) {
-    return temperature.w == 0.0 ? original : temperature.rgb * dot(original, vec3(0.2126, 0.7152, 0.0722));
 }
 
 // The existing fixture and halo draw in display space. Preserve their intensity and use
@@ -637,11 +502,6 @@ vec3 host_sky_diffuse(vec3 n) { // unnormalised linear irradiance
 vec3 host_sky_irradiance(vec3 n) { // normalised: the mean irradiance has luminance 1
     return host_sky_diffuse(n) * s3_frame.host_sky_sh[0].w;
 }
-// How much light the custom sky gives against the retail day: its sky (the upper hemisphere's median) at its scale over the retail
-// sky level 0.35, 0.02..1. A night sky (or Sky Brightness turned down) darkens the scene; a day sky leaves it as it is.
-float host_sky_level() {
-    return clamp(s3_frame.host_light.z * s3_frame.host_sky_sun.w / 0.35, 0.02, 1.0);
-}
 vec3 host_sky_tint(vec3 n) {
     const vec3 e = host_sky_irradiance(n);
     const float lum = dot(e, vec3(0.2126, 0.7152, 0.0722));
@@ -655,17 +515,6 @@ vec3 host_sky_tint(vec3 n) {
 // How much it is night, 0..1: a custom sky's light level below dusk (Street Lamps' Auto); the retail sky is day.
 float host_night() {
     return s3_frame.host_sky.x != 0.0 ? 1.0 - smoothstep(0.25, 0.5, host_sky_level()) : 0.0;
-}
-float host_lamp_strength() {
-    const float mode = s3_frame.host_lamp_params.y;
-    if (mode == 0.0 || (s3_frame.host_lamp_params.x == 0.0 && s3_frame.host_lamp_params.w == 0.0)) return 0.0;
-    if (mode == 2.0) return 1.0;
-    return s3_frame.host_sky.x != 0.0 ? 1.0 - smoothstep(0.25, 0.5, host_sky_level()) : 0.0;
-}
-// How lit lamp i is: a custom map's Blender light lit day and night (host_lamp_colours bit 30, HostLampStyle::day) fully, whatever
-// the Street Lamps setting; every other lamp as the street lamps (host_lamp_strength).
-float host_lamp_level(int i) {
-    return (s3_frame.host_lamp_colours[i >> 2][i & 3] & (1u << 30)) != 0u ? 1.0 : host_lamp_strength();
 }
 vec3 host_sign_light(vec3 p, vec3 normal, bool world_receiver) {
     vec3 energy = vec3(0.0);
@@ -741,116 +590,49 @@ uvec2 host_lamp_mask(vec3 p, bool heads) {
 #endif
     return own;
 }
-// Visit the same lamps in the same order as the full list.
-int host_next_light(inout uvec2 mask) {
-    if (mask.x != 0u) {
-        const int i = findLSB(mask.x);
-        mask.x &= mask.x - 1u;
-        return i;
-    }
-    const int i = findLSB(mask.y);
-    mask.y &= mask.y - 1u;
-    return i + 32;
-}
-vec3 unpack_lamp_colour(uint colour) {
-    return vec3(uvec3(colour, colour >> 9, colour >> 18) & 511u) / 511.0;
-}
-vec3 host_lamp_colour(int i, vec3 fallback) {
-    const uint colour = s3_frame.host_lamp_colours[i >> 2][i & 3];
-    return (colour & (1u << 27)) != 0u ? unpack_lamp_colour(colour) : fallback;
-}
 vec3 host_head_display_colour(int i, vec3 fallback) {
     const uint colour = s3_frame.host_head_colours[i >> 2][i & 3];
     return (colour & (1u << 27)) != 0u ? sqrt(unpack_lamp_colour(colour)) : fallback;
 }
-// Lamp i's light reaching p before any facing (0 = out of its range or cone), and the direction to it, at its level (day / night:
-// host_lamp_level).
-// A custom map's Blender light (bit 31, HostLampStyle::physical; debug_viewer.cpp custom_map_lamp) is lit as Blender lights it: an
-// inverse square softened only by its own size (a point / spot light's Radius), a spot light's cone edge softened by its Spot
-// Blend, and an area light (form 2) as a flat emitter: the light of its whole rectangle (its half width and half height round the
-// light's direction, host_lamp_shapes; Lambert's polygon formula below), to its front only. HOST (not retail data).
-float host_lamp_reach(int i, vec3 p, out vec3 l) {
-    const vec4 dir = s3_frame.host_lamp_dirs[i];
-    const bool spot = dir.w > -0.5;
-    const float size = spot ? length(dir.xyz) : -dir.w - 1.0;
-    const uint bits = s3_frame.host_lamp_colours[i >> 2][i & 3];
-    const uint form = (bits >> 28) & 3u;
-    const uint packed_range = (s3_frame.host_lamp_ranges[i >> 4][(i >> 2) & 3] >> (8 * (i & 3))) & 255u;
-    const float range = packed_range != 0u ? 0.5 * float(packed_range) : (spot ? 70.0 : 30.0) * size;
-    vec3 to = s3_frame.host_lamps[i].xyz - p;
-    const vec3 axis = dir.xyz / size;
-    if ((bits & (1u << 31)) != 0u) {
-        const vec4 shape = s3_frame.host_lamp_shapes[i];
-        if (form == 2u) {
-            // An area light: Lambert's formula for a flat uniform emitter, exact for any size and distance (user report
-            // 2026-11-28: a 25 m strip lit from its nearest point came out about 2.4 x Blender's at 6 m). F = 1/2 sum over the
-            // rectangle's edges of (the angle the edge subtends) x (the unit normal of the plane through p and the edge): a
-            // surface at p facing n takes L dot(n, F), L the emitter's radiance; |F| is the most (facing F), the light's
-            // direction F / |F|. The weight w is 4 x P / 1000 (debug_viewer.cpp custom_map_lamp: on its axis, far off, a flat
-            // emitter gives 4 x a point light of the same Power), and far off |F| = area / d^2, so w |F| / area is the far
-            // field's w / d^2 (the point lights' calibration). Behind its plane nothing (Blender's area light shines one way).
-            if (dot(to, axis) >= 0.0) { l = vec3(0.0); return 0.0; }
-            const float half_u = length(shape.xyz);
-            const vec3 u = half_u > 1e-6 ? shape.xyz / half_u : vec3(1.0, 0.0, 0.0);
-            const vec3 v = normalize(cross(axis, u));
-            const vec3 nearest = to + u * clamp(dot(-to, u), -half_u, half_u) + v * clamp(dot(-to, v), -shape.w, shape.w);
-            const float d2 = dot(nearest, nearest);
-            if (d2 > range * range) { l = vec3(0.0); return 0.0; }
-            const vec3 eu = u * half_u, ev = v * shape.w;
-            const vec3 c0 = normalize(to - eu - ev), c1 = normalize(to + eu - ev), c2 = normalize(to + eu + ev), c3 = normalize(to - eu + ev);
-            vec3 f = vec3(0.0);
-            const vec3 a[4] = vec3[4](c0, c1, c2, c3);
-            for (int k = 0; k < 4; ++k) {
-                const vec3 e = cross(a[k], a[(k + 1) & 3]);
-                const float sine = length(e);
-                if (sine > 1e-7) f += e * (atan(sine, dot(a[k], a[(k + 1) & 3])) / sine);
+// ==== lamp volume ==== (research/PERFORMANCE.md section 23; user 2026-12-20: "the lights driiftys added drop your fps by near 100-200fps
+// depending on the area theres gotta be a better way": the University spawn's world pixels each ran this loop over 11 lamps, 39 in
+// its densest cells, 1.06 ms of a 3.6 ms frame at 1440p) The lamps' light on the world has no shadow but the skater's, so it is a
+// function of the place and the normal alone: lamp_volume.frag sums it once a frame into two boxes of cells round the camera (64 x
+// 16 x 64 of 1 m, and of 4 m), and a world pixel reads it there (in a frame with many lamps to a pixel: vk_renderer.cpp
+// fit_lamp_volume; three lookups cost about what five lamps do). Per cell, for the lamps the volume holds (s3_frame.
+// host_lamp_volume_mask: the all-round street lamps): A = sum colour x reach x 0.4 / 1.4 (rgb), D = sum luminance x reach x l / 1.4,
+// K+ / K- = per axis, sum luminance x reach x max(-(0.4 +- l.axis) / 1.4, 0). The loop's light at normal n is sum colour x reach x
+// max((0.4 + n.l) / 1.4, 0): its luminance is |A| + n.D wherever every lamp is in front (n.l > -0.4), and the K terms put back what
+// the lamps behind would take off: exactly along the six axes, blended by n^2 between them. In A's colour (one colour for the
+// cell's lamps). Texture x: box x 192 + part x 64 + the cell (parts: A.rgb D.x | D.yz K+.xy | K+.z K-.xyz), y: world z, z: world y.
+// `held`: how much of those lamps' light this answer is, 1 inside the boxes, 0 outside, between in the wide box's last cells.
+layout(set = 0, binding = 27) uniform texture3D host_lamp_volume_map;
+vec3 host_lamp_volume(vec3 n, vec3 p, out float held) {
+    held = 0.0;
+    vec3 total = vec3(0.0);
+    if (s3_frame.host_lamp_volume_mask.z == 0u) return total;
+    for (int box = 0; box < 2 && held < 1.0; ++box) {
+        const vec4 low = s3_frame.host_lamp_volume[box];
+        const vec3 cell = (p - low.xyz) * low.w;
+        const vec3 edge = min(cell, vec3(64.0, 16.0, 64.0) - cell);
+        // (the cells' centres end half a cell inside the box: none of it there, all of it from 2.5 cells in)
+        const float weight = clamp((min(edge.x, min(edge.y, edge.z)) - 0.5) * 0.5, 0.0, 1.0) * (1.0 - held);
+        if (weight <= 0.0) continue;
+        const vec3 at = vec3((clamp(cell.x, 0.5, 63.5) + float(box) * 192.0) / 384.0, clamp(cell.z, 0.5, 63.5) / 64.0, clamp(cell.y, 0.5, 15.5) / 16.0);
+        const vec4 a = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at, 0.0);
+        const float level = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722));
+        if (level > 0.0) {
+            float lit = level * 1.75; // no normal: the loop's facing is 0.5 for every lamp (0.5 / (0.4 / 1.4))
+            if (dot(n, n) > 0.0) {
+                const vec4 b = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at + vec3(64.0 / 384.0, 0.0, 0.0), 0.0);
+                const vec4 k = textureLod(sampler3D(host_lamp_volume_map, samplers[1]), at + vec3(128.0 / 384.0, 0.0, 0.0), 0.0);
+                lit = level + dot(n, vec3(a.a, b.rg)) + dot(n * n, mix(k.gba, vec3(b.ba, k.r), step(0.0, n)));
             }
-            f *= 0.5;
-            if (dot(f, to) < 0.0) f = -f; // the corners' winding: F points toward the light
-            const float amount = length(f);
-            if (amount <= 0.0) { l = vec3(0.0); return 0.0; }
-            l = f / amount;
-            const float x = d2 / (range * range);
-            const float window = (1.0 - x * x) * (1.0 - x * x);
-            return window * s3_frame.host_lamps[i].w * amount / max(4.0 * half_u * shape.w, 1e-6) * host_lamp_level(i);
+            total += a.rgb * (weight * max(lit, 0.0) / level);
         }
-        float beam = 1.0;
-        const float d2 = dot(to, to);
-        if (d2 > range * range) { l = vec3(0.0); return 0.0; }
-        l = to * inversesqrt(max(d2, 1e-6));
-        if (spot) beam = smoothstep(dir.w, mix(dir.w, 1.0, max(shape.w, 0.01)), dot(-l, axis));
-        const float x = d2 / (range * range);
-        const float window = (1.0 - x * x) * (1.0 - x * x);
-        return window * beam * s3_frame.host_lamps[i].w / (d2 + size * size) * host_lamp_level(i);
+        held += weight;
     }
-    // A tube lights from the closest point along its length instead of from its centre.
-    if (form == 3u) to += axis * clamp(dot(-to, axis), -size, size);
-    const float d2 = dot(to, to);
-    if (d2 > range * range) { l = vec3(0.0); return 0.0; }
-    l = to * inversesqrt(max(d2, 1e-6));
-    float beam = 1.0;
-    float falloff = 1.0 / (d2 + 16.0 * size * size);
-    if (form == 2u) {
-        // Broad front hemisphere with a soft near-field rolloff.
-        beam = max(dot(-l, axis), 0.0);
-        falloff = 0.22 / (d2 + 2.25 * size * size);
-    } else if (form == 3u) {
-        falloff = 0.16 / (d2 + size * size);
-    } else if (spot) {
-        float cosine = dot(-l, axis);
-        if (form == 1u && cosine > 0.0) {
-            // Widen the horizontal axis into an elliptical wash.
-            const vec3 up = abs(axis.y) > 0.96 ? vec3(0, 0, 1) : vec3(0, 1, 0);
-            const float lateral = dot(l, normalize(cross(axis, up)));
-            const float off_axis = max(0.0, 1.0 - cosine * cosine - 0.79 * lateral * lateral);
-            cosine *= inversesqrt(cosine * cosine + off_axis);
-        }
-        beam = smoothstep(dir.w, mix(dir.w, 1.0, form == 1u ? 0.58 : 0.35), cosine);
-        falloff = 0.004 / (1.0 + d2 / (625.0 * size * size));
-    }
-    const float x = d2 / (range * range);
-    const float window = (1.0 - x * x) * (1.0 - x * x);
-    return window * beam * s3_frame.host_lamps[i].w * falloff * host_lamp_level(i);
+    return total;
 }
 vec3 host_lamp_light(vec3 n, vec3 p, float strength, bool world_receiver, out vec3 blocked) {
     vec3 sum = vec3(0.0), shadow = vec3(0.0);
@@ -858,7 +640,13 @@ vec3 host_lamp_light(vec3 n, vec3 p, float strength, bool world_receiver, out ve
     const vec3 to_skater = s3_frame.host_skater_bounds.xyz - p;
     const float shadow_range = world_receiver && s3_frame.host_skater_bounds.w > 0.0
         ? 1.0 - smoothstep(14.0 * 14.0, 18.0 * 18.0, dot(to_skater, to_skater)) : 0.0;
-    uvec2 lamps = host_lamp_mask(p, false);
+    // ==== lamp volume ==== its lamps' light from the volume where it reaches; the loop below is for the lamps it does not hold (a
+    // spotlight, a tube, a custom map's Blender light), for every lamp outside it, and for the rest of its lamps' light at its edge
+    float held = 0.0;
+    if (world_receiver) sum = host_lamp_volume(n, p, held);
+    const uvec2 in_volume = held > 0.0 ? s3_frame.host_lamp_volume_mask.xy : uvec2(0u);
+    uvec2 lamps = held >= 1.0 && s3_frame.host_lamp_volume_mask.w != 0u ? uvec2(0u) : host_lamp_mask(p, false);
+    if (held >= 1.0) lamps &= ~in_volume;
     while ((lamps.x | lamps.y) != 0u) {
         const int i = host_next_light(lamps);
         vec3 l;
@@ -866,10 +654,23 @@ vec3 host_lamp_light(vec3 n, vec3 p, float strength, bool world_receiver, out ve
         if (reach <= 0.0) continue;
         const float facing = dot(n, n) > 0.0 ? max((dot(n, l) + 0.4) / 1.4, 0.0) : 0.5;
         const vec3 light = host_lamp_colour(i, lamp_base) * (facing * reach);
-        sum += light;
+        sum += (((i < 32 ? in_volume.x : in_volume.y) >> uint(i & 31)) & 1u) != 0u ? light * (1.0 - held) : light;
         if (shadow_range > 0.0 && facing > 0.0)
             shadow += light * host_lamp_occlusion(p, uint(i), 0.025);
     }
+    // the skater's shadow in the light of the volume's lamps (the loop passed over them): the lamps with a shadow tile, their
+    // light as the loop takes it, only where the shadow falls
+    if (shadow_range > 0.0 && held >= 1.0)
+        for (int tile = 0; tile < 3; ++tile) {
+            const int i = int(s3_frame.host_lamp_shadow_indices[tile]) - 1;
+            if (i < 0 || (((i < 32 ? in_volume.x : in_volume.y) >> uint(i & 31)) & 1u) == 0u) continue;
+            const float occlusion = host_lamp_occlusion(p, uint(i), 0.025);
+            if (occlusion <= 0.0) continue;
+            vec3 l;
+            const float reach = host_lamp_reach(i, p, l);
+            const float facing = dot(n, n) > 0.0 ? max((dot(n, l) + 0.4) / 1.4, 0.0) : 0.5;
+            shadow += host_lamp_colour(i, lamp_base) * (facing * reach * occlusion);
+        }
     const float exposure = 15.0 * strength * s3_frame.host_lamp_params.z;
     blocked = shadow * shadow_range * exposure;
     return sum * exposure;
