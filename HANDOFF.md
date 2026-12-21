@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GRAPHICS OVERHAUL: MENU TIDY, PRESETS FIRST (2026-12-21, branch `go-presets-top` from origin/main 87d60b45, worktree
+  .claude/worktrees/go-presets-top; asked through the CE main session, user: "in the graphics overhaul could u put presets at the top
+  pls dont push anything yet tho till 2", "clean up the menus a little re arrange things and make sure the tabs dont get too bloated").
+- Graphics Overhaul's page: Presets, Sun & Shadows (Dynamic Lighting / Shadows, Sun Temperature), Light Rays (the 2026-12-14 rays page,
+  renamed from "Lighting"), Street Lamps (lamps, Lamp Brightness / Temperature, Light Bloom), Sky, Fog (its six rows), Water (Live
+  Reflections no longer repeated there: Enhancements has it), Depth of Field, Enhancements, Editing Tools. Rows themselves unchanged.
+- Checked: build/game Release clean; ctest -E world_query_candidate 263/263 (mods_check walks every page in the new order).
+  A hidden screenshot of the page was not possible: the Mods panel opens (host= menu input) but is not in the --screenshot capture;
+  mods_check's visible-text dump of the page is the evidence. Not checked: by hand.
+- State: committed on the branch; not pushed before 14:00 (user's word).
+
 GRAPHICS OVERHAUL: DRIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
   graphics overhaul settings as a preset"). research/modding/SKY_FILES.md "Shipped looks".
 - His gamedata mod-data storage.txt (read only) as a shipped preset; his 16k Qwantani sky is the shipped Moonlit Night.exr (same HDRI).

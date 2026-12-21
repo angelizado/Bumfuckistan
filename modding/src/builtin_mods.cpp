@@ -411,7 +411,8 @@ public:
 };
 
 // ==== Graphics Overhaul ==== dynamic lighting, dynamic shadows, custom HDRI skies, street lamps and water.
-//  * Game Settings > Mods > Graphics Overhaul groups lighting, sky, water, enhancements, editing tools and saved presets.
+//  * Game Settings > Mods > Graphics Overhaul: Presets, Sun & Shadows, Light Rays, Street Lamps, Sky, Fog, Water, Depth of Field,
+//    Enhancements, Editing Tools (that order since 2026-12-21).
 //  * Control Settings > Debug Camera is the game's own since 1.12.0 (main.cpp); the editors below still fly that camera.
 //  * An .hdr or .exr panorama dropped on the game window is copied into local/mod-data/graphics-overhaul/skies and shown at once.
 //  * Street lamp lists per district: the game finds street lamps by shape when a map loads; a list replaces them. The player's own
@@ -2007,25 +2008,32 @@ public:
         std::vector<std::string> rotations;
         for (int i = 0; i < 24; ++i) rotations.push_back(std::to_string(i * 15) + "\xC2\xB0"); // "0°", "15°", ...
         screens.push_back(screen("renderer", "Graphics Overhaul", {
-            submenu_row("Lighting & Shadows", "lighting"),
-            submenu_row("Sky & Fog", "sky"),
-            submenu_row("Lighting", "rays"),
+            // user 2026-12-21: "put presets at the top", "clean up the menus a little re arrange things and make sure the tabs dont get
+            // too bloated": Presets first, the old Lighting & Shadows split into Sun & Shadows and Street Lamps, Sky & Fog into Sky and
+            // Fog, the rays page (its own since 2026-12-14) renamed Light Rays, Live Reflections only under Enhancements.
+            submenu_row("Presets", "presets"),
+            submenu_row("Sun & Shadows", "lighting"),
+            submenu_row("Light Rays", "rays"),
+            submenu_row("Street Lamps", "lamps"),
+            submenu_row("Sky", "sky"),
+            submenu_row("Fog", "fog"),
             submenu_row("Water", "water"),
             submenu_row("Depth of Field", "dof"),
             submenu_row("Enhancements", "enhancements"),
             submenu_row("Editing Tools", "tools"),
-            submenu_row("Presets", "presets"),
         }));
-        screens.push_back(screen("lighting", "Lighting & Shadows", {
+        screens.push_back(screen("lighting", "Sun & Shadows", {
             toggle("Dynamic Lighting", &Settings::lighting),
             toggle("Dynamic Shadows", &Settings::shadows),
             temperature_row("Sun Temperature", &Settings::sun_kelvin),
+        }));
+        screens.push_back(screen("lamps", "Street Lamps", {
             mode_row("Street Lamps", &Settings::lamps, kLampModes, {"Auto", "On", "Off"}),
             slider_row("Lamp Brightness", 0, 10, 1, [this] { return cfg_.lamp_level; }, [this](double n) { cfg_.lamp_level = n; save(); apply(); }),
             lamp_temperature_row(),
             slider_row("Light Bloom", 0, 10, 1, [this] { return cfg_.bloom; }, [this](double n) { cfg_.bloom = n; save(); apply(); }),
         }));
-        screens.push_back(screen("sky", "Sky & Fog", {
+        screens.push_back(screen("sky", "Sky", {
             selector_row("Sky", // "Retail" then each installed sky
                          [this] { std::vector<std::string> values{"Retail"}; for (const auto& file : sky_files()) values.push_back(label(file)); return values; },
                          [this] { const auto files = sky_files(); for (std::size_t i = 0; i < files.size(); ++i) if (files[i] == cfg_.sky) return static_cast<int>(i) + 2; return 1; },
@@ -2036,6 +2044,8 @@ public:
                          [this](int i) { cfg_.rotation = (i - 1) * 15; save(); apply(); }),
             slider_row("Sky Brightness", -8, 2, 1, [this] { return cfg_.brightness; }, // 0 (automatic) at 80 %: above it was blinding
                        [this](double n) { cfg_.brightness = n; save(); apply(); }),
+        }));
+        screens.push_back(screen("fog", "Fog", {
             mode_row("Fog", &Settings::fog, kFogModes, {"Off", "Light", "Medium", "Heavy"}),
             fog_style_row(),
             slider_row("Fog Density", 25, 300, 25, [this] { return cfg_.fog_density; }, [this](double n) { cfg_.fog_density = n; save(); apply(); }),
@@ -2049,8 +2059,8 @@ public:
                          [this] { return cfg_.fog_tint + 1; },
                          [this](int i) { cfg_.fog_tint = std::clamp(i - 1, 0, render::host_fog_tint_count - 1); save(); apply(); }),
         }));
-        // the light shafts (user 2026-12-14: "put them both into there own submenu called lighting")
-        screens.push_back(screen("rays", "Lighting", {
+        // the light shafts (user 2026-12-14: "put them both into there own submenu called lighting"; Light Rays since 2026-12-21)
+        screens.push_back(screen("rays", "Light Rays", {
             toggle("Sun Rays", &Settings::sun_rays),
             slider_row("Ray Strength", 1, 10, 1, [this] { return cfg_.sun_ray_strength; }, [this](double n) { cfg_.sun_ray_strength = n; save(); apply(); }),
             toggle("God Rays", &Settings::god_rays),
@@ -2080,7 +2090,6 @@ public:
         screens.push_back(screen("water", "Water", {
             toggle("Water Shader", &Settings::water_shader),
             water_quality_row(),
-            toggle("Live Reflections", &Settings::reflections),
             toggle("Ocean", &Settings::water_ocean),
             selector_row("Reflection Detail", [] { return std::vector<std::string>{"Low", "Medium", "High", "Ultra"}; },
                          [this] { return cfg_.water_reflections + 1; },
