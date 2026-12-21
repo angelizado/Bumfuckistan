@@ -86,6 +86,10 @@ inline constexpr std::uint8_t VERSION = 1, FULL = 2, BUILD = 4;
 // Whether a nickname is one the game's prompt makes: 1 to 16 letters, digits, spaces, '-', '_' or ''', at least one a
 // letter or a digit, no space at either end. The server drops a connection that signs in with any other.
 bool valid_nickname(std::string_view nickname);
+// Who a player with no valid nickname plays as, and `typed` (the spaces around it off) when it is a nickname of the player's
+// own: a valid one other than that, in any case. nullopt: the player has not named themself (the game asks, online_play.hpp).
+inline constexpr std::string_view DEFAULT_NICKNAME = "Skater";
+std::optional<std::string> own_nickname(std::string_view typed);
 // Whether a chat line is one the game's chat prompt sends: 1 to 200 printable ASCII characters, no space at either
 // end. The server drops a connection that sends any other.
 bool valid_chat(std::string_view text);

@@ -422,6 +422,8 @@ void transport() {
 void protocol() {
     for (const char* name : {"Rob", "skater_99", "Mc'Gill", "the-kid", "Big Bob", "0", "yyyyyyyyyyyyyyyy"}) check(valid_nickname(name), std::string("nickname ") + name);
     for (const char* name : {"", " Rob", "Rob ", "---", "_ '", "Rob!", "a.b", "Tab\tName", "yyyyyyyyyyyyyyyyy"}) check(!valid_nickname(name), std::string("not a nickname: ") + name);
+    for (const char* name : {"", "   ", "Skater", "skater", "SKATER", "  sKaTeR ", "Rob!", "---"}) check(!own_nickname(name), std::string("not the player's own nickname: ") + name);
+    check(own_nickname("Skater1") == "Skater1" && own_nickname("The Skater") == "The Skater" && own_nickname(" Rob  ") == "Rob" && own_nickname("Rob") == "Rob", "the player's own nickname, the spaces around it off");
     check(valid_chat("hi") && valid_chat(std::string(CHAT_CHARACTERS, 'x')) && !valid_chat(std::string(CHAT_CHARACTERS + 1, 'x')) && !valid_chat("") && !valid_chat(" hi") && !valid_chat("hi\nthere"), "chat lines");
     // Messages as the Rust port encodes them (protocol.rs).
     check(client_message::hello("Rob", "v1") == Bytes({0, 3, 'R', 'o', 'b', 2, 'v', '1', 0}), "Hello (protocol 20: no hardware IDs = a count of 0)");

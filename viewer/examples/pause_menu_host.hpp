@@ -1241,8 +1241,20 @@ public:
         if(!search_entry_||search_entry_->is_open()||typing()||!in_challenge_map())return false;
         search_target_=nullptr;set_search_entry(true);search_entry_->initial_text=nullptr;search_entry_->open();
         std::cout<<"ONLINE lobby code entry open\n";return true;}
+    // ==== default name ==== (online_play.hpp sign_in) the player's name online, asked for over the pause menu (opened when it is not
+    // up) before the first sign-in as "Skater". The keyboard types it; the pad as the lobby code's: up / down change the last
+    // character, right adds one, left takes it away. A gives the text to `take`: false keeps the entry up. B closes it.
+    bool open_online_name(std::function<bool(const std::string&)> take){
+        if(!search_entry_||search_entry_->is_open()||typing())return false;
+        if(!pause_fe->active())pause_fe->toggle();
+        if(!pause_fe->active())return false;
+        search_target_=nullptr;set_search_entry(false);take_name_=std::move(take);
+        search_entry_->title_id="#Pick a name other than Skater (type or D-pad)";search_entry_->max_length=assets::TeamManagementScreen::kMaxName;
+        search_entry_->valid_characters="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_'"; // (the pad's order)
+        search_entry_->initial_text=nullptr;search_entry_->open();
+        std::cout<<"ONLINE name entry open\n";return true;}
     void set_search_entry(bool code){
-        search_is_code_=code;search_is_preset_=search_is_pack_=false;
+        search_is_code_=code;search_is_preset_=search_is_pack_=false;take_name_=nullptr;
         search_entry_->title_id=code?"#Lobby Code":"#Search";search_entry_->max_length=code?6:64;
         search_entry_->valid_characters.clear();
         for(char c=code?'0':0x20;c<(code?'9'+1:0x7f);++c)search_entry_->valid_characters+=c;}
@@ -1261,6 +1273,18 @@ public:
                     char c=digits.back();const char low=digits.size()==1?'1':'0';
                     c=key==K::up?(c>='9'?low:static_cast<char>(c+1)):(c<=low?'9':static_cast<char>(c-1));
                     search_entry_->type(c);}
+                return;}
+        }
+        if(take_name_&&key!=K::back){ // ==== default name ====
+            const std::string name=search_entry_->edit().text();const std::string& set=search_entry_->valid_characters;
+            if(key==K::select){if(!search_entry_->ready()||!take_name_(name))return;}
+            else{
+                const bool turn=key==K::up||key==K::down;
+                if(!turn&&key!=K::left&&key!=K::right)return;
+                search_entry_->key({T::Kind::end}); // the last character, wherever the keyboard left the caret
+                if(key==K::left||(turn&&!name.empty()))search_entry_->key({T::Kind::backspace});
+                if(turn&&!name.empty())search_entry_->type(set[(set.find(name.back())+(key==K::up?1:set.size()-1))%set.size()]);
+                else if(key!=K::left)search_entry_->type(name.empty()?'A':'a');
                 return;}
         }
         if((key==K::select||key==K::back)&&search_entry_->input(key))search_entry_->close();}
@@ -2860,7 +2884,7 @@ public:
             if(!pause_fe->active()){search_entry_->cancel();search_entry_->close();search_target_=nullptr;}
             else if(pressed(XINPUT_GAMEPAD_A))search_input(FeInput::select);
             else if(pressed(XINPUT_GAMEPAD_B))search_input(FeInput::back);
-            else if(search_is_code_)for(const auto d:directions)search_input(d); // ==== lobby codes ==== the digits
+            else if(search_is_code_||take_name_)for(const auto d:directions)search_input(d); // ==== lobby codes ==== the digits; ==== default name ==== the letters
         } else
         if (!tu3_editor&&pause_fe->active()&&(!replay_active()||render_over_editor_)) { // the replay editor reads the pad itself (replay_frame); not under the Render Video settings
             if (pressed(XINPUT_GAMEPAD_A)) pause_fe->input(FeInput::select);
@@ -4024,6 +4048,7 @@ private:
                 search_entry_=std::make_unique<assets::TextEntryPopup>(context);configure_screen(*search_entry_);
                 set_search_entry(false);
                 search_entry_->accepted=[this](const std::string& words){ // (the screen is still the one it was opened over)
+                    if(take_name_)return; // ==== default name ==== taken in search_input
                     if(search_is_code_){challenge_map_model.option_request=0;challenge_map_model.teleport_request="online:code:"+words;return;} // ==== lobby codes ====
                     if(std::exchange(search_is_preset_,false)){ // ==== Custom Selection ==== the current choices saved under the name
                         auto& q=random_picker_;
@@ -5919,6 +5944,7 @@ private:
     bool search_is_pack_=false;std::set<std::string> pack_off_; // ==== challenge maker ==== it names a pack (open_pack_name); the ones left out
     RandomPresets party_presets_,online_presets_; // ==== Custom Selection ==== the two popups' saved presets
     bool search_is_code_=false;                            // ==== lobby codes ==== it takes a lobby code (open_lobby_code)
+    std::function<bool(const std::string&)> take_name_;    // ==== default name ==== it takes the online name (open_online_name)
     assets::MenuSearch* search_target_=nullptr;            // the screen it was opened over
     ChatBox chat_;  // ==== chat box ==== the online chat at the top left (open_chat)
     std::unique_ptr<assets::TextEntryPopup> replay_name_entry_; // ==== replay names ==== Name Replay (EditorScreen::name_popup)

@@ -1216,7 +1216,7 @@ public:
             const bool fresh = settings != settings_;
             settings_ = settings;
             stop();
-            if (settings_.enabled && !offline_until_asked_) start(true);
+            if (settings_.enabled && !offline_until_asked_) sign_in();
             if (fresh) { // what the game was started to do (a test aid); the player's own choice replaces it
                 wish_ = Wish();
                 if (!settings_.challenge.empty()) {
@@ -1341,16 +1341,24 @@ public:
     // as it was in play, and the sign-in popup opened the pause menu at every start. A sign-in that fails is offline again
     // until the player picks something online. HOST: the profile's Auto Sign-In to EA Nation setting is stored only.
     void wait_for_player() { offline_until_asked_ = player_signs_in_ = true; }
-    void sign_in() { // the player asked (an online row while offline): sign in now, with the popup
-        offline_until_asked_ = false;
+    // ==== default name ==== (user, 2026-12-21: "add a thing that says when u go to first play online that if there name is skater it
+    // prompts them to change it") every way online comes through here; a player who would be "Skater" is asked for a name first:
+    // name_wanted() until main.cpp has one (rename, then sign_in again), the player backs out (cancel_sign_in: offline, as B on the
+    // EA Nation popup) or nothing can ask (ask_name false: a scripted run, no popup movie).
+    void sign_in(bool ask_name = true) { // the player asked (an online row while offline): sign in now, with the popup
         if (!settings_.enabled) { // a --no-online run: picking an online row is the player asking to go online (this run)
             asked_online_ = settings_.enabled = true;
             std::cout << "ONLINE the player picked an online row with online off: signing in for this run\n";
         }
+        name_wanted_ = ask_name && !client_ && net::own_nickname(settings_.name) != settings_.name;
+        offline_until_asked_ = name_wanted_;
+        if (name_wanted_) return;
         if (!client_) start(true);
         else if (!signed_in_) sign_in_seen_ = true;
     }
+    bool name_wanted() const { return name_wanted_; }
     void cancel_sign_in() { // B on the popup: offline until the player asks again
+        name_wanted_ = false; // (asked for a name: offline already)
         if (!client_ || signed_in_) return;
         std::cout << "ONLINE sign-in cancelled: offline until the player picks an online row\n";
         stop();
@@ -1954,7 +1962,7 @@ private:
         nickname_ = settings_.name;
         if (!net::valid_nickname(nickname_)) {
             std::cout << "ONLINE the name \"" << nickname_ << "\" is not one the server takes (1 to 16 letters, digits, spaces, - _ '): playing as Skater\n";
-            nickname_ = "Skater";
+            nickname_ = net::DEFAULT_NICKNAME;
         }
         server_ = settings_.server.empty() ? std::string(net::default_server()) : settings_.server;
         const net::Build build = net::release_build();
@@ -3119,6 +3127,7 @@ private:
     bool sign_in_seen_ = false, offline_until_asked_ = false; // EA Nation sign-in (wait_for_player / sign_in / sign_out)
     bool player_signs_in_ = false; // an interactive game: signs in only when the player picks something online (wait_for_player)
     bool asked_online_ = false; // the player picked an online row in a --no-online run (sign_in)
+    bool name_wanted_ = false;  // ==== default name ==== sign_in waits for the player's name
     std::optional<std::string> sign_in_notice_;
     bool infinite_rounds_ = false, challenge_ended_ = false, joining_wanted_ = false; // 0.3.6 (ChallengeOption / Ended / Joining)
     std::uint32_t round_lock_ = 0;

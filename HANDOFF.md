@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ONLINE ASKS A PLAYER STILL CALLED "SKATER" FOR A NAME (2026-12-21, branch `online-name-prompt` rebased on da8ba46f, side session of
+  Core: S3CE; user: "add a thing that says when u go to first play online that if there name is skater it prompts them to change it")
+- Going online with no name of your own (empty, not valid, or Skater in any case) opens the game's text entry first: "Pick a name
+  other than Skater (type or D-pad)". Keyboard types it, the D-pad spells it. A saves it (config.ini online_name, as Edit Skaters'
+  Change Name) and signs in with it; an empty name or Skater keeps the prompt up. B = signed out, back at the menu with the
+  sign-in's own cancelled popup; the next online pick asks again. research/ONLINE.md "Still called "Skater"".
+- One gate, Session::sign_in (online_play.hpp): the Online Challenge Map row, a map opened signed out, and the straight-online launch
+  options. The rule is net::own_nickname (online/src/protocol.cpp). Test aid: --menu-input padbtn= takes UP / DOWN / LEFT / RIGHT.
+- Checked: build\game Release (worktree) clean; ctest -E world_query_candidate 267 / 267 (online_net has the name rule). Hidden games
+  with scratch profiles against a dead local address: typed, pad, B and again, launch with online_challenge, a 16-letter name, a
+  player called Rob (never asked), a run without popups (Skater, as before).
+- NOT checked: by hand with a real keyboard / controller; another player seeing the name on a live server (the connect line has it).
+- State: pushed to main.
 ONLINE DEATH RACE ON SKATE 3'S OWN SCRIPT, HALL OF MEAT'S RETAIL BATTLES (2026-12-21, CE main; side session of Core: S3CE; user: "i want you
   to do a full sweep and implementation of both the hall of meet and deathrace game modes online pls ask any clarifying questiosn").
   research/ONLINE_HOM_DEATHRACE.md has the sweep, the user's answers (retail's script; both Hall of Meat lists, retail first; retail

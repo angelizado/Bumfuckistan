@@ -1279,6 +1279,15 @@ each with OK. No "Signed in as" line.
   Nation in the pause menu"); scripted runs still retry. A game told to go straight into an online game (`--online-challenge`,
   `--online-join`, config.ini `online_challenge`) signs in at once. HOST: the profile's Game Settings > Online Settings >
   Auto Sign-In to EA Nation is stored only.
+- Still called "Skater" (HOST, 2026-12-21, the user: "add a thing that says when u go to first play online that if there name is
+  skater it prompts them to change it"): every sign-in the player sees goes through `Session::sign_in`, the ones at launch
+  (`--online-challenge`, `--online-join`, `online_challenge`) too. A player who would be "Skater" online (no name, one the server
+  does not take, or Skater in any case: `net::own_nickname`) is asked first: `name_wanted`, `PauseMenuHost::open_online_name`,
+  the menu search's text entry over the pause menu, "Pick a name other than Skater (type or D-pad)". The pad spells as the
+  lobby code's does: up / down change the last character, right adds one, left takes it away. A keeps the entry up for a name
+  that is not the player's own, else saves it as Edit Skaters' Change Name does (`rename_online`, config.ini `online_name`)
+  and signs in. B: offline with the sign-in's own cancelled popup; the next online row asks again. A run with no popups
+  (hidden, no popup movie) signs in as Skater as before.
 - Sign out (2026-11-27, the user: "make the sign out of ea nation actually do summit"): the Options tab's `SignIn` row reads
   `ID_GAMESETTINGS_SIGNOUT` "Sign out of EA Nation" while signed in (`CrossbarFacts::online_signed_in`,
   `CrossbarMenuModel::option_name`; redrawn in place when the state changes, `CrossbarScreen::refresh_row_labels`) and is

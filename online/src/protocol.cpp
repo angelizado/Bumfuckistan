@@ -295,6 +295,14 @@ bool valid_nickname(std::string_view nickname) {
     return any;
 }
 
+std::optional<std::string> own_nickname(std::string_view typed) {
+    while (typed.starts_with(' ')) typed.remove_prefix(1);
+    while (typed.ends_with(' ')) typed.remove_suffix(1);
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    if (!valid_nickname(typed) || std::ranges::equal(typed, DEFAULT_NICKNAME, {}, lower, lower)) return std::nullopt;
+    return std::string(typed);
+}
+
 bool valid_chat(std::string_view text) {
     if (text.empty() || text.size() > CHAT_CHARACTERS) return false;
     if (text.front() == ' ' || text.back() == ' ') return false;

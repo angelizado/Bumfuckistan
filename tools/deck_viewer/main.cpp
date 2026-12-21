@@ -20612,10 +20612,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
                             menu->input(in->second);}
                         else if(action=="pause")menu->toggle();
-                        else if(action.starts_with("padbtn=")){ // test aid (HOST): padbtn=<A|B|X|Y|BACK|START|LB|RB>[:frames] held as if from the pad
+                        else if(action.starts_with("padbtn=")){ // test aid (HOST): padbtn=<A|B|X|Y|BACK|START|LB|RB|UP|DOWN|LEFT|RIGHT>[:frames] held as if from the pad
                             const auto spec=action.substr(7);const auto colon_at=spec.find(':');const auto name=spec.substr(0,colon_at);
                             static const std::map<std::string,WORD,std::less<>> buttons{{"A",XINPUT_GAMEPAD_A},{"B",XINPUT_GAMEPAD_B},{"X",XINPUT_GAMEPAD_X},{"Y",XINPUT_GAMEPAD_Y},
                                 {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER},
+                                {"UP",XINPUT_GAMEPAD_DPAD_UP},{"DOWN",XINPUT_GAMEPAD_DPAD_DOWN},{"LEFT",XINPUT_GAMEPAD_DPAD_LEFT},{"RIGHT",XINPUT_GAMEPAD_DPAD_RIGHT},
                                 {"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)},{"LB+X",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_X)}};
                             if(const auto b=buttons.find(name);b!=buttons.end()){test_pad_buttons=b->second;test_pad_frames=colon_at==std::string::npos?3:std::max(1,std::atoi(spec.c_str()+colon_at+1));
                                 std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad button "<<name<<" held "<<test_pad_frames<<" frames\n";}
@@ -24344,6 +24345,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // test hook (HOST): SKATE3_TEST_SIGNIN_POPUP=1 shows the popups in a hidden run too (a screenshot of them)
                         static const bool online_popup_test=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_TEST_SIGNIN_POPUP")==0&&e&&e[0]=='1';std::free(e);return on;}();
                         const bool online_popups=(!options.hidden||online_popup_test)&&menu&&menu->has_park_popup();
+                        // ==== default name ==== (online_play.hpp sign_in) a player still called "Skater" names themself first: a new name
+                        // is saved as Edit Skaters' Change Name saves it and signs in; B leaves the player offline, as B on the popup below
+                        static bool online_name_asked=false;
+                        if(!online.name_wanted())online_name_asked=false;
+                        else if(!online_popups)online.sign_in(false);
+                        else if(!online_name_asked)online_name_asked=menu->open_online_name([fe=menu.get()](const std::string& typed){
+                            const auto name=online_play::net::own_nickname(typed);return name&&fe->rename_online&&fe->rename_online(*name);});
+                        else if(!menu->searching()){ // answered
+                            online.sign_in();
+                            if(online.name_wanted()){online.cancel_sign_in();std::cout<<"ONLINE no name given: offline until the player picks an online row\n";
+                                if(menu->active())menu->show_park_popup("ID_ONLINE_SIGNIN_CANCELLED",{"ID_COMMON_OK"},0,{},"ID_EANATION");}
+                        }
                         if(auto online_notice=online.take_sign_in_notice()){
                             std::cout<<"ONLINE EA Nation popup: "<<*online_notice<<'\n';
                             if(online_popups){online_signin->open=false;online_signin->closing=true; // takes the connecting popup's place when it is up
@@ -24366,7 +24379,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // go in online challenge map if it fails give the popup") the Online Challenge Map row picked signed out: once
                         // the sign-in is over and its popup has closed, signed in opens the map from the crossbar; a failure or B
                         // leaves the crossbar with the EA Nation popup that says so (take_sign_in_notice above).
-                        if(online_menu_state->map_after_sign_in&&menu&&!online.signing_in()&&!online_signin->open){
+                        if(online_menu_state->map_after_sign_in&&menu&&!online.name_wanted()&&!online.signing_in()&&!online_signin->open){
                             online_menu_state->map_after_sign_in=false;
                             if(online.connected()&&menu->in_crossbar()){
                                 std::cout<<"ONLINE signed in: the Online Challenge Map opens\n";
