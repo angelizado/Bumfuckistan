@@ -297,9 +297,9 @@ They come from his Skate 3 realistic mod: every slider and switch in the Tunable
 
 What his table has that this port does not: the readouts (Current speed, the Ground Detections times), the switches that only turn his
 own scripts on (Movement Speeds, Jog), the Replay zoom limits (Community Edition already unlocks the zoom), the loading-symbol colours,
-Difficulty, Hall Of Meat Mode and Camera Angle (Game Settings has them), the dropper camera ids, Skate 2 Ragdoll, and the Hall of Meat
-screen effects (bone x-ray, its colours and brightness). This port does not draw those effects. The same goes for the open-world depth
-of field, the x-ray fade and the water normal size. The research notes list each one: research/modding/REALISTIC_MOD.md.
+Difficulty, Hall Of Meat Mode and Camera Angle (Game Settings has them), the dropper camera ids, Skate 2 Ragdoll, and settings for the
+Hall of Meat screen effects (bone x-ray, its colours and brightness): the port draws those as Skate 3 does. It does not draw the open-world
+depth of field or the x-ray fade, and its water has no normal size. The research notes list each one: research/modding/REALISTIC_MOD.md.
 
 ## Graphics Overhaul's menus
 

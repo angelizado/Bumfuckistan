@@ -222,7 +222,8 @@ enabling switches (Movement Speeds, Jog, B, Movement Speed); Online Mode / Onlin
 has no career; Game Settings > HUD); Replay L3 and the zoom limits 75 / 24 (CE unlocks the zoom, 10 mm to 100 m); the loading symbol
 colours (the HUD Colours mod skips loading screens on purpose); Difficulty, Hall Of Meat Mode, Camera Angle (Game Settings); Object
 dropper camera 1 / 2 (tuning ids, not values); Skate 2 Ragdoll (no ragdoll switch in TU3); Hall of Meat Brightness, Show Bones and the
-bone colours, HOM Revisioned (the port draws no Hall of Meat x-ray / screen effect; Revisioned is his own pose set); Atmosphere (the
+bone colours, HOM Revisioned (the port draws the retail x-ray and screen effect since 2026-12-21,
+ONLINE_HOM_DEATHRACE.md 9, without settings for them; Revisioned is his own pose set); Atmosphere (the
 Graphics Overhaul's fog), Fix Neck Bug, Disable Xray / Xray Visibility (no x-ray fade in the port), Dynamic DOF / DOF Amount (TU3's
 open world has no DOF pass), Water Normal Size (the port's water is a HOST shader).
 

@@ -904,7 +904,11 @@ endif()
 add_executable(skate3_hom_bail_tests hom_bail_tests.cpp)
 target_link_libraries(skate3_hom_bail_tests PRIVATE skate3_core skate3_assets)
 if(EXISTS "${SKATE3_SCORING_DB}")
-  add_test(NAME hom_bail_bonus COMMAND skate3_hom_bail_tests "${SKATE3_SCORING_DB}")
+  set(_hom_bones "${_cas_bank_data}/content/marquee.big") # the bones of its x-ray (hom_visuals.hpp)
+  if(NOT EXISTS "${_hom_bones}")
+    set(_hom_bones "")
+  endif()
+  add_test(NAME hom_bail_bonus COMMAND skate3_hom_bail_tests "${SKATE3_SCORING_DB}" ${_hom_bones})
 endif()
 
 # Graphics Overhaul's shipped Glow Painter paint (modding/data/glow-paint): next to the exe in mods/graphics-overhaul/glow-paint,

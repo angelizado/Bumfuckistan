@@ -51,11 +51,23 @@ ONLINE DEATH RACE ON SKATE 3'S OWN SCRIPT, HALL OF MEAT'S RETAIL BATTLES (2026-1
 - Death Race gates after the user's own test race ("some of the gates for the deathrace are floating"; section 8 of the note): a gate
   now fills its trigger box as Skate 3 (and the career race here) does, in the ribbon and colour the script gives it (finish red); a
   landed trick no longer stops the race script's handler (missing StartTick); a deleted group's gates go with it.
+- Hall of Meat's screen effect and bones x-ray (user: "u need to add the hom screen effects and the blones xray effect"; section 9 of the
+  note, from TU3's code and data): on a bail the picture goes blue with the score or the seconds, pinches at its edges and flashes red
+  when a bone breaks; the hurt bones show through the skater (white sprained, red broken) with Skate 3's sound for each. On in every
+  Hall of Meat game (online, Party Play, career, custom maps) and free skate's Hall of Meat mode; the broken-bone slow-motion camera
+  now follows the same rule online and in the career.
 - Checked: build/game Release clean on the merged tree (origin a758ca09); ctest -E world_query_candidate 267 / 267 (new:
   online_death_race_eight, online_hall_of_meat; online_challenges_lab now plays the races too). Two hidden games on a local 0.3.8 server
   (throwaway key): race_univ_01 to the race times table, both games on the same round ticks, places 1 / 2; hom_univ_01 three rounds, a
   scored bail every turn, the same results on both, rematch. Both run again after the HUD fixes, screenshots looked at; the race board of
   eight by skate3_hud_colour_check (run by hand).
+- Checked, the screen effect and the bones (2026-12-22): two-game battles for the picture; the bones, the red flash and the switch-off on a
+  replayed copy of the user's own 81,521 bail (--demo-play, SKATE3_TEST_HOM_MODE=1; the score came out the same), all 58 joints found with
+  no bind difference; --validation: only the older 3D image layerCount message; about 0.3 ms a frame. hom_bail_bonus also loads the
+  bones and finds every bone's sound record. The scripted throw (SKATE3_ONLINE_TEST_BAIL) hurts no bones, whatever its speed.
+- NOT checked, the same: the bone sounds by ear, career / Party Play / custom map bails on screen, a side by side with the console.
+- Open: the Replay Editor on a Hall of Meat demo shows the bonus rows' points beside the wrong labels (the file is right: all rows appear in
+  one frame there, one by one in play); the career's Hall of Meat challenges still have no bail score screen (main.cpp, hud_homscoring).
 - NOT checked: by hand beyond one race the user rode against a test client; more than two games at once (eight racers only in the lab); a player leaving mid-race; the list with Skate 2 data
   (shared heading) on screen; the official server. Not drawn: the race finish camera.
 - Open: the Rust port is at 0.3.9 upstream, this client speaks 0.3.8 (not looked into).
