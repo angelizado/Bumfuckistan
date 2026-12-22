@@ -69,6 +69,7 @@ ONLINE DEATH RACE ON SKATE 3'S OWN SCRIPT, HALL OF MEAT'S RETAIL BATTLES (2026-1
   the port's menu sounds did not read (pause_menu_host.hpp dispatch_sound); the bank is one of Skate 3's five sets at random now, not
   always HOM_Set_1. Checked on the same replay with its sound recorded (--audio-out wav:): one crack, at the first bone; all five sets'
   sounds 24..26 are audible through the same path. ctest 267 / 267.
+- Played by the user (2026-12-22, online against a test client, an 83,322 bail with the bones, the flash and the crack): "brilliant".
 - NOT checked, the same: career / Party Play / custom map bails on screen, a side by side with the console.
 - Open: the Replay Editor on a Hall of Meat demo shows the bonus rows' points beside the wrong labels (the file is right: all rows appear in
   one frame there, one by one in play); the career's Hall of Meat challenges still have no bail score screen (main.cpp, hud_homscoring).
