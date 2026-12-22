@@ -227,7 +227,7 @@ of CE main; user: "look over all our netcode and wispps")
 - The findings and their reasons are in the session notes (online-security-audit-2026-12-20.md), kept out of the repo until a fixed build ships.
 - State: MERGED into CE main ac91c07b (user: "merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 DRIFTY'S GITHUB MAIN MERGED; HIS SHIPPED GRAPHICS PRESETS LOAD (2026-12-20, CE main session, on main; user: "Merge and rebuild")
-- origin/main 87d60b45 (Drifty's 10 commits since our push 6d5fc71e: shipped sky presets + Red Night + Driftys Look, Glow Painter
+- origin/main 87d60b45 (Drifty's 10 commits since our push 6d5fc71e: shipped sky presets + Red Night + Driiftys Look, Glow Painter
   paint for Skate It / Rob's Fantasy Plaza / Parkade / Community Center / San Van, Instant Marker Teleport, the replay editor's
   retail lens + Other Fisheye row, pooled map texture memory for Intel Arc, Scoring Box walls) merged as 9998c581. Conflicts:
   HANDOFF.md (both kept); docs/MODDING.md (his Better Party Play row with Bounding Box Walls, our PB Leaderboard row without Y).
@@ -557,7 +557,7 @@ GRAPHICS OVERHAUL: MENU TIDY, PRESETS FIRST (2026-12-21, branch `go-presets-top`
   mods_check's visible-text dump of the page is the evidence. Not checked: by hand.
 - State: committed on the branch; not pushed before 14:00 (user's word).
 
-GRAPHICS OVERHAUL: DRIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
+GRAPHICS OVERHAUL: DRIIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
   graphics overhaul settings as a preset"). research/modding/SKY_FILES.md "Shipped looks".
 - His gamedata mod-data storage.txt (read only) as a shipped preset; his 16k Qwantani sky is the shipped Moonlit Night.exr (same HDRI).
   Depth of Field, Surface Detail and Ambient Occlusion are not part of presets.
