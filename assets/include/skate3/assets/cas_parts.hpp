@@ -82,6 +82,12 @@ struct CasPartGeometry {
     std::uint64_t model_key = 0;
     std::vector<std::int16_t> coord_index;
     std::vector<std::array<float, 3>> authored_normal;
+    // ==== foreign cosmetics ==== the raw vertex buffer section this mesh descriptor draws (its file offset). Descriptors
+    // that share a key draw ONE geometry split into several draw calls (Skate 1's bone-palette limit: dem_bones' Torso
+    // carries 68 joints over palettes of 60 + 12), and a recipe's material instances map to the distinct buffers, not to
+    // the descriptors (probe 2026-12-22: all 184 Skate 1 marquee components have exactly as many instances as distinct
+    // vertex buffers). 0 when the buffer was not resolved.
+    std::uint64_t vertex_buffer_key = 0;
     bool ropa() const { return shader_variant.size() > 5 && shader_variant.ends_with("_ropa"); } // a *_ropa material_character
 };
 // hair_uv2: a Hair part must carry TEXCOORD_1 (the CAS hair's secondary UVs, glb_to_skater); a marquee character's "Hair" slot may

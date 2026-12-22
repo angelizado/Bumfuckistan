@@ -318,6 +318,7 @@ CasPartGeometry read_cas_part_geometry(std::span<const std::uint8_t> rx2, std::s
             ib_s = raw_before(be.u32(mesh + at_ibd));
         }
         if (!vb_s || !ib_s) throw std::runtime_error("mesh vertex / index buffer not found");
+        out.vertex_buffer_key = vb_s->file_offset; // ==== foreign cosmetics ==== which raw vertex buffer this descriptor draws
         const auto count = vb_bytes / vdesc.stride;
 
         Stream positions, weights, joints, uvs, uvs2, tangents, binormals, normals;

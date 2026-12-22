@@ -55,6 +55,113 @@ void dump_vdecl(std::span<const std::uint8_t> rx2, std::size_t want_mesh) {
     if (n && tail + n <= base + size) std::printf(" stride %u", rx2[tail]);
     std::printf("\n");
 }
+
+// ==== dem_bones missing legs ==== per-descriptor buffer layout and triangle-set comparison: do two descriptors that share
+// their vertices also share their triangles (a re-draw pass), or does the second draw triangles the first never draws?
+void dump_tri_compare(std::span<const std::uint8_t> rx2, const std::string& slot) {
+    const auto u32 = [&](std::uint64_t o) {
+        return (std::uint32_t(rx2[o]) << 24) | (std::uint32_t(rx2[o + 1]) << 16) | (std::uint32_t(rx2[o + 2]) << 8) | std::uint32_t(rx2[o + 3]);
+    };
+    const auto section_count = u32(0x20), index = u32(0x30), gpu_arena = u32(0x44);
+    struct Section { std::uint32_t offset, size, type; std::uint64_t file_offset; };
+    std::vector<Section> sections(section_count);
+    for (std::uint32_t i = 0; i < section_count; ++i) {
+        const auto o = index + 24ull * i;
+        auto& s = sections[i];
+        s.offset = u32(o); s.size = u32(o + 8); s.type = u32(o + 0x14);
+        s.file_offset = s.type == 0x00010031 ? std::uint64_t(gpu_arena) + s.offset : s.offset;
+    }
+    std::vector<std::size_t> meshes;
+    for (std::size_t i = 0; i < sections.size(); ++i) if (sections[i].type == 0x00EB0000) meshes.push_back(i);
+    std::printf("    [tri] %zu skate1 mesh descriptors, %zu sections\n", meshes.size(), sections.size());
+    for (std::size_t i = 0; i < sections.size(); ++i)
+        std::printf("    [tri]   section #%zu type 0x%08x off 0x%x size 0x%x\n", i, sections[i].type, sections[i].offset, sections[i].size);
+    for (std::size_t m = 0; m < meshes.size(); ++m) {
+        const auto mesh = sections[meshes[m]].file_offset;
+        const auto vdesc_id = u32(mesh + 0x20), ibd_id = u32(mesh + 0x28), vbd_id = u32(mesh + 0x2C), pal_id = u32(mesh + 0x38);
+        const auto raw_before = [&](std::uint32_t id) -> std::string {
+            if (id >= 1 && id < sections.size() && sections[id - 1].type == 0x00010031) {
+                char b[96];
+                std::snprintf(b, sizeof b, "raw #%u off 0x%x size 0x%x", id - 1, sections[id - 1].offset, sections[id - 1].size);
+                return b;
+            }
+            return "no raw before";
+        };
+        std::printf("    [tri] mesh %zu (section #%zu): vdesc #%u ibd #%u (%s) vbd #%u (%s) palette #%u (%s)\n", m, meshes[m],
+                    vdesc_id, ibd_id, raw_before(ibd_id).c_str(), vbd_id, raw_before(vbd_id).c_str(), pal_id, raw_before(pal_id).c_str());
+        if (ibd_id < sections.size())
+            std::printf("    [tri]   ibd: ib_bytes 0x%x index_count %u (descriptor +0x00..0x2C:", u32(sections[ibd_id].file_offset + 0x1C),
+                        u32(sections[ibd_id].file_offset + 0x20));
+        if (ibd_id < sections.size()) {
+            for (unsigned k = 0; k < 0x30; k += 4) std::printf(" %08x", u32(sections[ibd_id].file_offset + k));
+            std::printf(")\n");
+        }
+        if (vbd_id < sections.size()) {
+            std::printf("    [tri]   vbd: vb_bytes 0x%x (descriptor +0x00..0x2C:", u32(sections[vbd_id].file_offset + 0x20));
+            for (unsigned k = 0; k < 0x30; k += 4) std::printf(" %08x", u32(sections[vbd_id].file_offset + k));
+            std::printf(")\n");
+        }
+        std::printf("    [tri]   mesh descriptor +0x00..0x50:");
+        for (unsigned k = 0; k < 0x50; k += 4) std::printf(" %08x", u32(mesh + k));
+        std::printf("\n");
+        // the 0x00020081 section the descriptor points at (+0x24): per-draw state? dump its bytes and any text near it
+        const auto s81 = u32(mesh + 0x24);
+        if (s81 < sections.size()) {
+            std::printf("    [tri]   +0x24 section #%u type 0x%08x bytes:", s81, sections[s81].type);
+            for (unsigned k = 0; k < sections[s81].size && k < 32; ++k) std::printf(" %02x", rx2[sections[s81].file_offset + k]);
+            std::printf("\n");
+        }
+    }
+    // triangle sets per descriptor, as read by read_cas_part_geometry; only descriptors that share a vertex buffer
+    // (the same vbd section) draw from one vertex space, so only those are compared
+    std::vector<skate3::assets::CasPartGeometry> geoms;
+    std::vector<std::uint32_t> vbd_of(meshes.size(), 0);
+    for (std::size_t m = 0; m < meshes.size(); ++m) {
+        vbd_of[m] = u32(sections[meshes[m]].file_offset + 0x2C);
+        try {
+            geoms.push_back(skate3::assets::read_cas_part_geometry(rx2, slot, false, m));
+        } catch (const std::exception& e) {
+            std::printf("    [tri] mesh %zu read failed: %s\n", m, e.what());
+            geoms.emplace_back();
+        }
+    }
+    const auto tris = [](const skate3::assets::CasPartGeometry& g) {
+        std::vector<std::array<std::uint32_t, 3>> out;
+        for (std::size_t i = 0; i + 2 < g.model.indices.size(); i += 3) {
+            std::array<std::uint32_t, 3> t{g.model.indices[i], g.model.indices[i + 1], g.model.indices[i + 2]};
+            std::sort(t.begin(), t.end());
+            out.push_back(t);
+        }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+        return out;
+    };
+    std::vector<std::vector<std::array<std::uint32_t, 3>>> sets;
+    for (const auto& g : geoms) sets.push_back(tris(g));
+    for (std::size_t m = 1; m < sets.size(); ++m) {
+        if (sets[m].empty() || sets[0].empty() || vbd_of[m] != vbd_of[0]) continue;
+        std::size_t unique = 0;
+        std::array<float, 3> lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+        std::vector<char> used_by_m_only(geoms[m].model.vertices.size(), 0), used_by_0(geoms[0].model.vertices.size(), 0);
+        for (const auto& t : sets[0]) for (auto v : t) if (v < used_by_0.size()) used_by_0[v] = 1;
+        std::size_t i = 0, j = 0;
+        while (i < sets[m].size()) {
+            while (j < sets[0].size() && sets[0][j] < sets[m][i]) ++j;
+            if (j < sets[0].size() && sets[0][j] == sets[m][i]) { ++i; continue; }
+            ++unique;
+            for (auto v : sets[m][i]) {
+                if (v < used_by_m_only.size()) used_by_m_only[v] = 1;
+                if (v < geoms[m].model.vertices.size() && v < used_by_0.size() && !used_by_0[v]) {
+                    const auto& p = geoms[m].model.vertices[v].position;
+                    for (unsigned k = 0; k < 3; ++k) lo[k] = std::min(lo[k], p[k]), hi[k] = std::max(hi[k], p[k]);
+                }
+            }
+            ++i;
+        }
+        std::printf("    [tri] mesh %zu vs mesh 0 (shared vbd #%u): %zu triangles, %zu NOT in mesh 0; positions only mesh %zu's unique triangles use: x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f\n",
+                    m, vbd_of[m], sets[m].size(), unique, m, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
+    }
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -69,6 +176,45 @@ int main(int argc, char** argv) {
     std::vector<std::string> recipes;
     for (int i = 1; i < argc; ++i) recipes.emplace_back(argv[i]);
     if (recipes.empty()) recipes = {"Big_black", "terry_kennedy", "ip_eric"};
+
+    if (recipes.front() == "--tri") {
+        // per-descriptor buffer layout + triangle-set comparison, for the recipes named after the flag
+        recipes.erase(recipes.begin());
+        if (recipes.empty()) recipes = {"dem_bones"};
+        const auto id_file = [](std::uint64_t id) {
+            char hex[24];
+            std::snprintf(hex, sizeof hex, "0x%016llx", static_cast<unsigned long long>(id));
+            return std::string(hex) + ".rx2";
+        };
+        for (const auto& recipe : recipes) {
+            std::printf("=== %s (tri) ===\n", recipe.c_str());
+            const auto bytes = marquee->read("data/content/recipe/marquee/" + recipe + ".recipe");
+            if (!bytes) { std::printf("  recipe not found\n"); continue; }
+            skate3::online::Skate2Look look;
+            look.category = "marquee";
+            try {
+                look.components = skate3::online::recipe_components(*bytes, &look.schema);
+            } catch (const std::exception& e) {
+                std::printf("  recipe parse failed: %s\n", e.what());
+                continue;
+            }
+            for (const auto& component : look.components) {
+                if (component.models.empty()) continue;
+                const auto& model = component.models.front();
+                const skate3::online::Skate2Look::Lod* lod = nullptr;
+                for (const auto& candidate : model.lods)
+                    if (!lod || candidate.level < lod->level) lod = &candidate;
+                if (!lod) continue;
+                const std::string mesh = "data\\content\\marquee\\model\\" + look.schema + "\\" + component.name + "\\" + id_file(lod->arena);
+                const auto mesh_bytes = chars->read("marquee", mesh);
+                if (!mesh_bytes) { std::printf("  [%s] NOT IN ARCHIVE\n", component.name.c_str()); continue; }
+                std::printf("  [%s] %s (descriptors %zu, instances %zu)\n", component.name.c_str(), mesh.c_str(),
+                            cas_part_mesh_count(*mesh_bytes), lod->instances.size());
+                dump_tri_compare(*mesh_bytes, component.name);
+            }
+        }
+        return 0;
+    }
 
     if (recipes.front() == "--all-xml") {
         // every marquee recipe's FE colour indices (the hair/beard palette range)

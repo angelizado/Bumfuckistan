@@ -131,9 +131,12 @@ inline std::optional<std::filesystem::path> skate1_marquee_skater_cached(
     const auto base = (dir / recipe).string();
 
     std::ostringstream key;
-    key << "skate1_marquee_skater 5\n" // v5: every mesh descriptor its material instance drives, the recipe's own board left
-        << (skate3_binds ? "rebind 1\n" : "rebind 0\n") // out, hair cut-out from the transparency map; the key records whether
-        << data_path->string() << '\n';                 // the Skate 3 inverse-bind rebind ran, so a build without it never satisfies one with it
+    key << "skate1_marquee_skater 6\n" // v6: every mesh descriptor drawn, each with its vertex buffer's material instance
+        << (skate3_binds ? "rebind 1\n" : "rebind 0\n") // (v5 read only min(descriptors, instances), dropping bone-palette-split
+        << data_path->string() << '\n';                 // draws — dem_bones' legs, ip_eric's and ip_mike1's shoes; v5 also introduced
+                                                        // the recipe's own board left out and the hair cut-out from the transparency
+                                                        // map). The key records whether the Skate 3 inverse-bind rebind ran, so a
+                                                        // build without it never satisfies one with it
     try {
         const auto chars = assets::Skate1Characters::open(*data_path);
         if (chars) {

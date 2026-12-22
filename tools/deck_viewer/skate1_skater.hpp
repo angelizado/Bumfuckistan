@@ -94,25 +94,30 @@ inline Skate1Skater build_skate1_skater(const skate3::online::Skate2Look& look, 
         const std::string mesh = "data\\content\\" + look.category + "\\model\\" + look.schema + "\\" + slot + "\\" + id_file(lod->arena);
         const auto bytes = read_part(mesh);
         if (!bytes) { out.notes.push_back(slot + ": not in the Skate 1 data (" + mesh + ")"); continue; }
-        // ==== every mesh descriptor the recipe's material instances drive ==== instance m drives mesh descriptor m with its
-        // first material (probe 2026-12-22: Big_black's "Leg" file is his bare ARMS (mesh 0, x +-0.66 m, the skin material)
-        // and his pants (mesh 1, y 0..1 m, the cloth material) — reading only mesh 0 lost his legs; Chris_Cole's is his
-        // clothed body and his bare arms). When there are FEWER instances than descriptors the extra descriptors re-use the
-        // same vertices for a subset pass (ip_eric's Leg: identical position hashes), so they are not drawn a second time.
-        // hair_uv2=false: Skate 1 hair has no TEXCOORD_1.
+        // ==== every mesh descriptor, each drawn with its vertex buffer's material instance ==== a recipe's material
+        // instances map to the part's DISTINCT vertex buffers, not to its mesh descriptors (probe 2026-12-22: all 184
+        // components of the 42 Skate 1 marquee recipes carry exactly as many instances as distinct vertex buffers, no
+        // exception). Descriptors that share a vertex buffer are ONE geometry split into several draw calls by Skate 1's
+        // bone-palette limit — dem_bones' Torso carries 68 joints over palettes of 60 + 12, and the second draw's 2859
+        // triangles (his lower legs, feet, right thumb) appear in no other descriptor — so every descriptor is read and
+        // a buffer's descriptors take that buffer's instance material. The old rule read only min(descriptors,
+        // instances) descriptors, on the theory that extra descriptors re-drew the same vertices (ip_eric's Leg:
+        // identical position hashes) — but position hashes compare vertices, not triangles: ip_eric's and ip_mike1's
+        // second draws are their shoes (~1000 triangles each, in no other descriptor) and dem_bones lost his legs and
+        // feet (user 2026-12-22). hair_uv2=false: Skate 1 hair has no TEXCOORD_1.
         const std::size_t mesh_count = assets::cas_part_mesh_count(*bytes);
-        const std::size_t read_count = lod->instances.empty() ? std::min<std::size_t>(mesh_count, 1)
-                                                               : std::min(mesh_count, lod->instances.size());
-        if (read_count == 0) { out.notes.push_back(slot + ": no readable mesh descriptor"); continue; }
-        if (read_count < mesh_count)
-            out.notes.push_back(slot + ": " + std::to_string(mesh_count) + " mesh descriptors but " + std::to_string(lod->instances.size()) +
-                                " material instances: the extra descriptors re-use the same vertices (not drawn twice)");
-        for (std::size_t m = 0; m < read_count; ++m) {
+        if (mesh_count == 0) { out.notes.push_back(slot + ": no readable mesh descriptor"); continue; }
+        std::vector<std::uint64_t> buffer_keys; // the part's distinct vertex buffers, first-appearance order
+        for (std::size_t m = 0; m < mesh_count; ++m) {
             const std::string part_slot = m == 0 ? slot : slot + "_" + std::to_string(m);
             assets::CasPartGeometry g;
             try {
                 g = assets::read_cas_part_geometry(*bytes, slot, false, m);
             } catch (const std::exception& e) { out.notes.push_back(part_slot + ": " + e.what()); continue; }
+            // the material instance of the vertex buffer this descriptor draws (instances map to buffers, not descriptors)
+            std::size_t group = 0;
+            while (group < buffer_keys.size() && buffer_keys[group] != g.vertex_buffer_key) ++group;
+            if (group == buffer_keys.size()) buffer_keys.push_back(g.vertex_buffer_key);
             g.slot = part_slot;
             if (!g.model.materials.empty()) g.model.materials.front().name = "Retail_" + part_slot;
             // ==== bind onto Skate 3's skeleton ==== replace this part's inverse binds with Skate 3's by upper-case joint
@@ -129,7 +134,13 @@ inline Skate1Skater build_skate1_skater(const skate3::online::Skate2Look& look, 
                     out.notes.push_back(part_slot + ": " + std::to_string(skin.joint_names.size() - rebound) + " joints without a Skate 3 bind (kept their own)");
             }
             g.morphs.clear(); // Skate 1's blend shapes are left out (cas_part_geometry.cpp)
-            const skate3::online::Skate2Look::Material* material = m < lod->instances.size() && !lod->instances[m].empty() ? &lod->instances[m].front() : nullptr;
+            const skate3::online::Skate2Look::Material* material = nullptr;
+            if (!lod->instances.empty()) {
+                // PROVISIONAL clamp to the last instance: unobserved — every recipe carries exactly as many instances as
+                // distinct vertex buffers, so the group index always names its own instance
+                const std::size_t i = group < lod->instances.size() ? group : lod->instances.size() - 1;
+                if (!lod->instances[i].empty()) material = &lod->instances[i].front();
+            }
             if (material) {
                 assets::CasPartMaterialInput in;
                 in.slot = part_slot;
@@ -236,6 +247,9 @@ inline Skate1Skater build_skate1_skater(const skate3::online::Skate2Look& look, 
             } else out.notes.push_back(part_slot + ": no material");
             parts.push_back(std::move(g));
         }
+        if (!buffer_keys.empty() && buffer_keys.size() < mesh_count)
+            out.notes.push_back(slot + ": " + std::to_string(mesh_count) + " mesh descriptors share " +
+                                std::to_string(buffer_keys.size()) + " vertex buffers (a bone-palette split): every descriptor drawn");
     }
     if (parts.empty()) throw std::runtime_error("no part of the Skate 1 character could be read");
     std::vector<const assets::CasPartGeometry*> raw;

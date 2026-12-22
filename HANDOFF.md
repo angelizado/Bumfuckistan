@@ -22,6 +22,40 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1 PALETTE-SPLIT DRAWS FIXED (2026-12-22, branch main, deployed to the test folder, NOT committed; user: "skate 1's dem
+  bonez is missing most of his legs and feet except for the upper part of his left leg" / "hes also missing a singular top
+  part of his right thumb").
+- Root cause (probe --tri survey of all 42 Skate 1 marquee recipes, 184 components): a recipe's material instances map to
+  the part's DISTINCT VERTEX BUFFERS, not to its mesh descriptors (184/184 components: instances == distinct VB count, no
+  exception). Descriptors sharing a VB are ONE geometry split into draw calls by Skate 1's bone-palette limit (dem_bones
+  Torso: 68 joints over palettes of 60 + 12, shared VB, separate IBs). The old builder read only min(descriptors,
+  instances) descriptors, on the theory that extra descriptors re-drew the same vertices (ip_eric's Leg: identical position
+  hashes) — that compared vertices, not triangles. dem_bones' second draw is 2859 triangles in no other descriptor (lower
+  legs, feet, right thumb, y 0.013..1.032); ip_eric's and ip_mike1's second draws are their SHOES (~1000 unique triangles
+  each, y -0.008..0.32) — all three recipes were missing geometry, only dem_bones made it obvious.
+- Fix: CasPartGeometry gains vertex_buffer_key (the raw VB section's file offset, set in read_cas_part_geometry,
+  assets/src/cas_part_geometry.cpp); tools/deck_viewer/skate1_skater.hpp now reads EVERY mesh descriptor, groups them by
+  vertex_buffer_key (first-appearance order) and takes the material from instances[group] (clamp to the last instance =
+  PROVISIONAL, unobserved — every recipe has exactly as many instances as distinct buffers). Behavior identical for all
+  2-VB files (group order == descriptor order there), so Big_black & co. are unchanged. Cache key v5 -> v6 in
+  skate1_marquee_skater.hpp: old caches fail the key and rebuild on next selection, no manual clearing. Probe
+  online/tools/skate1_probe.cpp gained a --tri mode (per-descriptor section table, vdesc/ibd/vbd/palette ids, raw section
+  offsets, triangle-set comparison between descriptors sharing a vbd). Survey proof: /tmp/tri_survey.txt +
+  /tmp/tri_summary.txt (184 OK, 0 mismatch).
+- Built (cmake --build build/game --target skate3_deck_viewer --config Release, exit 0, fresh exe 70,487,040 bytes) and
+  deployed: .TESTING BUILDS/Skate 3 Community Edition/skate 3.exe = build/game/tools/deck_viewer/Release/
+  skate3_deck_viewer.exe, sha256 C58F7E79A2B96A54B09B5B53D7F0BA06BDF4C88F006C542B5356CDC79B55D3ED, gamedata/sce-build.json
+  build_id "skate1-palette-split-draws". NOT yet playtested by the user; commit/push only on the user's word.
+- Expected confirmation in gamedata/last_run.log when dem_bones is selected: "SKATE1_MARQUEE dem_bones built: 2 parts"
+  (was 1) plus the note "2 mesh descriptors share 1 vertex buffers (a bone-palette split): every descriptor drawn".
+  ip_eric and ip_mike1 gain their shoes from the same fix.
+- Environment gotcha: Git Bash `find` resolves to C:\WINDOWS\system32\find.exe (Windows FIND, not GNU) — every `find`
+  command silently fails (2>/dev/null hides it); use /usr/bin/find. This caused false "file not found" negatives earlier
+  in the session.
+- Open follow-ups (not done, no user reports): the Skate 2 marquee path (tools/deck_viewer/skate2_skater.hpp:87) and the
+  Skate 1 CAS-parts path (assets/src/foreign_cosmetics.cpp:472,525) call read_cas_part_geometry WITHOUT mesh_index, so a
+  multi-descriptor part file there throws (caught -> note) instead of silently dropping draws; descriptor counts not
+  surveyed for those archives.
 README REBRAND (2026-12-22, user: "u forgot to update the readme with bumfuckistan branding" / "no just rename the Skate 3
   Community Edition stuff with Bumfuckistan, mention its a fork... and add the Skate 3 Community Edition repo url to
   Projects that made this possible"). README.md: title now "# Bumfuckistan", intro says it is a fork of S3CE
