@@ -1,9 +1,11 @@
-# Skate 3 Community Edition
+# Bumfuckistan
 
-Skate 3 Community Edition (CE) is a native PC rewrite of **Skate 3** (Xbox 360, Title Update 3), written in C++ with a
-Vulkan renderer. It is not an emulator: it reads the game data from **your own copy of Skate 3** and runs it natively on
-Windows. On top of the original game it adds online play, Skate 1 and Skate 2 worlds, clothes and skaters, a mod system with a
-launcher, a Replay Editor with video export, and a long list of quality-of-life options.
+**Bumfuckistan** is a fork of [Skate 3 Community Edition](https://github.com/l-S4M-l/Skate-3-Community-Edition) with some
+personal changes, additions and fixes. CE is a native PC rewrite of **Skate 3** (Xbox 360, Title Update 3), written in C++
+with a Vulkan renderer. It is not an emulator: it reads the game data from **your own copy of Skate 3** and runs it
+natively on Windows. On top of the original game CE adds online play, Skate 1 and Skate 2 worlds, clothes and skaters, a
+mod system with a launcher, a Replay Editor with video export, and a long list of quality-of-life options; this fork adds
+its own changes on top (see [Features](#features)).
 
 > **You need your own legitimate copy of Skate 3** (an Xbox 360 disc image plus Title Update 3). This project contains no
 > game code or assets and does not download them for you. See the [disclaimer](#disclaimer).
@@ -41,8 +43,9 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
   challenges, shareable as map packs. See [docs/CUSTOM_MAPS.md](docs/CUSTOM_MAPS.md).
 - **Skater XL maps** read straight from your own Skater XL maps folder.
 - **skate.Park editor**, with the Object Dropper.
-- **Living world** (pedestrians, traffic and AI skaters, including Skate 1 and Skate 2 peds and cars): optional and still
-  being worked on, off by default.
+- **Living world** (pedestrians, traffic and AI skaters, including Skate 1 and Skate 2 peds and cars): optional, off by
+  default — this fork re-adds the toggle: `living_world = on` in `gamedata\config.ini` or the launcher's
+  **Settings > Game** switch (how many of each follows **Start > Free Play > X Settings**).
 
 ### Free Play characters and unlocks
 - **More Free Play characters**: the picker gains **Special Skaters:** (Skate 3's own marquee characters that never made
@@ -96,6 +99,9 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - Any resolution with resolution scale, FPS cap, VSync, MSAA, FOV 70–130, colour grade and brightness options,
   Performance Mode and an FPS counter.
 - **Media Controls**: the game's music controls drive the music app you have playing in Windows.
+- **Custom billboards**: your own art on the city's ad billboards. The launcher's **Settings > Game > Billboards** copies
+  your pictures into `gamedata\` as `ce_billboard_wide.png` (wide boards, 2:1) and `ce_billboard_tall.png` (tall boards,
+  1:2); the game loads them at startup, falling back to the built-in pictures.
 
 ### Replays and video
 - **F9** records a clip, **F10** saves your last run (or the last two minutes); name it as you save it.
@@ -248,6 +254,8 @@ See [launcher/README.md](launcher/README.md) and [docs/TEST_FOLDER.md](docs/TEST
 us what was wrong.
 
 ### Projects that made this possible
+- **[Skate 3 Community Edition](https://github.com/l-S4M-l/Skate-3-Community-Edition)**: this fork's parent project — the
+  native PC rewrite of Skate 3 that everything here builds on.
 - **Skate 2 PC port** (Wispp and contributors, GPL-3.0): the sound engine (`skate2-audio`), the XMA audio decoder
   (`skate2-xma`, based on FFmpeg, LGPL-2.1), the online protocol and servers.
 - **[Skate 3 Rust Engine](https://github.com/SK8-ENGINE/skate-3-rust-engine)** (dumbad and contributors, GPL-3.0): an
@@ -288,7 +296,7 @@ Everyone in the Skate 3 community who tested, reported bugs, made content and ke
 
 ## Disclaimer
 
-Skate 3 Community Edition is an unofficial, non-commercial fan project. **We have no affiliation with Electronic Arts
+Bumfuckistan (a fork of Skate 3 Community Edition) is an unofficial, non-commercial fan project. **We have no affiliation with Electronic Arts
 (EA)** or EA Black Box, and the project is not endorsed or sponsored by them. *skate.*, Skate 2 and Skate 3 are
 trademarks of Electronic Arts Inc.; all other trademarks belong to their owners.
 

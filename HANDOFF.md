@@ -22,6 +22,33 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+README REBRAND (2026-12-22, user: "u forgot to update the readme with bumfuckistan branding" / "no just rename the Skate 3
+  Community Edition stuff with Bumfuckistan, mention its a fork... and add the Skate 3 Community Edition repo url to
+  Projects that made this possible"). README.md: title now "# Bumfuckistan", intro says it is a fork of S3CE
+  (https://github.com/l-S4M-l/Skate-3-Community-Edition — same repo as the old driifty URL, renamed/transferred) with
+  personal changes/additions/fixes; Features gains the Custom billboards bullet (launcher Settings > Game > Billboards
+  copies ce_billboard_wide.png 2:1 / ce_billboard_tall.png 1:2 into gamedata, game loads them at startup) and the Living
+  world bullet now documents the re-added living_world toggle (config.ini / launcher Settings > Game); Projects that made
+  this possible leads with the S3CE repo link; disclaimer rebranded. Committed and pushed to origin/main (Bumfuckistan).
+  Left as-is deliberately: the releases link still points at upstream CE releases (the fork has no releases yet) and the
+  "Set up Skate 3 Community Edition" window name (actual launcher UI text).
+PUSHED TO THE FORK (2026-12-22, user: "setup the two git remotes now then commit all ur changes and push to bumfuckistan").
+- Remotes: origin = https://github.com/milliethompson/Bumfuckistan (push target), upstream =
+  https://github.com/l-S4M-l/Skate-3-Community-Edition (fetch/merge target). One working copy, standard fork workflow.
+- Commit e4d535fb (31 files, +2183/-36, author milliethompson <283304524+milliethompson@users.noreply.github.com>,
+  repo-local identity set per the user's choice; the previous repo-local identity was a joke config) with the full
+  feature set + README + HANDOFF + diagnostic tools + .gitignore /share/. Merge d29de37b brings in upstream's
+  8a8a4a7f (preset spelling). Pushed: origin/main = d29de37b (fast-forward from the fork's 8a8a4a7f). Verified via
+  git ls-remote.
+- Excluded from the commit per the user's choices: /share/ (now gitignored — another session's delivery staging with a
+  69 MB built skate3.exe that carries the derived online secret; never commit it) and the two skate 3 files placeholder
+  README.txt deletions (left as uncommitted working-tree deletions; .gitignore documents the placeholders as
+  intentionally tracked). Secrets scan of all committed files: clean; /private/, /local/, /research/private/,
+  /.TESTING BUILDS/, /build/ all gitignored.
+- Known issue carried into the push (stated in the commit message): the launcher's own tests fail on the uncommitted-
+  then-committed game_settings_panel.py WIP (2 failed / 296 passed) — the fork's launcher build is broken until that
+  WIP is fixed. Future workflow: git fetch upstream && git merge upstream/main to take S3CE changes, git push origin
+  main to publish.
 ALly PORT + FORK README (2026-12-22, branch `main`, uncommitted; user: "can i send the launcher.exe and skate 3.exe to my
   asus rog" / "i already have the ... isos installed on my rog ally" / "make the readme reflect what is new in Bumfuckistan").
 - README.md updated (uncommitted): intro now says "worlds, clothes and skaters"; new Features subsection "Free Play
