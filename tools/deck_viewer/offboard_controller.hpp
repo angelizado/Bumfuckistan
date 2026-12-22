@@ -2884,14 +2884,6 @@ struct PostInput {
     Vector skeleton_displacement_16288{};
     Vector skeleton_displacement_16304{};
     std::uint32_t ground_kind_356{};
-    // HOST (CE, user 2026-12-12: "if you dont flip out a darkcatch before landing alot of the time it just bails you even at low
-    // speed, it should like make you stumble normally"): the run-out started from a dark landing (the board dark side up within
-    // the last ticks, main.cpp). Its run-out clip (SS_RUNOUT_GROUND) asks for a 93 deg turn from the root, so a straight dark
-    // landing already needs 1.63 rad, past the pi/2 below: any lean the other way made the run-out a wipeout (MEASURED, hidden
-    // runs: straight 1.63 survives on the 0.9 decay only, a spun landing 2.97 -> WipeoutGround). Retail stumbles; no TU3
-    // recording of a dark landing to check the cause against, so the turn (and the backward-motion check after it) do not
-    // turn THIS run-out into a wipeout; the other reasons (airborne, steep ground, the body over) still do.
-    bool dark_runout{};
 };
 inline void post_physics(ground_entry::State& state, wipeout::Requests& requests, const CollisionSettings& settings, const PostInput& input) {
     using namespace detail;
@@ -2900,10 +2892,7 @@ inline void post_physics(ground_entry::State& state, wipeout::Requests& requests
         if (state.flags_144_to_150[6] && state.flags_144_to_150[2]) requests.request(31, 0.f);
         state.elapsed_168 = 0.f;
         const bool turn = state.angle_172 > biped_detail::f32(0x3fc90fdbu);
-        if (input.dark_runout && turn && !state.flags_144_to_150[2] && input.ground_kind_356 != 2 && input.ground_kind_356 != 4 &&
-            !(0.5f > state.frame_80[1][1])) {
-            // (HOST, dark_runout above) the stumble goes on
-        } else if (state.flags_144_to_150[2] || turn || input.ground_kind_356 == 2 ||
+        if (state.flags_144_to_150[2] || turn || input.ground_kind_356 == 2 ||
             input.ground_kind_356 == 4 || 0.5f > state.frame_80[1][1]) {
             requests.request(31, 0.f);
         } else if (!(dot(input.processed_velocity_608, input.skeleton_displacement_16304) >=

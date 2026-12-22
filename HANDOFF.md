@@ -22,6 +22,23 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+STUMBLES AND BAILS AS SKATE 3: DARK CATCHES NO LONGER TWIST THE SKATER, BAILS OUT OF A STUMBLE NO LONGER LAUNCH (2026-12-22, branch
+  `bail-physics2`, side session of Core: S3CE; user: "do a deep dive and repair on the bailing physics and the tripping when landing in a dark
+  catch like it feels like wrong and sometimes in bails your far more likely to shoot off instead of just bailing normally"). research/BAILS.md
+  section 9 has the TU3 code addresses, the recordings and the before / after tables.
+- Dark catch: a stumble's direction was measured from the board's sideways axis in animation space, so it hung on the compass direction the
+  skater rode in (clips 85-179 deg off, some turned into full bails). It is the skater's own forward now, as TU3: 3-5 deg in every direction,
+  the same as the real game on the same pad line (8 landings). The 2026-12-12 exception for dark landings (`dark_runout`) is gone.
+- Launches: a stumble steps up a ledge with its whole speed turned upward (TU3 too). When it became a bail there, the rag doll kept that
+  speed. TU3 starts such a bail within 2 m/s of the walking velocity (82D3B748 -> 82BE75B0); the port never passed that velocity on. Rise
+  1.9-2.5 m before, 0.2-0.4 now, 0.2 in TU3.
+- Also live now: the run-out's off-board launch (Update5) and its publication 82DB6E18, which the jump-out choice reads.
+- Checked: ctest -E world_query_candidate 266 / 266 plus online_play_pose run directly; wipeout_rust_tests has three recorded TU3 bails, the
+  off-board test 48 headings. Until the first on-foot tick eleven scripts match the old build tick for tick (landings, grinds, dark
+  slides, bails while riding, so their Hall of Meat scores). The user's mods change nothing.
+- NOT checked: by hand; Hall of Meat rounds bailed out of a stumble (they start slower now); TU3's bails out of grinds, plants and
+  movable objects. The Rust port has the same wrong axis.
+- State: pushed to main.
 ONLINE ASKS A PLAYER STILL CALLED "SKATER" FOR A NAME (2026-12-21, branch `online-name-prompt` rebased on da8ba46f, side session of
   Core: S3CE; user: "add a thing that says when u go to first play online that if there name is skater it prompts them to change it")
 - Going online with no name of your own (empty, not valid, or Skater in any case) opens the game's text entry first: "Pick a name
@@ -1538,7 +1555,7 @@ FOOTNOTES: OLDER ENTRIES, FULL TEXT IN GIT (newest first)
 - STRETCHED LIMBS (2026-12-13) - a18c5a79 L571-591
 - SKATE 2 CHALLENGES: POINTS STOP AT THE END OF THE RUN TIMER (2026-12-13) - a18c5a79 L593-605
 - GRIP: A GIF GRIP PLAYS FROM THE GAME'S START; UNLIMITED FREES A CUSTOM LOGO ON THE GRIP (2026-12-13) - a18c5a79 L607-621
-- A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (2026-12-12) - a18c5a79 L623-637
+- A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (2026-12-12) - a18c5a79 L623-637 (its exception replaced by the real cause, 2026-12-22 entry)
 - LOAD DEMO OF ANOTHER MAP: A TRAVEL THERE AND ITS RECORDED FRAMES, NOT A FULL RELOAD AND A RE-RUN (2026-12-13) - a18c5a79 L639-654; research/DEMO_FILES.md
 - WEATHER IN REPLAYS: THE DROPS, RIPPLES AND CLOUDS FOLLOW THE TICK ON SCREEN (2026-12-13) - a18c5a79 L655-669; research/modding/WEATHER.md
 - TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF THE WHOLE TAKE, CONTROLLER CAM, CTRL+SHIFT+X, AND THE BAR (?) - a18c5a79 L671-693; research/TAS.md
