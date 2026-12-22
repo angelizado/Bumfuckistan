@@ -88,3 +88,13 @@ if(BUILD_TESTING)
   # The folder: characters real Skate 2 games sent (ignored research/private/online-looks); the test skips it when absent.
   add_test(NAME online_net COMMAND skate3_online_net_tests "${CMAKE_SOURCE_DIR}/research/private/online-looks")
 endif()
+
+# Read-only investigation: dump a Skate 1 marquee recipe's components, per-part mesh descriptor counts and material
+# channels (diagnostic for the Free Play Skate 1 skaters; needs skate3_assets, added via the viewer before online).
+if(TARGET skate3_assets)
+  add_executable(skate3_skate1_probe tools/skate1_probe.cpp)
+  target_link_libraries(skate3_skate1_probe PRIVATE skate3_online skate3_assets)
+  if(MSVC)
+    target_compile_options(skate3_skate1_probe PRIVATE /W4 /WX /permissive-)
+  endif()
+endif()

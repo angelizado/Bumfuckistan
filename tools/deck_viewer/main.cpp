@@ -98,6 +98,8 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #endif
 #include "online_looks.hpp" // ==== online ==== which skater each other player's puppet shows
 #include "skate2_skater.hpp" // ==== online ==== a Skate 2 player's skater from Skate 2's own data
+#include "skate2_marquee_skater.hpp" // ==== Free Play characters ==== Skate 2's marquee roster in the free play picker
+#include "skate1_marquee_skater.hpp" // ==== Free Play characters ==== Skate 1's marquee roster in the free play picker
 #include "skate2_look_out.hpp" // ==== online ==== this game's skater as a Skate 2 game's character
 #include "skate3/assets/save_cac_recipe.hpp" // ==== online ==== the SKATE3_ONLINE_LOOK_DRESS test aid's recipe rebuild
 #include <deque>
@@ -653,7 +655,7 @@ struct MapTravelRequest { std::string id,district; std::filesystem::path map; bo
                         bool skate_with=false; std::string skate_with_list; std::string spawn_at; /* Call Skater: reload this map with these called pros (comma list), at x,y,z */
                         bool call_skater=false; /* ==== Call Skater ==== with scene: the set shows Call Skater (FE state 62, mode 100); with leave_scene: back to the map with skate_with_list */
                         bool swap_skater=false; /* ==== skater setups ==== with scene: the set shows Edit Skaters > Swap Skater (the setups in the Free Play picker's list) */
-                        std::string physics_mode; /* Game Settings > Play Mode: reload this map with --physics-mode easy|normal|hardcore, at spawn_at */
+                        std::string physics_mode; /* Game Settings > Play Mode: reload this map with --physics-mode easy|normal|hardcore|motorized|test, at spawn_at */
                         bool park=false; /* skate.Park > New Park: travel to this park map (no missions there) */
                         bool accept=false; /* ==== career chain ==== with signup: the arrival accepts the challenge (a world switch on accept) */
                         bool party_play=false, party_settings=false; int party_physics=-1, party_round=0, party_cutscenes=-1; /* Better Party Play: Easy 0 / Normal 1 / Hardcore 2, 1-Up round (0 all), cutscenes 0 / 1 (-1 none) */ std::string party_play_arg; /* Party Play: this map (the challenge's district) at spawn_at (its start locator); --party-play CHALLENGE:recipes */
@@ -2016,6 +2018,33 @@ static const assets::CasBankContext* marquee_worker_banks(const std::optional<st
     }
     return banks.get();
 }
+// ==== Free Play characters ==== Skate 3's male inverse binds by upper-case joint name, read from a skater model on disk
+// (the default skater the game builds itself from SavedRecipeFallbackMale.bin, else a checkout's converted skater): the
+// Skate 1 marquee build's IBM rebind needs them on any thread, and the picker's worker can run before the CAS system is up
+// (cas_live_skater::skate3_joint_binds). Same source parts as that map, so the same binds. nullptr (logged) when no model
+// with a retail skin is readable yet.
+static const std::unordered_map<std::string,std::array<float,16>>* skate3_male_binds_from_disk(){
+    static std::mutex mutex;static std::unordered_map<std::string,std::array<float,16>> binds;static bool tried=false;
+    std::lock_guard lock(mutex);
+    if(!tried){
+        tried=true;
+        for(const char* candidate:{"local/cache/skaters/default.s3skater","private/skater-skinned.s3skater","private/skater-fingers.s3skater"}){
+            std::error_code ec;
+            if(!skate3::io::exists(candidate,ec))continue;
+            try{
+                const auto model=assets::load_skater_model(candidate);
+                if(!model.skin)continue;
+                for(std::size_t j=0;j<model.skin->joint_names.size()&&j<model.skin->inverse_bind.size();++j){
+                    std::string n=model.skin->joint_names[j];
+                    for(auto& c:n)c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                    binds.emplace(std::move(n),model.skin->inverse_bind[j]);
+                }
+                if(!binds.empty()){std::cout<<"SKATE1_MARQUEE Skate 3 joint binds from "<<candidate<<": "<<binds.size()<<" joints\n";break;}
+            }catch(const std::exception& e){std::cout<<"SKATE1_MARQUEE joint binds from "<<candidate<<" unreadable: "<<e.what()<<'\n';}
+        }
+    }
+    return binds.empty()?nullptr:&binds;
+}
 // ==== retail direct ==== TU3's new-player skater, miscload.big data/cacrecipes/SavedRecipeFallbackMale.bin (the recipe the old
 // default-skater export and tools/retail_board_export.py read), as Create-A-Skater profile text (CasSession::record_text, as a saved
 // skater). nullopt (logged) without the game data or the part database.
@@ -2198,6 +2227,24 @@ static std::filesystem::path living_world_file(const std::string& world,std::str
 static std::filesystem::path marquee_character(const std::filesystem::path& bundle,const std::optional<std::filesystem::path>& game_big_dir,
                                                const std::function<const assets::CasBankContext*()>& banks={}){
     const auto folder=bundle.parent_path().filename();
+    // ==== Free Play characters ==== a Skate 2 marquee skater: build/cache from Skate 2's own marquee.big
+    if(folder=="skate2_marquee") {
+        if(const auto built=viewer::host::skate2_marquee_skater_cached(bundle.stem().string(),banks))return *built;
+        std::cout<<"SKATE2_MARQUEE "<<bundle.string()<<" not built (no Skate 2 data or recipe unreadable)\n";
+        return bundle;
+    }
+    // ==== Free Play characters ==== a Skate 1 marquee skater: build/cache from Skate 1's own marquee.big
+    if(folder=="skate1_marquee") {
+        // Skate 3's inverse binds for the IBM rebind (a Skate 1 part's own binds twist its arm joints 180 degrees): from the
+        // CAS system when it is up, else from a skater model on disk (the picker's worker can run before CAS opens; a build
+        // without the rebind caches under a different key, so it never satisfies a rebound build). Male: Skate 1 has no women.
+        const std::unordered_map<std::string,std::array<float,16>>* s3_binds=nullptr;
+        if(open_cas_live(game_big_dir)&&cas_live_skater().ready())s3_binds=&cas_live_skater().skate3_joint_binds(false);
+        else s3_binds=skate3_male_binds_from_disk();
+        if(const auto built=viewer::host::skate1_marquee_skater_cached(bundle.stem().string(),banks,s3_binds))return *built;
+        std::cout<<"SKATE1_MARQUEE "<<bundle.string()<<" not built (no Skate 1 data or recipe unreadable)\n";
+        return bundle;
+    }
     if(folder!="pros_f"&&folder!="pros")return bundle;
     if(const auto built=marquee_recipe_model(bundle.stem().string(),game_big_dir,banks))return *built;
     std::cout<<"MARQUEE_SKATER "<<bundle.string()<<" (converted) plays\n";
@@ -2243,6 +2290,11 @@ static std::filesystem::path default_skater_model(){
 }
 static std::filesystem::path freeplay_row_model(const std::string& recipe,const std::filesystem::path& career_character){
     if(recipe=="player")return !career_character.empty()?career_character:default_skater_model();
+    // ==== Free Play characters ==== a Skate 2 marquee skater (the picker's "s2:" prefix): his cached build path
+    // (skate2_marquee_skater.hpp builds it from Skate 2's own marquee.big on first use, marquee_character() routes it).
+    if(recipe.starts_with("s2:"))return std::filesystem::path("private/cas/skate2_marquee")/(recipe.substr(3)+".s3skater");
+    // ==== Free Play characters ==== a Skate 1 marquee skater (the picker's "s1:" prefix): same pattern via skate1_marquee_skater.hpp.
+    if(recipe.starts_with("s1:"))return std::filesystem::path("private/cas/skate1_marquee")/(recipe.substr(3)+".s3skater");
     const auto pros_f=std::filesystem::path("private/npcs/pros_f")/(recipe+".s3skater"),pros=std::filesystem::path("private/npcs/pros")/(recipe+".s3skater");
     return !skate3::io::exists(pros_f)&&skate3::io::exists(pros)?pros:pros_f;
 }
@@ -2252,6 +2304,10 @@ static bool freeplay_model_available(const std::filesystem::path& model,const st
     std::error_code ec;
     if(skate3::io::exists(model,ec))return true;
     const auto folder=model.parent_path().filename();
+    // ==== Free Play characters ==== a Skate 2 marquee skater: available when his .recipe is in Skate 2's marquee.big
+    if(folder=="skate2_marquee")return viewer::host::skate2_marquee_recipe_available(model.stem().string());
+    // ==== Free Play characters ==== a Skate 1 marquee skater: available when his .recipe is in Skate 1's marquee.big
+    if(folder=="skate1_marquee")return viewer::host::skate1_marquee_recipe_available(model.stem().string());
     if(folder!="pros_f"&&folder!="pros")return false;
     static std::filesystem::path opened_from;static std::unique_ptr<assets::BigArchive> marquee;
     const auto big=marquee_big_path(game_big_dir);
@@ -3376,9 +3432,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // Challenge Map's teleport request does in this world (MissionHost::teleport_to, take_teleport_matrix, location_teleport);
         // `:1` arrives on board (the Lua walk-in teleports' isOnBoard).
         struct LocationTest{std::uint64_t tick{};std::string id;bool on_board{};};std::vector<LocationTest> location_tests;
-        bool lw_enabled=false; // --living-world: pedestrians / traffic / AI skaters (living_world.hpp, research/LIVING_WORLD.md). Removed from the
-                               // game 2026-12-11 (no menu row, no config.ini key): only the developer flags below and a demo recorded with it
-                               // (its header) still start it; Call Skater / a challenge's leader use the system on their own (lw_called_only)
+        bool lw_enabled=false; // --living-world / config.ini living_world / Mods > Other row: pedestrians / traffic / AI skaters
+                               // (living_world.hpp, research/LIVING_WORLD.md). Re-added as a player option 2026-12-22.
         std::vector<std::string> lw_skate_with; // --lw-skate-with a,b,c: Call Skater's called pros (recipes; reserved AI slots, max 3)
         std::vector<std::string> lw_ai_cast; // --lw-ai-cast a,b,c: HOST test flag, the ambient AI skaters' characters (marquee recipes) instead of a random draw
         bool controller_enabled=true;
@@ -3402,7 +3457,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // Graph skater inputs: the stock tree (private/stock/data/{anim,state,joystick} under this root; by default the retail cache
         // the game made from miscload.big, research/DEV_SETUP.md) and db.big (default: the game data folder the renderer uses).
         std::filesystem::path anim_assets = retail_cache?retail_cache->stock_root:std::filesystem::path(".");
-        // AnimationProfile physics_mode (Processed2528): the player's difficulty, 0 easy (default), 1 normal, 2 hardcore.
+        // AnimationProfile physics_mode (Processed2528): the player's difficulty, 0 easy (default), 1 normal, 2 hardcore, 3 motorized, 4 test.
         std::size_t physics_mode=0;
         std::optional<std::filesystem::path> anim_db;
         bool action_trace=false; // --action-trace: print the ActionGraph state path when it changes
@@ -4010,6 +4065,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 online_speed=config.online_speed.value_or(true);
                 if(config.online_physics)online_physics=*config.online_physics; // ==== online physics ====
                 if(config.world_dmos)world_dmos::enabled=*config.world_dmos; // ==== world DMOs ==== later --world-dmos / --no-world-dmos flags override config
+                if(config.living_world)lw_enabled=*config.living_world; // ==== living world ==== re-added 2026-12-22; a later --living-world still turns it on
+                else playtest_config::save_setting(argv[i],"living_world","off",playtest_config::living_world_description); // once, so the launcher lists it
                 if(config.online_speed_percent)online_speed_percent=*config.online_speed_percent;
                 if(config.debug_camera)debug_camera_enabled=*config.debug_camera;
                 if(config.controller_profile)controller_profile=*config.controller_profile;
@@ -4216,8 +4273,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             else if(arg=="--career-progress-save") career_progress_path=argv[++i];
             else if(arg=="--embed-parent-window") options.embed_parent_window=static_cast<std::uintptr_t>(std::stoull(argv[++i]));
             else if(arg=="--mission-entry-input") mission_entry_inputs=argv[++i];
-            else if(arg=="--physics-mode"){const std::string m=argv[++i];physics_mode=m=="easy"?0u:m=="normal"?1u:m=="hardcore"?2u:99u;
-                if(physics_mode==99u)throw std::invalid_argument("--physics-mode must be easy, normal or hardcore");}
+            else if(arg=="--physics-mode"){const std::string m=argv[++i];physics_mode=m=="easy"?0u:m=="normal"?1u:m=="hardcore"?2u:m=="motorized"?3u:m=="test"?4u:99u;
+                if(physics_mode==99u)throw std::invalid_argument("--physics-mode must be easy, normal, hardcore, motorized or test");}
             else if(arg=="--camera-trace") camera_trace_every=std::stoull(argv[++i]);
             else if(arg=="--cameraman"){const std::string v=argv[++i];if(v!="on"&&v!="off")throw std::invalid_argument("--cameraman on|off");cameraman_preset=v=="on";menu_options.settings.cameraman=*cameraman_preset;} // ==== cameraman ==== preset Game Settings > Cameraman
             else if(arg=="--camera-angle"){const std::string v=argv[++i];if(v!="low"&&v!="high")throw std::invalid_argument("--camera-angle low|high");camera_angle_preset=v=="high"?1:0;menu_options.settings.camera_angle=*camera_angle_preset;} // ==== high camera ==== preset Options > Camera Angle
@@ -4309,6 +4366,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.online_physics)online_physics=*s.online_physics; // ==== online physics ====
             if(s.v10_bounce_pop)v10_bounce_pop=*s.v10_bounce_pop;
             if(s.world_dmos)world_dmos::enabled=*s.world_dmos;
+            if(s.living_world)lw_enabled=*s.living_world; // ==== living world ==== session carry-over (map reload keeps the choice)
             if(s.skate_barrier_break)skate_barrier_break=*s.skate_barrier_break;
             if(s.skate_out_of_bounds)skate_out_of_bounds=*s.skate_out_of_bounds;
             if(s.no_invisible_walls)no_invisible_walls=*s.no_invisible_walls;
@@ -4830,7 +4888,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     character_model=named;party_initial_recipe=first;std::cout<<"PARTY_PLAY scene skater "<<first<<" (player 1)\n";}}
         }
 #endif
-        if(physical_skater&&draw_character)character_model=marquee_character(character_model,options.game_big_dir); // ==== Free Play characters ====
+        if(physical_skater&&draw_character)character_model=marquee_character(character_model,options.game_big_dir,[&]{return marquee_worker_banks(options.game_big_dir);}); // ==== Free Play characters ====
         // ==== retail direct ==== the board everyone without his own rides: the default skater's, built from the game data (the
         // converted private/retail-board/board.s3skater where a checkout still has it)
         const std::filesystem::path ride_board=default_board(options.game_big_dir);
@@ -5142,7 +5200,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(const auto built=call_skater_models().find(r);built!=call_skater_models().end()&&skate3::io::exists(built->second)){called.push_back(built->second);continue;}
                 const auto named=freeplay_row_model(r,{});
                 if(!freeplay_model_available(named,options.game_big_dir)){std::cout<<"SKATE_WITH no model for "<<r<<" (no marquee.big recipe, no converted file)\n";continue;}
-                const auto model=marquee_character(named,options.game_big_dir);
+                const auto model=marquee_character(named,options.game_big_dir,[&]{return marquee_worker_banks(options.game_big_dir);});
                 if(skate3::io::exists(model))called.push_back(model);else std::cout<<"SKATE_WITH "<<r<<" did not build ("<<model.string()<<")\n";}
             // ==== AI skaters ==== the ambient skaters' characters: drawn from the game's own pool (ambient_skater_pool: db.big) and
             // built from marquee.big at run time (marquee_recipe_model: parts, textures, native banks and the recipe's own board, cached
@@ -5298,7 +5356,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for(std::string r;std::getline(in,r,',');++player){
                     const auto named=r=="player"&&!party_own_model.empty()?party_own_model:freeplay_row_model(r,{}); // ==== Better Party Play ==== The Legend
                     if(!freeplay_model_available(named,options.game_big_dir)){std::cout<<"PARTY_PLAY ghost: no model for "<<r<<"\n";continue;}
-                    const auto model=marquee_character(named,options.game_big_dir);
+                    const auto model=marquee_character(named,options.game_big_dir,[&]{return marquee_worker_banks(options.game_big_dir);});
                     if(!skate3::io::exists(model)){std::cout<<"PARTY_PLAY ghost: "<<r<<" did not build\n";continue;}
                     party_ghost_models.push_back({player,options.extra_actor_models.size()});
                     options.extra_actor_models.push_back(model);options.extra_actor_models.push_back(character_board(model,board_model));}}
@@ -6723,6 +6781,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(!exposure_config.empty())playtest_config::save_setting(exposure_config,key,value,what);};
             const auto other_on_off=[](bool on){return std::string(on?"on":"off");};
             const bool other_dmos_now=world_dmos::enabled;
+            const bool living_world_asked=lw_enabled; // ==== living world ==== what the file / flags asked for (re-added 2026-12-22)
             const float other_wobble_now=speed_wobble_strength,other_shake_now=speed_camera_shake;
             const auto other_prompts_now=button_prompts;
             const auto other_pending=[](bool differs){return differs?std::string("next map"):std::string();};
@@ -6820,9 +6879,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 g_session_config.world_dmos=on;std::cout<<"OTHER world objects "<<other_on_off(on)<<" (next map)\n";
                 other_keep("world_dmos",other_on_off(on),"World objects (on / off): the bins, benches and other movable objects of the open-world maps.");},
                 [&]{return other_pending(g_session_config.world_dmos.value_or(other_dmos_now)!=other_dmos_now);}));
-            // ==== living world ==== no Living World row (removed 2026-12-11 with the Skate 1 & 2 peds and the Peds / Cars page, user: "the
-            // Peds thing we added a few days ago just remove it, people don't want it even as a option", then "remove skate 3s living world
-            // too and remove the option in other too"): the open-world pedestrians, traffic and AI skaters are not in the game
+            // ==== living world ==== re-added 2026-12-22 (removed 2026-12-11): pedestrians, traffic and AI skaters in the open-world maps
+            other_rows.push_back(os::toggle_row("Living World",[&]{return g_session_config.living_world.value_or(living_world_asked);},[&](bool on){
+                g_session_config.living_world=on;std::cout<<"OTHER living world "<<other_on_off(on)<<" (next map)\n";
+                other_keep("living_world",other_on_off(on),playtest_config::living_world_description);},
+                [&]{return other_pending(g_session_config.living_world.value_or(living_world_asked)!=living_world_asked);}));
             other_rows.push_back(os::choice_row("Speed Wobble",
                 [&]{std::vector<std::string> out;for(const float v:os::wobble_strengths(g_session_config.speed_wobble_strength.value_or(other_wobble_now)))out.push_back(os::amount_label(v));return out;},
                 [&]{const float now=g_session_config.speed_wobble_strength.value_or(other_wobble_now);return os::index_of(os::wobble_strengths(now),now);},
@@ -7989,7 +8050,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<" (assets "<<anim_assets.string()<<", "<<db.string()<<"); observations: tools/deck_viewer/README.md\n"
                              <<"GRAPH_SKATER game configuration: Tu3Generated controllers, VBR block-boundary keys, deferred ACS command encoding"
                                " (the SkaterAnimation defaults verified against TU3's deferred pipeline); physics_mode "
-                             <<gs::physics_mode_key(physics_mode)<<" (--physics-mode easy|normal|hardcore; default easy)\n";
+                             <<gs::physics_mode_key(physics_mode)<<" (--physics-mode easy|normal|hardcore|motorized|test; default easy)\n";
             else std::cout<<"GRAPH_SKATER unavailable ("<<why<<"): "<<(attached?"static bind pose":"board only")<<". Pass --anim-assets / --anim-db.\n";
             // ==== career story ==== (user 2026-11-17: "Physical Reda now") the follow leader as a physical skater: his own board physics
             // and graphs fed by the AI controller (physical_leader.hpp). On by default; SKATE3_PHYSICAL_LEADER=0 keeps the recorded-line
@@ -21571,8 +21632,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // does the port once the menu closes (user 2026-12-18: "changing difficulty reloads the world"): the mode-keyed settings the
                 // load read are read again for the new mode, the world stays. Party Play keeps the reload: its physics are the party's
                 // (the reload keeps them and takes the new mode for the way back).
-                if(const int play_mode=menu->game_settings().difficulty;!menu->active()&&play_mode>=0&&play_mode<=2&&play_mode!=static_cast<int>(physics_mode)){
-                    static constexpr std::array<const char*,3> modes{"easy","normal","hardcore"};
+                if(const int play_mode=menu->game_settings().difficulty;!menu->active()&&play_mode>=0&&play_mode<=4&&play_mode!=static_cast<int>(physics_mode)){
+                    static constexpr std::array<const char*,5> modes{"easy","normal","hardcore","motorized","test"};
                     if(party_play_arg.empty()){
                         physics_mode=static_cast<std::size_t>(play_mode);g_play_mode_chosen=modes[physics_mode];
                         if(graph){graph->set_physics_mode(physics_mode);graph->set_speed_wobble_tuning(speed_wobble_strength,speed_wobble_start);}

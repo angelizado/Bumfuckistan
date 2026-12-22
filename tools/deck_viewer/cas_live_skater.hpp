@@ -376,6 +376,12 @@ public:
         return out;
     }
 
+    // ==== Free Play characters ==== Skate 3's inverse binds by upper-case joint name, for rebind Skate 1 marquee parts
+    // (skate1_skater.hpp): a Skate 1 part's own inverse binds orient its arm/forearm twist joints up to 180 degrees apart
+    // (foreign_cosmetics_tests "INFO BIND"); replacing them with Skate 3's by joint name lets the part follow Skate 3's
+    // skeleton. Public wrapper over the private skate3_binds() below.
+    const std::unordered_map<std::string, std::array<float, 16>>& skate3_joint_binds(bool female) { return skate3_binds(female); }
+
 private:
     using Geometry = std::shared_ptr<const assets::CasPartGeometry>;
     static bool board_slot(std::string_view s) { return s == "SkateBoard" || s == "SkateTruck" || s == "SkateWheel"; }

@@ -30,6 +30,10 @@ public:
     // The entry's bytes, RefPack decoded. nullopt when the archive has no such entry; throws when it cannot be read.
     // Thread-safe (a file handle per call).
     std::optional<std::vector<std::uint8_t>> read(std::string_view path) const;
+    // Every entry path in the archive, in name-table order. Paths use '\\' as the game spells them.
+    std::vector<std::string> entries() const;
+    // Entry paths whose lowercased form starts with `prefix` ('/' and '\\' are the same). Empty prefix lists all.
+    std::vector<std::string> entries_with_prefix(std::string_view prefix) const;
 
 private:
     struct Entry { std::uint64_t offset = 0; std::uint32_t size = 0; };
@@ -47,6 +51,8 @@ public:
     // A file of the category's archive ("createacharacter" or "marquee"); the path as the game spells it.
     std::optional<std::vector<std::uint8_t>> read(std::string_view category, std::string_view path) const;
     bool has(std::string_view category) const;
+    // The category's archive itself, for listing entries. nullptr when the category has no archive.
+    const Skate2Big* big(std::string_view category) const;
     std::string describe() const;
     // Skate 2's Create-A-Skater body zones: per zone the keyword the names of its mesh morph targets start with (empty: no
     // such zone, or the table could not be read). From data/db/db.big's skater vault, the class the game's CASMorph reads

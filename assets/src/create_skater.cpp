@@ -889,6 +889,7 @@ constexpr int kCustomTattoosOption = 124;
 // CLOTHING_SPONSOR list Hash_055CE908E1279D2D: cac_promo_drpepper1, cac_promo_ps3_invite; hidden unless granted in that
 // category). CasSession::unlocked grants the PORT POLICY code-gated ones (cas_unlock_policy.hpp), so only the first two stay hidden.
 std::vector<std::uint16_t> hidden_unlocks(const CasSession& s) {
+    if (cac::g_unlock_everything) return {}; // UNLOCK EVERYTHING: nothing is hidden
     std::vector<std::uint16_t> out;
     const auto hide = [&](const std::string& name, bool granted) {
         const auto id = s.parts.index(name);
@@ -1874,6 +1875,7 @@ void apply_host_overlay(Record& record, const PartDb& parts, const AttribDb& att
 } // namespace
 
 bool CasSession::unlocked(std::uint32_t category, std::string_view name) const {
+    if (cac::g_unlock_everything) return true; // UNLOCK EVERYTHING (cas_unlock_policy.hpp)
     if (category == unlock_clothing_sponsor && cac::port_code_gated_unlock(name)) return true; // PORT POLICY (cas_unlock_policy.hpp)
     const auto hash = native_unlock_name_hash(name);
     if (sources && sources->dlc_granted(category, hash)) return true; // a DLC's data/unlocks/*.unlock (LoadUnlocksFromFiles)

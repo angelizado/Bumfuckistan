@@ -22,6 +22,183 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ALly PORT + FORK README (2026-12-22, branch `main`, uncommitted; user: "can i send the launcher.exe and skate 3.exe to my
+  asus rog" / "i already have the ... isos installed on my rog ally" / "make the readme reflect what is new in Bumfuckistan").
+- README.md updated (uncommitted): intro now says "worlds, clothes and skaters"; new Features subsection "Free Play
+  characters and unlocks" documenting Special Skaters / Custom Skaters / Skate 2 Skaters / Skate 1 Skaters categories,
+  the run-time builds from the player's own ISOs (skate2_data / skate1_data), and UNLOCK EVERYTHING (g_unlock_everything
+  = true in cas_unlock_policy.hpp: every unlock check granted — Dr Pepper promo pack, PS3 invite, hidden items, park
+  pieces, career rewards; runtime only, save never written); "What you need" now says "worlds, clothes and Free Play
+  skaters".
+- Ally folder built at `.TESTING BUILDS/Skate 3 CE - Ally` via `python tools/make_test_folder.py OUT --no-game-files`
+  (config.ini pre-seeded with the user's settings). Game exe built+packed OK (80,230,355 bytes, 71 MB program + 9 MB
+  packed / 32 files, S3PLYPK1 trailer present, sha256 matches sce-build.json, build_id 127747). The LAUNCHER step
+  FAILED: launcher/build.bat's tests fail against the uncommitted launcher/gui/game_settings_panel.py WIP (another
+  session's; the GAME_KEYS_ADDED tuple ("world_dmos", "exposure_ev", "verbose_log") looks malformed) — 2 failed,
+  296 passed. Worked around by copying the known-good launcher.exe from the current test folder. Caveats for the
+  user: turn launcher automatic updates OFF on the Ally (no gamedata/launcher settings there yet); the copied
+  launcher carries the older build's self-stamp (affects its update channel, not exe verification).
+- Other uncommitted WIP in the tree NOT from this session (flagged to the user, not documented in the README):
+  living_world re-added as a config switch (playtest_config.hpp, game_settings_panel.py — today), CE billboards
+  picker in the launcher settings panel (game_settings_panel.py), small hooks (create_skater.cpp, cas_sources.cpp,
+  pause_submenus.cpp, park_editor_host.hpp, progression_rewards.cpp — these support unlock-everything).
+- Git question answered in chat (not acted on): multiple remotes in one working copy is the standard fork workflow —
+  rename origin to upstream (l-S4M-l/Skate-3-Community-Edition), add the user's new repo as origin; fetch+merge
+  upstream/main to take in S3CE changes, push origin to publish. No second copy needed, metadata preserved. NOT done:
+  no remote changes, no commits, no pushes (repo rules: only on the user's word; the fork's uncommitted work needs
+  committing first, on its own branch per AGENTS.md).
+SKATE 1 MARQUEE FIXES ROUND 2 — MULTI-MESH, BOARD SKIP, HAIR CUT-OUT, BUILD FAILURE (2026-12-22, branch `main`, uncommitted;
+  user: "wtf even ingame the old and new board zclip together why is the old board even still loaded" / "u probably need to
+  get the game to read more mesh descriptors cause i think its a missing mesh issue" / "big blacks arms are still twisted").
+- DIAGNOSTIC TOOL: online/tools/skate1_probe.cpp (target skate3_skate1_probe, registered in online/CMakeLists.txt because
+  assets is processed before online). Dumps a recipe's components, per-part mesh descriptor counts, per-mesh vertices/
+  bounds/position-hash, material instances and classes (from the recipe XML), texture channel stats. Run with
+  SKATE1_DATA=<Skate1.iso>. Ground truth established (all RECOVERED from the ISO this session):
+  * Instance m drives mesh descriptor m with its FIRST material. Big_black's "Leg" file = his bare ARMS (mesh 0, x +-0.66,
+    skin class) + his PANTS (mesh 1, y 0..1, cloth class); reading only mesh 0 lost his legs. Chris_Cole's = clothed body
+    + bare arms. When instances < descriptors the extra descriptors re-use the SAME vertices for a subset pass (ip_eric
+    Leg, dem_bones Torso: identical position hashes) — not drawn twice. Rule implemented: read meshes
+    [0, min(descriptor count, instance count)); no instances -> mesh 0 only.
+  * The board z-clip: marquee recipes carry the pro's own skateboard as a component ("Equipment" on most pros,
+    "SkateBoard" on some; terry_kennedy's Equipment is a deck, z +-0.45 m, class normalSpecMapBoardMaterialClass). It was
+    baked into the character model AND the game adds the stock board = two boards. One pro's Equipment is cloth (wrist
+    items), so the skip is by material CLASS name containing "board" (parsed from the recipe XML <mat> entries), not by
+    slot name. Their own boards are NOT built yet (stock board ridden) — open follow-up.
+  * Hair: marquee hair materials carry only "transparency" + "detail" channels, NO diffuse. The old code erased
+    "transparency" then looked for "diffuse", found nothing, and fell back to a flat opaque grey = solid white beards.
+    The transparency map is the strand cards' map: colour where it carries one (gonzales, slappy), always the alpha
+    cut-out (Big_black/terry_kennedy are RGB 0). PROVISIONAL: the colour source of an RGB-0 map is unidentified (the
+    recipe XML's FE.hairColor is identical boilerplate on all 46 recipes; no vertex colours; no colour stream in the
+    vertex declarations) — those hairs render dark until identified.
+  * "bad function call" build failures: marquee_character was called without its banks std::function at three game-thread
+    sites (map load, Call Skater, Party Play ghosts); the empty function threw std::bad_function_call, the build failed,
+    and the STALE cache file loaded instead. Big_black.key was still "skate1_marquee_skater 3" (pre-rebind) because every
+    v4 rebuild failed this way — his twisted arms were the stale cache, not a failed rebind.
+  * THE CACHE LIVES AT <game CWD>/private/cas/skate1_marquee = ".TESTING BUILDS/Skate 3 Community Edition/gamedata/cache/
+    files/private/cas/skate1_marquee" — earlier sessions cleared the REPO-ROOT private/cas/skate1_marquee, which is not
+    the game's working directory, so the stale cache was never actually cleared.
+- Fixes implemented (uncommitted):
+  * skate1_skater.hpp: multi-mesh loop (per-mesh part with suffixed material name "Retail_<slot>_<m>", instance m's first
+    material), board-component skip by XML class, hair treatment uses the transparency map as the diffuse (authored colour
+    kept, no greying — no tint mechanism on marquee skaters) with the alpha cut-out mask x2.5 and masked-list entry.
+  * skate1_marquee_skater.hpp: parses the recipe XML <mat> id->class map and passes it to build_skate1_skater; cache key
+    v5 records "rebind 1/0" so a build without the rebind never satisfies one with it.
+  * main.cpp: the three game-thread marquee_character call sites now pass marquee_worker_banks; new
+    skate3_male_binds_from_disk() reads Skate 3's male inverse binds from local/cache/skaters/default.s3skater (else a
+    checkout's converted skater) so the rebind works on any thread without CAS live; marquee_character's skate1 branch
+    falls back to it.
+- USER CONFIRMED 2026-12-22 16:50 (screenshot): Big Black in game with straight arms, both legs, ONE board (no z-clip),
+  shaped beard — "LETS GOOOO YOURE THE GOOOAT". The multi-mesh read, board skip, rebind-from-disk and build-failure fixes
+  are verified working. Still open (honest caveats): RGB-0 hair maps (Big_black, terry_kennedy) render dark — their
+  colour source is unidentified (PROVISIONAL); the pros ride the stock board, their own boards are not built yet.
+- DEPLOYED 2026-12-22 16:43: skate 3.exe 70,487,040 bytes, build stamp 'skate1-multimesh-boardskip-hair', build clean
+  (0 errors/warnings, build/game Release). The REAL cache (gamedata/cache/files/private/cas/skate1_marquee) cleared;
+  skate2_marquee kept (no Skate 2 build-logic change; the call-site banks fix also covers its latent same bug).
+- NOT yet checked: user test pending at the time of this entry. Open follow-ups: the pros' own boards
+  (build <stem>.board.s3skater from the skipped board component), RGB-0 hair colour source, per-material-class shader
+  variants (skin meshes currently get the file's first variant, 'cloth'), Colin_Mckay's Hair component has models=2
+  (only the first is built).
+SKATE 1 IBM REBIND — TWISTED LIMBS FIX (2026-12-22, branch `main`, uncommitted; user: "big black is missing his legs and
+  its like all the bones in his arms have been twisted 360 degrees making his arms look like christmas crackers" / "weird
+  twisty arms" / "backwards bent broken fingers" / "white non-alpha beards/eyebrows" / board z-clip on picker swap).
+- Root cause (twisted limbs): build_skate1_skater composed parts with their OWN inverse bind matrices. Research
+  (CREATE_A_SKATER.md): "a Skate 1 part is bound with Skate 3's joints (skate3_binds: its own inverse binds turn the arm
+  twist joints up to 180 degrees apart)". CasLiveSkater replaces Skate 1 CAS parts' IBs with Skate 3's by upper-case joint
+  name (cas_live_skater.hpp:444); the marquee build path did not.
+- Fix: added public CasLiveSkater::skate3_joint_binds(female) wrapper over private skate3_binds(); build_skate1_skater
+  takes an optional `skate3_binds` map parameter and replaces each part's inverse_bind[j] with Skate 3's by upper-case
+  joint name before compose_cas_skater; marquee_character (main.cpp) passes &cas_live_skater().skate3_joint_binds(false)
+  when open_cas_live() && ready() (male: Skate 1 has no women). Cache key v4, cache cleared.
+- Deployed: skate 3.exe (70,476,288 bytes, build stamp 'skate1-ib-rebind'). NOT YET TESTED by the user.
+- STILL OPEN (not addressed in this build):
+  * White non-alpha beards/eyebrows: research says Skate 1 skin maps are pale and need tinting ("Skate 1's maps are pale,
+    its own skin program tints them"); the CAS path tints via profile text, the marquee path has no tint. May also be a
+    shader-variant issue for the Rostral part.
+  * Missing hands/legs on some characters: may be fixed by the IBM rebind (collapsed bones) or may need multi-mesh part
+    reading (Big Black's Leg has 2 mesh descriptors; mesh_index=0 reads only the first).
+  * Board z-clip when swapping picker previews: picker model-swap issue, not yet investigated; may be pre-existing.
+SKATE 1 BIG BLACK CRASH FIX — MISSING DIFFUSE (2026-12-22, branch `main`, uncommitted; user: "big black still has this
+  error: Missing native character texture").
+- Root cause: cas_part_missing_channels (cas_part_material.cpp:491) only checks roles 1-3 (normal/specular/alpha), never
+  role 0 (diffuse). build_cas_part_material exempts role 0 from its build-time channel check but still sets bit 0 in the
+  bank's required-texture mask (word 10). Skate 1 marquee Hair parts carry no diffuse texture in their recipes — so no
+  kind-5 map is produced, material.albedo stays 0, and attach_maps (skater_model.cpp:272) throws "Missing native character
+  texture" when bit 0 is set but native_textures[0]==0. Big Black's Hair triggered this.
+- Fix: explicit diffuse fallback in build_skate1_skater (skate1_skater.hpp) — if no "diffuse" channel exists in
+  in.textures after the recipe load + Skate 1 material fixes + cas_part_missing_channels stand-ins, add a 1x1 grey flat
+  diffuse. Cache key bumped to v3, cache cleared.
+- Deployed: skate 3.exe (70,475,264 bytes, build stamp 'skate1-diffuse-fallback'). NOT YET TESTED by the user.
+- Note: if other Skate 1 skaters also crash on hover, they have the same missing-diffuse hair; this fix covers all of them.
+SKATE 1 MATERIAL + CRASH FIXES (2026-12-22, branch `main`, uncommitted; user: "All the skate 1 characters look oiled up,
+  why is that" / Big Black crash "Missing native character texture" / "what is (IP)").
+- "Oiled up" look: Skate 1's diffuse alpha is 255, which Skate 3's cloth shader reads as maximum gloss. Fixed in
+  tools/deck_viewer/skate1_skater.hpp by porting cas_live_skater.hpp's foreign-parts material path: normal maps repacked
+  via assets::skate1_normal_to_skate3 (RGB→.ag); cloth gloss via assets::skate1_gloss_to_diffuse_alpha (specular red→
+  diffuse alpha, else alpha=34); hair gets the full cut-out treatment (diffuse alpha→alpha map mask x2.5, diffuse greyed,
+  gloss masked by cut-out). Added foreign_cosmetics.hpp include.
+- Big Black crash: his Leg part has 2 mesh descriptors; read_cas_part_geometry threw "expected one mesh descriptor,
+  found 2" and the part was skipped, leaving the model incomplete → "Missing native character texture" at render. Fixed
+  by passing mesh_index=0 to read_cas_part_geometry for all Skate 1 parts.
+- "(IP)" suffix removed from display names (user didn't know what it meant). ip_eric→"Eric", ip_mike1→"Mike" (trailing
+  digit stripped). Updated in pause_menu_host.hpp and skate1_marquee_skater.hpp.
+- Cache key bumped to "skate1_marquee_skater 2" + private/cas/skate1_marquee/ deleted so stale builds are rebuilt.
+- Deployed: skate 3.exe (70,474,752 bytes, build stamp 'skate1-material-fixes'). NOT YET TESTED by the user.
+SKATE 1 SKATERS IN FREE PLAY + SKATE 2 NAME FIXES (2026-12-22, branch `main`, uncommitted; user: "Rename these Skate 2
+  Skaters... Then work on Skate 1 Skaters" / "ok continue the plan").
+- Skate 2 name fixes (pause_menu_host.hpp): "security_03" displays as "Security Guard"; all *_prop recipes and cuz_can
+  filtered out; ai_skater_NN displays as "AI Skater NN". Also updated skate2_marquee_skater.hpp for consistency.
+- Skate 1 investigation (tools skate3_skate1_dump + skate3_skate1_marquee): Skate 1's marquee.big (84.5MB, EB BIG v3
+  container read by BigArchive) holds 46 .recipe files in binary v4 format — same field layout as Skate 2's v7, only the
+  version number differs. 46 matching .xml files (schema 5.5). 583 model files at data/content/marquee/model/<skater>/
+  <Component>/0x<id>.rx2 (same path pattern as Skate 2). Roster: 19 pros (Alex_chalmers, ali_boulala, Chris_Cole,
+  danny_way, jason_dill, mark_gonzales, mike_carroll, pj_ladd, rob_dyrdek, terry_kennedy...), specials (Big_black,
+  dem_bones, ip_eric, ip_fabio, ip_freeway, IP_joel, ip_mike1, ip_sammy, ip_seb, IP_shingo, ip_slappy), 12 Ambient_Skaters.
+- New files: assets/include/skate3/assets/skate1_data.hpp + assets/src/skate1_data.cpp (Skate1Big wraps BigArchive with
+  the Skate2Big interface; Skate1Characters opens createacharacter.big + marquee.big). tools/deck_viewer/skate1_skater.hpp
+  (build_skate1_skater — simplified from build_skate2_skater, no morphs/colours needed for marquee). tools/deck_viewer/
+  skate1_marquee_skater.hpp (recipe listing, build, cache to private/cas/skate1_marquee/, display names).
+- recipe_components() (online/src/remote_look.cpp): version check extended to accept v4 as well as v7 — the field layout
+  is identical, only the version u32 differs.
+- UI (pause_menu_host.hpp): "Skate 1 Skaters:" category after "Skate 2 Skaters:". Rows use "s1:" prefix. Display names:
+  Ambient_Skater_NN -> "AI Skater NN", ip_* -> "Name (IP)", else prettified. Non-skater recipes (hand, photographer_mike,
+  tutorial_skater, a_hero_skater) filtered out.
+- Routing (main.cpp): freeplay_row_model() maps "s1:" to private/cas/skate1_marquee/; freeplay_model_available() checks
+  Skate 1 marquee.big; marquee_character() routes folder=="skate1_marquee" to skate1_marquee_skater_cached().
+- read_cas_part_geometry() auto-detects Skate 1 meshes (0x00EB0000 tRMeshData vs Skate 3's 0x00EB0023) — no changes needed.
+- Deployed: .TESTING BUILDS/Skate 3 Community Edition/skate 3.exe (70,473,728 bytes, Release from build/game, build stamp
+  'skate1-skaters'). NOT YET TESTED IN-GAME by the user.
+- Open / untested: whether Skate 1 v4 recipes parse correctly through the v7 code path (field layout assumed identical —
+  verified only at the header level, not the full LOD/material structure). Whether Skate 1 material classes shade correctly
+  through Skate 3's effects. Whether the built models animate correctly as the player character. Skate 1 skeleton
+  compatibility with Skate 3's animation system is assumed from research/CREATE_A_SKATER.md:655 but not verified in-game.
+SKATE 2 SKATERS IN FREE PLAY SELECTION (2026-12-22, branch `main`, uncommitted; user: "ok do phase 2" / "ok now skate 2 skater time").
+- Phase 1 investigation (read-only tool `skate3_skate2_marquee_dump`): Skate 2's marquee.big holds 63 .recipe files in binary v7
+  format — the SAME format `recipe_components()` (online/src/remote_look.cpp:322) already parses for online play. Both .recipe
+  (binary) and .xml versions exist per skater. Roster: 20+ pros (tony_hawk, bam_margera, chris_cole, danny_way, eric_koston,
+  pj_ladd, rob_dyrdek, terry_kennedy...), specials (big_black, cuz, dem_bones, sammy, seb, shingo, slappy, freeway, mike,
+  security_03, tutorial_male), 9 AI skaters (ai_skater_01..09). Props (z_*) filtered out.
+- New header `tools/deck_viewer/skate2_marquee_skater.hpp`: `skate2_marquee_recipes()` lists .recipe entries from Skate 2's
+  marquee.big via the new `Skate2Big::entries_with_prefix()` / `Skate2Characters::big()` accessors (added to
+  assets/include/skate3/assets/skate2_data.hpp + assets/src/skate2_data.cpp). `build_skate2_marquee_skater()` reads a .recipe,
+  parses with `recipe_components()`, constructs a Skate2Look (category="marquee", no morphs/colours), calls the existing
+  `build_skate2_skater()`. `skate2_marquee_skater_cached()` caches to private/cas/skate2_marquee/<recipe>.s3skater (same
+  .key-sidecar pattern as marquee_skater_cached()).
+- UI (viewer/examples/pause_menu_host.hpp ~line 4545): new "Skate 2 Skaters:" category after "Special Skaters:". Rows use
+  recipe prefix "s2:" (e.g. "s2:tony_hawk"). Added skate2_data.hpp / skate2_world.hpp includes.
+- Model routing (tools/deck_viewer/main.cpp): `freeplay_row_model()` returns private/cas/skate2_marquee/<name>.s3skater for
+  "s2:"-prefixed recipes; `freeplay_model_available()` checks Skate 2 marquee.big for the .recipe; `marquee_character()`
+  routes folder=="skate2_marquee" to `skate2_marquee_skater_cached()`.
+- Build fixes (pre-existing breaks on main, NOT from this session's feature code):
+  1. assets/src/object_dropper.cpp: MSVC C4702 false positive (unreachable code) on the diffuse-texture for loop at ~line 478,
+     from the world-dmos merge fc148646. Fixed with file-scope `#pragma warning(disable : 4702)` guarded by `#if defined(_MSC_VER)
+     && !defined(__clang__)`.
+  2. viewer/CMakeLists.txt: added `/bigobj` to skate3_debug_viewer (debug_viewer.cpp exceeded section limit from the previous
+     session's billboard PNG changes).
+- Deployed: .TESTING BUILDS/Skate 3 Community Edition/skate 3.exe (70,445,056 bytes, Release from build/game, build stamp
+  'skate2-skaters'). NOT YET TESTED IN-GAME by the user.
+- Open / untested: whether the built Skate 2 skater models animate and play correctly as the player character (build_skate2_skater
+  was designed for online puppets — "no cloth; board parts skipped"). Whether the skeleton retargeting works for player use.
+  Skate 1 skaters not started (no builder exists).
 STUMBLES AND BAILS AS SKATE 3: DARK CATCHES NO LONGER TWIST THE SKATER, BAILS OUT OF A STUMBLE NO LONGER LAUNCH (2026-12-22, branch
   `bail-physics2`, side session of Core: S3CE; user: "do a deep dive and repair on the bailing physics and the tripping when landing in a dark
   catch like it feels like wrong and sometimes in bails your far more likely to shoot off instead of just bailing normally"). research/BAILS.md
@@ -556,6 +733,19 @@ GRAPHICS OVERHAUL: MENU TIDY, PRESETS FIRST (2026-12-21, branch `go-presets-top`
   A hidden screenshot of the page was not possible: the Mods panel opens (host= menu input) but is not in the --screenshot capture;
   mods_check's visible-text dump of the page is the evidence. Not checked: by hand.
 - State: committed on the branch; not pushed before 14:00 (user's word).
+MP3/MAX PAYNE REMOVED — REVERTED TO UNLOCKABLES + DIFFICULTIES ONLY (2026-12-21, branch `main`, uncommitted; user: "fuck it remove all the max payne shit get it back to when it only had the extra unlockables and extra difficulties").
+- REVERTED all MP3/Max Payne work: C++ retargeting changes (world-space delta, driven-ancestor, rest_orient/bind_orient,
+  S3RST02 format) in full_character.cpp/hpp, skater_model.cpp/hpp, cas_part_geometry.cpp, custom_cosmetics.cpp — all
+  git-checkout reverted to commit dec293bf (the original full-character system). Converter scripts, extracted files,
+  deployed GLBs, TEST_MP3.cmd all deleted. research/private/ emptied of MP3 files.
+- KEPT (uncommitted, on main): UNLOCK EVERYTHING (cas_unlock_policy.hpp g_unlock_everything + checks in cas_sources.cpp,
+  create_skater.cpp, pause_submenus.cpp, progression_rewards.cpp, park_editor_host.hpp, pause_menu_host.hpp) and
+  extra difficulties (motorized + test physics modes in main.cpp, pause_submenus.cpp "#Test" label).
+- MP3 retargeting was never solved: 90-180° per-bone bind orientation differences between MP3's rig and the game's.
+  Tried: local-space retargeting, world-space retargeting, orientation alignment in converter (tears mesh), position
+  alignment + vertex re-binding (folds character in half). None fully worked. Full character system (dec293bf) remains
+  for future use.
+- State: uncommitted, on main. Exe rebuilt without MP3 changes.
 
 GRAPHICS OVERHAUL: DRIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
   graphics overhaul settings as a preset"). research/modding/SKY_FILES.md "Shipped looks".

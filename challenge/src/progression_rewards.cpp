@@ -3,6 +3,7 @@
 // RewardTracker and the team. Ported from the trace in the career-story notes (tu3-natives-progression.md; summary in
 // research/CAREER_STORY.md section 10). Every rule here is RECOVERED from the TU3 code at the address named beside it.
 #include "skate3/assets/native_unlock_save.hpp"
+#include "skate3/assets/cas_unlock_policy.hpp"
 #include "skate3/challenge/graph_data.hpp"
 #include "skate3/challenge/progression.hpp"
 #include <algorithm>
@@ -61,6 +62,7 @@ int Progression::unlock_category(std::string_view name) {
 const char* Progression::unlock_category_name(std::uint32_t category) { return category < 13 ? kCategories[category] : ""; }
 
 bool Progression::is_unlocked(std::uint32_t category, std::uint32_t id, bool check_dlc) const {
+    if (assets::cac::g_unlock_everything) return true; // UNLOCK EVERYTHING
     const auto has = [&](const std::vector<Unlockable>& list) {
         return std::any_of(list.begin(), list.end(), [&](const Unlockable& u) { return u.category == category && u.id == id; });
     };

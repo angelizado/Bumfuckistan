@@ -58,6 +58,21 @@ Skate2Big::Skate2Big(const std::filesystem::path& path) : path_(path) {
 
 bool Skate2Big::contains(std::string_view path) const { return entries_.contains(key(path)); }
 
+std::vector<std::string> Skate2Big::entries() const {
+    std::vector<std::string> out;
+    out.reserve(entries_.size());
+    for (const auto& [k, _] : entries_) out.push_back(k);
+    return out;
+}
+
+std::vector<std::string> Skate2Big::entries_with_prefix(std::string_view prefix) const {
+    const std::string p = key(prefix);
+    std::vector<std::string> out;
+    for (const auto& [k, _] : entries_)
+        if (k.compare(0, p.size(), p) == 0) out.push_back(k);
+    return out;
+}
+
 std::optional<std::vector<std::uint8_t>> Skate2Big::read(std::string_view path) const {
     const auto found = entries_.find(key(path));
     if (found == entries_.end()) return std::nullopt;
@@ -126,6 +141,10 @@ std::shared_ptr<const AttribDatabase> skate2_vault(const std::filesystem::path& 
 
 bool Skate2Characters::has(std::string_view category) const {
     return category == "createacharacter" ? static_cast<bool>(cas_) : category == "marquee" ? static_cast<bool>(marquee_) : false;
+}
+
+const Skate2Big* Skate2Characters::big(std::string_view category) const {
+    return category == "createacharacter" ? cas_.get() : category == "marquee" ? marquee_.get() : nullptr;
 }
 
 std::optional<std::vector<std::uint8_t>> Skate2Characters::read(std::string_view category, std::string_view path) const {

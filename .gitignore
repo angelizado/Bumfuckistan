@@ -39,3 +39,6 @@ __pycache__/
 
 # Blender keeps the last save of a .blend beside it
 *.blend1
+
+# Delivery staging from other sessions (built exes carry the derived online secret; never commit).
+/share/

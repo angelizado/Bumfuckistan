@@ -321,7 +321,10 @@ Bytes unbase64(std::string_view text) {
 // Where a v7 recipe's has-customizations byte is: its header and parts walked as read_recipe walks them (`out`: the parts).
 std::size_t recipe_parts_end(ByteSpan recipe, std::vector<Skate2Look::Component>* out = nullptr, std::string* schema = nullptr) {
     BigEndian r(recipe);
-    if (r.u32() != 7) throw LookError("recipe version");
+    // Version 7: Skate 2's CharacterEntity::Pack (the online protocol). Version 4: Skate 1's marquee .recipe files
+    // (assets/skate1_data.hpp), the same field layout with an older version number (research/CREATE_A_SKATER.md).
+    const std::uint32_t version = r.u32();
+    if (version != 7 && version != 4) throw LookError("recipe version");
     const auto schema_name = r.text(r.u32(), 96, "schema name");
     if (schema) *schema = schema_name;
     r.u32(); r.u32(); r.u32();

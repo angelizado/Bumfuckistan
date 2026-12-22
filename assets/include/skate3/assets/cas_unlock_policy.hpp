@@ -48,4 +48,10 @@ constexpr bool port_code_gated_unlock(std::string_view unlock) {
     return false;
 }
 
+// ==== UNLOCK EVERYTHING (user request) ==== When true, every unlock check in the game returns granted.
+// Covers CAS items, hidden unlocks, Free Play characters, park pieces, promo challenges — everything.
+// Runtime override only: the save file is never written, so legit unlocks are untouched.
+// Set false to restore normal unlock behaviour.
+inline bool g_unlock_everything = true;
+
 } // namespace skate3::assets::cac

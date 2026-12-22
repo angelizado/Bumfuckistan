@@ -9,6 +9,7 @@
 #include "skate3/assets/custom_fonts.hpp"  // ==== Custom Font ==== custom_label_scale
 #include "skate3/assets/crossbar_menu.hpp" // FeBlur (the editor's FE blur ramp)
 #include "skate3/assets/native_unlock_save.hpp"
+#include "skate3/assets/cas_unlock_policy.hpp"
 #include "skate3/assets/park_budget.hpp"
 #include "skate3/assets/park_godhand.hpp"
 #include "skate3/assets/pause_submenus.hpp"
@@ -480,6 +481,7 @@ inline void load_unlock_data(const sa::AttribDatabase* db) {
 inline sa::ParkEditModel::UnlockState unlock_state(const std::string& tag) {
     sa::ParkEditModel::UnlockState u;
     if (tag.empty()) return u;
+    if (sa::cac::g_unlock_everything) { u.unlocked = true; return u; } // UNLOCK EVERYTHING
     const auto id = sa::native_unlock_name_hash(tag);
     const std::pair<std::uint32_t, std::uint32_t> key{sa::unlock_skatepark_set, id};
     u.unlocked = unlock_query && unlock_query(sa::unlock_skatepark_set, tag);

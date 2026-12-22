@@ -104,6 +104,7 @@ add_library(skate3_assets STATIC
   src/skate2_data.cpp
   src/skate2_world.cpp
   src/skate2_grade.cpp
+  src/skate1_data.cpp
   src/skate1_world.cpp
   src/skate1_challenges.cpp
   src/skate_it_world.cpp
@@ -248,6 +249,27 @@ add_executable(skate3_big_grep tools/big_grep.cpp)
 target_link_libraries(skate3_big_grep PRIVATE skate3_assets)
 if(MSVC)
   target_compile_options(skate3_big_grep PRIVATE /W4 /WX /permissive-)
+endif()
+
+# Read-only investigation: list Skate 2 marquee.big entries and dump recipe file formats.
+add_executable(skate3_skate2_marquee_dump tools/skate2_marquee_dump.cpp)
+target_link_libraries(skate3_skate2_marquee_dump PRIVATE skate3_assets)
+if(MSVC)
+  target_compile_options(skate3_skate2_marquee_dump PRIVATE /W4 /WX /permissive-)
+endif()
+
+# Read-only investigation: list Skate 1 BIG archives and search for character/skater/recipe data.
+add_executable(skate3_skate1_dump tools/skate1_dump.cpp)
+target_link_libraries(skate3_skate1_dump PRIVATE skate3_assets)
+if(MSVC)
+  target_compile_options(skate3_skate1_dump PRIVATE /W4 /WX /permissive-)
+endif()
+
+# Read-only investigation: dump Skate 1 marquee.big entries and recipe formats.
+add_executable(skate3_skate1_marquee tools/skate1_marquee.cpp)
+target_link_libraries(skate3_skate1_marquee PRIVATE skate3_assets)
+if(MSVC)
+  target_compile_options(skate3_skate1_marquee PRIVATE /W4 /WX /permissive-)
 endif()
 
 add_executable(skate3_attrib_class_layout tools/attrib_class_layout.cpp)

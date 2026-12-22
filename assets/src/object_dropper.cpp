@@ -14,6 +14,14 @@
 #include <map>
 #include <stdexcept>
 
+// MSVC /W4 /WX false positive (C4702) on the diffuse-texture loop in load_dropper_object (line ~478):
+// the compiler's reachability analysis incorrectly marks the for loop over tex_arena.textures as unreachable
+// when it follows a single-line try/catch. The code is reachable in both the throw and non-throw paths.
+// TODO: report to the world-dmos branch author; remove this once MSVC fixes the analysis.
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(disable : 4702)
+#endif
+
 namespace skate3::assets {
 namespace {
 

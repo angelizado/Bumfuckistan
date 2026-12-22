@@ -11,6 +11,7 @@ they are not repeated here.
 from __future__ import annotations
 
 import re
+import shutil
 from pathlib import Path
 
 from PyQt5.QtCore import QFileSystemWatcher, Qt, QTimer
@@ -44,7 +45,10 @@ DEV_KEYS_ADDED = [("gpu_limit_on", "on", ("GPU limit (on / off): on = the game u
 # is on Settings > Game before the game has run once (the game writes the key itself at its first start).
 GAME_KEYS_ADDED = [("verbose_log", "off", ("Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the",
                                            "frame times and the memory. Turn it on, play until the problem shows, then send the log."),
-                    ("fullscreen", "vsync", "fps_counter", "max_fps"))]
+                    ("fullscreen", "vsync", "fps_counter", "max_fps")),
+                   ("living_world", "off", ("Living world (on / off): pedestrians, traffic and AI skaters in the open-world maps. How many of each follows",
+                                            "Start > Free Play > X Settings (traffic / pedestrians / AI skaters)."),
+                    ("world_dmos", "exposure_ev", "verbose_log"))]
 
 
 # Keys of older builds' config.ini that have no switch any more: every game goes online when the player picks something online.
@@ -247,6 +251,31 @@ class GameSettingsPanel(QWidget):
                     editor = self._editor(setting)
                     card.add_row(setting_row(title, text, editor, below=setting.kind == "text", tooltip=setting.key))
                 layout.addWidget(card)
+            # ==== CE billboards ==== custom art PNGs in gamedata/ (the game loads them at startup, falling back to the built-in
+            # pictures). Not config.ini keys: files the launcher copies into gamedata/ beside config.ini.
+            if not self.developer and self.path is not None:
+                layout.addSpacing(10)
+                layout.addWidget(section_title("Billboards"))
+                card = SettingsCard()
+                gamedata = self.path.parent
+                for label, fname, hint in (("Wide billboard", "ce_billboard_wide.png", "Shown on wide ad billboards (2:1)"),
+                                            ("Tall billboard", "ce_billboard_tall.png", "Shown on tall ad billboards (1:2)")):
+                    row = QWidget()
+                    line = QHBoxLayout(row)
+                    line.setContentsMargins(0, 0, 0, 0)
+                    current = gamedata / fname
+                    status = QLabel("Custom art set" if current.is_file() else "Built-in art")
+                    status.setObjectName("settingDescription")
+                    line.addWidget(status, 1)
+                    pick = QPushButton("Pick PNG...")
+                    pick.clicked.connect(lambda _=False, f=fname, s=status: self._pick_billboard(f, s))
+                    line.addWidget(pick)
+                    if current.is_file():
+                        clear = QPushButton("Clear")
+                        clear.clicked.connect(lambda _=False, f=fname, s=status: self._clear_billboard(f, s))
+                        line.addWidget(clear)
+                    card.add_row(setting_row(label, hint, row, below=False, tooltip=fname))
+                layout.addWidget(card)
         self.setup_button.setVisible(not self.developer and self.path is not None)
         layout.addStretch(1)
         self.scroll.setWidget(body)
@@ -314,6 +343,32 @@ class GameSettingsPanel(QWidget):
             chosen = str(Path(chosen))
             edit.setText(chosen)
             self._write(setting, chosen)
+
+    def _pick_billboard(self, fname: str, status: QLabel) -> None:
+        """Copy a custom billboard PNG into gamedata/ (the game loads it at startup, falling back to the built-in art)."""
+        if self.path is None:
+            return
+        start = str(self.path.parent)
+        chosen, _ = QFileDialog.getOpenFileName(self, f"Pick the {fname} art", start, "PNG images (*.png);;All files (*)")
+        if not chosen:
+            return
+        try:
+            shutil.copy2(chosen, self.path.parent / fname)
+            status.setText("Custom art set")
+            self._build()
+        except OSError as exc:
+            status.setText(f"Copy failed: {exc}")
+
+    def _clear_billboard(self, fname: str, status: QLabel) -> None:
+        """Remove the custom billboard PNG from gamedata/ (the game falls back to the built-in art)."""
+        if self.path is None:
+            return
+        try:
+            (self.path.parent / fname).unlink(missing_ok=True)
+            status.setText("Built-in art")
+            self._build()
+        except OSError as exc:
+            status.setText(f"Clear failed: {exc}")
 
     def _write(self, setting: Setting, value: str) -> None:
         if self.settings is None or setting.value == value:

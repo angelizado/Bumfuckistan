@@ -2,7 +2,7 @@
 
 Skate 3 Community Edition (CE) is a native PC rewrite of **Skate 3** (Xbox 360, Title Update 3), written in C++ with a
 Vulkan renderer. It is not an emulator: it reads the game data from **your own copy of Skate 3** and runs it natively on
-Windows. On top of the original game it adds online play, Skate 1 and Skate 2 worlds and clothes, a mod system with a
+Windows. On top of the original game it adds online play, Skate 1 and Skate 2 worlds, clothes and skaters, a mod system with a
 launcher, a Replay Editor with video export, and a long list of quality-of-life options.
 
 > **You need your own legitimate copy of Skate 3** (an Xbox 360 disc image plus Title Update 3). This project contains no
@@ -43,6 +43,21 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - **skate.Park editor**, with the Object Dropper.
 - **Living world** (pedestrians, traffic and AI skaters, including Skate 1 and Skate 2 peds and cars): optional and still
   being worked on, off by default.
+
+### Free Play characters and unlocks
+- **More Free Play characters**: the picker gains **Special Skaters:** (Skate 3's own marquee characters that never made
+  the retail roster — Big Black, Dem Bones, The Deerman, Lizard King, Coach Frank, Cuz, Seb, Shingo and more),
+  **Custom Skaters:** (any `.s3skater` bundle dropped in `private/npcs/pros_f` or `private/npcs/pros` is picked up
+  automatically, named from its file), **Skate 2 Skaters:** and **Skate 1 Skaters:** (those games' own marquee rosters —
+  Terry Kennedy, Mark Gonzales, Danny Way and the rest).
+- **Skate 2 / Skate 1 skaters are built at run time from your own copies** of those games, the same way their worlds and
+  clothes are: recipes, meshes, textures and skeletons read straight from the disc images and rebound onto Skate 3's
+  skeleton — no converted assets shipped. Set `skate2_data` / `skate1_data` in `gamedata\config.ini` to your disc images
+  (the same files their worlds and clothes use). Without them those two categories simply do not appear. They ride the
+  stock board for now.
+- **Unlock everything**: every unlock check in the game returns granted — CAS items (including the hidden promo packs
+  like the Dr Pepper pack and the PS3 invite), Free Play characters, park pieces and career rewards. Runtime only: the
+  save file is never written, so your legitimate unlocks are untouched.
 
 ### Online
 - Sign in from the pause menu or Options and skate with others on the Skate 2 PC port community servers.
@@ -112,7 +127,7 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
   - **Title Update 3**: the package `TU_12K2276_000000C000000.00000000000O3`, or its `default.xexp`. Other title
     updates are not accepted.
 - Optional: your Skate 3 DLC packages, your own **Skate 2** (disc image or extracted folder, plus its DLC) and your own
-  **Skate 1** (disc image or extracted folder) for their worlds and clothes.
+  **Skate 1** (disc image or extracted folder) for their worlds, clothes and Free Play skaters.
 - A controller (Xbox or PlayStation) is recommended; keyboard works too.
 
 ### Steps

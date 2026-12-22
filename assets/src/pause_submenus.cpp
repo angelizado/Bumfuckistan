@@ -5,6 +5,7 @@
 #include "skate3/assets/cheat_codes.hpp"
 #include "skate3/assets/profile_save.hpp"
 #include "skate3/assets/cas_sources.hpp"
+#include "skate3/assets/cas_unlock_policy.hpp"
 #include "skate3/assets/apt_script.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/game_data.hpp"
@@ -576,7 +577,7 @@ void ProfileScreen::on_prepare() {
         if (row.unlock) {
             const auto& [category, name] = *row.unlock;
             const auto id = native_unlock_name_hash(name);
-            const bool admitted = (unlocks && unlocks->contains(category, id)) || (sources && sources->dlc_granted(category, id));
+            const bool admitted = cac::g_unlock_everything || (unlocks && unlocks->contains(category, id)) || (sources && sources->dlc_granted(category, id));
             if (!admitted) continue;
         }
         (row.milestone ? milestones_ : groups_).push_back(&row);
@@ -847,7 +848,7 @@ enum SettingsRowId {
     };
 constexpr int kHostScreen = 1000, kHostEntry = 2000, kHostControl = 3000, kHostRow = 10000;
 constexpr std::array<const char*, 5> kDifficulty{"ID_GAMESETTINGS_DIFFICULTY_EASY", "ID_GAMESETTINGS_DIFFICULTY_NORMAL", "ID_GAMESETTINGS_DIFFICULTY_HARDCORE",
-                                                 "ID_GAMESETTINGS_DIFFICULTY_MOTORIZED", "ID_GAMESETTINGS_DIFFICULTY_TEST"};
+                                                 "ID_GAMESETTINGS_DIFFICULTY_MOTORIZED", "#Test"};
 const char* on_off(bool v) { return v ? "ID_COMMON_ON" : "ID_COMMON_OFF"; }
 // HOST: UTF-8 -> a "#" literal in UTF-16 (the menu font has Latin-1, e.g. the degree sign).
 std::u16string literal_utf16(const std::string& value) {
@@ -1361,7 +1362,7 @@ void OptionsScreen::change(int row, int direction) { // ReceiveInput 0x8260C258,
     case row_auto_sign_in: toggle(settings_.auto_sign_in); break; // off: a warning popup (0x8260E068) not shown here
     case row_units: settings_.units = settings_.units ? 0 : 1; break;
     case row_transparency: toggle(settings_.grind_transparency); break;
-    case row_difficulty: settings_.difficulty = ((settings_.difficulty + direction) % 3 + 3) % 3; break; // 0 Easy, 1 Normal, 2 Hardcore
+    case row_difficulty: settings_.difficulty = ((settings_.difficulty + direction) % 5 + 5) % 5; break; // 0 Easy, 1 Normal, 2 Hardcore, 3 Motorized, 4 Test
     case row_hom_mode: settings_.hom_mode = settings_.hom_mode ? 0 : 1; break;
     default:
         if (row >= row_skatefeed_bootflow && row <= row_skatefeed_status) toggle(settings_.skatefeed[static_cast<std::size_t>(row - row_skatefeed_bootflow)]);
@@ -1569,7 +1570,8 @@ std::optional<AptValue> OptionsScreen::native(std::string_view object, std::stri
     if (method == "GameSettings_GetValueDescription") { // 0x825A6E88: the Play Mode row only
         if (row != row_difficulty) return AptValue::of("#");
         static constexpr std::array<const char*, 5> kDescriptions{"ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_EASY", "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_NORMAL",
-            "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_HARDCORE", "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_MOTORIZED", "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_TEST"};
+            "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_HARDCORE", "#Motorized board physics: increased power, speed and pop. No assists.",
+            "#Developer test mode. Physics tuning may be unstable."};
         return AptValue::of(kDescriptions[static_cast<std::size_t>(std::clamp(settings_.difficulty, 0, 4))]);
     }
     if (method == "GameSettings_GetButtonHelpTextA") return AptValue::of(row >= 0 && static_cast<std::size_t>(row) < rows.size() && rows[static_cast<std::size_t>(row)].widget == "option" ? "ID_COMMON_SELECT" : "#");

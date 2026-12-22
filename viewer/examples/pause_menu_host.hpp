@@ -26,6 +26,10 @@
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
 #include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== the Game row's Skate It (find_skate_it_world)
+#include "skate3/assets/skate2_data.hpp" // ==== Free Play characters ==== Skate 2's marquee.big recipes (Skate 2 Skaters category)
+#include "skate3/assets/skate2_world.hpp" // ==== Free Play characters ==== find_skate2_data()
+#include "skate3/assets/skate1_data.hpp" // ==== Free Play characters ==== Skate 1's marquee.big recipes (Skate 1 Skaters category)
+#include "skate3/assets/skate1_world.hpp" // ==== Free Play characters ==== find_skate1_data()
 #include "skate3/assets/crossbar_menu.hpp"
 #include "skate3/assets/challenge_map.hpp"
 #include "skate3/assets/mission_entry.hpp"
@@ -91,6 +95,7 @@
 #include <filesystem>
 #include <fstream>
 #include "skate3/assets/native_unlock_save.hpp"
+#include "skate3/assets/cas_unlock_policy.hpp"
 #include "../src/mixmap_runtime.hpp"
 #include "../src/rwac/fe_hud.hpp"
 #include <functional>
@@ -185,6 +190,7 @@ inline std::vector<std::string> saved_character_unlocks(const assets::NativeUnlo
     for(std::string line;std::getline(input,line);){
         std::istringstream row(line);std::string group,recipe;
         if(!std::getline(row,group,'|')||!std::getline(row,recipe,'|'))continue;
+        if(assets::cac::g_unlock_everything){names.insert(recipe);continue;} // UNLOCK EVERYTHING
         const auto id=assets::native_unlock_name_hash(recipe);
         if(chunk.contains(assets::unlock_characters,id)||(dlc&&dlc->dlc_granted(assets::unlock_characters,id)))names.insert(recipe);
     }
@@ -4466,7 +4472,8 @@ private:
             // HOST: the strings are literal (their FE label ids are not recovered).
             spawn_model.rows.push_back({"",text16("You"),true,false});
             spawn_model.rows.push_back({"player",text16("The Legend"),false,false});
-            std::vector<assets::SpawnSkaterModel::Row> pros,others;
+            std::vector<assets::SpawnSkaterModel::Row> pros,others,custom;
+            std::set<std::string> roster_recipes; // every recipe the roster added, to skip duplicates in the auto-discovery
             std::optional<assets::BigArchive> marquee; // ==== Free Play characters ==== the game's marquee.big (its recipes enable rows)
             {std::error_code ec;std::filesystem::path path=o.game_big_dir?o.game_big_dir->parent_path()/"content/marquee.big":std::filesystem::path{};
                 if(path.empty()||!skate3::io::exists(path,ec))path=resolve_demo_asset("skate 3 data/game/data/content/marquee.big");
@@ -4476,7 +4483,7 @@ private:
                 std::vector<std::string> fields;std::istringstream stream(line);for(std::string field;std::getline(stream,field,'|');)fields.push_back(std::move(field));
                 if(fields.size()!=6)throw std::runtime_error("Invalid original FreePlay roster; regenerate tools/cas/export_freeplay_roster.py");
                 if(fields[3]=="1")roster_initial_.insert(fields[1]); // ==== Call Skater ==== the native seeds (build_call_skater_rows)
-                const bool unlocked=fields[3]=="1"||o.all_skaters||std::find(o.unlocked_skater_recipes.begin(),o.unlocked_skater_recipes.end(),fields[1])!=o.unlocked_skater_recipes.end();
+                const bool unlocked=assets::cac::g_unlock_everything||fields[3]=="1"||o.all_skaters||std::find(o.unlocked_skater_recipes.begin(),o.unlocked_skater_recipes.end(),fields[1])!=o.unlocked_skater_recipes.end();
                 if(!unlocked)continue;
                 assets::SpawnSkaterModel::Row row;row.recipe=fields[1];row.regular_stance=fields[4]=="1";
                 row.name=pause_localization->find(fields[2]).value_or(text16(fields[1]));
@@ -4484,10 +4491,144 @@ private:
                 // ==== Free Play characters ==== a skater the game can build: his marquee recipe (the deck viewer builds him from
                 // marquee.big, marquee_skater.hpp), else a converted bundle. Never another character in his place.
                 row.enabled=skate3::io::exists(native)||(marquee&&marquee->find("data/content/recipe/marquee/"+row.recipe+".xml"));
+                roster_recipes.insert(row.recipe);
                 if(fields[0]=="pro")pros.push_back(std::move(row));else if(fields[0]=="other")others.push_back(std::move(row));
             }
+            // ==== custom skaters ==== auto-discover .s3skater bundles not in the roster (user request): scan the same folders
+            // freeplay_row_model() reads, so the model pipeline needs no changes. Names come from the filename.
+            {
+                const auto prettify=[](std::string s){ // "my_cool_skater" -> "My Cool Skater"
+                    bool cap=true;
+                    for(char& c:s){ if(c=='_'){c=' ';cap=true;} else if(cap){c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));cap=false;} }
+                    return s;
+                };
+                for(const char* dir : {"private/npcs/pros_f", "private/npcs/pros"}) {
+                    const auto folder=resolve_demo_asset(dir);
+                    std::error_code ec;
+                    if(!skate3::io::exists(folder,ec)||ec)continue;
+                    skate3::io::directory_iterator it(folder,ec),end;
+                    if(ec)continue;
+                    for(;it!=end;++it) {
+                        const auto& entry=*it;
+                        if(!entry.is_regular_file()||entry.path().extension()!=".s3skater")continue;
+                        const auto recipe=entry.path().stem().string();
+                        if(roster_recipes.count(recipe))continue; // already in the roster
+                        roster_recipes.insert(recipe);
+                        assets::SpawnSkaterModel::Row row;
+                        row.recipe=recipe;
+                        row.name=text16(prettify(recipe));
+                        row.regular_stance=true;
+                        row.enabled=true;
+                        custom.push_back(std::move(row));
+                    }
+                }
+            }
             const auto append_group=[&](auto& rows,std::u16string title){if(rows.empty())return;std::sort(rows.begin(),rows.end(),[](const auto& a,const auto& b){return a.name<b.name;});spawn_model.rows.push_back({"",std::move(title),true,false});for(auto& row:rows)spawn_model.rows.push_back(std::move(row));};
-            append_group(pros,u"Pro Skaters:");append_group(others,u"Other Skaters:");
+            append_group(pros,u"Pro Skaters:");append_group(others,u"Other Skaters:");append_group(custom,u"Custom Skaters:");
+            // ==== special skaters ==== characters in marquee.big not in the retail roster (big_black, story characters,
+            // specials). They build from marquee.big like the pros (marquee_character -> marquee_recipe_model).
+            {
+                std::vector<assets::SpawnSkaterModel::Row> special;
+                static const std::pair<const char*,const char*> kSpecial[] = {
+                    {"alex_chalmers","Alex Chalmers"}, {"big_black","Big Black"}, {"coach_frank","Coach Frank"},
+                    {"cuz","Cuz"}, {"dem_bones","Dem Bones"}, {"deerman_of_darkwoods","The Deerman"},
+                    {"giovanni_reda","Giovanni Reda"}, {"lizard_king","Lizard King"}, {"sammy","Sammy"},
+                    {"seb","Seb"}, {"shingo","Shingo"}, {"skate_ambassador","Skate Ambassador"},
+                };
+                for(const auto& [recipe,display] : kSpecial) {
+                    if(roster_recipes.count(recipe))continue; // already in the roster
+                    const auto native=resolve_demo_asset(std::filesystem::path("private/npcs/pros_f")/(std::string(recipe)+".s3skater"));
+                    const bool available=skate3::io::exists(native)||(marquee&&marquee->find("data/content/recipe/marquee/"+std::string(recipe)+".xml"));
+                    if(!available)continue;
+                    roster_recipes.insert(recipe);
+                    assets::SpawnSkaterModel::Row row;row.recipe=recipe;row.regular_stance=true;
+                    row.name=text16(display);row.enabled=true;
+                    special.push_back(std::move(row));
+                }
+                append_group(special,u"Special Skaters:");
+            }
+            // ==== Skate 2 skaters ==== Skate 2's marquee roster from the player's Skate 2 data (skate2_data config /
+            // SKATE2_DATA env), read at run time from Skate 2's own marquee.big. Recipes carry the "s2:" prefix so
+            // freeplay_row_model() / marquee_character() route them to the Skate 2 builder (skate2_marquee_skater.hpp).
+            {
+                std::vector<assets::SpawnSkaterModel::Row> skate2_rows;
+                try {
+                    if(const auto s2_data=skate3::assets::find_skate2_data()) {
+                        const auto s2_chars=skate3::assets::Skate2Characters::open(*s2_data);
+                        if(s2_chars) if(const skate3::assets::Skate2Big* s2_marquee=s2_chars->big("marquee")) {
+                            static const std::string kPrefix="data\\content\\recipe\\marquee\\";
+                            for(const auto& entry : s2_marquee->entries_with_prefix(kPrefix)) {
+                                if(entry.size()<=kPrefix.size()+7)continue;
+                                if(entry.compare(entry.size()-7,7,".recipe")!=0)continue;
+                                std::string name=entry.substr(kPrefix.size(),entry.size()-kPrefix.size()-7);
+                                if(name.empty()||name.starts_with("z_"))continue; // props, not skaters
+                                // Skip prop variants: *_prop recipes and cuz_can (the prop Cuz)
+                                if(name.ends_with("_prop")||name=="cuz_can")continue;
+                                const std::string recipe="s2:"+name;
+                                if(roster_recipes.count(recipe))continue;
+                                roster_recipes.insert(recipe);
+                                assets::SpawnSkaterModel::Row row;row.recipe=recipe;row.regular_stance=true;
+                                // Display name: special cases first, then "tony_hawk" -> "Tony Hawk"
+                                std::string display;
+                                if(name=="security_03") display="Security Guard";
+                                else if(name.starts_with("ai_skater_")) {
+                                    display="AI Skater "+name.substr(10); // ai_skater_01 -> "AI Skater 01"
+                                } else {
+                                    display=name;bool cap=true;
+                                    for(char& c:display){if(c=='_'){c=' ';cap=true;}else if(cap){c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));cap=false;}}
+                                }
+                                row.name=text16(display);row.enabled=true;
+                                skate2_rows.push_back(std::move(row));
+                            }
+                        }
+                    }
+                } catch(const std::exception& e) { std::cout<<"FREEPLAY_ROSTER Skate 2 skaters unavailable: "<<e.what()<<'\n'; }
+                append_group(skate2_rows,u"Skate 2 Skaters:");
+            }
+            // ==== Skate 1 skaters ==== Skate 1's marquee roster from the player's Skate 1 data (skate1_data config /
+            // SKATE1_DATA env), read at run time from Skate 1's own marquee.big. Recipes carry the "s1:" prefix so
+            // freeplay_row_model() / marquee_character() route them to the Skate 1 builder (skate1_marquee_skater.hpp).
+            {
+                std::vector<assets::SpawnSkaterModel::Row> skate1_rows;
+                try {
+                    if(const auto s1_data=skate3::assets::find_skate1_data()) {
+                        const auto s1_chars=skate3::assets::Skate1Characters::open(*s1_data);
+                        if(s1_chars) if(const skate3::assets::Skate1Big* s1_marquee=s1_chars->big("marquee")) {
+                            static const std::string kPrefix="data/content/recipe/marquee/";
+                            static const char* kSkip[]={"hand","photographer_mike","tutorial_skater","a_hero_skater"};
+                            for(const auto& entry : s1_marquee->entries_with_prefix(kPrefix)) {
+                                if(entry.size()<=kPrefix.size()+7)continue;
+                                if(entry.compare(entry.size()-7,7,".recipe")!=0)continue;
+                                std::string name=entry.substr(kPrefix.size(),entry.size()-kPrefix.size()-7);
+                                if(name.empty())continue;
+                                bool skip=false;for(const char* s:kSkip)if(name==s){skip=true;break;}
+                                if(skip)continue;
+                                const std::string recipe="s1:"+name;
+                                if(roster_recipes.count(recipe))continue;
+                                roster_recipes.insert(recipe);
+                                assets::SpawnSkaterModel::Row row;row.recipe=recipe;row.regular_stance=true;
+                                // Display name: Ambient_Skater_01 -> "AI Skater 01", ip_eric -> "Eric", else prettified
+                                std::string display,lower_name=name;
+                                for(char& c:lower_name)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                                if(lower_name.starts_with("ambient_skater_")) display="AI Skater "+name.substr(15);
+                                else if(lower_name.starts_with("ip_")) {
+                                    display=name.substr(3);
+                                    // strip a trailing digit (ip_mike1 -> "Mike")
+                                    if(!display.empty()&&std::isdigit(static_cast<unsigned char>(display.back())))display.pop_back();
+                                    bool cap=true;
+                                    for(char& c:display){if(c=='_'){c=' ';cap=true;}else if(cap){c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));cap=false;}}
+                                } else {
+                                    display=name;bool cap=true;
+                                    for(char& c:display){if(c=='_'){c=' ';cap=true;}else if(cap){c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));cap=false;}}
+                                }
+                                row.name=text16(display);row.enabled=true;
+                                skate1_rows.push_back(std::move(row));
+                            }
+                        }
+                    }
+                } catch(const std::exception& e) { std::cout<<"FREEPLAY_ROSTER Skate 1 skaters unavailable: "<<e.what()<<'\n'; }
+                append_group(skate1_rows,u"Skate 1 Skaters:");
+            }
             if(!roster.is_open())std::cerr<<"FREEPLAY_ROSTER original inputs missing; only player available (export_freeplay_roster.py)\n";
             spawn_model.highlight=1; // 'The Legend'
             if(spawn_model.rows.size()>1){

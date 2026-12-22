@@ -66,6 +66,9 @@ endif()
 target_include_directories(skate3_debug_viewer PUBLIC include PRIVATE src)
 target_link_libraries(skate3_debug_viewer PUBLIC skate3_renderer)
 target_compile_definitions(skate3_debug_viewer PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+if(MSVC)
+  target_compile_options(skate3_debug_viewer PRIVATE /bigobj) # debug_viewer.cpp exceeds the default section limit
+endif()
 # ==== xex reader ==== pause_menu_host.hpp maps your own default.xex + TU3 itself when its host hands it no image (xex/,
 # research/XEX_READER.md). A standalone viewer build without the root project has no reader and needs --exe-image.
 if(TARGET skate3_xex)

@@ -157,8 +157,26 @@ void ce_billboards(assets::SkateMap& map, bool skate1, bool skate2) {
         }
     }
     if (boards.empty()) return;
-    static const auto wide = assets::decode_image_memory(assets::world_art_file("ce_billboard_wide.png"));
-    static const auto tall = assets::decode_image_memory(assets::world_art_file("ce_billboard_tall.png"));
+    // ==== CE billboards ==== custom art: gamedata/ce_billboard_wide.png / ce_billboard_tall.png next to the exe override the
+    // built-in pictures (launcher Settings > Billboards). No rebuild needed — drop PNGs in gamedata/ and restart.
+    static const auto load_billboard = [](const char* name) -> std::optional<assets::SkateTexture> {
+        wchar_t module[32768];
+        const DWORD n = GetModuleFileNameW(nullptr, module, static_cast<DWORD>(std::size(module)));
+        if (n && n < std::size(module)) {
+            const auto external = std::filesystem::path(module).parent_path() / "gamedata" / name;
+            std::error_code ec;
+            if (skate3::io::is_regular_file(external, ec)) {
+                if (auto tex = assets::decode_image_file(external)) {
+                    std::cout << "CE_BILLBOARD custom art: " << external.filename().string() << "\n";
+                    return tex;
+                }
+                std::cout << "CE_BILLBOARD " << external.filename().string() << " does not decode, using built-in\n";
+            }
+        }
+        return assets::decode_image_memory(assets::world_art_file(name));
+    };
+    static const auto wide = load_billboard("ce_billboard_wide.png");
+    static const auto tall = load_billboard("ce_billboard_tall.png");
     if (!wide || !tall) { std::cout << "CE_BILLBOARD the built-in pictures do not decode\n"; return; }
     static const bool every = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_CE_BILLBOARDS") == 0 && e && std::string_view(e) == "all"; std::free(e); return on; }();
     // a board's key is a hash of where it is (whole metres); the 35% with the lowest keys show the logo, the same ones every load

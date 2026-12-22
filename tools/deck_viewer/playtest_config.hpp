@@ -37,10 +37,8 @@
 //   exposure_ev = 0      HOST picture brightness in EV stops (2^EV on the game's frame exposure; render::FrameParams::user_exposure),
 //                        -3..+3, 0 = the retail image. Up / Down arrow in play step it by 0.25 and write it back here
 //                        (save_exposure_ev: only that line changes; a file without the key gets it above its first [section]).
-//   living_world = ...   (older files) read and ignored, and taken out of the file (remove_retired_keys): the open-world
-//                        pedestrians, traffic and AI skaters were removed 2026-12-11 (user: "remove skate 3s living world too
-//                        and remove the option in other too"). Before: on / off, User 2026-11-17 "the living world thing be a
-//                        toggle in the config". The same for classic_pedestrians / classic_traffic (the Skate 1 & 2 maps').
+//   living_world = off   ==== living world ==== on: pedestrians, traffic and AI skaters in the open-world maps (the same
+//                        switch as --living-world; a later --living-world still turns it on). Re-added 2026-12-22.
 //   road_camera = off    ==== road camera ==== on: TU3's Low camera graph "Road" states (SkaterIsOnRoad 82DF5EF0: bl_road /
 //                        bl_road_turning, which blend into bl_road_fast's low side-on road_fast from 15 m/s and its lean leaves
 //                        road_fast_left / road_fast_right, FramingRoll -7 / +7 deg; research/CAMERA.md "Road camera"); off: on a
@@ -225,6 +223,7 @@ struct Config {
     std::optional<bool> safe_mode;                 // [maps] ==== last position ==== on: a start resumes only in a Skate 3 map
     std::optional<std::string> skate1_data;        // ==== skate 1 world ==== the user's Skate 1 disc image, or a folder holding content/world/stream/BAM.xst; empty = no Skate 1
     std::optional<std::string> cosmetics_sources;  // ==== foreign cosmetics ==== the Edit Skater filter (Y): "skate3,skate2,skate1,custom", the ones that are on; unset = all
+    std::optional<bool> living_world;              // ==== living world ==== on: pedestrians, traffic and AI skaters in the open-world maps; unset = off
     std::optional<float> input_delay_ms;           // [dev] ==== input delay ==== 0..input_delay_ms_max, unset = 0
     std::optional<int> pad_poll_hz;                // [dev] ==== pad poll rate ==== 0..pad_poll_hz_max, unset = default_pad_poll_hz
     std::optional<bool> startup_sequence;          // [dev] ==== startup sequence ==== unset = off (every build)
@@ -254,6 +253,9 @@ inline constexpr float default_background_fps = 30.f;
 // ==== foreign cosmetics ==== the comment save_setting writes above cosmetics_sources in a file that lacks it.
 inline constexpr const char* cosmetics_sources_description =
     "Edit Skater's items shown (Y on an item list): any of skate3, skate2, skate1, custom, comma separated. Skate 2 and Skate 1 items need skate2_data / skate1_data.";
+// ==== living world ==== the one-line comment save_setting writes above living_world in a file that lacks it.
+inline constexpr const char* living_world_description =
+    "Living world (on / off): pedestrians, traffic and AI skaters in the open-world maps.";
 // ==== performance mode ==== the one-line comment save_setting writes above performance_mode in a file that lacks it.
 inline constexpr const char* performance_mode_description =
     "Performance Mode (on / off): the most frames a second: simpler shading (no shine or reflections), no shadows, bloom, "
@@ -370,6 +372,10 @@ inline const char* default_text =
     "# World objects (on / off): the bins, benches, newspaper boxes and other movable objects placed around the open-world\n"
     "# maps. off = the maps without them (objects you place yourself still work).\n"
     "world_dmos = on\n"
+    "\n"
+    "# Living world (on / off): pedestrians, traffic and AI skaters in the open-world maps. How many\n"
+    "# of each follows Start > Free Play > X Settings (traffic / pedestrians / AI skaters).\n"
+    "living_world = off\n"
     "\n"
     "# Brightness (exposure) in stops, -3 to 3: 0 = the game's own picture, 1 = twice as bright, -1 = half as bright.\n"
     "# The Up and Down arrow keys change it while you play (a quarter stop, 0.25, a press) and save it here.\n"
@@ -745,8 +751,11 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "road_camera") { // ==== road camera ====
             config.road_camera = parse_bool(value);
             if (!config.road_camera) std::cout << "CONFIG line " << number << ": road_camera needs on or off, got \"" << value << "\"\n";
-        } else if (key == "living_world" || key == "classic_pedestrians" || key == "classic_traffic" || key == "dlc_challenges_all") { // (older files)
-            // read and ignored: the living world and the Skate 1 & 2 peds and traffic were removed 2026-12-11, the career story's
+        } else if (key == "living_world") { // ==== living world ==== re-added 2026-12-22
+            config.living_world = parse_bool(value);
+            if (!config.living_world) std::cout << "CONFIG line " << number << ": living_world needs on or off, got \"" << value << "\"\n";
+        } else if (key == "classic_pedestrians" || key == "classic_traffic" || key == "dlc_challenges_all") { // (older files)
+            // read and ignored: the Skate 1 & 2 peds and traffic were removed 2026-12-11, the career story's
             // DLC link (dlc_challenges_all) 2026-12-16 (remove_retired_keys takes them out of the file)
         } else if (key == "discord_status") { // ==== discord ====
             config.discord_status = parse_bool(value);
@@ -869,6 +878,7 @@ inline Config load(const std::filesystem::path& path) {
               << ", speed_wobble_strength " << (config.speed_wobble_strength ? std::to_string(*config.speed_wobble_strength) : "(unset)")
               << ", speed_wobble_start " << (config.speed_wobble_start ? std::to_string(*config.speed_wobble_start) : "(unset)")
               << ", speed_camera_shake " << (config.speed_camera_shake ? std::to_string(*config.speed_camera_shake) : "(unset)")
+              << ", living_world " << (config.living_world ? (*config.living_world ? "on" : "off") : "(unset: off)")
               << ", discord_status " << (config.discord_status ? (*config.discord_status ? "on" : "off") : "(unset: on)")
               << ", input_delay_ms " << (config.input_delay_ms ? std::to_string(*config.input_delay_ms) : "(unset: 0)")
               << ", online " << (config.online ? (*config.online ? "on" : "off") : "(unset: off)")
@@ -974,7 +984,7 @@ inline bool save_setting(const std::filesystem::path& path, std::string_view key
 // the living world and the Skate 1 & 2 peds and traffic (user, 2026-12-11: "people don't want it even as a option", "remove skate 3s
 // living world too"). The file is not written when it has none.
 inline constexpr std::array<std::string_view, 2> retired_mod_keys{"regular_board_catch", "skater_trail"};
-inline constexpr std::array<std::string_view, 4> retired_top_keys{"living_world", "classic_pedestrians", "classic_traffic", "dlc_challenges_all"};
+inline constexpr std::array<std::string_view, 3> retired_top_keys{"classic_pedestrians", "classic_traffic", "dlc_challenges_all"};
 inline bool remove_retired_keys(const std::filesystem::path& path) {
     std::vector<std::string> lines;
     {

@@ -5,6 +5,7 @@
 #include "skate3/io/long_path.hpp"
 #include "skate3/game_files.hpp"
 #include "skate3/assets/native_unlock_save.hpp"
+#include "skate3/assets/cas_unlock_policy.hpp"
 #include "skate3/assets/custom_cosmetics.hpp"
 #include <algorithm>
 #include <array>
@@ -151,6 +152,7 @@ bool CasSources::dlc_owned(int dlc_id) const {
     return std::any_of(recipes.begin(), recipes.end(), [&](const Recipe& r) { return r.version == dlc_id; });
 }
 bool CasSources::dlc_granted(std::uint32_t category, std::uint32_t name_hash) const {
+    if (cac::g_unlock_everything) return true; // UNLOCK EVERYTHING
     return std::find(dlc_unlocks.begin(), dlc_unlocks.end(), std::pair{category, name_hash}) != dlc_unlocks.end();
 }
 const BigEntry* CasSources::find(std::string_view path, const BigArchive** in) const {
