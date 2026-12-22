@@ -16,7 +16,7 @@ lamp_colour_saturation	n:1
 lamp_colour_value	n:1
 lamp_temperature_kelvin	n:2500
 live_reflections	b:1
-name	s:Driftys Look
+name	s:Driiftys Look
 neon_indicators	b:1
 scene_refinements	b:1
 sky	s:Moonlit Night.exr
