@@ -195,7 +195,10 @@ the front end):
   hall_of_meat_skeleton F0F9216BB8A17D8C). Of two bones on one part the later one's colour stays.
 - The depth buffer is cleared first: the bones show through the skater and the world and hide only each other. The grade is not on them.
 - Shader defaulthom (material_character/default_hom), see hom_bones.frag. Not ported: its fog (nothing at a bail's distance).
-- The first bone to show in a bail plays its own `fe` sound (GlobalFEPlaySound, 25 cues in hom_visuals.hpp).
+- The first bone to show in a bail plays its own `fe` sound, once a bail (GlobalFEPlaySound 0x825DFAF0, 25 cues in hom_visuals.hpp). These
+  records have no menu sound (id 0) but a HOMTrigger (845A10052522A2FB: 24, 25 or 26; the groin's 0 = none): PlayMenuSound 0x824955B8
+  plays it from splice bank slot 2 at the record's level, not before the last one's wait (9DAD777AFEA4E73C, ms) has passed. Slot 2 is one
+  of HOM_Set_1..5, picked at random at start up (0x82489118, 0x82489218); nothing ever asks for another.
 - characters_marquee 10263E0D8F17DDA2 = false for steak and dr_pepper: no bones.
 - Not ported: PauseMan 0x1C's 40-frame freeze (input word bit 3, never set in a Hall of Meat challenge).
 

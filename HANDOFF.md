@@ -65,7 +65,11 @@ ONLINE DEATH RACE ON SKATE 3'S OWN SCRIPT, HALL OF MEAT'S RETAIL BATTLES (2026-1
   replayed copy of the user's own 81,521 bail (--demo-play, SKATE3_TEST_HOM_MODE=1; the score came out the same), all 58 joints found with
   no bind difference; --validation: only the older 3D image layerCount message; about 0.3 ms a frame. hom_bail_bonus also loads the
   bones and finds every bone's sound record. The scripted throw (SKATE3_ONLINE_TEST_BAIL) hurts no bones, whatever its speed.
-- NOT checked, the same: the bone sounds by ear, career / Party Play / custom map bails on screen, a side by side with the console.
+- Fixed after the first push (d3a858e5): the bone sounds were silent. Their records' sound is in the Hall of Meat bank (HOMTrigger), which
+  the port's menu sounds did not read (pause_menu_host.hpp dispatch_sound); the bank is one of Skate 3's five sets at random now, not
+  always HOM_Set_1. Checked on the same replay with its sound recorded (--audio-out wav:): one crack, at the first bone; all five sets'
+  sounds 24..26 are audible through the same path. ctest 267 / 267.
+- NOT checked, the same: career / Party Play / custom map bails on screen, a side by side with the console.
 - Open: the Replay Editor on a Hall of Meat demo shows the bonus rows' points beside the wrong labels (the file is right: all rows appear in
   one frame there, one by one in play); the career's Hall of Meat challenges still have no bail score screen (main.cpp, hud_homscoring).
 - NOT checked: by hand beyond one race the user rode against a test client; more than two games at once (eight racers only in the lab); a player leaving mid-race; the list with Skate 2 data
