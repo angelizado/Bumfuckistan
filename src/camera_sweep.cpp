@@ -1,19 +1,19 @@
 #include "skate3/camera_sweep.hpp"
 #include <algorithm>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cmath>
 
 namespace skate3::research {
 namespace {
 constexpr float kMinReciprocal = 1.1754944e-38f * 1.f; // literal 8212BF74 = 0x00200000
-float f32(std::uint32_t bits) { return std::bit_cast<float>(bits); }
+float f32(std::uint32_t bits) { return skate3::bit_cast<float>(bits); }
 Vec3 sub(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vec3 add(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 Vec3 scale(Vec3 v, float s) { return {v.x * s, v.y * s, v.z * s}; }
 float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-Vec3 madd(Vec3 a, float s, Vec3 b) { return {std::fma(a.x, s, b.x), std::fma(a.y, s, b.y), std::fma(a.z, s, b.z)}; }
-Vec3 cross(Vec3 a, Vec3 b) { return {std::fma(-a.z, b.y, a.y * b.z), std::fma(-a.x, b.z, a.z * b.x), std::fma(-a.y, b.x, a.x * b.y)}; }
-float inverse_length(float squared) { return 1.f / std::sqrt(squared); }
+Vec3 madd(Vec3 a, float s, Vec3 b) { return {std::fmaf(a.x, s, b.x), std::fmaf(a.y, s, b.y), std::fmaf(a.z, s, b.z)}; }
+Vec3 cross(Vec3 a, Vec3 b) { return {std::fmaf(-a.z, b.y, a.y * b.z), std::fmaf(-a.x, b.z, a.z * b.x), std::fmaf(-a.y, b.x, a.x * b.y)}; }
+float inverse_length(float squared) { return 1.f / std::sqrtf(squared); }
 float l1(Vec3 v) { return (std::fabs(v.y) + std::fabs(v.z)) + std::fabs(v.x); }
 float min_reciprocal() { return f32(0x00200000u); }
 
@@ -51,9 +51,9 @@ Closest closest_feature(Vec3 point, const std::array<Vec3, 3>& verts) {
     const Vec3 origin = verts[0], b = verts[1], c = verts[2];
     const Vec3 edge_b = sub(b, origin), edge_c = sub(c, origin), toward_origin = sub(origin, point);
     const float bb = dot(edge_b, edge_b), cc = dot(edge_c, edge_c), bc = dot(edge_b, edge_c), bp = dot(edge_b, toward_origin), cp = dot(edge_c, toward_origin);
-    const float determinant = std::fma(cc, bb, -(bc * bc));
-    const float u_numerator = std::fma(cp, bc, -(bp * cc)), v_numerator = std::fma(bp, bc, -(cp * bb));
-    const float opposite = std::fma(-bc, 2.f, bb) + cc;
+    const float determinant = std::fmaf(cc, bb, -(bc * bc));
+    const float u_numerator = std::fmaf(cp, bc, -(bp * cc)), v_numerator = std::fmaf(bp, bc, -(cp * bb));
+    const float opposite = std::fmaf(-bc, 2.f, bb) + cc;
     unsigned feature;
     if (determinant < min_reciprocal()) {
         if (bb > cc) feature = bb > opposite ? 0u : 2u;
@@ -101,11 +101,11 @@ Root sphere_root(Vec3 start, Vec3 delta, Vec3 center, float radius) {
     if (!(approach > 0.f)) return {RootKind::Away, {}};
     const float delta_squared = dot(delta, delta);
     const Vec3 perpendicular = cross(toward, delta);
-    const float discriminant = std::fma(delta_squared, radius_squared, -dot(perpendicular, perpendicular));
+    const float discriminant = std::fmaf(delta_squared, radius_squared, -dot(perpendicular, perpendicular));
     if (discriminant < 0.f) return {RootKind::Miss, {}};
     const float overrun = approach - delta_squared;
     if (overrun > 0.f && overrun * overrun > discriminant) return {RootKind::Miss, {}};
-    return {RootKind::Hit, {approach - std::sqrt(discriminant), delta_squared}};
+    return {RootKind::Hit, {approach - std::sqrtf(discriminant), delta_squared}};
 }
 Root cylinder_root(Vec3 start, Vec3 delta, Vec3 origin, Vec3 edge, float radius) {
     const Vec3 perpendicular = cross(sub(origin, start), edge);
@@ -116,17 +116,17 @@ Root cylinder_root(Vec3 start, Vec3 delta, Vec3 origin, Vec3 edge, float radius)
     const float approach = dot(perpendicular, delta_perpendicular);
     if (!(approach > 0.f)) return {RootKind::Away, {}};
     const float delta_squared = dot(delta_perpendicular, delta_perpendicular);
-    const float residual = std::fma(approach, approach, -(delta_squared * distance_squared));
-    const float discriminant = std::fma(delta_squared, radius_squared, residual);
+    const float residual = std::fmaf(approach, approach, -(delta_squared * distance_squared));
+    const float discriminant = std::fmaf(delta_squared, radius_squared, residual);
     if (discriminant < 0.f) return {RootKind::Miss, {}};
     const float overrun = approach - delta_squared;
     if (!(overrun < 0.f) && !(overrun * overrun < discriminant)) return {RootKind::Miss, {}};
-    return {RootKind::Hit, {approach - std::sqrt(discriminant), delta_squared}};
+    return {RootKind::Hit, {approach - std::sqrtf(discriminant), delta_squared}};
 }
 bool replaces(const Fraction* hit, const Fraction& candidate) {
     return candidate.denominator > min_reciprocal() && candidate.numerator > 0.f && (!hit || !hit->before(candidate));
 }
-void advance_fraction(Hit& r, float fraction) { r.fraction = std::fma(1.f - r.fraction, fraction, r.fraction); }
+void advance_fraction(Hit& r, float fraction) { r.fraction = std::fmaf(1.f - r.fraction, fraction, r.fraction); }
 float inverse_radius(float radius) { return 1.f / radius; }
 
 bool walk(Hit& result, Vec3 start, Vec3 delta, const std::array<Vec3, 3>& vertices, const Closest& closest, float radius) {
@@ -236,10 +236,10 @@ bool sweep(Hit& result, Vec3 start, Vec3 delta, const std::array<Vec3, 3>& verti
     const Closest feature = closest_feature(point, vertices);
     const Vec3 separation = sub(point, feature.point);
     const float squared = dot(separation, separation);
-    const float penetration = std::fma(radius, radius, -squared);
+    const float penetration = std::fmaf(radius, radius, -squared);
     if (penetration > 0.f) {
         result.position = point;
-        if (squared > 0.f) result.normal = scale(separation, 1.f / std::sqrt(squared));
+        if (squared > 0.f) result.normal = scale(separation, 1.f / std::sqrtf(squared));
         result.parameter[0] = feature.u; result.parameter[1] = feature.v; result.parameter[2] = penetration;
         return true;
     }

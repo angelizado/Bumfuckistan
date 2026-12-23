@@ -1,8 +1,9 @@
 #include "skate3/world_contacts.hpp"
+#include "skate3/environment.hpp"
 #include "feature_vmx.hpp"
 #include <algorithm>
 #include <array>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -17,23 +18,13 @@ void valid_count(std::uint32_t n) { if (n > 50) throw std::out_of_range("TempCon
 // ==== nate pop ==== SKATE3_WORLD_GATE_TRACE=1: print every world pair query whose separation is under 3 cm: the volume's tag,
 // its body's velocity, the separation gate (limit = predicted approach + padding) and whether a contact came out (HOST diagnostic).
 bool world_gate_trace() {
-    static const bool on = [] {
-        char* e = nullptr; std::size_t n = 0;
-        const bool v = _dupenv_s(&e, &n, "SKATE3_WORLD_GATE_TRACE") == 0 && e && *e == '1';
-        std::free(e);
-        return v;
-    }();
+    static const bool on = skate3::environment::first_character_is("SKATE3_WORLD_GATE_TRACE", '1');
     return on;
 }
 // ==== nate pop ==== SKATE3_WORLD_FIXUP_TRACE=1: print every accepted world contact whose normal is more than 45 degrees off
 // its triangle's face normal, with the fix-up's decision (HOST diagnostic).
 bool world_fixup_trace() {
-    static const bool on = [] {
-        char* e = nullptr; std::size_t n = 0;
-        const bool v = _dupenv_s(&e, &n, "SKATE3_WORLD_FIXUP_TRACE") == 0 && e && *e == '1';
-        std::free(e);
-        return v;
-    }();
+    static const bool on = skate3::environment::first_character_is("SKATE3_WORLD_FIXUP_TRACE", '1');
     return on;
 }
 void validate(FeatureOps o) {
@@ -148,7 +139,7 @@ bool TempContactBuffer::last_is_duplicate(FeatureOps backend){
         const auto a=op.vsub(load(previous.data()),load(current.data()));
         const auto b=op.vsub(load(previous.data()+4),load(current.data()+4));
         if(op.gt(distance_squared_threshold,op.dot(a,a))&&f(op.dot(b,b))<f(distance_squared_threshold)&&
-           static_cast<double>(f(op.dot(load(previous.data()+8),load(current.data()+8))))>std::bit_cast<double>(0x3fee147ae147ae14ull)){
+           static_cast<double>(f(op.dot(load(previous.data()+8),load(current.data()+8))))>skate3::bit_cast<double>(0x3fee147ae147ae14ull)){
             ++dropped;return true;
         }
     }

@@ -1,4 +1,5 @@
 #include "skate3/skater_spawn.hpp"
+#include "skate3/bit_cast.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/rotation_probe.hpp"
 #include "listing_machine.hpp"
@@ -54,10 +55,10 @@ PoseWords inverse(const listing::Machine& m, const PoseWords& p) {
     return out;
 }
 std::uint32_t rust_dot4(const VectorWords& a, const VectorWords& b) {
-    const auto f = [](std::uint32_t w) { return std::bit_cast<float>(w); };
+    const auto f = [](std::uint32_t w) { return skate3::bit_cast<float>(w); };
     float sum = f(a[0]) * f(b[0]);
     for (unsigned i = 1; i < 4; ++i) sum = sum + f(a[i]) * f(b[i]);
-    return std::bit_cast<std::uint32_t>(sum);
+    return skate3::bit_cast<std::uint32_t>(sum);
 }
 } // namespace
 

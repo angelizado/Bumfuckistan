@@ -1,11 +1,12 @@
 #include "skate3/deck_lab.hpp"
+#include "skate3/environment.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/body_update.hpp"
 #include "skate3/joint_builder.hpp"
 #include "feature_vmx.hpp"
 #include <algorithm>
 #include <array>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <fstream>
 #include <cstdio>
 #include <cstdlib>
@@ -28,7 +29,7 @@ V vec(Vec3 v,float w=0){return {u(v.x),u(v.y),u(v.z),u(w)};}
 // ~0.6 m away into the pair query: its speculative contacts (points inside the volume, a few cm "deep") are what
 // stopped the board at the bent end of the University handrails (research/SKATE3_PHYS_REPORT.md G7).
 WorldQueryBox swept_volume_box(const GpInstance& gp,const BodyWords& body,QueryOps q){
-    const float dt=std::bit_cast<float>(0x3C888889u),fat=f(gp.fatness());
+    const float dt=skate3::bit_cast<float>(0x3C888889u),fat=f(gp.fatness());
     std::array<float,3> lo{},hi{};
     for(unsigned k=0;k<3;++k){V axis{};axis[k]=u(1.f);const auto b=project_gp(gp,axis,true,q);lo[k]=f(b.min[0])-fat;hi[k]=f(b.max[0])+fat;}
     const float ex=hi[0]-lo[0],ey=hi[1]-lo[1],ez=hi[2]-lo[2];
@@ -36,9 +37,9 @@ WorldQueryBox swept_volume_box(const GpInstance& gp,const BodyWords& body,QueryO
     const auto step=[&](std::size_t rate,std::size_t acceleration){ // rate*dt + clamp(dot(rate*dt, accel*dt^2), 0, 1)*accel*dt^2
         float dot=0.f;for(unsigned k=0;k<3;++k)dot+=f(body[rate+k])*dt*(f(body[acceleration+k])*dt*dt);
         const float factor=std::min(std::max(dot,0.f),1.f);std::array<float,3> s{};
-        for(unsigned k=0;k<3;++k)s[k]=std::fma(f(body[rate+k]),dt,f(body[acceleration+k])*factor*dt*dt);return s;};
+        for(unsigned k=0;k<3;++k)s[k]=std::fmaf(f(body[rate+k]),dt,f(body[acceleration+k])*factor*dt*dt);return s;};
     const auto angular=step(12,40),linear=step(8,36);
-    const float pad=extent_pad*std::min(std::sqrt(angular[0]*angular[0]+angular[1]*angular[1]+angular[2]*angular[2]),1.f);
+    const float pad=extent_pad*std::min(std::sqrtf(angular[0]*angular[0]+angular[1]*angular[1]+angular[2]*angular[2]),1.f);
     WorldQueryBox box;
     for(unsigned k=0;k<3;++k){float mn=lo[k]-pad,mx=hi[k]+pad;mn=std::min(mn,mn+linear[k]);mx=std::max(mx,mx+linear[k]);
         const float c=(mx+mn)*.5f,h=(mx-c)*1.05f;box.minimum[k]=u(c-h);box.maximum[k]=u(c+h);}
@@ -96,12 +97,12 @@ void accumulate_world_force(BodyWords& body,std::uint32_t inverse_mass_word,Vec3
     const float raw[3]{point.x-f(body[4]),point.y-f(body[5]),point.z-f(body[6])};
     constexpr float identity[3][3]{{1.f,0.f,0.f},{0.f,1.f,0.f},{0.f,0.f,1.f}};
     float arm[3];
-    for(unsigned i=0;i<3;++i)arm[i]=std::fma(identity[2][i],raw[2],std::fma(identity[1][i],raw[1],identity[0][i]*raw[0]));
-    const float torque[3]{std::fma(-arm[2],force.y,arm[1]*force.z),std::fma(-arm[0],force.z,arm[2]*force.x),std::fma(-arm[1],force.x,arm[0]*force.y)};
+    for(unsigned i=0;i<3;++i)arm[i]=std::fmaf(identity[2][i],raw[2],std::fmaf(identity[1][i],raw[1],identity[0][i]*raw[0]));
+    const float torque[3]{std::fmaf(-arm[2],force.y,arm[1]*force.z),std::fmaf(-arm[0],force.z,arm[2]*force.x),std::fmaf(-arm[1],force.x,arm[0]*force.y)};
     const float full[3]{f(body[28]),f(body[29]),f(body[30])},split[3]{f(body[32]),f(body[33]),f(body[34])};
     const float columns[3][3]{{full[0],full[1],full[2]},{full[1],split[1],split[2]},{full[2],split[2],split[0]}};
     for(unsigned i=0;i<3;++i){
-        const float lane=std::fma(columns[2][i],torque[2],std::fma(columns[1][i],torque[1],columns[0][i]*torque[0]));
+        const float lane=std::fmaf(columns[2][i],torque[2],std::fmaf(columns[1][i],torque[1],columns[0][i]*torque[0]));
         body[40+i]=u(f(body[40+i])+lane);
     }
     body[43]=0; // cool_down
@@ -141,12 +142,12 @@ void DeckLab::reset(Vec3 position,Vec3 velocity,Vec3 angular){
 void DeckLab::set_external_shapes(const std::vector<ExternalCapsule>& capsules,const std::vector<ExternalBox>& boxes){
     external_.clear();const auto q=reference_query_candidate();
     for(const auto& c:capsules){
-        const Vec3 d{c.b.x-c.a.x,c.b.y-c.a.y,c.b.z-c.a.z};const float length=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);
+        const Vec3 d{c.b.x-c.a.x,c.b.y-c.a.y,c.b.z-c.a.z};const float length=std::sqrtf(d.x*d.x+d.y*d.y+d.z*d.z);
         if(!(c.radius>0.f)||!(c.mass>0.f)||!std::isfinite(length))continue;
         const Vec3 axis=length>1e-6f?Vec3{d.x/length,d.y/length,d.z/length}:Vec3{0.f,1.f,0.f};
         float qx=-axis.y,qy=axis.x,qw=1.f+axis.z; // the shortest arc from +Z, (x, y, z, w)
         if(qw<1e-6f){qx=1.f;qy=0.f;qw=0.f;}
-        const float n=1.f/std::sqrt(qx*qx+qy*qy+qw*qw);
+        const float n=1.f/std::sqrtf(qx*qx+qy*qy+qw*qw);
         ExternalBody e;e.half=u(length*.5f);e.radius=u(c.radius);e.group=c.group;
         const auto m=sphere_capsule_moments(e.radius,e.half,true,q);
         const float inv_xy=1.f/(f(m.moments[0])*c.mass),inv_z=1.f/(f(m.moments[2])*c.mass);
@@ -162,11 +163,11 @@ void DeckLab::set_external_shapes(const std::vector<ExternalCapsule>& capsules,c
     for(const auto& c:boxes){
         if(!(c.mass>0.f)||!(c.half.x>0.f)||!(c.half.y>0.f)||!(c.half.z>0.f))continue;
         float qx,qy,qz,qw;const float trace=c.x.x+c.y.y+c.z.z;
-        if(trace>0.f){const float s=std::sqrt(trace+1.f)*2.f;qw=.25f*s;qx=(c.y.z-c.z.y)/s;qy=(c.z.x-c.x.z)/s;qz=(c.x.y-c.y.x)/s;}
-        else if(c.x.x>c.y.y&&c.x.x>c.z.z){const float s=std::sqrt(1.f+c.x.x-c.y.y-c.z.z)*2.f;qw=(c.y.z-c.z.y)/s;qx=.25f*s;qy=(c.y.x+c.x.y)/s;qz=(c.z.x+c.x.z)/s;}
-        else if(c.y.y>c.z.z){const float s=std::sqrt(1.f+c.y.y-c.x.x-c.z.z)*2.f;qw=(c.z.x-c.x.z)/s;qx=(c.y.x+c.x.y)/s;qy=.25f*s;qz=(c.z.y+c.y.z)/s;}
-        else{const float s=std::sqrt(1.f+c.z.z-c.x.x-c.y.y)*2.f;qw=(c.x.y-c.y.x)/s;qx=(c.z.x+c.x.z)/s;qy=(c.z.y+c.y.z)/s;qz=.25f*s;}
-        const float n=1.f/std::sqrt(qx*qx+qy*qy+qz*qz+qw*qw);
+        if(trace>0.f){const float s=std::sqrtf(trace+1.f)*2.f;qw=.25f*s;qx=(c.y.z-c.z.y)/s;qy=(c.z.x-c.x.z)/s;qz=(c.x.y-c.y.x)/s;}
+        else if(c.x.x>c.y.y&&c.x.x>c.z.z){const float s=std::sqrtf(1.f+c.x.x-c.y.y-c.z.z)*2.f;qw=(c.y.z-c.z.y)/s;qx=.25f*s;qy=(c.y.x+c.x.y)/s;qz=(c.z.x+c.x.z)/s;}
+        else if(c.y.y>c.z.z){const float s=std::sqrtf(1.f+c.y.y-c.x.x-c.z.z)*2.f;qw=(c.z.x-c.x.z)/s;qx=(c.y.x+c.x.y)/s;qy=.25f*s;qz=(c.z.y+c.y.z)/s;}
+        else{const float s=std::sqrtf(1.f+c.z.z-c.x.x-c.y.y)*2.f;qw=(c.x.y-c.y.x)/s;qx=(c.z.x+c.x.z)/s;qy=(c.z.y+c.y.z)/s;qz=.25f*s;}
+        const float n=1.f/std::sqrtf(qx*qx+qy*qy+qz*qz+qw*qw);
         ExternalBody e;e.box=true;e.extents={u(c.half.x),u(c.half.y),u(c.half.z)};e.group=c.group;
         const float ix=1.f/((c.half.y*c.half.y+c.half.z*c.half.z)/3.f*c.mass),iy=1.f/((c.half.x*c.half.x+c.half.z*c.half.z)/3.f*c.mass),iz=1.f/((c.half.x*c.half.x+c.half.y*c.half.y)/3.f*c.mass);
         e.inertia={u(ix),u(iy),u(iz),0,u(1.f/c.mass),u(1.f/std::min({ix,iy,iz})),0x7f7fffffu,0x7f7fffffu,0,0};
@@ -277,7 +278,7 @@ void DeckLab::tick(const CollisionWorld& world){
             gp.words[32]=0;gp.words[35]=0x03030000;gp.words[36]=4;
         }else capsule_gp_instance(center,axis,e.half,e.radius,0,0,nullptr,gp,q);
         external_gps.push_back(gp);
-        const float reach=(e.box?std::sqrt(f(e.extents[0])*f(e.extents[0])+f(e.extents[1])*f(e.extents[1])+f(e.extents[2])*f(e.extents[2])):f(e.half)+f(e.radius))+f(profile_.maximum_separation);
+        const float reach=(e.box?std::sqrtf(f(e.extents[0])*f(e.extents[0])+f(e.extents[1])*f(e.extents[1])+f(e.extents[2])*f(e.extents[2])):f(e.half)+f(e.radius))+f(profile_.maximum_separation);
         const auto c=xyz(center);external_boxes.push_back({{c.x-reach,c.y-reach,c.z-reach},{c.x+reach,c.y+reach,c.z+reach}});}
     const auto input_of=[&](std::size_t id)->const ContactBodyInput&{return id>=external_base?external_inputs.at(id-external_base):inputs.at(id);};
     const auto boxes_meet=[](const std::pair<Vec3,Vec3>& a,Vec3 low,Vec3 high){return a.first.x<=high.x&&low.x<=a.second.x&&a.first.y<=high.y&&low.y<=a.second.y&&a.first.z<=high.z&&low.z<=a.second.z;};
@@ -316,7 +317,7 @@ void DeckLab::tick(const CollisionWorld& world){
     std::size_t ground_end=0;bool ground_flushed=false; // ==== DMO physics ==== the end of the SkaterGround pipeline's rows (the SkaterDmo rows follow them)
     const auto flush_ground=[&]{ // the end of the SkaterGround job: its last batch (8277C5D8's final flush)
         buffer.flush(sink,q.feature);ground_end=constraints.size();ground_flushed=true;
-        static const bool trace=[]{char* e=nullptr;std::size_t len=0;const bool on=_dupenv_s(&e,&len,"SKATE3_GROUND_ROWS")==0&&e!=nullptr;std::free(e);return on;}();static std::uint64_t most=0,most_tick=0,over=0;
+        static const bool trace=skate3::environment::present("SKATE3_GROUND_ROWS");static std::uint64_t most=0,most_tick=0,over=0;
         const auto total=board_raw_rows+skater_raw_rows;const bool new_most=total>most;if(new_most){most=total;most_tick=ticks_;}if(total>50)++over;
         if(trace&&(total>50||new_most||ticks_%600==0))std::printf("SKATER_GROUND tick %llu: board %llu + skater %llu = %llu rows into the job's buffer%s (max %llu at tick %llu, %llu ticks over 50)\n",
             static_cast<unsigned long long>(ticks_),static_cast<unsigned long long>(board_raw_rows),static_cast<unsigned long long>(skater_raw_rows),static_cast<unsigned long long>(total),
@@ -519,10 +520,10 @@ GroundJumpWords DeckLab::launch_jump(const GroundJumpInputs& in){
         // normal, Processed576) x sqrt(pop): the rise x pop. (Not "jump - the deck's velocity": the ollie animation already lifts the deck
         // at ~2 m/s when the jump event fires, so only a small remainder would scale: MEASURED, pop x2 gave the rise x1.2.)
         float n[3]={f(in.processed[576/4]),f(in.processed[576/4+1]),f(in.processed[576/4+2])};
-        const float length=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+        const float length=std::sqrtf(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
         if(!(length>0.5f)||!std::isfinite(length)){n[0]=0.f;n[1]=1.f;n[2]=0.f;}else for(float& c:n)c/=length;
         const float off=f(jump[0])*n[0]+f(jump[1])*n[1]+f(jump[2])*n[2];
-        if(off>0.f){const float add=(std::sqrt(realistic_pop_)-1.f)*off;for(unsigned i=0;i<3;++i)jump[i]=u(f(jump[i])+add*n[i]);}
+        if(off>0.f){const float add=(std::sqrtf(realistic_pop_)-1.f)*off;for(unsigned i=0;i<3;++i)jump[i]=u(f(jump[i])+add*n[i]);}
     }
     if(ground_jump_active(jump)){
         set_board_linear_velocity(std::span(bodies_).first(body_count_),VectorWords{jump[0],jump[1],jump[2],jump[3]});
@@ -568,20 +569,20 @@ G3 gsub(G3 a,G3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 G3 gmul(const Basis& m,G3 v){
     const auto lane=[&](int i){const auto c=[&](int k)->const G3&{return m[k];};
         const auto at=[](const G3& g,int j){return j==0?g.x:j==1?g.y:g.z;};
-        return std::fma(at(c(2),i),v.z,std::fma(at(c(1),i),v.y,at(c(0),i)*v.x));};
+        return std::fmaf(at(c(2),i),v.z,std::fmaf(at(c(1),i),v.y,at(c(0),i)*v.x));};
     return {lane(0),lane(1),lane(2)};}
-G3 gcross(G3 a,G3 b){return {std::fma(-a.z,b.y,a.y*b.z),std::fma(-a.x,b.z,a.z*b.x),std::fma(-a.y,b.x,a.x*b.y)};}
+G3 gcross(G3 a,G3 b){return {std::fmaf(-a.z,b.y,a.y*b.z),std::fmaf(-a.x,b.z,a.z*b.x),std::fmaf(-a.y,b.x,a.x*b.y)};}
 // board_motion_output.rs inverse_length_squared (subnormal rescale kept).
 float rsqrt_refined(float squared,int refinements){
     float rescale=1.f;
     if(squared>0.f&&std::fpclassify(squared)==FP_SUBNORMAL){squared*=16777216.f;rescale=4096.f;}
-    float inverse=1.f/std::sqrt(squared);
-    for(int i=0;i<refinements;++i){const float correction=std::fma(-squared,inverse*inverse,1.f);inverse=std::fma(inverse*.5f,correction,inverse);}
+    float inverse=1.f/std::sqrtf(squared);
+    for(int i=0;i<refinements;++i){const float correction=std::fmaf(-squared,inverse*inverse,1.f);inverse=std::fmaf(inverse*.5f,correction,inverse);}
     return inverse*rescale;}
 float reciprocal_refined(float value){
     const float estimate=1.f/value;
-    const float first=std::fma(estimate,std::fma(-estimate,value,1.f),estimate);
-    return std::fma(first,std::fma(-first,value,1.f),first);}
+    const float first=std::fmaf(estimate,std::fmaf(-estimate,value,1.f),estimate);
+    return std::fmaf(first,std::fmaf(-first,value,1.f),first);}
 constexpr std::uint32_t kStep=0x3C888889u;            // 1/60
 constexpr std::uint32_t kNormalMinimum=0x358637BDu;   // 82F826F8 -> 830BD350
 // deck_angular_correction.rs invert_symmetric.
@@ -607,16 +608,16 @@ float ground_torque_scalar(){
     const float x=.25f,square=x*x,cube=x*square,fourth=square*square;
     const std::uint32_t lw[8]={0x3fb8aa0e,0xbf389e52,0x3ef5162d,0xbeb1d204,0x3e77adbd,0xbe0cd4fb,0x3d5541c6,0xbc188b0b};
     const auto L=[&](int i){return f(lw[i]);};
-    const float low=std::fma(cube,L(3),std::fma(square,L(2),std::fma(x,L(1),L(0))));
-    const float high=std::fma(cube,L(7),std::fma(square,L(6),std::fma(x,L(5),L(4))));
-    const float exponent=std::fma(-x,std::fma(fourth,high,low),-3.f);
+    const float low=std::fmaf(cube,L(3),std::fmaf(square,L(2),std::fmaf(x,L(1),L(0))));
+    const float high=std::fmaf(cube,L(7),std::fmaf(square,L(6),std::fmaf(x,L(5),L(4))));
+    const float exponent=std::fmaf(-x,std::fmaf(fourth,high,low),-3.f);
     const float integral=std::floor(exponent),fraction=exponent-integral;
     const float s2=fraction*fraction,c3=fraction*s2,f4=s2*s2;
     const std::uint32_t ew[8]={0x3f800000,0xbf317218,0x3e75fded,0xbd6357ca,0x3c1d8c54,0xbaae1854,0x391aa7d7,0xb7364261};
     const auto E=[&](int i){return f(ew[i]);};
-    const float elow=std::fma(c3,E(3),std::fma(s2,E(2),std::fma(fraction,E(1),E(0))));
-    const float ehigh=std::fma(c3,E(7),std::fma(s2,E(6),std::fma(fraction,E(5),E(4))));
-    const float polynomial=std::fma(f4,ehigh,elow);
+    const float elow=std::fmaf(c3,E(3),std::fmaf(s2,E(2),std::fmaf(fraction,E(1),E(0))));
+    const float ehigh=std::fmaf(c3,E(7),std::fmaf(s2,E(6),std::fmaf(fraction,E(5),E(4))));
+    const float polynomial=std::fmaf(f4,ehigh,elow);
     const float power_of_two=f(static_cast<std::uint32_t>(127+static_cast<std::int32_t>(integral))<<23);
     return (power_of_two*reciprocal_refined(polynomial))*f(0xC0C1999Au);}
 }
@@ -629,7 +630,7 @@ void apply_point_forces(BodyWords& deck,float inverse_mass,std::span<const DeckL
         const G3 point{e.point_body.x+0.f,e.point_body.y+y_offset,e.point_body.z+0.f};
         force_acc.x+=force.x*inverse_mass;force_acc.y+=force.y*inverse_mass;force_acc.z+=force.z*inverse_mass;
         const G3 arm=gmul(basis,point);
-        const G3 torque{std::fma(-arm.z,force.y,arm.y*force.z),std::fma(-arm.x,force.z,arm.z*force.x),std::fma(-arm.y,force.x,arm.x*force.y)};
+        const G3 torque{std::fmaf(-arm.z,force.y,arm.y*force.z),std::fmaf(-arm.x,force.z,arm.z*force.x),std::fmaf(-arm.y,force.x,arm.x*force.y)};
         const G3 angular=gmul(tensor,torque);
         torque_acc.x+=angular.x;torque_acc.y+=angular.y;torque_acc.z+=angular.z;}
     deck[36]=u(force_acc.x);deck[37]=u(force_acc.y);deck[38]=u(force_acc.z);

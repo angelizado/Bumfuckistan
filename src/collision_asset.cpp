@@ -1,7 +1,7 @@
 #include "skate3/collision.hpp"
+#include "skate3/bit_cast.hpp"
 #include "skate3/io/long_path.hpp"
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -23,7 +23,7 @@ struct Reader {
         const auto s = take(4); return std::uint32_t(s[0]) | (std::uint32_t(s[1]) << 8) | (std::uint32_t(s[2]) << 16) | (std::uint32_t(s[3]) << 24);
     }
     std::uint64_t u64le() { const auto low = u32le(); return low | (std::uint64_t(u32le()) << 32); }
-    float f32le() { const auto f = std::bit_cast<float>(u32le()); if (!std::isfinite(f)) throw std::runtime_error("Nonfinite scene metadata"); return f; }
+    float f32le() { const auto f = skate3::bit_cast<float>(u32le()); if (!std::isfinite(f)) throw std::runtime_error("Nonfinite scene metadata"); return f; }
     std::string string() {
         const auto size = u32le(); if (size == 0 || size > 4096) throw std::runtime_error("Invalid collision name length");
         const auto s = take(size); return {reinterpret_cast<const char*>(s.data()), s.size()};
@@ -56,9 +56,9 @@ void cluster(std::span<const std::uint8_t> data, float granularity, std::uint8_t
         std::array<float, 3> p{};
         for (std::size_t axis = 0; axis < 3; ++axis) {
             switch (data[12]) {
-            case 0: p[axis] = std::bit_cast<float>(be32(vertex_data, 16 + i * 16 + axis * 4)); break;
-            case 1: p[axis] = decode_offset_vertex(std::bit_cast<std::int32_t>(be32(vertex_data, 16 + axis * 4)), be16(vertex_data, 28 + i * 6 + axis * 2), granularity); break;
-            case 2: p[axis] = static_cast<float>(std::bit_cast<std::int32_t>(be32(vertex_data, 16 + i * 12 + axis * 4))) * granularity; break;
+            case 0: p[axis] = skate3::bit_cast<float>(be32(vertex_data, 16 + i * 16 + axis * 4)); break;
+            case 1: p[axis] = decode_offset_vertex(skate3::bit_cast<std::int32_t>(be32(vertex_data, 16 + axis * 4)), be16(vertex_data, 28 + i * 6 + axis * 2), granularity); break;
+            case 2: p[axis] = static_cast<float>(skate3::bit_cast<std::int32_t>(be32(vertex_data, 16 + i * 12 + axis * 4))) * granularity; break;
             default: throw std::runtime_error("Unsupported RWCM vertex compression");
             }
             if (!std::isfinite(p[axis])) throw std::runtime_error("Nonfinite RWCM vertex");
@@ -91,7 +91,7 @@ void mesh(std::span<const std::uint8_t> data, std::uint32_t mesh_index, Collisio
     if (size < 96 || size > data.size()) throw std::runtime_error("Invalid RWCM mesh size");
     data = data.first(size);
     const auto table = be32(data, 52), count = be32(data, 64);
-    const auto granularity = std::bit_cast<float>(be32(data, 56));
+    const auto granularity = skate3::bit_cast<float>(be32(data, 56));
     if (!std::isfinite(granularity) || granularity <= 0) throw std::runtime_error("Invalid RWCM granularity");
     if (table < 96 || count == 0 || count > data.size() / 4) throw std::runtime_error("Invalid RWCM cluster table");
     slice(data, table, std::size_t(count) * 4);
@@ -121,7 +121,7 @@ std::uint64_t collision_fingerprint(std::span<const Triangle> triangles) {
     auto byte = [&](std::uint8_t value) { hash ^= value; hash *= 0x100000001b3ull; };
     for (const auto& t : triangles) {
         for (auto p : t.points) for (float lane : {p.x,p.y,p.z}) {
-            const auto bits = std::bit_cast<std::uint32_t>(lane);
+            const auto bits = skate3::bit_cast<std::uint32_t>(lane);
             for (std::uint32_t shift = 0; shift < 32; shift += 8) byte(static_cast<std::uint8_t>(bits >> shift));
         }
         for (auto e : t.edges) byte(e);

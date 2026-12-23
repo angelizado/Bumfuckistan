@@ -17,8 +17,8 @@ PoseWords orientation(const PhysicsBoneRecord& b,unsigned word,const SkaterSpawn
 }
 // 82473930 standalone cosine, existing board-record polynomial order.
 std::uint32_t cosine(std::uint32_t angle,const Ops& o){
-    const auto t=f(o.mul(angle,0x3e22f983)),fl=std::floor(t),d=t-fl;
-    const auto turns=d>.5f||(d==.5f&&std::fmod(fl,2.f)!=0.f)?fl+1.f:fl;
+    const auto t=f(o.mul(angle,0x3e22f983)),fl=std::floorf(t),d=t-fl;
+    const auto turns=d>.5f||(d==.5f&&std::fmodf(fl,2.f)!=0.f)?fl+1.f:fl;
     const auto x=o.madd(0xc0c90fdb,u(turns),angle),x2=o.mul(x,x),x4=o.mul(x2,x2),x6=o.mul(x4,x2),x8=o.mul(x4,x4),x10=o.mul(x6,x4),x12=o.mul(x6,x6),x14=o.mul(x8,x6),x16=o.mul(x8,x8),x18=o.mul(x10,x8),x20=o.mul(x10,x10),x22=o.mul(x12,x10);
     const std::array<std::uint32_t,11> powers{x2,x4,x6,x8,x10,x12,x14,x16,x18,x20,x22};
     constexpr std::uint32_t coefficients[]{0xbf000000,0x3d2aaaab,0xbab60b61,0x37d00d01,0xb493f27e,0x310f76c8,0xad49cba5,0x29573f9f,0xa53413c3,0x20f2a15d,0x9c8671cb};

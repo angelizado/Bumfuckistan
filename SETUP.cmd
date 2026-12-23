@@ -6,7 +6,10 @@ setlocal
 cd /d "%~dp0"
 set "PY=python"
 where py >nul 2>nul
-if not errorlevel 1 set "PY=py -3"
+if not errorlevel 1 (
+  py -3 --version >nul 2>nul
+  if not errorlevel 1 set "PY=py -3"
+)
 %PY% -B tools\setup\setup.py %*
 set CODE=%ERRORLEVEL%
 if not "%SKATE3_SETUP_NO_PAUSE%"=="1" pause

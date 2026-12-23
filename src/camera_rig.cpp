@@ -4,7 +4,7 @@
 #include "skate3/io/long_path.hpp"
 #include "skate3/camera_compass.hpp" // ==== camera ==== exact compass headings 6 / 7 / 8
 #include <algorithm>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -23,7 +23,7 @@ float CameraPointGraph8::evaluate(float input) const {
         const float width = x[upper] - x[lower];
         if (width <= 0.f) return y[upper];
         const float slope = (y[upper] - y[lower]) / width;
-        return std::fma(slope, input - x[lower], y[lower]);
+        return std::fmaf(slope, input - x[lower], y[lower]);
     }
     return y[0];
 }
@@ -36,7 +36,7 @@ V add(const V& a, const V& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; 
 V scale(const V& a, float s) { return {a[0] * s, a[1] * s, a[2] * s}; }
 float dot(const V& a, const V& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 V cross(const V& a, const V& b) { return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; }
-float length(const V& a) { return std::sqrt(dot(a, a)); }
+float length(const V& a) { return std::sqrtf(dot(a, a)); }
 V normalize(const V& a) { const float l = length(a); return l > 0.f ? scale(a, 1.f / l) : a; }
 V horizontal(const V& a) { return {a[0], 0.f, a[2]}; }
 float clampf(float v, float lo, float hi) { v = (lo - v >= 0.f) ? lo : v; return (hi - v >= 0.f) ? v : hi; }
@@ -44,7 +44,7 @@ float floor_zero(float v) { return -v >= 0.f ? 0.f : v; }
 float clamp_fraction(float v) { v = floor_zero(v); return 1.f - v >= 0.f ? v : 1.f; }
 float wrap(float a) { // wrap_vmx
     const float turns = std::trunc(a / kTau);
-    const float r = std::fma(-turns, kTau, a);
+    const float r = std::fmaf(-turns, kTau, a);
     const float lower = r + kPi >= 0.f ? r : r + kTau;
     return r - kPi >= 0.f ? r - kTau : lower;
 }
@@ -56,48 +56,48 @@ float normalize_angle(float a) {
     if (r < -kPi) return r + kTau;
     return r;
 }
-float sine_blend(float f) { return std::fma(std::sin(std::fma(f, kPi, -kHalfPi)), 0.5f, 0.5f); }
-float interpolate_float(float from, float to, float f) { return std::fma(to - from, sine_blend(f), from); }
-float blend_angle(float current, float target, float weight) { return wrap(std::fma(weight, wrap(target - current), current)); }
+float sine_blend(float f) { return std::fmaf(std::sinf(std::fmaf(f, kPi, -kHalfPi)), 0.5f, 0.5f); }
+float interpolate_float(float from, float to, float f) { return std::fmaf(to - from, sine_blend(f), from); }
+float blend_angle(float current, float target, float weight) { return wrap(std::fmaf(weight, wrap(target - current), current)); }
 float angle_between(const V& a, const V& b) {
     const float la = length(a), lb = length(b);
     if (la <= 0.f || lb <= 0.f) return 0.f;
-    return std::acos(clampf(dot(a, b) / (la * lb), -1.f, 1.f));
+    return std::acosf(clampf(dot(a, b) / (la * lb), -1.f, 1.f));
 }
 float atan_ratio(float n, float d) {
     if (d == 0.f) return std::copysign(kHalfPi, n);
-    float angle = std::atan(n / d);
+    float angle = std::atanf(n / d);
     if (0.f > d) angle += std::copysign(kPi, n);
     return angle;
 }
 struct Angles { float pitch, heading; };
 Angles direction_to_angles(const V& d) {
-    const float h = std::sqrt(d[0] * d[0] + d[2] * d[2]);
+    const float h = std::sqrtf(d[0] * d[0] + d[2] * d[2]);
     if (!(h > 9.99999975e-5f)) return {0.f, 0.f};
     const float x = d[0] / h, z = d[2] / h;
     float comp, base;
     if (x >= 0.f) { if (z >= 0.f) { comp = x; base = 0.f; } else { comp = -z; base = kHalfPi; } }
     else if (z <= 0.f) { comp = -x; base = kPi; }
     else { comp = z; base = 4.71238899f; }
-    return {std::asin(clampf(d[1], -1.f, 1.f)), normalize_angle(std::asin(clampf(comp, -1.f, 1.f)) + base)};
+    return {std::asinf(clampf(d[1], -1.f, 1.f)), normalize_angle(std::asinf(clampf(comp, -1.f, 1.f)) + base)};
 }
 std::array<float, 4> quaternion_from_angles(float pitch, float yaw, float roll) {
-    const float sp = std::sin(pitch * .5f), cp = std::cos(pitch * .5f), sy = std::sin(yaw * .5f), cy = std::cos(yaw * .5f), sr = std::sin(roll * .5f), cr = std::cos(roll * .5f);
+    const float sp = std::sinf(pitch * .5f), cp = std::cosf(pitch * .5f), sy = std::sinf(yaw * .5f), cy = std::cosf(yaw * .5f), sr = std::sinf(roll * .5f), cr = std::cosf(roll * .5f);
     const float cp_cr = cp * cr, sp_cr = sp * cr, sp_sr = sp * sr, cp_sr = cp * sr;
-    return {cy * sp_cr - sy * cp_sr, std::fma(cy, sp_sr, sy * cp_cr), cy * cp_sr - sy * sp_cr, std::fma(cy, cp_cr, sy * sp_sr)};
+    return {cy * sp_cr - sy * cp_sr, std::fmaf(cy, sp_sr, sy * cp_cr), cy * cp_sr - sy * sp_cr, std::fmaf(cy, cp_cr, sy * sp_sr)};
 }
 struct Basis { V c[3]; };
 Basis basis_from_angles(float pitch, float yaw, float roll) {
-    const float sp = std::sin(pitch), cp = std::cos(pitch), sy = std::sin(yaw), cy = std::cos(yaw), sr = std::sin(roll), cr = std::cos(roll);
+    const float sp = std::sinf(pitch), cp = std::cosf(pitch), sy = std::sinf(yaw), cy = std::cosf(yaw), sr = std::sinf(roll), cr = std::cosf(roll);
     const float cp_sr = cp * sr, cp_cr = cp * cr, sp_sr = sp * sr, sp_cr = sp * cr;
-    return {{{cy * cr, cy * sr, -sy}, {sy * sp_cr - cp_sr, std::fma(sy, sp_sr, cp_cr), cy * sp}, {std::fma(sy, cp_cr, sp_sr), sy * cp_sr - sp_cr, cy * cp}}};
+    return {{{cy * cr, cy * sr, -sy}, {sy * sp_cr - cp_sr, std::fmaf(sy, sp_sr, cp_cr), cy * sp}, {std::fmaf(sy, cp_cr, sp_sr), sy * cp_sr - sp_cr, cy * cp}}};
 }
 Basis rotate_about_axis(const Basis& b, const V& axis, float angle) {
-    const float cs = std::cos(angle), sn = std::sin(angle);
+    const float cs = std::cosf(angle), sn = std::sinf(angle);
     const float x = axis[0], y = axis[1], z = axis[2], sx = sn * x, sy = sn * y, sz = sn * z, oc = 1.f - cs, tx = oc * x, ty = oc * y, tz = oc * z;
-    const float r[3][3] = {{std::fma(x, tx, cs), std::fma(tx, y, sz), tx * z - sy}, {ty * x - sz, std::fma(ty, y, cs), std::fma(ty, z, sx)}, {std::fma(tz, x, sy), tz * y - sx, std::fma(z, tz, cs)}};
+    const float r[3][3] = {{std::fmaf(x, tx, cs), std::fmaf(tx, y, sz), tx * z - sy}, {ty * x - sz, std::fmaf(ty, y, cs), std::fmaf(ty, z, sx)}, {std::fmaf(tz, x, sy), tz * y - sx, std::fmaf(z, tz, cs)}};
     Basis out;
-    for (int k = 0; k < 3; ++k) for (int i = 0; i < 3; ++i) out.c[k][i] = std::fma(r[2][i], b.c[k][2], std::fma(r[1][i], b.c[k][1], r[0][i] * b.c[k][0]));
+    for (int k = 0; k < 3; ++k) for (int i = 0; i < 3; ++i) out.c[k][i] = std::fmaf(r[2][i], b.c[k][2], std::fmaf(r[1][i], b.c[k][1], r[0][i] * b.c[k][0]));
     return out;
 }
 Basis look_basis(const V& at) { const V right = normalize(cross({0, 1, 0}, at)); const V up = normalize(cross(at, right)); return {{right, up, at}}; }
@@ -109,7 +109,7 @@ std::array<float, 4> quaternion_from_basis(const Basis& b) {
     else if (x > y && x > z) { sum = (x + (-y)) + ((-z) + 1.f); comp = {.5f, up[0] + right[1], at[0] + right[2], up[2] - at[1]}; dominant = 0; }
     else if (y > z) { sum = ((-x) + y) + ((-z) + 1.f); comp = {up[0] + right[1], .5f, at[1] + up[2], at[0] - right[2]}; dominant = 1; }
     else { sum = ((-x) + (-y)) + (z + 1.f); comp = {at[0] + right[2], at[1] + up[2], .5f, right[1] - up[0]}; dominant = 2; }
-    const float inverse = 1.f / std::sqrt(sum), root = sum * inverse, half = .5f * inverse;
+    const float inverse = 1.f / std::sqrtf(sum), root = sum * inverse, half = .5f * inverse;
     std::array<float, 4> q{};
     for (int i = 0; i < 4; ++i) q[i] = comp[i] * (i == dominant ? root : half);
     return q;
@@ -126,22 +126,22 @@ std::array<float, 4> slerp(std::array<float, 4> from, const std::array<float, 4>
     if (ad > .99f) {
         const float dd = from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3];
         float n = 0.f;
-        for (int i = 0; i < 4; ++i) { out[i] = dd > 0.f ? std::fma(to[i] - from[i], weight, from[i]) : std::fma(-(to[i] + from[i]), weight, from[i]); n += out[i] * out[i]; }
-        const float inv = 1.f / std::sqrt(n);
+        for (int i = 0; i < 4; ++i) { out[i] = dd > 0.f ? std::fmaf(to[i] - from[i], weight, from[i]) : std::fmaf(-(to[i] + from[i]), weight, from[i]); n += out[i] * out[i]; }
+        const float inv = 1.f / std::sqrtf(n);
         for (auto& v : out) v *= inv;
         return out;
     }
-    const float angle = std::acos(std::min(1.f, ad)), inv_sin = 1.f / std::sin(angle);
-    const float first = std::sin((1.f - weight) * angle) * inv_sin, second = std::sin(weight * angle) * inv_sin;
-    for (int i = 0; i < 4; ++i) out[i] = std::fma(to[i], second, from[i] * first);
+    const float angle = std::acosf(std::min(1.f, ad)), inv_sin = 1.f / std::sinf(angle);
+    const float first = std::sinf((1.f - weight) * angle) * inv_sin, second = std::sinf(weight * angle) * inv_sin;
+    for (int i = 0; i < 4; ++i) out[i] = std::fmaf(to[i], second, from[i] * first);
     return out;
 }
 std::array<float, 4> interpolate_orientation(const std::array<float, 4>& from, const std::array<float, 4>& to, float fraction) { return slerp(from, to, sine_blend(fraction)); }
 float lens_fov_degrees(float lens, float aspect) {
-    const float deg = std::atan(35.f / (lens * 2.f)) * 114.591559f;
-    return std::sqrt((deg * deg) / (aspect + 1.f));
+    const float deg = std::atanf(35.f / (lens * 2.f)) * 114.591559f;
+    return std::sqrtf((deg * deg) / (aspect + 1.f));
 }
-float lerp_range(float lo, float hi, float f) { return lo == hi ? hi : std::fma(hi - lo, f, lo); }
+float lerp_range(float lo, float hi, float f) { return lo == hi ? hi : std::fmaf(hi - lo, f, lo); }
 } // namespace
 
 void ScalarTracker::update(float dt, float tgt, const TrackerLimits& p) {
@@ -149,7 +149,7 @@ void ScalarTracker::update(float dt, float tgt, const TrackerLimits& p) {
     target = tgt;
     if (p.overshoot_zeroes_velocity && velocity * delta < 0.f) velocity *= 0.f;
     const float v0 = velocity, inv = 1.f / dt;
-    acceleration = std::fma(inv, delta, -v0) * inv;
+    acceleration = std::fmaf(inv, delta, -v0) * inv;
     const float ad = std::fabs(delta);
     const float fraction = ad < p.umbra ? 1.f : (ad < p.penumbra ? 1.f - (ad - p.umbra) / (p.penumbra - p.umbra) : 0.f);
     if (acceleration * delta > 0.f) {
@@ -158,12 +158,12 @@ void ScalarTracker::update(float dt, float tgt, const TrackerLimits& p) {
         const float aa = std::fabs(acceleration);
         if (aa > limit) acceleration = (acceleration / aa) * limit;
     }
-    velocity = std::fma(acceleration, dt, v0);
+    velocity = std::fmaf(acceleration, dt, v0);
     const float av = std::fabs(velocity);
     if (av > p.speed) velocity = (velocity / av) * p.speed;
-    const float next = std::fma(velocity, dt, old);
+    const float next = std::fmaf(velocity, dt, old);
     smoothing = lerp_range(p.smooth_min, p.smooth_max, fraction);
-    position = std::fma(next - old, 1.f - smoothing, old);
+    position = std::fmaf(next - old, 1.f - smoothing, old);
 }
 void ScalarTracker::update_angle(float dt, float tgt, const TrackerLimits& p) {
     const float old = position;
@@ -171,7 +171,7 @@ void ScalarTracker::update_angle(float dt, float tgt, const TrackerLimits& p) {
     const float delta = normalize_angle(tgt - old);
     if (p.overshoot_zeroes_velocity && velocity * delta < 0.f) velocity *= 0.f;
     const float v0 = velocity, inv = 1.f / dt;
-    acceleration = std::fma(inv, delta, -v0) * inv;
+    acceleration = std::fmaf(inv, delta, -v0) * inv;
     const float mag = std::fabs(delta);
     const float fraction = mag < p.umbra ? 1.f : (mag < p.penumbra ? 1.f - (mag - p.umbra) / (p.penumbra - p.umbra) : 0.f);
     if (acceleration * delta > 0.f) {
@@ -179,7 +179,7 @@ void ScalarTracker::update_angle(float dt, float tgt, const TrackerLimits& p) {
         const float aa = std::fabs(acceleration);
         if (aa > acceleration_clamp) acceleration = (acceleration / aa) * acceleration_clamp;
     }
-    velocity = std::fma(acceleration, dt, v0);
+    velocity = std::fmaf(acceleration, dt, v0);
     const float av = std::fabs(velocity);
     if (av > p.speed) velocity = (velocity / av) * p.speed;
     const float next = normalize_angle(normalize_angle(velocity * dt) + old);
@@ -197,10 +197,10 @@ void VectorTracker::update(float dt, const V& tgt, const TrackerLimits& p) {
     const float fraction = mag < p.umbra ? 1.f : (mag < p.penumbra ? 1.f - (mag - p.umbra) / (p.penumbra - p.umbra) : 0.f);
     const auto clamp_mag = [](const V& v, float limit) { const float m = length(v); return m > limit ? scale(v, limit / m) : v; };
     if (dot(acceleration, delta) > 0.f) { acceleration_clamp = lerp_range(p.accel_min, p.accel_max, fraction); acceleration = clamp_mag(acceleration, acceleration_clamp); }
-    for (int i = 0; i < 3; ++i) velocity[i] = std::fma(acceleration[i], dt, velocity[i]);
+    for (int i = 0; i < 3; ++i) velocity[i] = std::fmaf(acceleration[i], dt, velocity[i]);
     velocity = clamp_mag(velocity, p.speed);
     smoothing = lerp_range(p.smooth_min, p.smooth_max, fraction);
-    for (int i = 0; i < 3; ++i) { const float next = std::fma(velocity[i], dt, old[i]); position[i] = std::fma(next - old[i], 1.f - smoothing, old[i]); }
+    for (int i = 0; i < 3; ++i) { const float next = std::fmaf(velocity[i], dt, old[i]); position[i] = std::fmaf(next - old[i], 1.f - smoothing, old[i]); }
 }
 
 // ---------------------------------------------------------------- profile
@@ -208,12 +208,12 @@ namespace {
 struct Col {
     std::map<std::string, std::vector<std::uint32_t>> fields;
     std::map<std::string, std::string> refs;
-    float f(const std::string& n) const { const auto it = fields.find(n); if (it == fields.end() || it->second.empty()) throw std::runtime_error("camera profile: missing field " + n); return std::bit_cast<float>(it->second[0]); }
+    float f(const std::string& n) const { const auto it = fields.find(n); if (it == fields.end() || it->second.empty()) throw std::runtime_error("camera profile: missing field " + n); return skate3::bit_cast<float>(it->second[0]); }
     unsigned u(const std::string& n) const { const auto it = fields.find(n); if (it == fields.end() || it->second.empty()) throw std::runtime_error("camera profile: missing field " + n); return it->second[0]; }
     CameraPointGraph8 graph(const std::string& n) const {
         const auto it = fields.find(n);
         if (it == fields.end() || it->second.size() < 16) throw std::runtime_error("camera profile: missing curve " + n);
-        CameraPointGraph8 g; for (int i = 0; i < 8; ++i) { g.x[i] = std::bit_cast<float>(it->second[i]); g.y[i] = std::bit_cast<float>(it->second[8 + i]); }
+        CameraPointGraph8 g; for (int i = 0; i < 8; ++i) { g.x[i] = skate3::bit_cast<float>(it->second[i]); g.y[i] = skate3::bit_cast<float>(it->second[8 + i]); }
         return g;
     }
 };
@@ -290,7 +290,7 @@ CameraProfile CameraProfile::read(const std::filesystem::path& path) {
             const auto it = sh.fields.find(name);
             if (it == sh.fields.end() || it->second.size() < 16) throw std::runtime_error(std::string("camera profile: missing matrix ") + name);
             std::array<std::array<float, 4>, 4> m{};
-            for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c) m[r][c] = std::bit_cast<float>(it->second[r * 4 + c]);
+            for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c) m[r][c] = skate3::bit_cast<float>(it->second[r * 4 + c]);
             return m;
         };
         s.shake_amplitude_curve = matrix("AmplitudeCurve"); s.shake_frequency_curve = matrix("FrequencyCurve");
@@ -377,17 +377,17 @@ struct Positioner {
     Positioner() { distance_tracker.target = distance_tracker.position = 1.f; }
 };
 V position_from_angles(const V& anchor, const V& offset, float elevation, float heading, float distance, unsigned clamp_height = 0, float minimum_height = 0.f) {
-    const float se = std::sin(-elevation), ce = std::cos(-elevation), sh = std::sin(-heading), ch = std::cos(-heading);
+    const float se = std::sinf(-elevation), ce = std::cosf(-elevation), sh = std::sinf(-heading), ch = std::cosf(-heading);
     const float first[3][3] = {{1, 0, 0}, {0, ce, se}, {0, -se, ce}};
     const float second[3][3] = {{ch, 0, -sh}, {0, 1, 0}, {sh, 0, ch}};
     float product[3][3];
     for (int col = 0; col < 3; ++col) for (int i = 0; i < 3; ++i) {
         float v = second[0][i] * first[col][0];
-        v = std::fma(second[1][i], first[col][1], v);
-        product[col][i] = std::fma(second[2][i], first[col][2], v);
+        v = std::fmaf(second[1][i], first[col][1], v);
+        product[col][i] = std::fmaf(second[2][i], first[col][2], v);
     }
     V p{};
-    for (int i = 0; i < 3; ++i) { float v = product[0][i] * 0.f; v = std::fma(product[1][i], 0.f, v); v = std::fma(product[2][i], distance, v); p[i] = (v + offset[i]) + anchor[i]; }
+    for (int i = 0; i < 3; ++i) { float v = product[0][i] * 0.f; v = std::fmaf(product[1][i], 0.f, v); v = std::fmaf(product[2][i], distance, v); p[i] = (v + offset[i]) + anchor[i]; }
     if (clamp_height != 0 && minimum_height > p[1]) p[1] = minimum_height;
     return p;
 }
@@ -419,7 +419,7 @@ struct Rig {
         elevation_target = e; elevation_reference = e;
         if (use_avoidance) {
             flags_516 |= (positioner.flags & 0x10) ? 1u : 0u;
-            if (flags_516 & 1) elevation_target = wrap(wrap(std::fma(wrap(avoidance_elevation - e), elevation_weight, e)));
+            if (flags_516 & 1) elevation_target = wrap(wrap(std::fmaf(wrap(avoidance_elevation - e), elevation_weight, e)));
         }
     }
 };
@@ -469,7 +469,7 @@ struct DropPredictor {
             const V direction = normalize(horizontal_velocity);
             for (int index = 0; index < 10; ++index) {
                 V point;
-                for (int i = 0; i < 3; ++i) point[i] = std::fma(direction[i] * spacing, static_cast<float>(index / 2 + 1), position[i]);
+                for (int i = 0; i < 3; ++i) point[i] = std::fmaf(direction[i] * spacing, static_cast<float>(index / 2 + 1), position[i]);
                 if (index % 2 == 0) pending_lines[index] = {position, point, 0.01f};
                 else pending_lines[index] = {point, {point[0], point[1] - maximum_depth, point[2]}, 0.1f};
             }
@@ -490,12 +490,12 @@ struct DropPredictor {
         if (angle - kHalfPi >= 0.f) angle = kHalfPi;
         const float limit = (offboard ? 40.f : 70.f) * kDeg;
         if (angle - limit >= 0.f) angle = limit;
-        target_elevation = (enabled && angle >= std::bit_cast<float>(0x3e860a92u)) ? angle : 0.f;
+        target_elevation = (enabled && angle >= skate3::bit_cast<float>(0x3e860a92u)) ? angle : 0.f;
         const float degrees = std::fabs(target_elevation - elevation) * kRad;
-        float step = std::fma(degrees - 7.f, std::bit_cast<float>(0x3d3a2e8cu), std::bit_cast<float>(0x3dcccccdu));
-        step = std::bit_cast<float>(0x3dcccccdu) - step >= 0.f ? std::bit_cast<float>(0x3dcccccdu) : step;
-        step = std::bit_cast<float>(0x3fcccccdu) - step >= 0.f ? step : std::bit_cast<float>(0x3fcccccdu);
-        if (degrees > step) elevation = elevation >= target_elevation ? -std::fma(step, kDeg, -elevation) : std::fma(step, kDeg, elevation);
+        float step = std::fmaf(degrees - 7.f, skate3::bit_cast<float>(0x3d3a2e8cu), skate3::bit_cast<float>(0x3dcccccdu));
+        step = skate3::bit_cast<float>(0x3dcccccdu) - step >= 0.f ? skate3::bit_cast<float>(0x3dcccccdu) : step;
+        step = skate3::bit_cast<float>(0x3fcccccdu) - step >= 0.f ? step : skate3::bit_cast<float>(0x3fcccccdu);
+        if (degrees > step) elevation = elevation >= target_elevation ? -std::fmaf(step, kDeg, -elevation) : std::fmaf(step, kDeg, elevation);
         else elevation = target_elevation;
     }
 };
@@ -507,15 +507,15 @@ struct TrajectoryQuery {
     V evaluate(float t) const {
         const float square = t * t;
         V r;
-        for (int i = 0; i < 3; ++i) r[i] = std::fma(gravity[i] * 0.5f, square, std::fma(velocity[i], t, position[i]));
+        for (int i = 0; i < 3; ++i) r[i] = std::fmaf(gravity[i] * 0.5f, square, std::fmaf(velocity[i], t, position[i]));
         return r;
     }
     float step_size(float error_radius) const {
         const float square = (1.f / gravity[1]) * (-8.f * error_radius);
-        return square == 0.f ? 0.f : std::sqrt(square);
+        return square == 0.f ? 0.f : std::sqrtf(square);
     }
     float time_at_contact(const V& hit, float time) const {
-        const float frame = std::bit_cast<float>(0x3c888889u), epsilon = std::bit_cast<float>(0x38d1b717u);
+        const float frame = skate3::bit_cast<float>(0x3c888889u), epsilon = skate3::bit_cast<float>(0x38d1b717u);
         if (epsilon >= std::fabs((1.f / 2.f) * gravity[1])) {
             const float distance = length(sub(hit, position));
             if (!(std::fabs(distance) > epsilon)) return 0.f;
@@ -542,14 +542,14 @@ struct TrajectoryQuery {
         while (duration > time) {
             const V delta = sub(end, start);
             if (dot(delta, delta) > minimum_square) {
-                const float visible = std::bit_cast<float>(0x37800000u);
+                const float visible = skate3::bit_cast<float>(0x37800000u);
                 if (std::fabs(delta[0]) > visible || std::fabs(delta[1]) > visible || std::fabs(delta[2]) > visible) {
                     if (const auto hit = line(start, end, radius)) return time_at_contact(hit->position, time);
                 }
                 start = end;
             }
             const float fraction = (1.f / duration) * time;
-            const float step = std::fma(end_step, fraction, (1.f - fraction) * start_step);
+            const float step = std::fmaf(end_step, fraction, (1.f - fraction) * start_step);
             if (!(step > 0.f)) return -1.f;
             time += step;
             end = evaluate(time + step);
@@ -631,9 +631,9 @@ float shake_curve(const std::array<std::array<float, 4>, 4>& points, float input
     float coefficients[4][4];
     for (int row = 0; row < 4; ++row)
         for (int lane = 0; lane < 4; ++lane)
-            coefficients[row][lane] = std::fma(points[3][lane], basis[row][3], std::fma(points[2][lane], basis[row][2], std::fma(points[1][lane], basis[row][1], points[0][lane] * basis[row][0])));
+            coefficients[row][lane] = std::fmaf(points[3][lane], basis[row][3], std::fmaf(points[2][lane], basis[row][2], std::fmaf(points[1][lane], basis[row][1], points[0][lane] * basis[row][0])));
     const auto evaluate = [&](const float powers[4], int lane) {
-        return std::fma(coefficients[3][lane], powers[3], std::fma(coefficients[2][lane], powers[2], std::fma(coefficients[1][lane], powers[1], coefficients[0][lane] * powers[0])));
+        return std::fmaf(coefficients[3][lane], powers[3], std::fmaf(coefficients[2][lane], powers[2], std::fmaf(coefficients[1][lane], powers[1], coefficients[0][lane] * powers[0])));
     };
     float t = 0.5f;
     for (int iteration = 0; iteration < 10; ++iteration) {
@@ -641,7 +641,7 @@ float shake_curve(const std::array<std::array<float, 4>, 4>& points, float input
         const float cubic[4] = {square * t, square, t, 1.f}, slope[4] = {square * 3.f, t * 2.f, 1.f, 0.f};
         const float value = evaluate(cubic, 0), result = evaluate(cubic, 1), derivative = evaluate(slope, 0);
         const float residual = input - value;
-        if (iteration == 9 || !(std::fabs(residual) > std::bit_cast<float>(0x3c23d70au) && std::fabs(derivative) > std::bit_cast<float>(0x34000000u))) return result;
+        if (iteration == 9 || !(std::fabs(residual) > skate3::bit_cast<float>(0x3c23d70au) && std::fabs(derivative) > skate3::bit_cast<float>(0x34000000u))) return result;
         t = residual / derivative + t;
     }
     return 0.f;
@@ -652,10 +652,10 @@ struct ShakeEffect {
     float time = 0.f, impulse = 0.f, weight = 0.f;
     bool landing_impulse(const V& normal, const V& velocity, const CameraSettings& S) {
         const float speed = length(velocity);
-        if (std::bit_cast<float>(0x3727c5acu) > speed) return false;
+        if (skate3::bit_cast<float>(0x3727c5acu) > speed) return false;
         const V direction = scale(velocity, 1.f / speed);
         const float cosine = clampf(dot(scale(normal, -1.f), direction), -1.f, 1.f);
-        const float angle = std::acos(cosine) * std::bit_cast<float>(0x3f22f983u);
+        const float angle = std::acosf(cosine) * skate3::bit_cast<float>(0x3f22f983u);
         const float weighted_speed = speed * (1.f - clampf(angle, 0.f, 1.f));
         if (weighted_speed <= 0.f) return false;
         const float fraction = clampf((weighted_speed - S.shake_impulse_min_velocity) / (S.shake_impulse_max_velocity - S.shake_impulse_min_velocity), 0.f, 1.f);
@@ -665,43 +665,43 @@ struct ShakeEffect {
     }
     Basis update(float dt, float speed, float distance, const Basis& basis, bool enabled, const ShakeSamples& samples, const CameraSettings& S,
                  float host_amplitude = 1.f, float host_frequency = 1.f) { // (==== Realistic Mod ==== set_host_shake: 1 / 1 = TU3)
-        weight = clampf(enabled ? std::fma(dt, 5.f, weight) : -std::fma(dt, 5.f, -weight), 0.f, 1.f);
+        weight = clampf(enabled ? std::fmaf(dt, 5.f, weight) : -std::fmaf(dt, 5.f, -weight), 0.f, 1.f);
         float amplitude = S.shake_amplitude_top_speed != 0.f
-            ? std::fma(shake_curve(S.shake_amplitude_curve, clampf(speed / S.shake_amplitude_top_speed, 0.f, 1.f)), S.shake_amplitude_max - S.shake_amplitude_min, S.shake_amplitude_min)
+            ? std::fmaf(shake_curve(S.shake_amplitude_curve, clampf(speed / S.shake_amplitude_top_speed, 0.f, 1.f)), S.shake_amplitude_max - S.shake_amplitude_min, S.shake_amplitude_min)
             : S.shake_amplitude_min;
         if (host_amplitude != 1.f) amplitude *= host_amplitude; // ==== Realistic Mod ==== the speed shake only (not a hit's impulse)
         amplitude = (impulse + amplitude) * weight;
         float frequency = S.shake_frequency_top_speed != 0.f
-            ? std::fma(shake_curve(S.shake_frequency_curve, clampf(speed / S.shake_frequency_top_speed, 0.f, 1.f)), S.shake_frequency_max - S.shake_frequency_min, S.shake_frequency_min)
+            ? std::fmaf(shake_curve(S.shake_frequency_curve, clampf(speed / S.shake_frequency_top_speed, 0.f, 1.f)), S.shake_frequency_max - S.shake_frequency_min, S.shake_frequency_min)
             : S.shake_frequency_min;
         if (host_frequency != 1.f) frequency *= host_frequency; // ==== Realistic Mod ====
         if (impulse > 0.f) frequency = S.shake_impulse_frequency;
-        time = std::fma(S.shake_data_fps * frequency, dt, time);
+        time = std::fmaf(S.shake_data_fps * frequency, dt, time);
         const float whole = std::trunc(time);
-        const float fraction = std::fma(-whole, 1.f, time);
+        const float fraction = std::fmaf(-whole, 1.f, time);
         const std::size_t count = samples.rotations.size();
         const std::size_t left = static_cast<std::size_t>(static_cast<std::uint32_t>(time - fraction)) % count, right = (left + 1) % count;
-        const float distance_weight = clampf((std::bit_cast<float>(0x4059999au) - distance) * std::bit_cast<float>(0x3fd55552u), 0.f, 1.f);
+        const float distance_weight = clampf((skate3::bit_cast<float>(0x4059999au) - distance) * skate3::bit_cast<float>(0x3fd55552u), 0.f, 1.f);
         const float inverse_fraction = 1.f - fraction;
         float angles[3];
         for (int i = 0; i < 3; ++i) {
-            const float interpolated = std::fma(samples.rotations[left][i], inverse_fraction, samples.rotations[right][i] * fraction);
+            const float interpolated = std::fmaf(samples.rotations[left][i], inverse_fraction, samples.rotations[right][i] * fraction);
             angles[i] = ((interpolated * amplitude) * distance_weight) * S.shake_rotation_multiplier;
         }
         angles[2] *= S.shake_dutch_multiplier;
         const Basis rotation = basis_from_angles(angles[0], angles[1], angles[2]);
         float local[3];
         for (int i = 0; i < 3; ++i) {
-            const float interpolated = std::fma(samples.translations[left][i], inverse_fraction, samples.translations[right][i] * fraction);
+            const float interpolated = std::fmaf(samples.translations[left][i], inverse_fraction, samples.translations[right][i] * fraction);
             local[i] = ((interpolated * S.shake_translation_multiplier) * amplitude) * distance_weight;
         }
-        for (int i = 0; i < 3; ++i) translation[i] = std::fma(basis.c[2][i], local[2], std::fma(basis.c[1][i], local[1], std::fma(basis.c[0][i], local[0], 0.f)));
+        for (int i = 0; i < 3; ++i) translation[i] = std::fmaf(basis.c[2][i], local[2], std::fmaf(basis.c[1][i], local[1], std::fmaf(basis.c[0][i], local[0], 0.f)));
         Basis result;
         for (int column = 0; column < 3; ++column)
             for (int i = 0; i < 3; ++i)
-                result.c[column][i] = std::fma(rotation.c[column][2], basis.c[2][i], std::fma(rotation.c[column][1], basis.c[1][i], rotation.c[column][0] * basis.c[0][i]));
+                result.c[column][i] = std::fmaf(rotation.c[column][2], basis.c[2][i], std::fmaf(rotation.c[column][1], basis.c[1][i], rotation.c[column][0] * basis.c[0][i]));
         impulse = (1.f - S.shake_impulse_decay) * impulse;
-        if (impulse < std::bit_cast<float>(0x3ba3d70au)) impulse = 0.f;
+        if (impulse < skate3::bit_cast<float>(0x3ba3d70au)) impulse = 0.f;
         return result;
     }
 };
@@ -763,7 +763,7 @@ void shot_update_normal(ShotParams& s, float north, float heading_mirror) {
     if (s.use_previous) return;
     const float from = s.heading;
     const float delta = wrap(-s.heading - from);
-    float heading = wrap(std::fma(delta, (1.f - heading_mirror) * .5f, from));
+    float heading = wrap(std::fmaf(delta, (1.f - heading_mirror) * .5f, from));
     heading = wrap(heading + north);
     s.arm = quaternion_from_angles(s.elevation, heading, 0.f);
 }
@@ -773,7 +773,7 @@ V reference_point(const ShotParams& s, const std::array<V, 10>& positions, const
     for (int i = 0; i < 10; ++i) {
         const float w = s.weights[i];
         weight_sum = w + weight_sum;
-        for (int k = 0; k < 3; ++k) sum[k] = std::fma(positions[i][k] + off[k], w, sum[k]);
+        for (int k = 0; k < 3; ++k) sum[k] = std::fmaf(positions[i][k] + off[k], w, sum[k]);
     }
     if (9.99999975e-5f > std::fabs(weight_sum)) return fallback;
     return scale(sum, 1.f / weight_sum);
@@ -875,7 +875,7 @@ struct CameraRig::Impl {
         const float raw = e.raw_blend_value(d.blend_type, d.blend_value, dt);
         { // filter_blend_value
             const float response = 1.f - d.blend_smoothing;
-            const float next = std::fma(response * response, raw - d.blend_value, d.blend_value);
+            const float next = std::fmaf(response * response, raw - d.blend_value, d.blend_value);
             const float lo = d.blend_points[0], hi = d.blend_points[n.children.size() - 1];
             const float lower = lo - next >= 0.f ? lo : next;
             d.blend_value = hi - lower >= 0.f ? lower : hi;
@@ -891,7 +891,7 @@ struct CameraRig::Impl {
             }
         }
         if (!found) { left = count >= 2 ? count - 2 : 0; right = count - 1; fraction = 1.f; }
-        fraction = std::sin(fraction * kPi - kHalfPi) * .5f + .5f;
+        fraction = std::sinf(fraction * kPi - kHalfPi) * .5f + .5f;
         node_update(n.children[left], dt, e);
         node_update(n.children[right], dt, e);
         shot_interpolate(d.shot, n.children[left].def.shot, n.children[right].def.shot, fraction);
@@ -971,7 +971,7 @@ struct CameraRig::Impl {
         state.apex_time = s.apex_time; state.launch_position = s.launch_position;
         state.apex_height_ratio = state.trajectory_camera_distance != 0.f ? state.apex_height / state.trajectory_camera_distance : 0.f;
         state.landing_normal = s.landing_normal;
-        state.launch_incline = std::acos(clampf(s.launch_normal[1], -1.f, 1.f));
+        state.launch_incline = std::acosf(clampf(s.launch_normal[1], -1.f, 1.f));
         state.flags &= ~0x10u;
         const bool ground = s.is_ground_camera(rig.height_mode);
         if (ground || !s.trajectory_valid) state.flags &= ~4u;
@@ -979,7 +979,7 @@ struct CameraRig::Impl {
             if (state.flags & 4) { if (std::fabs(state.landing_height_delta - previous_delta) > 0.001f) rig.flags_517 |= 8; }
             else { state.trajectory_camera_distance = length(sub(rig.positioner.position, s.anchors[state.selected_anchor].position)); rig.flags_517 &= ~8u; }
             state.flags |= 4;
-            state.landing_incline = std::acos(clampf(state.landing_normal[1], -1.f, 1.f));
+            state.landing_incline = std::acosf(clampf(state.landing_normal[1], -1.f, 1.f));
             state.signed_landing_incline = state.landing_incline;
             if (dot(s.transform.c[2], state.landing_normal) > 0.f) state.signed_landing_incline = -state.landing_incline;
             if (state.launch_incline > 1.2217305f && state.landing_incline > 0.5235988f) state.flags |= 0x10; // 82DFE0E0: 70 / 30 degrees
@@ -1015,7 +1015,7 @@ struct CameraRig::Impl {
         state.ground_heading = direction_to_angles(normal).heading;
         const V projected = scale(normal, dot(up, normal));
         const V tangent = normalize(sub(up, projected));
-        const V cr{std::fma(-normal[2], tangent[1], normal[1] * tangent[2]), std::fma(-normal[0], tangent[2], normal[2] * tangent[0]), std::fma(-normal[1], tangent[0], normal[0] * tangent[1])};
+        const V cr{std::fmaf(-normal[2], tangent[1], normal[1] * tangent[2]), std::fmaf(-normal[0], tangent[2], normal[2] * tangent[0]), std::fmaf(-normal[1], tangent[0], normal[0] * tangent[1])};
         state.frontside_angle = atan_ratio(dot(direction, cr), dot(direction, tangent));
         state.flags = (state.flags & ~0x20u) | (state.frontside_angle > 0.f ? 0x20u : 0u);
         if (state.mirrored()) state.frontside_angle *= -1.f;
@@ -1046,14 +1046,14 @@ struct CameraRig::Impl {
         const float elevation = host_height != 1.f ? -a.pitch * host_height : -a.pitch, heading = a.heading; // ==== Realistic Mod ====
         float distance = host_distance != 1.f ? shot.distance * host_distance : shot.distance;
         if (host_far != 1.f) { // ==== Realistic Mod ==== Krinsher's "Far Cam": further back from 10 m/s, all of it at 20
-            const float speed = std::sqrt(state.anchor_velocity[0] * state.anchor_velocity[0] + state.anchor_velocity[2] * state.anchor_velocity[2]);
+            const float speed = std::sqrtf(state.anchor_velocity[0] * state.anchor_velocity[0] + state.anchor_velocity[2] * state.anchor_velocity[2]);
             distance *= 1.f + (host_far - 1.f) * clampf((speed - 10.f) * 0.1f, 0.f, 1.f);
         }
         float drop_elevation = 0.f;
         if (state.options & 0x40) {
             const float speed = length(state.anchor_velocity);
             const float lo = (state.options & 0x10) ? 0.7f : 0.9f, hi = (state.options & 0x10) ? 0.8f : 1.0f;
-            const float scale_drop = clampf(-std::fma(speed - 4.f, std::bit_cast<float>(0x3cccccd0u), -hi), lo, hi);
+            const float scale_drop = clampf(-std::fmaf(speed - 4.f, skate3::bit_cast<float>(0x3cccccd0u), -hi), lo, hi);
             drop_elevation = drop.elevation * scale_drop;
             distance = drop.distance_offset + distance;
         }
@@ -1062,7 +1062,7 @@ struct CameraRig::Impl {
             const float maximum = distance - 2.5f >= 0.f ? 2.5f : distance;
             const float fraction = clampf((maximum - rig.positioner.available_distance) / maximum, 0.f, 1.f);
             const float angle = (s.off_board ? 60.f : 50.f) * kDeg;
-            float target = std::fma(angle, fraction, -drop_elevation);
+            float target = std::fmaf(angle, fraction, -drop_elevation);
             target = target >= 0.f ? target : 0.f;
             if (s.is_ground_camera(rig.height_mode) && s.ground_normal[1] < -0.2f) target *= -1.f;
             const bool outward = (target > 0.f && state.collision_elevation < target) || (target < 0.f && state.collision_elevation > target);
@@ -1071,11 +1071,11 @@ struct CameraRig::Impl {
             collision_elevation = clampf(state.collision_elevation, -1.396f, 1.396f);
         }
         rig.distance = distance;
-        const float turns = std::floor(std::fma(heading, 0.15915494f, 0.5f));
-        const float reference = -std::fma(turns, kTau, -heading);
+        const float turns = std::floorf(std::fmaf(heading, 0.15915494f, 0.5f));
+        const float reference = -std::fmaf(turns, kTau, -heading);
         rig.heading_reference = reference;
         if (reset) rig.heading_target = reference;
-        else { const float from = rig.avoidance_heading; rig.heading_target = wrap(std::fma(wrap(reference - from), 1.f - rig.heading_weight, from)); }
+        else { const float from = rig.avoidance_heading; rig.heading_target = wrap(std::fmaf(wrap(reference - from), 1.f - rig.heading_weight, from)); }
         rig.set_elevation(elevation, !reset);
         rig.elevation_offset = drop_elevation + free_cam.pitch_4; // ==== camera ==== Rig+360 = f24 + f22 (82DFF73C): drop elevation + FreeCam pitch
         rig.additional_elevation = collision_elevation;
@@ -1085,10 +1085,10 @@ struct CameraRig::Impl {
         orientation.framing_mirror = shot.compass_north == 2 ? 1.f : state.framing_mirror.position;
         rig.collision_mode = shot.collision_hint;
         const float h = 1.f - shot.smoothing[0], e = 1.f - shot.smoothing[1], pan = 1.f - shot.smoothing[2], tilt = 1.f - shot.smoothing[3];
-        rig.heading_smoothing = 1.f - (-std::fma(h, h, -1.f));
-        rig.elevation_smoothing = 1.f - (-std::fma(e, e, -1.f));
-        orientation.pan_smoothing = -std::fma(pan, pan, -1.f);
-        orientation.tilt_smoothing = -std::fma(tilt, tilt, -1.f);
+        rig.heading_smoothing = 1.f - (-std::fmaf(h, h, -1.f));
+        rig.elevation_smoothing = 1.f - (-std::fmaf(e, e, -1.f));
+        orientation.pan_smoothing = -std::fmaf(pan, pan, -1.f);
+        orientation.tilt_smoothing = -std::fmaf(tilt, tilt, -1.f);
         orientation.roll = composer.roll;
         return hm;
     }
@@ -1103,7 +1103,7 @@ struct CameraRig::Impl {
         const float error = std::fabs(wrap(rig.heading_target - rig.current_heading()));
         float smoothing = 1.f - rig.heading_smoothing;
         const float capped = 0.8f - smoothing >= 0.f ? smoothing : 0.8f;
-        smoothing = error < 0.785398f ? std::fma(capped - smoothing, error * 1.2732395f, smoothing) : capped;
+        smoothing = error < 0.785398f ? std::fmaf(capped - smoothing, error * 1.2732395f, smoothing) : capped;
         if (rig.reset_time > 0.f) rig.reset_heading(true);
         rig.heading_p = angle_params(S.heading, smoothing);
         if (rig.heading_weight > 0.f) { rig.heading_p.accel_min *= 2.f; rig.heading_p.accel_max *= 2.f; }
@@ -1123,13 +1123,13 @@ struct CameraRig::Impl {
         const bool blending = !immediate && rig.h_time < rig.h_duration;
         if (blending) {
             const float fraction = clamp_fraction(rig.h_time / rig.h_duration);
-            target = std::fma(fraction, rig.h_end - rig.h_start, rig.h_start);
-            if (rig.flags_517 & 8) { const float w = rig.h_weight * rig.h_weight; target = std::fma(1.f - w, target, anchor_height * w); }
+            target = std::fmaf(fraction, rig.h_end - rig.h_start, rig.h_start);
+            if (rig.flags_517 & 8) { const float w = rig.h_weight * rig.h_weight; target = std::fmaf(1.f - w, target, anchor_height * w); }
         } else if (rig.height_mode == 0 || rig.height_mode == 2) { rig.previous_height = old_height; target = anchor_height; }
         else if (immediate || old_height > anchor_height) target = anchor_height;
         float smoothing = 1.f;
         if (old_height != kMaxFloat && !blending && rig.height_mode != 2 && s.air_flag_452) smoothing = 0.01f;
-        rig.reference_height = std::fma(target - rig.reference_height, smoothing, rig.reference_height);
+        rig.reference_height = std::fmaf(target - rig.reference_height, smoothing, rig.reference_height);
         if (s.off_board) {
             const float delta = rig.reference_height - anchor_height;
             if (std::fabs(delta) > 9.99999975e-5f) { rig.height_offset = delta; if (delta > 0.f) { rig.reference_height = anchor_height; rig.height_offset = 0.f; } }
@@ -1142,10 +1142,10 @@ struct CameraRig::Impl {
         rig.latch_time = floor_zero(rig.latch_time - dt);
         if (!s.physically_pushing) rig.flags_516 &= ~4u; else if (s.at_pushable_speed) rig.flags_516 |= 4;
         if (rig.flags_516 & 4) rig.latch_time = 0.5f;
-        const float latch = clamp_fraction(S.latch_curve.evaluate(std::fma(-rig.latch_time, 2.f, 1.f))) * S.latch_scale;
+        const float latch = clamp_fraction(S.latch_curve.evaluate(std::fmaf(-rig.latch_time, 2.f, 1.f))) * S.latch_scale;
         rig.input_time = floor_zero(rig.input_time - dt);
         if (s.pumping_acceleration > S.input_threshold) rig.input_time = 0.5f;
-        const float input = clamp_fraction(S.input_curve.evaluate(std::fma(-rig.input_time, 2.f, 1.f))) * S.input_scale;
+        const float input = clamp_fraction(S.input_curve.evaluate(std::fmaf(-rig.input_time, 2.f, 1.f))) * S.input_scale;
         float smoothing = 0.f;
         if (!(s.wiping_out || (rig.flags_517 & 0x40))) smoothing = (latch - input >= 0.f ? latch : input) * clamp_fraction((length(rig.velocity) - 8.f) * -0.25f);
         rig.anchor_p.speed = S.anchor_speed; rig.anchor_p.accel_min = rig.anchor_p.accel_max = S.anchor_accel; rig.anchor_p.smooth_min = rig.anchor_p.smooth_max = smoothing;
@@ -1155,7 +1155,7 @@ struct CameraRig::Impl {
     void update_framing(float dt) { // RigFraming::update
         if (!(rig.flags_517 & 0x40)) return;
         V camera = rig.positioner.position;
-        if (!(rig.positioner.flags & 0x80)) for (int i = 0; i < 3; ++i) camera[i] = std::fma(rig.positioner.velocity[i], dt, camera[i]);
+        if (!(rig.positioner.flags & 0x80)) for (int i = 0; i < 3; ++i) camera[i] = std::fmaf(rig.positioner.velocity[i], dt, camera[i]);
         V anchor = rig.anchor_t.position; anchor[1] = rig.reference_height;
         const V delta = sub(sub(camera, anchor), rig.offset);
         const float magnitude = length(delta);
@@ -1186,7 +1186,7 @@ struct CameraRig::Impl {
             p.params.accel_min = p.params.accel_max = acceleration; p.params.speed = S.distance_speed; p.params.smooth_min = p.params.smooth_max = S.distance_smoothing;
             p.distance_tracker.update(dt, distance, p.params);
         }
-        p.radius = std::bit_cast<float>(0x3e051eb8u);
+        p.radius = skate3::bit_cast<float>(0x3e051eb8u);
         p.clamp_height = s.clamp_height ? 1u : 0u; p.floor_height = s.floor_height;
         const V last_position = p.position;
         p.available_distance = distance;
@@ -1201,7 +1201,7 @@ struct CameraRig::Impl {
             std::optional<CameraHit> hits[6];
             const CameraCollisionFn& lines = positioner_collision ? positioner_collision : collision; // ==== water ====
             for (int i = 0; i < 6; ++i) hits[i] = lines(starts[i % 3], i < 3 ? p.position : reference_position, p.radius);
-            const auto project = [&](const V& end, float fraction) { const float f = clamp_fraction(fraction); V r; for (int k = 0; k < 3; ++k) r[k] = std::fma(end[k] - starts[0][k], f, starts[0][k]); return r; };
+            const auto project = [&](const V& end, float fraction) { const float f = clamp_fraction(fraction); V r; for (int k = 0; k < 3; ++k) r[k] = std::fmaf(end[k] - starts[0][k], f, starts[0][k]); return r; };
             if (rig.collision_mode != 2) {
                 p.flags |= 2; p.available_distance = 0.f;
                 for (int i = 3; i < 6; ++i) {
@@ -1238,16 +1238,16 @@ struct CameraRig::Impl {
             V anchor = rig.anchor_t.position; anchor[1] = rig.reference_height;
             const V delta = sub(breadcrumbs.last(), anchor);
             const float magnitude = length(delta);
-            if (std::bit_cast<float>(0x38d1b717u) > magnitude) return;
+            if (skate3::bit_cast<float>(0x38d1b717u) > magnitude) return;
             const Angles angles = direction_to_angles(scale(delta, 1.f / magnitude));
             rig.avoidance_heading = -angles.heading; rig.avoidance_elevation = angles.pitch;
             break;
         }
         case 2: { const Angles angles = direction_to_angles(s.last_valid_ground_up); rig.avoidance_heading = -angles.heading; rig.avoidance_elevation = angles.pitch; break; }
-        case 3: rig.avoidance_heading = rig.heading_reference; rig.avoidance_elevation = std::bit_cast<float>(0x3fbde44eu); break;
+        case 3: rig.avoidance_heading = rig.heading_reference; rig.avoidance_elevation = skate3::bit_cast<float>(0x3fbde44eu); break;
         case 4: {
-            rig.avoidance_heading = wrap(rig.heading_target + std::bit_cast<float>(0x40490fdbu));
-            const float low = std::bit_cast<float>(0x3e32b8c2u);
+            rig.avoidance_heading = wrap(rig.heading_target + skate3::bit_cast<float>(0x40490fdbu));
+            const float low = skate3::bit_cast<float>(0x3e32b8c2u);
             rig.avoidance_elevation = low - rig.elevation_target >= 0.f ? low : rig.elevation_target;
             break;
         }
@@ -1262,7 +1262,7 @@ struct CameraRig::Impl {
         const unsigned acceleration_flag = (rig.height_mode == 1 && !transitioning) ? 1u : 0u;
         const CameraCollisionFn none = [](const CamVec&, const CamVec&, float) { return std::optional<CameraHit>{}; };
         const CameraCollisionFn& query = collision ? collision : none;
-        const float small_radius = std::bit_cast<float>(0x3ca3d70au);
+        const float small_radius = skate3::bit_cast<float>(0x3ca3d70au);
         paths[0].set({p.position, velocity, S.avoid_radius_padding + p.radius, S.avoid_horizon}, acceleration_flag);
         paths[0].update(query, s.gravity);
         const float camera_time = paths[0].last_valid_time;
@@ -1282,9 +1282,9 @@ struct CameraRig::Impl {
             const float target = clamp_fraction(1.f - camera_time / S.avoid_horizon);
             const float heading_target = rig.heading_weight - target >= 0.f ? rig.heading_weight : target;
             const float elevation_target = rig.elevation_weight - target >= 0.f ? rig.elevation_weight : target;
-            rig.heading_weight = std::fma(1.f - S.avoid_heading_smoothing, heading_target - rig.heading_weight, rig.heading_weight);
-            rig.elevation_weight = std::fma(1.f - S.avoid_elevation_smoothing, elevation_target - rig.elevation_weight, rig.elevation_weight);
-        } else if ((subject_speed() > std::bit_cast<float>(0x3e19999au) && rig.reset_time <= 0.f) || s.wiping_out) {
+            rig.heading_weight = std::fmaf(1.f - S.avoid_heading_smoothing, heading_target - rig.heading_weight, rig.heading_weight);
+            rig.elevation_weight = std::fmaf(1.f - S.avoid_elevation_smoothing, elevation_target - rig.elevation_weight, rig.elevation_weight);
+        } else if ((subject_speed() > skate3::bit_cast<float>(0x3e19999au) && rig.reset_time <= 0.f) || s.wiping_out) {
             rig.heading_weight = floor_zero(rig.heading_weight - dt / S.avoid_ease_out);
             rig.elevation_weight = floor_zero(rig.elevation_weight - dt / S.avoid_ease_out);
             rig.flags_516 &= ~1u;
@@ -1306,7 +1306,7 @@ struct CameraRig::Impl {
         update_heading(dt);
         update_elevation(dt);
         { // smoothed acceleration along the velocity direction
-            const float square = dot(rig.velocity, rig.velocity), magnitude = std::sqrt(square);
+            const float square = dot(rig.velocity, rig.velocity), magnitude = std::sqrtf(square);
             const V direction = magnitude > 1.0e-5f ? scale(rig.velocity, 1.f / magnitude) : V{0, 0, 1};
             const float acc = dot(rig.acceleration, direction);
             rig.smoothed_acceleration = (rig.previous_acceleration + acc) * 0.5f;
@@ -1344,12 +1344,12 @@ struct CameraRig::Impl {
         if (!(std::fabs(direction[0]) > 1.1920929e-7f || std::fabs(direction[1]) > 1.1920929e-7f || std::fabs(direction[2]) > 1.1920929e-7f)) direction = {0, 0, 1};
         else {
             direction = normalize(direction);
-            const float ceiling = std::sin(S.max_pitch * kDeg);
+            const float ceiling = std::sinf(S.max_pitch * kDeg);
             if (direction[1] > ceiling) { direction[1] = ceiling; direction = normalize(direction); }
         }
         const Basis look = look_basis(direction);
         Basis result;
-        for (int k = 0; k < 3; ++k) for (int i = 0; i < 3; ++i) result.c[k][i] = std::fma(look.c[2][i], framing.c[k][2], std::fma(look.c[1][i], framing.c[k][1], look.c[0][i] * framing.c[k][0]));
+        for (int k = 0; k < 3; ++k) for (int i = 0; i < 3; ++i) result.c[k][i] = std::fmaf(look.c[2][i], framing.c[k][2], std::fmaf(look.c[1][i], framing.c[k][1], look.c[0][i] * framing.c[k][0]));
         return quaternion_from_basis(result);
     }
     void orientation_update(float dt, const Subj& s) {
@@ -1463,12 +1463,12 @@ struct CameraRig::Impl {
                     c.velocity = scale(sub(s.transform.c[3], c.previous_position), 1.f / dt);
                     const float speed = length(horizontal(c.velocity));
                     const float fr = clampf((speed - S.compass_max_speed) / (S.compass_min_speed - S.compass_max_speed), 0.f, 1.f);
-                    c.deadzone_size = std::fma(std::fma(fr, S.compass_max_size, -c.deadzone_size), 1.f - S.compass_smoothing, c.deadzone_size);
+                    c.deadzone_size = std::fmaf(std::fmaf(fr, S.compass_max_size, -c.deadzone_size), 1.f - S.compass_smoothing, c.deadzone_size);
                     const float target[2] = {s.transform.c[3][0], s.transform.c[3][2]};
                     const float old[2] = {c.deadzone_position[0], c.deadzone_position[1]};
                     const float diff[2] = {target[0] - old[0], target[1] - old[1]};
-                    const float dist = std::sqrt(diff[0] * diff[0] + diff[1] * diff[1]);
-                    if (dist > c.deadzone_size) for (int i = 0; i < 2; ++i) c.deadzone_position[i] = std::fma(diff[i] / dist, dist - c.deadzone_size, old[i]);
+                    const float dist = std::sqrtf(diff[0] * diff[0] + diff[1] * diff[1]);
+                    if (dist > c.deadzone_size) for (int i = 0; i < 2; ++i) c.deadzone_position[i] = std::fmaf(diff[i] / dist, dist - c.deadzone_size, old[i]);
                     for (int i = 0; i < 2; ++i) c.deadzone_velocity[i] = (c.deadzone_position[i] - old[i]) * (1.f / dt);
                     c.damped_velocity = {c.deadzone_velocity[0], 0.f, c.deadzone_velocity[1]};
                     c.previous_position = s.transform.c[3];
@@ -1487,12 +1487,12 @@ struct CameraRig::Impl {
             const auto heading = [](const V& v) { return v[1] > 0.9998f ? 0.f : atan_ratio(-v[0], v[2]); };
             float launch = heading(ground_normal), landing = heading(landing_normal);
             if (std::fabs(launch - landing) > kPi) { if (launch >= landing) landing += kTau; else launch += kTau; }
-            c.headings[1] = wrap(std::fma(landing - launch, trajectory_fraction, launch));
+            c.headings[1] = wrap(std::fmaf(landing - launch, trajectory_fraction, launch));
             c.headings[0] = c.movement_heading;
             const V difference = horizontal(sub(trajectory ? in.landing_position : V{0, 0, 0}, trajectory ? in.launch_position : V{0, 0, 0}));
             if (trajectory_fraction > 0.f && length(difference) > 1.f) {
                 c.headings[4] = dt == 0.f ? direction_to_angles(root.c[2]).heading : -direction_to_angles(trajectory_direction).heading;
-                c.headings[0] = wrap(std::fma(wrap(c.headings[4] - c.headings[0]), trajectory_fraction, c.headings[0]));
+                c.headings[0] = wrap(std::fmaf(wrap(c.headings[4] - c.headings[0]), trajectory_fraction, c.headings[0]));
             }
             c.headings[3] = heading(s.transform.c[2]);
             { // ==== camera ==== compass.rs update_orbit (82DF4100, heading 6), update_follow (7) and the camera heading (8),
@@ -1713,7 +1713,7 @@ struct CameraRig::Impl {
             const auto to_q = compose_single(current.def.shot, fallback, camera, mirror, s);
             const auto from_q = compose_single(previous, fallback, camera, mirror, s);
             orientation.target = slerp(from_q, to_q, fraction);
-            composer.roll = dt > 0.f ? std::fma((current.def.shot.framing[0] - composer.roll) * S.roll_response, dt, composer.roll) : current.def.shot.framing[0];
+            composer.roll = dt > 0.f ? std::fmaf((current.def.shot.framing[0] - composer.roll) * S.roll_response, dt, composer.roll) : current.def.shot.framing[0];
         }
         orientation_update(dt, s);
         frame.basis = orientation.basis; frame.position = rig.positioner.position; frame.fov_degrees = state.field_of_view;

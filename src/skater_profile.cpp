@@ -1,14 +1,14 @@
 #include "skate3/skater_profile.hpp"
 #include "skate3/io/long_path.hpp"
 #include <algorithm>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cctype>
 #include <fstream>
 #include <stdexcept>
 
 namespace skate3::research {
 namespace {
-float f(std::uint32_t w) { return std::bit_cast<float>(w); }
+float f(std::uint32_t w) { return skate3::bit_cast<float>(w); }
 }
 std::array<float, 3> PhysicsBoneRecord::size() const { return {f(words[8]), f(words[9]), f(words[10])}; }
 std::array<float, 4> PhysicsBoneRecord::rotation() const { return {f(words[12]), f(words[13]), f(words[14]), f(words[15])}; }

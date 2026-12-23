@@ -10,7 +10,7 @@ namespace skate3::research {
 namespace {
 float host_add(float a, float b) { return a + b; }
 float host_mul(float a, float b) { return a * b; }
-float host_fma(float a, float b, float c) { return std::fma(a, b, c); }
+float host_fma(float a, float b, float c) { return std::fmaf(a, b, c); }
 float host_div(float a, float b) { return a / b; }
 // fsel d = (a >= 0) ? b : c ; NaN selects c.
 float fsel(float a, float b, float c) { return a >= 0.f ? b : c; }

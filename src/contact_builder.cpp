@@ -1,12 +1,12 @@
 #include "skate3/contact_builder.hpp"
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <stdexcept>
 
 namespace skate3::research {
 namespace {
 using V=VectorWords;
-float f(std::uint32_t value){return std::bit_cast<float>(value);}
-std::uint32_t u(float value){return std::bit_cast<std::uint32_t>(value);}
+float f(std::uint32_t value){return skate3::bit_cast<float>(value);}
+std::uint32_t u(float value){return skate3::bit_cast<std::uint32_t>(value);}
 float flush(float value){const auto bits=u(value);return f((bits&0x7F800000)==0?bits&0x80000000:bits);}
 void validate(ContactOps ops){
     if(!ops.vector.add || !ops.vector.multiply || !ops.vector.fused_multiply_add || !ops.negative_multiply_subtract || !ops.greater_equal)

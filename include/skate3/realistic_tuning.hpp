@@ -13,7 +13,7 @@
 // that differ from stock as `key=<8 hex digits of the float's bits>` separated by commas, or "off". Unknown keys are kept out
 // (a newer build's field) and reported by from_text so a playback can say it cannot repeat them.
 #include <array>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -112,7 +112,7 @@ struct RealisticTuning {
     float tune(Tune id) const { return on ? tunes[static_cast<std::size_t>(id)] : stock_tunes()[static_cast<std::size_t>(id)]; }
     bool tuned(Tune id) const {
         const auto i = static_cast<std::size_t>(id);
-        return on && std::bit_cast<std::uint32_t>(tunes[i]) != std::bit_cast<std::uint32_t>(stock_tunes()[i]);
+        return on && skate3::bit_cast<std::uint32_t>(tunes[i]) != skate3::bit_cast<std::uint32_t>(stock_tunes()[i]);
     }
     bool tune_on(Tune id) const { return tune(id) != 0.f; }
     float tune_ratio(Tune id) const {
@@ -170,17 +170,17 @@ struct RealisticTuning {
         std::string out = "on";
         const RealisticTuning stock;
         for (const auto& f : float_fields()) {
-            if (std::bit_cast<std::uint32_t>(this->*f.field) == std::bit_cast<std::uint32_t>(stock.*f.field)) continue;
+            if (skate3::bit_cast<std::uint32_t>(this->*f.field) == skate3::bit_cast<std::uint32_t>(stock.*f.field)) continue;
             char hex[16];
-            std::snprintf(hex, sizeof hex, "%08x", std::bit_cast<std::uint32_t>(this->*f.field));
+            std::snprintf(hex, sizeof hex, "%08x", skate3::bit_cast<std::uint32_t>(this->*f.field));
             out += std::string(",") + f.key + "=" + hex;
         }
         for (const auto& f : flag_fields())
             if (this->*f.field != stock.*f.field) out += std::string(",") + f.key + "=" + (this->*f.field ? "1" : "0");
         for (std::size_t i = 0; i < kTuneCount; ++i) {
-            if (std::bit_cast<std::uint32_t>(tunes[i]) == std::bit_cast<std::uint32_t>(stock.tunes[i])) continue;
+            if (skate3::bit_cast<std::uint32_t>(tunes[i]) == skate3::bit_cast<std::uint32_t>(stock.tunes[i])) continue;
             char hex[16];
-            std::snprintf(hex, sizeof hex, "%08x", std::bit_cast<std::uint32_t>(tunes[i]));
+            std::snprintf(hex, sizeof hex, "%08x", skate3::bit_cast<std::uint32_t>(tunes[i]));
             out += std::string(",k.") + tune_info()[i].key + "=" + hex;
         }
         return out;
@@ -207,7 +207,7 @@ struct RealisticTuning {
             bool known = false;
             for (const auto& f : float_fields())
                 if (key == f.key) {
-                    t.*f.field = std::bit_cast<float>(static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 16)));
+                    t.*f.field = skate3::bit_cast<float>(static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 16)));
                     known = true;
                 }
             for (const auto& f : flag_fields())
@@ -218,7 +218,7 @@ struct RealisticTuning {
             if (key.starts_with("k."))
                 for (std::size_t i = 0; i < kTuneCount; ++i)
                     if (key.compare(2, std::string::npos, tune_info()[i].key) == 0) {
-                        t.tunes[i] = std::bit_cast<float>(static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 16)));
+                        t.tunes[i] = skate3::bit_cast<float>(static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 16)));
                         known = true;
                     }
             if (!known && unknown) unknown->push_back(key);

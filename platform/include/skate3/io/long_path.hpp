@@ -341,8 +341,12 @@ inline bool copy_file(const fs::path& from, const fs::path& to, std::error_code&
 inline bool equivalent(const fs::path& a, const fs::path& b, std::error_code& ec) {
     if (detail::is_virtual(a) || detail::is_virtual(b)) {
         ec.clear();
+#ifdef _WIN32
         const std::wstring x = long_path(a).lexically_normal().native(), y = long_path(b).lexically_normal().native();
         return x.size() == y.size() && std::equal(x.begin(), x.end(), y.begin(), [](wchar_t c, wchar_t d) { return std::towlower(c) == std::towlower(d); });
+#else
+        return long_path(a).lexically_normal().native() == long_path(b).lexically_normal().native();
+#endif
     }
     return fs::equivalent(long_path(a), long_path(b), ec);
 }
@@ -391,7 +395,13 @@ public:
         if (type_ != fs::file_type::not_found) ec.clear();
     }
     bool operator==(const directory_entry& other) const noexcept { return path_ == other.path_; }
-    auto operator<=>(const directory_entry& other) const noexcept { return path_ <=> other.path_; }
+    std::strong_ordering operator<=>(const directory_entry& other) const noexcept {
+        const auto& left = path_.native();
+        const auto& right = other.path_.native();
+        if (left < right) return std::strong_ordering::less;
+        if (right < left) return std::strong_ordering::greater;
+        return std::strong_ordering::equal;
+    }
 
 private:
     fs::path path_;

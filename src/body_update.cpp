@@ -1,11 +1,11 @@
 #include "skate3/body_update.hpp"
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <stdexcept>
 
 namespace skate3::research {
 namespace {
-float f(std::uint32_t value){return std::bit_cast<float>(value);}
-std::uint32_t u(float value){return std::bit_cast<std::uint32_t>(value);}
+float f(std::uint32_t value){return skate3::bit_cast<float>(value);}
+std::uint32_t u(float value){return skate3::bit_cast<std::uint32_t>(value);}
 float divide(float a,float b){return a/b;}
 struct Capped {VectorWords value;CapTrace trace;};
 Capped cap(VectorWords value,std::uint32_t maximum,BodyUpdateOps ops){

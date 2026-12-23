@@ -8,14 +8,14 @@
 // Nothing here is hardware-verified Xbox arithmetic.
 #include "skate3/joint_builder.hpp"
 #include <array>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cstdint>
 #include <stdexcept>
 
 namespace skate3::research::listing {
 using V = VectorWords;
-inline float f32(std::uint32_t w) { return std::bit_cast<float>(w); }
-inline std::uint32_t w32(float x) { return std::bit_cast<std::uint32_t>(x); }
+inline float f32(std::uint32_t w) { return skate3::bit_cast<float>(w); }
+inline std::uint32_t w32(float x) { return skate3::bit_cast<std::uint32_t>(x); }
 
 struct Cr { bool lt{}, gt{}, eq{}, so{}; };
 inline Cr compare_signed(std::uint32_t a, std::int32_t b) {

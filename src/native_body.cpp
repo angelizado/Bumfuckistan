@@ -1,17 +1,17 @@
 #include "skate3/physics_probe.hpp"
-#include <bit>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 
 namespace skate3::research {
 namespace {
 static_assert(sizeof(float)==4 && std::numeric_limits<float>::is_iec559);
-float as_float(std::uint32_t bits) { return std::bit_cast<float>(bits); }
-std::uint32_t as_bits(float value) { return std::bit_cast<std::uint32_t>(value); }
+float as_float(std::uint32_t bits) { float value; std::memcpy(&value,&bits,sizeof(value)); return value; }
+std::uint32_t as_bits(float value) { std::uint32_t bits; std::memcpy(&bits,&value,sizeof(bits)); return bits; }
 float add(float a,float b) { return a+b; }
 float multiply(float a,float b) { return a*b; }
-float fused(float a,float b,float c) { return std::fma(a,b,c); }
+float fused(float a,float b,float c) { return std::fmaf(a,b,c); }
 void validate(Binary32Ops ops) {
     if (!ops.add || !ops.multiply || !ops.fused_multiply_add)
         throw std::invalid_argument("Incomplete binary32 numerical backend");

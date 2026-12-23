@@ -1,7 +1,9 @@
 #include "skate3/joint_solver.hpp"
 #include "skate3/contact_solver.hpp"
+#if defined(_MSC_VER)
 #include "vmx_reference_fast.hpp"
-#include <bit>
+#endif
+#include "skate3/bit_cast.hpp"
 #include <cmath>
 #include <stdexcept>
 
@@ -10,8 +12,8 @@
 namespace skate3::research {
 namespace {
 using V = VectorWords;
-float f(std::uint32_t w) { return std::bit_cast<float>(w); }
-std::uint32_t u(float x) { return std::bit_cast<std::uint32_t>(x); }
+float f(std::uint32_t w) { return skate3::bit_cast<float>(w); }
+std::uint32_t u(float x) { return skate3::bit_cast<std::uint32_t>(x); }
 
 struct Op {
     JointOps o;
@@ -27,6 +29,7 @@ struct Op {
     V min(const V& a, const V& b) const { V r; for (unsigned i = 0; i < 4; ++i) r[i] = o.vector_min(a[i], b[i]); return r; }
     V max(const V& a, const V& b) const { V r; for (unsigned i = 0; i < 4; ++i) r[i] = o.vector_max(a[i], b[i]); return r; }
 };
+#if defined(_MSC_VER)
 // HOST performance (vmx_reference_fast.hpp, research/PERFORMANCE.md): the reference backend's lane operations, four lanes at a time
 // with SSE / FMA3; a vector with a NaN operand takes Op's per-lane backend calls. Bit-identical to Op over reference_joint_candidate().
 struct SimdOp {
@@ -67,6 +70,7 @@ struct SimdOp {
         return fast::store(fast::pi(_mm_blendv_ps(y, x, _mm_cmpgt_ps(x, y))));
     }
 };
+#endif
 V zxy(const V& v) { return {v[2], v[0], v[1], v[3]}; } // mask 8212BCB0
 V yzx(const V& v) { return {v[1], v[2], v[0], v[3]}; } // mask 8212BCC0
 V splat(std::uint32_t w) { return {w, w, w, w}; }
@@ -88,10 +92,11 @@ std::uint32_t ref_min(std::uint32_t a, std::uint32_t b) { return f(flush(a)) < f
 std::uint32_t ref_max(std::uint32_t a, std::uint32_t b) { return f(flush(a)) > f(flush(b)) ? flush(a) : flush(b); }
 std::uint32_t host_min(std::uint32_t a, std::uint32_t b) { return f(a) < f(b) ? a : b; }
 std::uint32_t host_max(std::uint32_t a, std::uint32_t b) { return f(a) > f(b) ? a : b; }
-float rust_nmsub(float a, float b, float c) { return std::fma(-a, b, c); }
+float rust_nmsub(float a, float b, float c) { return std::fmaf(-a, b, c); }
 float host_add(float a, float b) { return a + b; }
 float host_mul(float a, float b) { return a * b; }
-float host_fma(float a, float b, float c) { return std::fma(a, b, c); }
+float host_fma(float a, float b, float c) { return std::fmaf(a, b, c); }
+#if defined(_MSC_VER)
 // The reference backend exactly (its function pointers): the passes may then use SimdOp.
 bool simd_reference(const JointOps& o) {
     if (!fast::active()) return false;
@@ -99,6 +104,7 @@ bool simd_reference(const JointOps& o) {
     return o.vector.add == r.vector.add && o.vector.multiply == r.vector.multiply && o.vector.fused_multiply_add == r.vector.fused_multiply_add &&
            o.negative_multiply_subtract == r.negative_multiply_subtract && o.vector_min == r.vector_min && o.vector_max == r.vector_max;
 }
+#endif
 // Shared tail: joint 82AE2D4C..2E40, drive 82AE2FE0..30D4 (same operations).
 template <class O>
 void apply_changes(const O& op, const JointWords& j, ReactionWords& a, ReactionWords& b, const V& arm_a, const V& arm_b,
@@ -203,6 +209,7 @@ JointTrace drive_iteration(const O& op, DriveWords& j, ReactionWords& a, Reactio
 //   so a row whose loads and arithmetic results hold no NaN never had a NaN operand. Any NaN redoes the row with SimdOp (its
 //   per-lane backend calls) from memory, which this kernel has not written yet (all results are stored at the end);
 // - no JointTrace (the passes do not return it).
+#if defined(_MSC_VER)
 namespace kernel {
 // +0 the compiler cannot see as a constant: with a literal zero vector MSVC folds 0 + x to x and fma(a, b, 0) to a * b, which is
 // wrong for a -0 operand / product (IEEE: +0 + -0 = +0). Caught by fast_path_identical (skate3_joint_tests).
@@ -321,6 +328,7 @@ inline bool drive_row(DriveWords& j, ReactionWords& a, ReactionWords& b) {
     return true;
 }
 } // namespace kernel
+#endif
 } // namespace
 
 JointOps reference_joint_candidate() {
@@ -344,6 +352,7 @@ void solve_joint_pass(std::span<JointConstraint> joints, std::span<ReactionWords
     for (const auto& c : joints)
         if (c.reaction_a == c.reaction_b || c.reaction_a >= reactions.size() || c.reaction_b >= reactions.size())
             throw std::invalid_argument("Joint reaction bindings must be distinct and in range");
+#if defined(_MSC_VER)
     if (simd_reference(backend)) {
         const SimdOp op{Op{backend}};
         for (auto& c : joints)
@@ -351,6 +360,7 @@ void solve_joint_pass(std::span<JointConstraint> joints, std::span<ReactionWords
                 joint_iteration(op, c.words, reactions[c.reaction_a], reactions[c.reaction_b]);
         return;
     }
+#endif
     for (auto& c : joints) joint_iteration_candidate(c.words, reactions[c.reaction_a], reactions[c.reaction_b], backend);
 }
 void solve_drive_pass(std::span<DriveConstraint> drives, std::span<ReactionWords> reactions, JointOps backend) {
@@ -358,6 +368,7 @@ void solve_drive_pass(std::span<DriveConstraint> drives, std::span<ReactionWords
     for (const auto& c : drives)
         if (c.reaction_a == c.reaction_b || c.reaction_a >= reactions.size() || c.reaction_b >= reactions.size())
             throw std::invalid_argument("Drive reaction bindings must be distinct and in range");
+#if defined(_MSC_VER)
     if (simd_reference(backend)) {
         const SimdOp op{Op{backend}};
         for (auto& c : drives)
@@ -365,6 +376,7 @@ void solve_drive_pass(std::span<DriveConstraint> drives, std::span<ReactionWords
                 drive_iteration(op, c.words, reactions[c.reaction_a], reactions[c.reaction_b]);
         return;
     }
+#endif
     for (auto& c : drives) drive_iteration_candidate(c.words, reactions[c.reaction_a], reactions[c.reaction_b], backend);
 }
 }

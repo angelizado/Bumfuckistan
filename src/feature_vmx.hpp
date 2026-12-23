@@ -3,12 +3,12 @@
 // candidates. Not a public header: every sequence keeps native instruction
 // order and routes arithmetic through the injected FeatureOps backend.
 #include "skate3/triangle_feature.hpp"
-#include <bit>
+#include "skate3/bit_cast.hpp"
 
 namespace skate3::research::vmx {
 using V = VectorWords;
-inline float f(std::uint32_t w) { return std::bit_cast<float>(w); }
-inline std::uint32_t u(float x) { return std::bit_cast<std::uint32_t>(x); }
+inline float f(std::uint32_t w) { return skate3::bit_cast<float>(w); }
+inline std::uint32_t u(float x) { return skate3::bit_cast<std::uint32_t>(x); }
 inline std::uint32_t flip(std::uint32_t w) { return w ^ 0x80000000u; }
 inline V negate(const V& v) { return {flip(v[0]), flip(v[1]), flip(v[2]), flip(v[3])}; } // vxor with vslw(-1,-1)
 inline V splat(std::uint32_t w) { return {w, w, w, w}; }

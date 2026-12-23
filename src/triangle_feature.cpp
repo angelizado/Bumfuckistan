@@ -1,7 +1,7 @@
 #include "skate3/triangle_feature.hpp"
+#include "skate3/bit_cast.hpp"
 #include "skate3/rotation_probe.hpp"
 #include "feature_vmx.hpp"
-#include <bit>
 #include <cmath>
 #include <stdexcept>
 
@@ -58,7 +58,7 @@ bool one_sided_edge(const Ops& op, const GpTriangle& t, bool convex, std::uint32
     if (convex) { trace.path = FixupPath::edge_one_sided_convex; return epsilon_test(); }
     if (s.is_object) {
         const float delta = op.o.scalar.add(c, -1.f); // fsubs f13,f2,1.0
-        if (static_cast<double>(std::fabs(delta)) < std::bit_cast<double>(object_flat_limit)) {
+        if (static_cast<double>(std::fabs(delta)) < skate3::bit_cast<double>(object_flat_limit)) {
             trace.path = FixupPath::edge_one_sided_object_flat; return epsilon_test();
         }
     }
@@ -107,7 +107,7 @@ int vertex_index(TriangleRegion r) {
 
 float scalar_add(float a, float b) { return a + b; }
 float scalar_multiply(float a, float b) { return a * b; }
-float scalar_fused(float a, float b, float c) { return std::fma(a, b, c); }
+float scalar_fused(float a, float b, float c) { return std::fmaf(a, b, c); }
 float scalar_divide(float a, float b) { return a / b; }
 
 std::uint32_t flush_word(std::uint32_t w) { return (w & 0x7F800000u) == 0 ? w & 0x80000000u : w; }
@@ -117,7 +117,7 @@ bool ref_greater_equal(float a, float b) { return vf(a) >= vf(b); }
 bool ref_equal(float a, float b) { return vf(a) == vf(b); }
 std::uint32_t ref_reciprocal(std::uint32_t x) { return flush_word(u(1.f / vf(f(x)))); } // existing VREFP lowering
 
-float rust_nmsub(float a, float b, float c) { return std::fma(-a, b, c); }
+float rust_nmsub(float a, float b, float c) { return std::fmaf(-a, b, c); }
 std::uint32_t rust_dot3(const V& a, const V& b) { return u(f(a[0]) * f(b[0]) + f(a[1]) * f(b[1]) + f(a[2]) * f(b[2])); }
 std::uint32_t rust_rsqrt(std::uint32_t x) { return u(1.f / std::sqrt(f(x))); }
 std::uint32_t rust_reciprocal(std::uint32_t x) { return u(1.f / f(x)); }

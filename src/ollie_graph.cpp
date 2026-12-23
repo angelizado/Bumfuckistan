@@ -1,18 +1,18 @@
 #include "skate3/ollie_graph.hpp"
 #include "skate3/io/long_path.hpp"
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 
 namespace skate3::research {
 namespace {
-float bits(const std::string& hex) { return std::bit_cast<float>(static_cast<std::uint32_t>(std::stoul(hex, nullptr, 16))); }
+float bits(const std::string& hex) { return skate3::bit_cast<float>(static_cast<std::uint32_t>(std::stoul(hex, nullptr, 16))); }
 float fsel(float a, float b, float c) { return a >= 0.f ? b : c; }
 std::optional<float> scalar(const std::vector<AnimationAttribute>& attributes, std::string_view name) {
     const auto key = encode_attribute_name(name);
     std::optional<float> value;
-    for (const auto& a : attributes) if (a.name == key && a.kind == 0) value = std::bit_cast<float>(a.payload[0]);
+    for (const auto& a : attributes) if (a.name == key && a.kind == 0) value = skate3::bit_cast<float>(a.payload[0]);
     return value;
 }
 bool present(const std::vector<AnimationAttribute>& attributes, std::string_view name) {
@@ -67,7 +67,7 @@ JumpAttributes process_jump_attributes(const std::vector<AnimationAttribute>& at
                                        const TrickHeightSettings& s, bool hippy_jumping) {
     const auto override_name = encode_attribute_name("JumpHeightOverride");
     for (const auto& a : attributes)
-        if (a.name == override_name) height_override = std::bit_cast<float>(a.payload[0]);
+        if (a.name == override_name) height_override = skate3::bit_cast<float>(a.payload[0]);
     const JumpAttributes j = finalize_jump(attributes, height_override, s.allow_height_override, s, hippy_jumping);
     if (!(present(attributes, "TrickHeight") && s.allow_height_override)) height_override.reset();
     return j;
@@ -75,7 +75,7 @@ JumpAttributes process_jump_attributes(const std::vector<AnimationAttribute>& at
 
 TrickHeightSettings trick_height_settings(const AnimMotionLayout& w) {
     const auto byte = [&](unsigned off) { return ((w.at(off / 4) >> (24 - 8 * (off % 4))) & 0xFFu) != 0; };
-    const auto word = [&](unsigned off) { return std::bit_cast<float>(w.at(off / 4)); };
+    const auto word = [&](unsigned off) { return skate3::bit_cast<float>(w.at(off / 4)); };
     return {byte(1636), byte(1884), byte(1876), word(1872), word(1880), false};
 }
 
@@ -151,7 +151,7 @@ JumpAttributes OllieRunner::tick(float dt) {
     auto attributes = clip_attributes(clock_, clip_->attributes, 0x05);
     // SetTrickHeight rename="TrickHeight" (graph-created attribute) and the
     // authored MinJump (MIN_JUMP 0.0) accompany the trick.
-    AnimationAttribute th; th.name = encode_attribute_name("TrickHeight"); th.kind = 0; th.status = 4; th.payload[0] = std::bit_cast<std::uint32_t>(height_.height);
+    AnimationAttribute th; th.name = encode_attribute_name("TrickHeight"); th.kind = 0; th.status = 4; th.payload[0] = skate3::bit_cast<std::uint32_t>(height_.height);
     attributes.push_back(th);
     if (state_ == "Takeoff.FromAntic") { AnimationAttribute pj; pj.name = encode_attribute_name("PrepareJump"); pj.status = 4; attributes.push_back(pj); }
     return finalize_jump(attributes, height_.jump_height_override, settings_.allow_height_override, settings_);

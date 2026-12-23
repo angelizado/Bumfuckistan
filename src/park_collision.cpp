@@ -3,6 +3,7 @@
 // (0x82875B20 / 0x82875CA8), [plane / underside stages 0x82874248 / 0x82873EA0: NOT ported, constants not recovered], edge bytes
 // (0x82AC2438), vertex disable (0x82875200). Labels per stage in research/PARK_EDITOR.md "Collision bake".
 #include "skate3/park_collision.hpp"
+#include "skate3/environment.hpp"
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -11,7 +12,7 @@
 #include <cstring>
 #include <numeric>
 #include <algorithm>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cmath>
 #include <map>
 #include <stdexcept>
@@ -29,9 +30,9 @@ std::uint32_t be32(std::span<const std::uint8_t> d, std::size_t at) {
     return (std::uint32_t(d[at]) << 24) | (std::uint32_t(d[at + 1]) << 16) | (std::uint32_t(d[at + 2]) << 8) | d[at + 3];
 }
 Vec3 sub(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-float dot(Vec3 a, Vec3 b) { return std::fma(b.z, a.z, std::fma(b.y, a.y, b.x * a.x)); } // n2.z*n1.z + (n2.x*n1.x + n2.y*n1.y)
+float dot(Vec3 a, Vec3 b) { return std::fmaf(b.z, a.z, std::fmaf(b.y, a.y, b.x * a.x)); } // n2.z*n1.z + (n2.x*n1.x + n2.y*n1.y)
 // The fmsubs cross product of the builder (e1.y*e2.z - e1.z*e2.y, ...: one rounding for the product pair).
-Vec3 cross(Vec3 a, Vec3 b) { return {std::fma(a.y, b.z, -(a.z * b.y)), std::fma(a.z, b.x, -(a.x * b.z)), std::fma(a.x, b.y, -(a.y * b.x))}; }
+Vec3 cross(Vec3 a, Vec3 b) { return {std::fmaf(a.y, b.z, -(a.z * b.y)), std::fmaf(a.z, b.x, -(a.x * b.z)), std::fmaf(a.x, b.y, -(a.y * b.x))}; }
 
 struct Tri {
     std::array<std::uint32_t, 3> v{};
@@ -54,10 +55,10 @@ float park_fuse_edge_value(Vec3 n1, Vec3 n2, Vec3 e) { // 0x82AC00A0
 
 std::uint8_t park_fuse_edge_byte(float m, bool matched) { // 0x82AC2438 -> 0x82AC2390 / 0x82AC0140
     const float x = m <= 1.0f ? m : 2.0f - m;
-    float th = x >= 1.0f ? 0.0f : x <= -1.0f ? 3.14159265f : std::acos(x); // XMVectorACos (VMX polynomial: INFERRED last bits)
+    float th = x >= 1.0f ? 0.0f : x <= -1.0f ? 3.14159265f : std::acosf(x); // XMVectorACos (VMX polynomial: INFERRED last bits)
     if (th - 0.000066f < 0.0f) th = 0.000066f;
     const float q = th * 0.31830987f;
-    int code = static_cast<int>(-2.0f * std::log2(q));                     // vlogefp sequence, truncated toward zero
+    int code = static_cast<int>(-2.0f * std::log2f(q));                     // vlogefp sequence, truncated toward zero
     code = std::clamp(code, 0, 26);
     std::uint8_t b = static_cast<std::uint8_t>(code);
     if (m < 1.0f) b |= 0x20;              // convex
@@ -91,12 +92,12 @@ std::vector<std::uint32_t> park_fuse_weld(std::span<const Vec3> pos, float tol) 
     if (pos.empty() || !(tol2 > 0.f)) return map; // no pair has d2 < tol2
     const auto d2 = [&](std::uint32_t a, std::uint32_t b) {
         const float dx = pos[a].x - pos[b].x, dy = pos[a].y - pos[b].y, dz = pos[a].z - pos[b].z;
-        return std::fma(dz, dz, std::fma(dy, dy, dx * dx));
+        return std::fmaf(dz, dz, std::fmaf(dy, dy, dx * dx));
     };
     Vec3 lo = pos[0], hi = pos[0];
     for (const auto& p : pos) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)}; }
     const float dx = hi.x - lo.x, dy = hi.y - lo.y, dz = hi.z - lo.z, volume = dx * dy * dz;
-    const float s = volume == 0.f ? 0.1f : std::max(std::pow(volume, 0.33333334f), tol * 5.0f);
+    const float s = volume == 0.f ? 0.1f : std::max(std::powf(volume, 0.33333334f), tol * 5.0f);
     const float inv = 1.0f / s;
     const Vec3 origin{lo.x - 0.2345f * s, lo.y - 0.2345f * s, lo.z - 0.2345f * s};
     const auto bits = [](int n) { int b = 0; while (n > 0) { ++b; n >>= 1; } return b; };
@@ -263,7 +264,7 @@ std::vector<Triangle> fuse_core(std::vector<Vec3> pos, std::vector<Tri> tris, fl
     ParkFuseStats st;
     st.vertices = pos.size();
     // HOST diagnostic: SKATE3_BAKE_TIMING (environment) prints each stage's time (the custom maps' big bakes, research/SKATERXL_MAPS.md)
-    static const bool timing = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_BAKE_TIMING") == 0 && e; std::free(e); return on; }();
+    static const bool timing = skate3::environment::present("SKATE3_BAKE_TIMING");
     auto stage_began = std::chrono::steady_clock::now();
     const auto stage = [&](const char* name) {
         if (!timing) return;
@@ -285,14 +286,14 @@ std::vector<Triangle> fuse_core(std::vector<Vec3> pos, std::vector<Tri> tris, fl
         kept.reserve(tris.size());
         for (const auto& t : tris) {
             const auto c = raw_cross(t);
-            if (std::fma(c.z, c.z, std::fma(c.y, c.y, c.x * c.x)) > 0.0f) kept.push_back(t);
+            if (std::fmaf(c.z, c.z, std::fmaf(c.y, c.y, c.x * c.x)) > 0.0f) kept.push_back(t);
             else ++st.degenerate;
         }
         tris = std::move(kept);
     }
     const auto unit_normal = [&](const Tri& t) {
         const auto c = raw_cross(t);
-        const float inv = 1.0f / std::sqrt(std::fma(c.z, c.z, std::fma(c.y, c.y, c.x * c.x)));
+        const float inv = 1.0f / std::sqrtf(std::fmaf(c.z, c.z, std::fmaf(c.y, c.y, c.x * c.x)));
         return Vec3{c.x * inv, c.y * inv, c.z * inv};
     };
     stage("degenerate");
@@ -524,7 +525,7 @@ std::vector<Triangle> fuse_core(std::vector<Vec3> pos, std::vector<Tri> tris, fl
             const auto axis_of = [](std::array<float, 2> p, std::array<float, 2> q) {
                 const float dx = q[0] - p[0], dz = q[1] - p[1], l2 = dx * dx + dz * dz;
                 if (!(l2 > 0.f)) return std::array<float, 2>{0.f, 0.f};
-                const float r = 1.0f / std::sqrt(l2);
+                const float r = 1.0f / std::sqrtf(l2);
                 return std::array<float, 2>{dz * r, -dx * r}; // the edge turned 90 degrees
             };
             const std::array<std::array<float, 2>, 4> axes{axis_of(tri[0], tri[1]), axis_of(tri[1], tri[2]), axis_of(tri[2], tri[0]), axis_of(seg[0], seg[1])};
@@ -569,7 +570,7 @@ std::vector<Triangle> fuse_core(std::vector<Vec3> pos, std::vector<Tri> tris, fl
 
     stage("edge_bytes");
     // ---- 0x82875200: vertex disable (flat fan, or a neighbour vertex on the front side of the first triangle) ----------------------
-    const auto normalize = [](Vec3 v) { const float l = std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x))); return l > 0.f ? Vec3{v.x / l, v.y / l, v.z / l} : v; };
+    const auto normalize = [](Vec3 v) { const float l = std::sqrtf(std::fmaf(v.z, v.z, std::fmaf(v.y, v.y, v.x * v.x))); return l > 0.f ? Vec3{v.x / l, v.y / l, v.z / l} : v; };
     const auto add = [](Vec3 a, Vec3 b) { return Vec3{a.x + b.x, a.y + b.y, a.z + b.z}; };
     // (each vertex on its own, on several threads: a vertex sets only its own corner's byte of each triangle of its fan)
     parallel_ranges(pos.size(), 16384, [&](std::size_t begin, std::size_t end) {
@@ -633,7 +634,7 @@ std::vector<Triangle> fuse_park_collision(std::span<const ParkFusePiece> pieces,
         const auto& r = pieces[mesh_index].rows;
         if (data.size() < 96) throw std::runtime_error("park collision: short ClusteredMesh");
         const auto table = be32(data, 52), count = be32(data, 64);
-        const float granularity = std::bit_cast<float>(be32(data, 56));
+        const float granularity = skate3::bit_cast<float>(be32(data, 56));
         const std::uint8_t group_width = data[62], surface_width = data[63];
         for (std::uint32_t c = 0; c < count; ++c) {
             const auto cl = be32(data, table + 4 * c);
@@ -644,15 +645,15 @@ std::vector<Triangle> fuse_park_collision(std::span<const ParkFusePiece> pieces,
                 std::array<float, 3> p{};
                 for (std::size_t a = 0; a < 3; ++a) {
                     switch (comp) {
-                    case 0: p[a] = std::bit_cast<float>(be32(cluster, 16 + 16 * j + 4 * a)); break;
-                    case 1: p[a] = decode_offset_vertex(std::bit_cast<std::int32_t>(be32(cluster, 16 + 4 * a)), be16(cluster, 28 + 6 * j + 2 * a), granularity); break;
-                    case 2: p[a] = static_cast<float>(std::bit_cast<std::int32_t>(be32(cluster, 16 + 12 * j + 4 * a))) * granularity; break;
+                    case 0: p[a] = skate3::bit_cast<float>(be32(cluster, 16 + 16 * j + 4 * a)); break;
+                    case 1: p[a] = decode_offset_vertex(skate3::bit_cast<std::int32_t>(be32(cluster, 16 + 4 * a)), be16(cluster, 28 + 6 * j + 2 * a), granularity); break;
+                    case 2: p[a] = static_cast<float>(skate3::bit_cast<std::int32_t>(be32(cluster, 16 + 12 * j + 4 * a))) * granularity; break;
                     default: throw std::runtime_error("park collision: unknown vertex compression");
                     }
                 }
                 // vmaddfp chain: ((row0 * x + row3) + row1 * y) + row2 * z
                 std::array<float, 3> w{};
-                for (std::size_t a = 0; a < 3; ++a) w[a] = std::fma(r[2][a], p[2], std::fma(r[1][a], p[1], std::fma(r[0][a], p[0], r[3][a])));
+                for (std::size_t a = 0; a < 3; ++a) w[a] = std::fmaf(r[2][a], p[2], std::fmaf(r[1][a], p[1], std::fmaf(r[0][a], p[0], r[3][a])));
                 pos.push_back({w[0], w[1], w[2]});
             }
             const std::size_t unit_start = (std::size_t(be16(cluster, 4)) + 1) * 16;

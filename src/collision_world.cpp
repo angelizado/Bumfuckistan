@@ -1,6 +1,7 @@
 #include "skate3/collision.hpp"
+#include "skate3/environment.hpp"
 #include <algorithm>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -37,7 +38,7 @@ std::optional<RayHit> triangle_hit(const Triangle& triangle, std::uint32_t index
     const auto edge2 = subtract(triangle.points[2],triangle.points[0]);
     const auto p = cross(direction,edge2); const float determinant = dot(edge1,p);
     constexpr float epsilon = 1e-8f; // debug-query tolerance, not a retail contact constant
-    if (one_sided && triangle.one_sided ? determinant <= epsilon : std::abs(determinant) <= epsilon) return {};
+    if (one_sided && triangle.one_sided ? determinant <= epsilon : std::fabs(determinant) <= epsilon) return {};
     const float inverse = 1.f/determinant;
     const auto relative = subtract(origin,triangle.points[0]);
     const float u = dot(relative,p)*inverse;
@@ -46,7 +47,7 @@ std::optional<RayHit> triangle_hit(const Triangle& triangle, std::uint32_t index
     if (v < 0 || u+v > 1) return {};
     const float t = dot(edge2,q)*inverse;
     if (t < 0 || t > distance) return {};
-    const auto n = cross(edge1,edge2); const float length = std::sqrt(dot(n,n));
+    const auto n = cross(edge1,edge2); const float length = std::sqrtf(dot(n,n));
     if (!(length > 0)) return {};
     return RayHit{t, {origin.x+direction.x*t,origin.y+direction.y*t,origin.z+direction.z*t}, {n.x/length,n.y/length,n.z/length}, index};
 }
@@ -98,7 +99,7 @@ std::vector<std::uint32_t> invisible_wall_triangles(std::span<const Triangle> tr
         const auto& p = triangles[found[k]].points;
         const auto n = cross(subtract(p[1], p[0]), subtract(p[2], p[0]));
         upright[root(k)] += std::hypot(n.x, n.z);
-        flat[root(k)] += std::abs(n.y);
+        flat[root(k)] += std::fabs(n.y);
     }
     std::vector<std::uint32_t> walls;
     for (std::uint32_t k = 0; k < found.size(); ++k) if (upright[root(k)] > flat[root(k)]) walls.push_back(found[k]);
@@ -112,7 +113,7 @@ CollisionWorld::CollisionWorld(CollisionAsset asset) : asset_(std::move(asset)) 
     if (!static_tree_.order.empty()) build_tree(static_tree_);
     static_count_ = asset_.triangles.size();
     invisible_walls_ = invisible_wall_triangles(asset_.triangles);
-    static const bool verify = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_VERIFY_COLLISION_TREE") == 0 && v && *v == '1'; std::free(v); return on; }();
+    static const bool verify = skate3::environment::first_character_is("SKATE3_VERIFY_COLLISION_TREE", '1');
     if (verify) std::printf("COLLISION_TREE %s (%zu triangles)\n", static_tree_matches_serial_build() ? "matches the serial build" : "MISMATCH with the serial build", static_count_);
 }
 namespace {
@@ -125,7 +126,7 @@ std::uint32_t tree_nodes(std::uint32_t n, std::map<std::uint32_t, std::uint32_t>
     return c;
 }
 bool serial_tree_build() { // SKATE3_COLLISION_BUILD=serial: the old recursive build (A / B)
-    static const bool serial = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_COLLISION_BUILD") == 0 && v && std::string_view(v) == "serial"; std::free(v); return on; }();
+    static const bool serial = skate3::environment::equals("SKATE3_COLLISION_BUILD", "serial");
     return serial;
 }
 } // namespace
@@ -183,8 +184,8 @@ bool CollisionWorld::static_tree_matches_serial_build() const {
     if (serial.order != static_tree_.order || serial.nodes.size() != static_tree_.nodes.size()) return false;
     for (std::size_t i = 0; i < serial.nodes.size(); ++i) {
         const auto& a = serial.nodes[i]; const auto& b = static_tree_.nodes[i];
-        const auto same = [](Vec3 x, Vec3 y) { return std::bit_cast<std::uint32_t>(x.x) == std::bit_cast<std::uint32_t>(y.x) &&
-            std::bit_cast<std::uint32_t>(x.y) == std::bit_cast<std::uint32_t>(y.y) && std::bit_cast<std::uint32_t>(x.z) == std::bit_cast<std::uint32_t>(y.z); };
+        const auto same = [](Vec3 x, Vec3 y) { return skate3::bit_cast<std::uint32_t>(x.x) == skate3::bit_cast<std::uint32_t>(y.x) &&
+            skate3::bit_cast<std::uint32_t>(x.y) == skate3::bit_cast<std::uint32_t>(y.y) && skate3::bit_cast<std::uint32_t>(x.z) == skate3::bit_cast<std::uint32_t>(y.z); };
         if (!same(a.bounds.minimum, b.bounds.minimum) || !same(a.bounds.maximum, b.bounds.maximum) || a.first != b.first || a.count != b.count ||
             a.left != b.left || a.right != b.right) return false;
     }
@@ -224,9 +225,9 @@ void CollisionWorld::set_dynamic(std::vector<Triangle> triangles, std::vector<st
     for (std::size_t k = 0; keep_tree && k < input.size(); ++k) {
         const auto& was = asset_.triangles[input[k]].points; const auto& now = triangles[input[k] - base].points;
         for (std::size_t c = 0; c < 3 && keep_tree; ++c)
-            keep_tree = std::bit_cast<std::uint32_t>(was[c].x) == std::bit_cast<std::uint32_t>(now[c].x) &&
-                        std::bit_cast<std::uint32_t>(was[c].y) == std::bit_cast<std::uint32_t>(now[c].y) &&
-                        std::bit_cast<std::uint32_t>(was[c].z) == std::bit_cast<std::uint32_t>(now[c].z);
+            keep_tree = skate3::bit_cast<std::uint32_t>(was[c].x) == skate3::bit_cast<std::uint32_t>(now[c].x) &&
+                        skate3::bit_cast<std::uint32_t>(was[c].y) == skate3::bit_cast<std::uint32_t>(now[c].y) &&
+                        skate3::bit_cast<std::uint32_t>(was[c].z) == skate3::bit_cast<std::uint32_t>(now[c].z);
     }
     asset_.triangles.resize(static_count_);
     asset_.triangles.insert(asset_.triangles.end(), triangles.begin(), triangles.end());
@@ -235,7 +236,7 @@ void CollisionWorld::set_dynamic(std::vector<Triangle> triangles, std::vector<st
         if (first == end) continue;
         bodies_.push_back({base + first, base + end, bounds_of(base + first, base + end)});
     }
-    static const bool trace = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_DYNAMIC_TREE_TRACE") == 0 && v && *v == '1'; std::free(v); return on; }(); // HOST diagnostic
+    static const bool trace = skate3::environment::first_character_is("SKATE3_DYNAMIC_TREE_TRACE", '1'); // HOST diagnostic
     if (trace) std::printf("DYNAMIC_TREE %s: %zu tree triangles (%zu before), %zu body ranges\n", keep_tree ? "kept" : "rebuilt", input.size(), dynamic_tree_input_.size(), bodies_.size());
     if (keep_tree) return;
     // A prebuilt tree over exactly these indices (contiguous from its `first`) with the same points is the tree the build would make.
@@ -244,9 +245,9 @@ void CollisionWorld::set_dynamic(std::vector<Triangle> triangles, std::vector<st
     for (std::size_t k = 0; take && k < input.size(); ++k) {
         const auto& was = prebuilt->points[k]; const auto& now = asset_.triangles[input[k]].points;
         for (std::size_t c = 0; c < 3 && take; ++c)
-            take = std::bit_cast<std::uint32_t>(was[c].x) == std::bit_cast<std::uint32_t>(now[c].x) &&
-                   std::bit_cast<std::uint32_t>(was[c].y) == std::bit_cast<std::uint32_t>(now[c].y) &&
-                   std::bit_cast<std::uint32_t>(was[c].z) == std::bit_cast<std::uint32_t>(now[c].z);
+            take = skate3::bit_cast<std::uint32_t>(was[c].x) == skate3::bit_cast<std::uint32_t>(now[c].x) &&
+                   skate3::bit_cast<std::uint32_t>(was[c].y) == skate3::bit_cast<std::uint32_t>(now[c].y) &&
+                   skate3::bit_cast<std::uint32_t>(was[c].z) == skate3::bit_cast<std::uint32_t>(now[c].z);
     }
     if (trace && prebuilt) std::printf("DYNAMIC_TREE prebuilt tree %s\n", take ? "taken" : "not matching (built here)");
     dynamic_tree_ = {};
@@ -315,7 +316,7 @@ std::optional<float> CollisionWorld::sphere_cast(Vec3 o, Vec3 d, float max_dista
         if (cc <= 0.f) { take(0.f); return; }
         const float disc = b * b - cc;
         if (disc < 0.f || b > 0.f) return;
-        take(-b - std::sqrt(disc));
+        take(-b - std::sqrtf(disc));
     };
     // ray against the cylinder of radius r around segment a-b (between its end caps)
     const auto capsule = [&](Vec3 a, Vec3 b) {
@@ -328,7 +329,7 @@ std::optional<float> CollisionWorld::sphere_cast(Vec3 o, Vec3 d, float max_dista
         if (!(qa > 1e-12f)) return;
         const float disc = qb * qb - 4.f * qa * qc;
         if (disc < 0.f) return;
-        const float t = (-qb - std::sqrt(disc)) / (2.f * qa);
+        const float t = (-qb - std::sqrtf(disc)) / (2.f * qa);
         const float s = dot(Vec3{ao.x + d.x * t, ao.y + d.y * t, ao.z + d.z * t}, ab) / ab2;
         if (s >= 0.f && s <= 1.f) take(std::max(t, 0.f));
     };
@@ -337,7 +338,7 @@ std::optional<float> CollisionWorld::sphere_cast(Vec3 o, Vec3 d, float max_dista
         const auto& p = asset_.triangles[index].points;
         const Vec3 e1 = subtract(p[1], p[0]), e2 = subtract(p[2], p[0]);
         Vec3 n = cross(e1, e2);
-        const float len = std::sqrt(dot(n, n));
+        const float len = std::sqrtf(dot(n, n));
         if (!(len > 0.f)) continue;
         n = {n.x / len, n.y / len, n.z / len};
         // the face, offset by r toward the side the sphere starts on
@@ -360,7 +361,7 @@ std::optional<float> CollisionWorld::sphere_cast(Vec3 o, Vec3 d, float max_dista
     return hit ? std::optional<float>(best) : std::nullopt;
 }
 std::optional<RayHit> CollisionWorld::debug_raycast(Vec3 origin, Vec3 direction, float max_distance, bool respect_one_sided) const {
-    if (!finite(origin) || !finite(direction) || !std::isfinite(max_distance) || max_distance < 0 || std::abs(dot(direction,direction)-1.f) > 1e-4f)
+    if (!finite(origin) || !finite(direction) || !std::isfinite(max_distance) || max_distance < 0 || std::fabs(dot(direction,direction)-1.f) > 1e-4f)
         throw std::runtime_error("Debug ray requires finite origin, unit direction, and nonnegative range");
     std::optional<RayHit> best;
     float limit = max_distance;

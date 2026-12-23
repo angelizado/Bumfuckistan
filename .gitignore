@@ -42,3 +42,5 @@ __pycache__/
 
 # Delivery staging from other sessions (built exes carry the derived online secret; never commit).
 /share/
+# PS4 build outputs and generated PKGs are reproducible local artifacts.
+/ps4/out/

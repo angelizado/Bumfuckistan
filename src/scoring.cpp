@@ -2,7 +2,7 @@
 #include "skate3/rotation_probe.hpp"
 
 #include <algorithm>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cctype>
 #include <cmath>
 #include <cstring>
@@ -17,18 +17,18 @@ namespace {
 
 constexpr float kZero = 0.f;                                  // 0x82165A10
 constexpr float kOne = 1.f;                                   // 0x8231A844
-constexpr float kHoldBelow = std::bit_cast<float>(0x3F8020C5u); // 1.001, 0x822F894C
-constexpr float kHoldAbove = std::bit_cast<float>(0x3F800008u); // 1.000001, 0x822F8958
-constexpr float kLineStokeMultiplier = std::bit_cast<float>(0x3F8147AEu); // 1.01
-constexpr float kMinArcStep = std::bit_cast<float>(0x3BA3D70Au); // 0.005, flt_82099920
+constexpr float kHoldBelow = skate3::bit_cast<float>(0x3F8020C5u); // 1.001, 0x822F894C
+constexpr float kHoldAbove = skate3::bit_cast<float>(0x3F800008u); // 1.000001, 0x822F8958
+constexpr float kLineStokeMultiplier = skate3::bit_cast<float>(0x3F8147AEu); // 1.01
+constexpr float kMinArcStep = skate3::bit_cast<float>(0x3BA3D70Au); // 0.005, flt_82099920
 constexpr float kSketchyAnimScalar = 0.5f;                    // k5_OSideJumpScalar 0x8209975C
-constexpr float kWallRideUpY = std::bit_cast<float>(0x3F266666u); // kDistComToBoard 0x820BB0EC (0.65)
-constexpr float kPumping = std::bit_cast<float>(0x3DCCCCCDu);  // kPedBlendCullThresh 0x820641A8 (0.1)
-constexpr float kHippyProbe = std::bit_cast<float>(0x3C23D70Au); // kSkaterLowBlendCullThresh 0x820D71E8 (0.01)
-constexpr float kDegrees = std::bit_cast<float>(0x42652EE1u);  // 57.29578, radians -> degrees
-constexpr float kInv180 = std::bit_cast<float>(0x3BB60B61u);   // 1/180
-constexpr float kDt = std::bit_cast<float>(0x3C888889u);       // kfUpdateDelta
-constexpr float kHippyStartScalar = std::bit_cast<float>(0x3E4CCCCDu); // 0.2 (OffboardCollector start 82DABE98)
+constexpr float kWallRideUpY = skate3::bit_cast<float>(0x3F266666u); // kDistComToBoard 0x820BB0EC (0.65)
+constexpr float kPumping = skate3::bit_cast<float>(0x3DCCCCCDu);  // kPedBlendCullThresh 0x820641A8 (0.1)
+constexpr float kHippyProbe = skate3::bit_cast<float>(0x3C23D70Au); // kSkaterLowBlendCullThresh 0x820D71E8 (0.01)
+constexpr float kDegrees = skate3::bit_cast<float>(0x42652EE1u);  // 57.29578, radians -> degrees
+constexpr float kInv180 = skate3::bit_cast<float>(0x3BB60B61u);   // 1/180
+constexpr float kDt = skate3::bit_cast<float>(0x3C888889u);       // kfUpdateDelta
+constexpr float kHippyStartScalar = skate3::bit_cast<float>(0x3E4CCCCDu); // 0.2 (OffboardCollector start 82DABE98)
 
 float fma(float a, float b, float c) { return std::fmaf(a, b, c); }
 float fsel(float a, float b, float c) { return a >= 0.f ? b : c; }
@@ -54,8 +54,8 @@ Vec3 sub(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 // (e.g. TimedArcLengthScorable::Update 82DB0604..0658). The reduction / estimate policies are the repo's reference
 // candidates (ReXGlue lookup table), NOT console-verified (research/ROTATION.md).
 const research::RotationOps& vmx() { static const research::RotationOps ops = research::reference_rotation_candidate(); return ops; }
-std::uint32_t word(float v) { return std::bit_cast<std::uint32_t>(v); }
-float flt(std::uint32_t w) { return std::bit_cast<float>(w); }
+std::uint32_t word(float v) { return skate3::bit_cast<std::uint32_t>(v); }
+float flt(std::uint32_t w) { return skate3::bit_cast<float>(w); }
 float vdot3(Vec3 a, Vec3 b) {
     return flt(vmx().dot3({word(a.x), word(a.y), word(a.z), 0u}, {word(b.x), word(b.y), word(b.z), 0u}));
 }
@@ -77,7 +77,7 @@ std::string lower(std::string_view s) {
 std::uint32_t be32(std::span<const std::uint8_t> b, std::size_t o) {
     return (std::uint32_t{b[o]} << 24) | (std::uint32_t{b[o + 1]} << 16) | (std::uint32_t{b[o + 2]} << 8) | b[o + 3];
 }
-float bef(std::span<const std::uint8_t> b, std::size_t o) { return std::bit_cast<float>(be32(b, o)); }
+float bef(std::span<const std::uint8_t> b, std::size_t o) { return skate3::bit_cast<float>(be32(b, o)); }
 PointGraph graph_at(std::span<const std::uint8_t> b, std::size_t o) { // PointNegGraphData8: 16-byte header, x[8], y[8]
     PointGraph g;
     for (std::size_t i = 0; i < 8; ++i) { g.x[i] = bef(b, o + 16 + 4 * i); g.y[i] = bef(b, o + 48 + 4 * i); }
@@ -747,7 +747,7 @@ struct ModuleImpl {
         return sine >= kZero ? angle : -angle;
     }
     static void tracker_update(Tracker& tr, const Basis& m) {
-        constexpr float kPi = std::bit_cast<float>(0x40490FDBu), kTau = std::bit_cast<float>(0x40C90FDBu); // 0x82060C44, 0x820B411C
+        constexpr float kPi = skate3::bit_cast<float>(0x40490FDBu), kTau = skate3::bit_cast<float>(0x40C90FDBu); // 0x82060C44, 0x820B411C
         float d = calculate_rotation(tr, m);
         if (d > kPi) d = d - kTau; else if (d < -kPi) d = d + kTau;
         tr.acc = d + tr.acc;

@@ -10,7 +10,7 @@
 // Without FMA3 (or with the fast path switched off) the solvers keep the per-lane backend calls.
 #include "skate3/physics_probe.hpp"
 #include <immintrin.h>
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cmath>
 #include <cstdint>
 
@@ -19,12 +19,16 @@ namespace skate3::research::fast {
 // set_reference_fast_path(false)). vmx_reference_fast.cpp.
 bool active();
 
-inline float f(std::uint32_t w) { return std::bit_cast<float>(w); }
-inline std::uint32_t u(float x) { return std::bit_cast<std::uint32_t>(x); }
+inline float f(std::uint32_t w) { return skate3::bit_cast<float>(w); }
+inline std::uint32_t u(float x) { return skate3::bit_cast<std::uint32_t>(x); }
 inline std::uint32_t flush(std::uint32_t w) { return (w & 0x7F800000u) == 0 ? w & 0x80000000u : w; }
 inline float vf(std::uint32_t w) { return f(flush(w)); }
 inline bool nan(float x) { return (u(x) & 0x7FFFFFFFu) > 0x7F800000u; }
+#if defined(_MSC_VER)
 inline float fma3(float a, float b, float c) { return _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(a), _mm_set_ss(b), _mm_set_ss(c))); }
+#else
+inline float fma3(float a, float b, float c) { return std::fmaf(a, b, c); }
+#endif
 
 // One lane (scalar). `B` is the backend (Binary32Ops + negative_multiply_subtract) for NaN operands.
 template <class B> struct Scalar {

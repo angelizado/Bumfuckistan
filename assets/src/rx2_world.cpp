@@ -13,13 +13,15 @@
 #include "skate3/assets/rx2_world.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/assets/big_archive.hpp"
+#include "skate3/bit_cast.hpp"
 #include <algorithm>
-#include <bit>
 #include <cstdio>
 #include <cstring>
+#if !defined(SKATE3_SINGLE_THREADED_ASSETS)
 #include <deque>
-#include <fstream>
 #include <future>
+#endif
+#include <fstream>
 #include <stdexcept>
 
 namespace skate3::assets {
@@ -45,7 +47,7 @@ struct Be {
         return std::uint32_t(p[0]) << 24 | std::uint32_t(p[1]) << 16 | std::uint32_t(p[2]) << 8 | p[3];
     }
     std::uint64_t u64(std::uint64_t o) const { return std::uint64_t(u32(o)) << 32 | u32(o + 4); }
-    float f32(std::uint64_t o) const { return std::bit_cast<float>(u32(o)); }
+    float f32(std::uint64_t o) const { return skate3::bit_cast<float>(u32(o)); }
     // NUL-terminated string starting at o, not reading past `end`.
     std::string cstr(std::uint64_t o, std::uint64_t end) const {
         end = std::min<std::uint64_t>(end, d.size());
@@ -555,7 +557,7 @@ Rx2Arena parse_rx2(std::span<const std::uint8_t> data, std::string source_name, 
             m.descriptor_dict_index = i;
             m.descriptor_offset = e.ptr;
             for (std::uint32_t w = 0; w < e.size / 4; ++w) m.descriptor_words.push_back(r.u32(e.ptr + 4ull * w));
-            for (std::size_t w = 0; w < 8; ++w) m.bounds[w] = std::bit_cast<float>(m.descriptor_words[w]);
+            for (std::size_t w = 0; w < 8; ++w) m.bounds[w] = skate3::bit_cast<float>(m.descriptor_words[w]);
             if (skate1) {
                 if (const auto binding = skate1_materials.find(i); binding != skate1_materials.end())
                     m.material_handle = binding->second;
@@ -777,16 +779,22 @@ DistrictLoadStats WorldArchive::for_each_asset(std::string_view stream, std::uin
         if (!be) return std::nullopt;
         return big_->read(*be);
     };
+#if !defined(SKATE3_SINGLE_THREADED_ASSETS)
     constexpr std::size_t ahead = 8;
     std::deque<std::future<std::optional<std::vector<std::uint8_t>>>> pending;
     std::size_t next = 0;
     const auto top_up = [&] {
         while (next < names.size() && pending.size() < ahead) pending.push_back(std::async(std::launch::async, fetch, std::cref(names[next++])));
     };
+#endif
     for (const std::string& cell : names) {
+#if defined(SKATE3_SINGLE_THREADED_ASSETS)
+        auto fetched = fetch(cell);
+#else
         top_up();
         auto fetched = pending.front().get();
         pending.pop_front();
+#endif
         // nullopt when a bare cell name is ambiguous (legacy mode on a multi-stream archive).
         if (!fetched) throw std::runtime_error("World: no unique cell " + cell + " in " + big_->path().string());
         const auto bytes = std::move(*fetched);
@@ -831,7 +839,7 @@ DistrictLoadStats WorldArchive::for_each_asset(std::string_view stream, std::uin
 namespace {
 std::uint32_t be32(const std::uint8_t* p) { return std::uint32_t(p[0]) << 24 | std::uint32_t(p[1]) << 16 | std::uint32_t(p[2]) << 8 | p[3]; }
 std::uint64_t be64(const std::uint8_t* p) { return std::uint64_t(be32(p)) << 32 | be32(p + 4); }
-float bef(const std::uint8_t* p) { return std::bit_cast<float>(be32(p)); }
+float bef(const std::uint8_t* p) { return skate3::bit_cast<float>(be32(p)); }
 
 // One open handle for a batch of range reads of stored entries.
 struct RangeReader {
@@ -948,12 +956,19 @@ StreamSlotIndex WorldArchive::index_slots(std::string_view stream) {
 namespace {
 // One open handle per thread and archive for the many small slot reads (opening the file per read cost ~0.3 ms each).
 std::vector<std::uint8_t> range_read(const BigArchive& big, const BigEntry& e, std::uint64_t offset, std::uint64_t size) {
+#if defined(SKATE3_SINGLE_THREADED_ASSETS)
+    RangeReader reader(big.path());
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(size));
+    reader.read(e, offset, out.size(), out.data());
+    return out;
+#else
     thread_local std::filesystem::path open_path;
     thread_local std::unique_ptr<RangeReader> reader;
     if (!reader || open_path != big.path()) { reader = std::make_unique<RangeReader>(big.path()); open_path = big.path(); }
     std::vector<std::uint8_t> out(static_cast<std::size_t>(size));
     reader->read(e, offset, out.size(), out.data());
     return out;
+#endif
 }
 } // namespace
 

@@ -1,12 +1,12 @@
 #include "skate3/rotation_probe.hpp"
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <stdexcept>
 
 namespace skate3::research {
 namespace {
 using V=VectorWords;
-float f(std::uint32_t value){return std::bit_cast<float>(value);}
-std::uint32_t u(float value){return std::bit_cast<std::uint32_t>(value);}
+float f(std::uint32_t value){return skate3::bit_cast<float>(value);}
+std::uint32_t u(float value){return skate3::bit_cast<std::uint32_t>(value);}
 V splat(std::uint32_t word){return {word,word,word,word};}
 V perm(const V& v,unsigned immediate){
     V out{};for(unsigned i=0;i<4;++i)out[i]=v[(immediate>>(6-2*i))&3];return out;

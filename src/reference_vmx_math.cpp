@@ -4,7 +4,7 @@
 // Copyright (c) 2022 Ben Vanik and Xenia project contributors.
 // Full retained notice: third_party/REXGLUE-LICENSE.txt.
 #include "skate3/rotation_probe.hpp"
-#include <bit>
+#include "skate3/bit_cast.hpp"
 #include <cmath>
 
 namespace skate3::research {
@@ -43,20 +43,20 @@ std::uint32_t rex_reference_rsqrt(std::uint32_t bits) {
 }
 
 namespace {
-float f(std::uint32_t word){return std::bit_cast<float>(word);}
-std::uint32_t u(float value){return std::bit_cast<std::uint32_t>(value);}
+float f(std::uint32_t word){return skate3::bit_cast<float>(word);}
+std::uint32_t u(float value){return skate3::bit_cast<std::uint32_t>(value);}
 std::uint32_t flush(std::uint32_t word){return (word&0x7F800000)==0?word&0x80000000:word;}
 float vf(std::uint32_t word){return f(flush(word));}
 float add(float a,float b){return f(flush(u(vf(u(a))+vf(u(b)))));}
 float multiply(float a,float b){return f(flush(u(vf(u(a))*vf(u(b)))));}
 float fused(float a,float b,float c){
-    const float result=std::fma(vf(u(a)),vf(u(b)),vf(u(c)));
+    const float result=std::fmaf(vf(u(a)),vf(u(b)),vf(u(c)));
     return f(flush(u(result)));
 }
 float negative_multiply_subtract(float a,float b,float c){
     // Explicit architectural negate-after-fused-subtract candidate. ReXGlue's
     // fnmadd shortcut differs on exact cancellation; retain that distinction.
-    return f(flush(u(-std::fma(vf(u(a)),vf(u(b)),-vf(u(c))))));
+    return f(flush(u(-std::fmaf(vf(u(a)),vf(u(b)),-vf(u(c))))));
 }
 std::uint32_t dot(const VectorWords& a,const VectorWords& b,bool four){
     const float p0=multiply(f(a[0]),f(b[0]));
